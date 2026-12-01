@@ -1,0 +1,29 @@
+context/
+.firecrawl/
+refs/
+AGENTS.md
+CLAUDE.md
+.claude/
+.DS_Store
+.env
+
+# build output and dependencies
+node_modules/
+.next/
+out/
+dist/
+.ponder/
+generated/
+coverage/
+*.tsbuildinfo
+
+# contracts
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+contracts/broadcast/**/dry-run/
+
+# secrets (keys live in ~/.secrets/tsuneni, never here)
+.env*
+!.env.example
+*.key

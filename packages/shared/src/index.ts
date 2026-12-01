@@ -1,0 +1,3 @@
+// Shared across the web app, indexer and scripts: chains per mode, address books, constants.
+// Address books are written by the Foundry deploy scripts (packages/shared/addresses/<mode>.json).
+export { chains, type Mode } from "./chains";

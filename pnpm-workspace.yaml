@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Native speed-ups with pure-JS fallbacks; their install scripts stay blocked.
+# In pnpm 11, `false` records the decision (don't build), so installs don't fail on undecided builds.
+allowBuilds:
+  bufferutil: false
+  keccak: false
+  utf-8-validate: false

@@ -1,0 +1,21 @@
+[profile.default]
+src = "src"
+out = "out"
+test = "test"
+script = "script"
+libs = ["lib"]
+# reactive-lib-omni needs ^0.8.29; Uniswap v4 is used through interfaces only (never inherit PositionManager, which pins 0.8.26)
+solc_version = "0.8.30"
+evm_version = "cancun"
+via_ir = true
+optimizer = true
+optimizer_runs = 200
+fs_permissions = [{ access = "read-write", path = "./deployments" }]
+
+[rpc_endpoints]
+lasna = "https://lasna-rpc.rnk.dev"
+base_sepolia = "https://base-sepolia-rpc.publicnode.com"
+unichain_sepolia = "https://sepolia.unichain.org"
+reactive = "https://mainnet-rpc.rnk.dev"
+base = "https://base-rpc.publicnode.com"
+unichain = "https://mainnet.unichain.org"
