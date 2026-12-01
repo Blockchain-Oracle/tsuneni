@@ -8,3 +8,8 @@ allowBuilds:
   bufferutil: false
   keccak: false
   utf-8-validate: false
+
+# Security overrides (pnpm audit, 2026-12-01). Only same-major patches; the rest of the advisories are in code that
+# never runs in the app (Uniswap SDK's hardhat/mocha dev chain) or can't move without breaking a peer (zod 3 for abitype).
+overrides:
+  "ws@>=8.0.0 <8.23.1": "8.23.1"
