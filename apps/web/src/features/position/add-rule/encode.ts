@@ -193,6 +193,6 @@ export const emptyPermits = {
   nftDeadline: 0n,
   nftNonce: 0n,
   nftSig: "0x" as Hex,
-  batch: { details: [] as { token: Address; amount: bigint; expiration: number; nonce: number }[], spender: zeroAddress, sigDeadline: 0n },
+  batch: { details: [] as { token: Address; amount: bigint; expiration: number; nonce: number }[], spender: zeroAddress as Address, sigDeadline: 0n },
   batchSig: "0x" as Hex,
 };
