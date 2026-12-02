@@ -29,7 +29,7 @@ import { type GlyphKind, TRIGGER, glyphOf, ruleName, stateOf } from "@/lib/rules
 import { actionTitle } from "@/features/activity/activity-list";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { cn } from "@/lib/utils";
-import { wagmiConfig } from "@/lib/wagmi";
+import { onChain, wagmiConfig } from "@/lib/wagmi";
 import { type ChainConfig, explorerTx } from "@/modes/testnet";
 import { isTestWallet } from "@/features/try/way-in";
 
@@ -363,6 +363,7 @@ export function MovePriceDialog({
     if (!target) return;
     setResending(true);
     try {
+      await onChain(live.chain.id);
       const h = await writeContract(wagmiConfig, { address: live.chain.executor, abi: executorAbi, functionName: "reannounce", args: [[BigInt(target.rule.ruleId)]], chainId: live.chain.id });
       await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: live.chain.id });
     } catch {
@@ -376,6 +377,7 @@ export function MovePriceDialog({
     if (!target) return;
     setPhase({ at: "sending" });
     try {
+      await onChain(live.chain.id);
       const h = await writeContract(wagmiConfig, { address: live.chain.priceMover, abi: moverAbi, functionName: "moveTo", args: [live.poolKey, target.tick], chainId: live.chain.id });
       setPhase({ at: "confirming", hash: h });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: live.chain.id });

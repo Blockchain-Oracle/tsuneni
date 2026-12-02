@@ -5,7 +5,7 @@ import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { type Address, type Hex, erc20Abi, maxUint256, parseAbi, parseEventLogs, zeroAddress } from "viem";
 import { readContract, signTypedData, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { positionManagerAbi } from "@/lib/chain";
-import { wagmiConfig } from "@/lib/wagmi";
+import { onChain, wagmiConfig } from "@/lib/wagmi";
 import type { ChainConfig, PoolKey } from "@/modes/testnet";
 import { emptyPermits, type RuleInputArg } from "@/features/position/add-rule/encode";
 
@@ -36,6 +36,7 @@ export type OpenArgs = {
 /** Runs the whole sequence; returns the transaction and the new position's id (from its mint) once mined. */
 export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: bigint | null }> {
   const chainId = a.chain.id;
+  await onChain(chainId);
   const tokens = [
     { token: a.key.currency0, amount: a.amount0 },
     { token: a.key.currency1, amount: a.amount1 },

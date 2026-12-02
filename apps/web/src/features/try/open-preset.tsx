@@ -132,6 +132,7 @@ function explain(e: unknown): string {
   if (/reject|denied|declined/i.test(m)) return "You declined in your wallet. Nothing was opened.";
   if (/Drift|drift/.test(m)) return "The price moved while you were signing. Nothing was opened; try again.";
   if (/insufficient funds/i.test(m)) return "Not enough ETH for the network fee. Nothing was opened.";
+  if (/does not match the target chain|switch.*chain|chain.*mismatch/i.test(m)) return "Your wallet is on another chain. Switch it, then try again. Nothing was opened.";
   return m.split("\n")[0]!.slice(0, 220);
 }
 

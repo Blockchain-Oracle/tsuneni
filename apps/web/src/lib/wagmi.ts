@@ -50,3 +50,9 @@ declare module "wagmi" {
     config: typeof wagmiConfig;
   }
 }
+
+/** Before a write: the wallet on the chain it targets (silent for a test wallet; your own wallet asks to switch). */
+export async function onChain(chainId: number) {
+  const { getAccount, switchChain } = await import("wagmi/actions");
+  if (getAccount(wagmiConfig).chainId !== chainId) await switchChain(wagmiConfig, { chainId: chainId as (typeof wagmiConfig)["chains"][number]["id"] });
+}

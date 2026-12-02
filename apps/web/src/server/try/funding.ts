@@ -53,11 +53,16 @@ async function reserveOf(c: ChainConfig) {
   return { eth, weth, usdc };
 }
 
-/** Public Try stops while the reserve holds only the judge link's wallets (flows/first-run.md "The reserve"). */
-function aboveFloor(r: { eth: bigint; weth: bigint; usdc: bigint } | null) {
+/** Public Try stops while the reserve holds only the judge link's wallets (flows/first-run.md "The reserve"), and a
+ *  grant is queued only when what's left above that floor covers it (else `try-reserve-empty`, never a failed send). */
+function covers(r: { eth: bigint; weth: bigint; usdc: bigint } | null, need: { eth: bigint; weth: bigint; usdc: bigint; budget: bigint }) {
   if (!r) return false;
   const n = TRY_LIMITS.reserveFloorWallets;
-  return r.eth > n * (TRY_GRANT.eth.grant + TRY_GRANT.budget.grant) && r.weth > n * TRY_GRANT.weth.grant && r.usdc > n * TRY_GRANT.usdc.grant;
+  return (
+    r.eth >= n * (TRY_GRANT.eth.grant + TRY_GRANT.budget.grant) + need.eth + need.budget &&
+    r.weth >= n * TRY_GRANT.weth.grant + need.weth &&
+    r.usdc >= n * TRY_GRANT.usdc.grant + need.usdc
+  );
 }
 
 /** Reserve today's grants for a test wallet (idempotent: a grant still on its way is returned, not doubled). */
@@ -102,7 +107,7 @@ export async function requestFunding(wallet: Address, ip: string): Promise<Fundi
         out.push({ chainId: c.id, status: "funded" });
         continue;
       }
-      if (!aboveFloor(stock[i])) {
+      if (!covers(stock[i], n)) {
         out.push({ chainId: c.id, status: "empty" });
         continue;
       }
