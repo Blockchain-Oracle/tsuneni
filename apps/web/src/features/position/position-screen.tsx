@@ -4,6 +4,7 @@ import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, Arr
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
+import { useLastDefined } from "@/hooks/use-last-defined";
 import { useState } from "react";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -87,6 +88,10 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   // (a rule still reaching the Watcher counts: the dialog waits for it before the swap)
   const watchingHere = onCurrent.filter((r) => ["watching", "mirroring"].includes(stateOf(r)) && (!r.triggerPool || r.triggerPool.toLowerCase() === live?.poolId.toLowerCase()));
   const movable = !!live?.owner && !!frame && moveTargets(watchingHere, frame, live.tick).length > 0;
+  // Move the price keeps its position while the screen reloads it (the rule it set off re-ranges it away)
+  const moveLive = useLastDefined(live?.owner ? live : undefined);
+  const moveFrame = useLastDefined(frame);
+  const moveRules = useLastDefined(watchingHere.length ? watchingHere : undefined);
   const empty = !!live && live.liquidity === 0n;
 
   const now = useNow();
@@ -472,10 +477,10 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       </Tabs>
 
       {live && frame && <AddRuleDialog open={adding} onOpenChange={setAdding} live={live} frame={frame} existing={onCurrent} />}
-      {moving && live && frame && <MovePriceDialog
-          live={live}
-          frame={frame}
-          rules={watchingHere}
+      {moving && moveLive && moveFrame && <MovePriceDialog
+          live={moveLive}
+          frame={moveFrame}
+          rules={moveRules ?? []}
           onOpenChange={setMoving}
           onAddRule={() => {
             setMoving(false);

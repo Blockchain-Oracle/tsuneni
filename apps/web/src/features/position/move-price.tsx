@@ -4,7 +4,7 @@
 // trigger (the mover stops short when its reserve runs low: price-mover-refilling); after the swap lands, the dialog
 // watches for the action the swap set off and opens its proof.
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, Loader2Icon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -123,6 +123,8 @@ type ViewProps = {
   resend?: { onResend: () => void; busy: boolean } | null;
   /** where a position on one of our test pools opens (the preset), for a pool the mover can't move */
   tryHref?: string | null;
+  /** targets the reserve can't reach right now (their dry run stopped short) */
+  unreachable?: string[];
 };
 
 export const moveTitle = (phase: MovePhase, acted: Acted) => (phase.at === "watching" ? (acted ? "Your rule acted" : "Price moved · Reactive is on it") : "Move the price");
@@ -130,7 +132,7 @@ export const moveLine = (phase: MovePhase) =>
   phase.at === "watching" ? "The Watcher on Reactive saw the swap and calls your rule back on its own." : "A real swap from our test reserve, just past a trigger. Other rules on this pool may act too.";
 
 /** The dialog's body as a plain view of its state (the /dev gallery renders each state from it). */
-export function MoveView({ chain, frame, tick, targets, target, onPick, phase, blocked, waitedS, acted, resend, tryHref }: ViewProps) {
+export function MoveView({ chain, frame, tick, targets, target, onPick, phase, blocked, waitedS, acted, resend, tryHref, unreachable = [] }: ViewProps) {
   const busy = phase.at === "sending" || phase.at === "confirming";
   const cond = blocked ? condition(blocked) : null;
   return (
@@ -183,6 +185,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
                   </span>
                   <span className="block text-ink-2">
                     {t.edge} · {ruleName[glyphOf(t.rule, frame)]} acts
+                    {unreachable.includes(t.key) && <span className="text-ink-3"> · out of the reserve&apos;s reach now</span>}
                   </span>
                 </span>
                 <span className="num inline-flex items-center gap-0.5 text-xs text-ink-2">
@@ -322,20 +325,31 @@ export function MovePriceDialog({
   const now = useNow();
   const targets = moveTargets(rules, frame, live.tick);
   const [picked, setPicked] = useState<string | null>(null);
-  const target = targets.find((t) => t.key === picked) ?? targets[0] ?? null;
   const [phase, setPhase] = useState<MovePhase>({ at: "pick" });
 
   const watcher = useQuery({ queryKey: ["watcher-health"], queryFn: indexer.watcher, staleTime: 30_000, retry: 1 });
-  const sim = useQuery({
-    queryKey: ["move-sim", live.chain.id, live.poolId, target?.tick, live.tick],
-    queryFn: () => dryRun(live, target!.tick, address!),
-    enabled: !!target && !!address && phase.at === "pick",
-    retry: 1,
+  // a dry run per target: the reserve can reach some and not others (each direction spends a different token)
+  const sims = useQueries({
+    queries: targets.map((t) => ({
+      queryKey: ["move-sim", live.chain.id, live.poolId, t.tick, live.tick],
+      queryFn: () => dryRun(live, t.tick, address!),
+      enabled: !!address && phase.at === "pick",
+      retry: 1,
+    })),
   });
-  const reaches = sim.data && "reached" in sim.data && target ? fires(target.rule, sim.data.reached) : null;
+  const reachOf = (i: number) => {
+    const d = sims[i]?.data;
+    return d && "reached" in d ? fires(targets[i]!.rule, d.reached) : d ? false : null;
+  };
+  // by default the nearest target the reserve can reach (the nearest of all while the dry runs answer)
+  const firstReachable = targets.findIndex((_, i) => reachOf(i) === true);
+  const target = targets.find((t) => t.key === picked) ?? targets[firstReachable >= 0 ? firstReachable : 0] ?? null;
+  const ti = target ? targets.indexOf(target) : -1;
+  const sim = ti >= 0 ? sims[ti]! : undefined;
+  const reaches = ti >= 0 ? reachOf(ti) : null;
   const mirroring = !!target && stateOf(target.rule) === "mirroring";
   const blocked: ConditionId | null =
-    watcher.data?.state === "in-debt" || watcher.data?.state === "paused" ? "watcher-unhealthy" : mirroring ? "rule-mirroring" : sim.data && "condition" in sim.data ? sim.data.condition : reaches === false ? "price-mover-refilling" : null;
+    watcher.data?.state === "in-debt" || watcher.data?.state === "paused" ? "watcher-unhealthy" : mirroring ? "rule-mirroring" : sim?.data && "condition" in sim.data ? sim.data.condition : reaches === false ? "price-mover-refilling" : null;
 
   // the swap's action: the indexer joins it to its proof by the origin transaction
   const idx = usePositionIndex(live.chain.id, live.tokenId.toString(), phase.at === "watching" || mirroring);
@@ -413,12 +427,13 @@ export function MovePriceDialog({
           acted={acted}
           resend={mine && mirrorAgeS > 60 ? { onResend: () => void resendRule(), busy: resending } : null}
           tryHref={address ? `/account/${address}?open=1` : null}
+          unreachable={targets.filter((_, i) => reachOf(i) === false).map((t) => t.key)}
         />
         <DialogFooter>
           <MoveAction
             phase={phase}
             ready={!!target && !blocked}
-            checking={sim.isLoading}
+            checking={!!sim?.isLoading}
             testWallet={isTestWallet(connector)}
             proofHref={acted ? `${pathname}?action=${acted.id}` : null}
             onMove={move}
