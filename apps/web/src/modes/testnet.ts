@@ -35,6 +35,8 @@ export type ChainConfig = {
   positionManager: Address;
   stateView: Address;
   priceMover: Address;
+  /** Try's funder (TestnetFunder), once deployed: grants test wallets their starting funds */
+  funder?: Address;
   blockscoutApi: string;
   tokens: Token[];
   pools: { id: Hex; key: PoolKey; label: string }[];
@@ -70,6 +72,7 @@ export const testnet = {
       positionManager: book.baseSepolia.positionManager as Address,
       stateView: "0x571291b572ed32ce6751a2cb2486ebee8defb9b4",
       priceMover: book.baseSepolia.priceMover as Address,
+      funder: (book.baseSepolia as { testnetFunder?: string }).testnetFunder as Address | undefined,
       blockscoutApi: "https://base-sepolia.blockscout.com/api/v2",
       tokens: [
         { address: book.baseSepolia.usdc as Address, symbol: "USDC", name: "USD Coin", decimals: 6, logo: usdcLogo, stable: true },
@@ -92,6 +95,7 @@ export const testnet = {
       positionManager: book.unichainSepolia.positionManager as Address,
       stateView: "0xc199f1072a74d4e905aba1a84d9a45e2546b6222",
       priceMover: book.unichainSepolia.priceMover as Address,
+      funder: (book.unichainSepolia as { testnetFunder?: string }).testnetFunder as Address | undefined,
       blockscoutApi: "https://unichain-sepolia.blockscout.com/api/v2",
       tokens: [
         { address: book.unichainSepolia.usdc as Address, symbol: "USDC", name: "USD Coin", decimals: 6, logo: usdcLogo, stable: true },

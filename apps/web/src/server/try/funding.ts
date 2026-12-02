@@ -1,0 +1,186 @@
+// Granting a test wallet its funds: read what it holds on each chain, reserve a grant for every line below its
+// threshold (within the day's limits), and let one worker per chain send the queued grants in batches through
+// TestnetFunder with the operator key. Server only.
+import { type Address, type Hex, createPublicClient, createWalletClient, erc20Abi, http, parseAbi } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { baseSepolia, unichainSepolia } from "viem/chains";
+import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { type ChainConfig, chainList } from "@/modes/testnet";
+import { TRY_GRANT, TRY_LIMITS } from "@/modes/try";
+import { ledger } from "./db";
+
+const funderAbi = parseAbi([
+  "function fund((address wallet, uint128 eth, uint128 weth, uint128 usdc, uint128 budget)[] grants) payable",
+  "function reserve() view returns (uint256 eth, uint256 wethBal, uint256 usdcBal)",
+]);
+
+const viemChain = (c: ChainConfig) => (c.id === unichainSepolia.id ? unichainSepolia : baseSepolia);
+const reader = (c: ChainConfig) => createPublicClient({ chain: viemChain(c), transport: http(c.rpc) });
+
+export type ChainGrant = {
+  chainId: number;
+  /** queued · sent · done · failed: a grant · limit: today's top-ups used · funded: nothing needed · down: no funder */
+  status: "queued" | "sent" | "done" | "failed" | "limit" | "funded" | "down";
+  tx?: string | null;
+  error?: string | null;
+};
+
+export type FundingResult =
+  | { ok: true; chains: ChainGrant[] }
+  | { ok: false; condition: "try-ip-limit" | "faucet-down" | "funding-check-failed" };
+
+/** What each line needs to reach its grant again, if it fell below its threshold. */
+async function needs(c: ChainConfig, wallet: Address) {
+  const r = reader(c);
+  const weth = c.tokens.find((t) => t.symbol === "WETH")!.address;
+  const usdc = c.tokens.find((t) => t.symbol === "USDC")!.address;
+  const [eth, wethBal, usdcBal, budget] = await Promise.all([
+    r.getBalance({ address: wallet }),
+    r.readContract({ address: weth, abi: erc20Abi, functionName: "balanceOf", args: [wallet] }),
+    r.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [wallet] }),
+    r.readContract({ address: c.executor, abi: executorAbi, functionName: "budget", args: [wallet] }) as Promise<bigint>,
+  ]);
+  const top = (have: bigint, line: { grant: bigint; below: bigint }) => (have < line.below ? line.grant - have : 0n);
+  return {
+    eth: top(eth, TRY_GRANT.eth),
+    weth: top(wethBal, TRY_GRANT.weth),
+    usdc: top(usdcBal, TRY_GRANT.usdc),
+    budget: top(budget, TRY_GRANT.budget),
+  };
+}
+
+/** Reserve today's grants for a test wallet (idempotent: a grant still on its way is returned, not doubled). */
+export async function requestFunding(wallet: Address, ip: string): Promise<FundingResult> {
+  const sql = await ledger();
+  const operator = process.env.TRY_OPERATOR_KEY;
+  if (!sql || !operator) return { ok: false, condition: "faucet-down" };
+  const address = wallet.toLowerCase();
+  const chains = chainList.filter((c) => c.funder);
+  if (!chains.length) return { ok: false, condition: "faucet-down" };
+  // balances first, outside the transaction (RPC calls don't belong inside a lock)
+  const need = await Promise.all(chains.map((c) => needs(c, wallet).catch(() => null)));
+
+  const result = await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${address}))`;
+    const [known] = await tx`select 1 from try_ledger.wallets where address = ${address}`;
+    if (!known) {
+      const [{ n }] = await tx`select count(*)::int as n from try_ledger.wallets
+        where ip = ${ip} and day = (now() at time zone 'utc')::date`;
+      if (n >= TRY_LIMITS.walletsPerIpPerDay) return { ok: false as const, condition: "try-ip-limit" as const };
+      await tx`insert into try_ledger.wallets (address, ip) values (${address}, ${ip})`;
+    }
+    const out: ChainGrant[] = [];
+    for (let i = 0; i < chains.length; i++) {
+      const c = chains[i]!;
+      const n = need[i];
+      if (!n) {
+        out.push({ chainId: c.id, status: "down" });
+        continue;
+      }
+      const [pending] = await tx`select status, tx from try_ledger.grants
+        where address = ${address} and chain_id = ${c.id} and status in ('queued', 'sent')
+        order by id desc limit 1`;
+      if (pending) {
+        out.push({ chainId: c.id, status: pending.status, tx: pending.tx });
+        continue;
+      }
+      if (n.eth + n.weth + n.usdc + n.budget === 0n) {
+        out.push({ chainId: c.id, status: "funded" });
+        continue;
+      }
+      const [{ used }] = await tx`select count(*)::int as used from try_ledger.grants
+        where address = ${address} and chain_id = ${c.id} and status <> 'failed'
+          and day = (now() at time zone 'utc')::date`;
+      if (used >= TRY_LIMITS.topUpsPerDay) {
+        out.push({ chainId: c.id, status: "limit" });
+        continue;
+      }
+      await tx`insert into try_ledger.grants (address, chain_id, eth, weth, usdc, budget)
+        values (${address}, ${c.id}, ${n.eth.toString()}, ${n.weth.toString()}, ${n.usdc.toString()}, ${n.budget.toString()})`;
+      out.push({ chainId: c.id, status: "queued" });
+    }
+    return { ok: true as const, chains: out };
+  });
+  if (result.ok) for (const g of result.chains) if (g.status === "queued") kick(g.chainId);
+  return result;
+}
+
+/** The latest grant per chain for a wallet (the checklist polls this). */
+export async function fundingStatus(wallet: Address): Promise<ChainGrant[]> {
+  const sql = await ledger();
+  if (!sql) return chainList.map((c) => ({ chainId: c.id, status: "down" as const }));
+  const rows = await sql`select distinct on (chain_id) chain_id, status, tx, error from try_ledger.grants
+    where address = ${wallet.toLowerCase()} order by chain_id, id desc`;
+  return rows.map((r) => ({ chainId: r.chain_id as number, status: r.status, tx: r.tx, error: r.error }));
+}
+
+// ---------------------------------------------------------------- one worker per chain
+
+const running = new Set<number>();
+
+function kick(chainId: number) {
+  if (running.has(chainId)) return;
+  running.add(chainId);
+  void work(chainId)
+    .catch(() => {})
+    .finally(() => running.delete(chainId));
+}
+
+/** Sends the chain's queued grants in batches. One process, one worker per chain: the operator's nonce never races. */
+async function work(chainId: number) {
+  const sql = await ledger();
+  const key = process.env.TRY_OPERATOR_KEY as Hex | undefined;
+  const c = chainList.find((x) => x.id === chainId);
+  if (!sql || !key || !c?.funder) return;
+  const wallet = createWalletClient({ account: privateKeyToAccount(key), chain: viemChain(c), transport: http(c.rpc) });
+  const r = reader(c);
+  for (;;) {
+    const rows = await sql`select id, address, eth, weth, usdc, budget from try_ledger.grants
+      where chain_id = ${chainId} and status = 'queued' order by id limit ${TRY_LIMITS.batch}`;
+    if (!rows.length) return;
+    const ids = rows.map((x) => x.id as string);
+    let hash: Hex;
+    try {
+      hash = await wallet.writeContract({
+        address: c.funder,
+        abi: funderAbi,
+        functionName: "fund",
+        args: [
+          rows.map((x) => ({
+            wallet: x.address as Address,
+            eth: BigInt(x.eth),
+            weth: BigInt(x.weth),
+            usdc: BigInt(x.usdc),
+            budget: BigInt(x.budget),
+          })),
+        ],
+      });
+    } catch (e) {
+      const why = e instanceof Error ? e.message.slice(0, 300) : "send failed";
+      await sql`update try_ledger.grants set status = 'failed', error = ${why}, updated_at = now() where id in ${sql(ids)}`;
+      continue;
+    }
+    // the hash is stored before anything waits on it, so a restart can reconcile instead of resending
+    await sql`update try_ledger.grants set status = 'sent', tx = ${hash}, updated_at = now() where id in ${sql(ids)}`;
+    try {
+      const receipt = await r.waitForTransactionReceipt({ hash, timeout: 120_000 });
+      const status = receipt.status === "success" ? "done" : "failed";
+      await sql`update try_ledger.grants set status = ${status}, updated_at = now() where id in ${sql(ids)}`;
+    } catch {
+      // no receipt yet: left as sent; the status route shows it and a later visit reconciles it
+      return;
+    }
+  }
+}
+
+/** The funder's reserve per chain, for Status's "days left" and `try-reserve-empty`. */
+export async function reserves() {
+  return Promise.all(
+    chainList
+      .filter((c) => c.funder)
+      .map(async (c) => {
+        const [eth, weth, usdc] = await reader(c).readContract({ address: c.funder!, abi: funderAbi, functionName: "reserve" });
+        return { chainId: c.id, eth, weth, usdc };
+      }),
+  );
+}
