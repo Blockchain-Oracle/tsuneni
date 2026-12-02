@@ -34,7 +34,7 @@ import { type Phase, SavedView, SignStep, signLabel } from "./sign-step";
 import { priceAt, tickCondition } from "@/lib/price";
 
 const KINDS: { kind: Kind; glyph: GlyphKind; name: string; line: string }[] = [
-  { kind: "keep", glyph: "keep", name: "Keep in range", line: "Re-opens your range right beside the price when it leaves, with no swap" },
+  { kind: "keep", glyph: "keep", name: "Keep in range", line: "Re-centres your range on the price when it leaves, with a small swap" },
   { kind: "exit", glyph: "exit-falls", name: "Exit", line: "Closes the position at a price: stop-loss, take-profit or whichever first" },
   { kind: "trailing", glyph: "trailing", name: "Trailing exit", line: "Closes when the price turns from its best by a set amount" },
   { kind: "fees", glyph: "fees", name: "Fees", line: "Collects or compounds your fees on a schedule" },
@@ -272,10 +272,13 @@ export function AddRuleDialog({
                 <Field>
                   <FieldLabel>When the price leaves your range</FieldLabel>
                   <ToggleGroup type="single" variant="outline" value={draft.centred ? "centred" : "swapfree"} onValueChange={(x) => x && set("centred", x === "centred")} className="w-full">
-                    <ToggleGroupItem value="swapfree" className="flex-1 text-xs">New range beside the price, no swap</ToggleGroupItem>
                     <ToggleGroupItem value="centred" className="flex-1 text-xs">Centred on the price, with a swap</ToggleGroupItem>
+                    <ToggleGroupItem value="swapfree" className="flex-1 text-xs">Beside the price, no swap</ToggleGroupItem>
                   </ToggleGroup>
-                  <FieldDescription>Same width as now ({fmtPrice(v.low!)}–{fmtPrice(v.high!)}). No swap means no slippage, one token until the price comes back.</FieldDescription>
+                  <FieldDescription>
+                    Same width as now ({fmtPrice(v.low!)}–{fmtPrice(v.high!)}).{" "}
+                    {draft.centred ? "It stays in range and keeps earning fees; each re-range pays one swap within your slippage." : "No swap and no slippage, but the position waits out of range, in one token, until the price comes back."}
+                  </FieldDescription>
                 </Field>
                 <Field data-invalid={!!err("bufferPct") || undefined}>
                   <FieldLabel htmlFor="buffer">Act only once the price is this far past an edge (%)</FieldLabel>

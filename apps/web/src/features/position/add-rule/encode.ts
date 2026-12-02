@@ -35,7 +35,7 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
   return {
     kind,
     bufferPct: "0",
-    centred: false,
+    centred: true, // Abu, 2026-12-02: stay in range by default; the swap-free range is one toggle away
     feesToWallet: false,
     exitMode: "falls",
     fallsTo: p ? seedPrice(p * 0.95) : "",
