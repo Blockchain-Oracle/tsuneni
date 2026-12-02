@@ -56,9 +56,25 @@ export const WatcherV2Abi = parseAbi([
   "event TimedOut(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 attempts)",
 ]);
 
-/** Uniswap v4 PoolManager `Swap` (v4-core IPoolManager). */
+/** Uniswap v4 PoolManager `Swap` and `ModifyLiquidity` (v4-core IPoolManager). A position's salt is its token id. */
 export const PoolManagerAbi = parseAbi([
   "event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)",
+  "event ModifyLiquidity(bytes32 indexed id, address indexed sender, int24 tickLower, int24 tickUpper, int256 liquidityDelta, bytes32 salt)",
+]);
+
+/** Uniswap v4 StateView (v4-periphery lens): the pool's price at a block. */
+export const StateViewAbi = parseAbi([
+  "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
+]);
+
+/**
+ * A callback transaction: Reactive's operator calls the CallbackProxy's `deliverCallback(version, config)`, where
+ * config = abi.encode(CallbackConfiguration_V_1_0 { chainId, recipient, gasLimit, payload }) and payload is our
+ * Executor's `execute(…)` (reactive-lib-omni ISystemContract; system-smart-contracts omni/CallbackProxy.sol).
+ */
+export const CallbackDeliveryAbi = parseAbi([
+  "function deliverCallback(uint8 version_, bytes config_)",
+  "function execute(address rvmId, uint64 requestId, uint256 ruleId, uint32 version, uint256 tokenId, int24 triggerTick, int24 actionTick, int24 bestTick)",
 ]);
 
 /** Reactive's system contract: each reactive transaction calls `trigger(contract, origin log)`. */

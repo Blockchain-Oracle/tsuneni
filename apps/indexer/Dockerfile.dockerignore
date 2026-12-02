@@ -3,6 +3,9 @@
 !package.json
 !pnpm-workspace.yaml
 !pnpm-lock.yaml
+!packages/shared/package.json
+!packages/shared/src
+!packages/shared/addresses
 !packages/shared/latency/testnet-baseline.json
 !apps/indexer
 apps/indexer/node_modules

@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { db } from "ponder:api";
 import schema from "ponder:schema";
 import { Hono } from "hono";
-import { and, client, eq, isNotNull } from "ponder";
-import { explorers } from "../deployments";
+import { and, asc, client, desc, eq, gte, inArray, isNotNull, or } from "ponder";
+import { SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
 
 const app = new Hono();
 
@@ -101,6 +101,216 @@ app.get("/summary", async (c) => {
     200,
     { "content-type": "application/json" },
   );
+});
+
+// ---------------------------------------------------------------- the app's reads (one call per place)
+
+const isAddress = (a: string) => /^0x[0-9a-fA-F]{40}$/.test(a);
+
+/** Actions with their proof joined (reactive ones), newest first. */
+async function withProofs(rows: (typeof schema.action.$inferSelect)[]) {
+  const keys = rows.map((a) => a.proofKey).filter((k): k is string => !!k);
+  const proofs = keys.length ? await db.select().from(schema.proof).where(inArray(schema.proof.id, keys)) : [];
+  const byKey = new Map(proofs.map((p) => [p.id, p]));
+  return rows
+    .sort((a, b) => Number(b.callbackTimeMs ?? 0n) - Number(a.callbackTimeMs ?? 0n))
+    .map((a) => ({ ...a, proof: a.proofKey ? (byKey.get(a.proofKey) ?? null) : null }));
+}
+
+/** Home: an address's rules, the positions they act on, recent actions with proof, budgets and moves. */
+app.get("/account/:address", async (c) => {
+  const address = c.req.param("address").toLowerCase() as `0x${string}`;
+  if (!isAddress(address)) return c.json({ error: "not an address" }, 400);
+  const rules = await db.select().from(schema.rule).where(eq(schema.rule.owner, address));
+  const positions = await db.select().from(schema.position).where(eq(schema.position.owner, address));
+  const actions = await db
+    .select()
+    .from(schema.action)
+    .where(eq(schema.action.owner, address))
+    .orderBy(desc(schema.action.callbackBlock))
+    .limit(40);
+  const budgets = await db.select().from(schema.budget).where(eq(schema.budget.user, address));
+  const moves = await db.select().from(schema.move).where(eq(schema.move.owner, address));
+  const mirrors = rules.length
+    ? await db.select().from(schema.mirror).where(inArray(schema.mirror.id, rules.map((r) => r.id)))
+    : [];
+  return c.body(
+    json({ address, rules, mirrors, positions, actions: await withProofs(actions), budgets, moves }),
+    200,
+    { "content-type": "application/json", "cache-control": "no-store" },
+  );
+});
+
+/** Position home: the position, its lineage both ways, every rule and action across the lineage, and its cash flows. */
+app.get("/position/:chainId/:tokenId", async (c) => {
+  const chainId = Number(c.req.param("chainId"));
+  let tokenId: bigint;
+  try {
+    tokenId = BigInt(c.req.param("tokenId"));
+  } catch {
+    return c.json({ error: "not a token id" }, 400);
+  }
+  const at = (id: bigint) =>
+    db
+      .select()
+      .from(schema.position)
+      .where(and(eq(schema.position.chainId, chainId), eq(schema.position.tokenId, id)))
+      .then((r) => r[0]);
+  const here = await at(tokenId);
+  // walk back to the first position this one came from, then forward to the newest
+  const lineage: (typeof schema.position.$inferSelect)[] = here ? [here] : [];
+  for (let id = tokenId, guard = 0; guard < 50; guard++) {
+    const prev = (
+      await db
+        .select()
+        .from(schema.position)
+        .where(and(eq(schema.position.chainId, chainId), eq(schema.position.replacedBy, id)))
+    )[0];
+    if (!prev) break;
+    lineage.unshift(prev);
+    id = prev.tokenId;
+  }
+  for (let p = here, guard = 0; p?.replacedBy != null && guard < 50; guard++) {
+    p = await at(p.replacedBy);
+    if (p) lineage.push(p);
+  }
+  const ids = lineage.length ? lineage.map((p) => p.tokenId) : [tokenId];
+  const rules = await db
+    .select()
+    .from(schema.rule)
+    .where(and(eq(schema.rule.chainId, chainId), inArray(schema.rule.tokenId, ids)));
+  const ruleKeys = rules.map((r) => r.id);
+  const actions = await db
+    .select()
+    .from(schema.action)
+    .where(
+      and(
+        eq(schema.action.chainId, chainId),
+        ruleKeys.length
+          ? or(inArray(schema.action.tokenId, ids), inArray(schema.action.ruleKey, ruleKeys))
+          : inArray(schema.action.tokenId, ids),
+      ),
+    );
+  const cashFlows = await db
+    .select()
+    .from(schema.cashFlow)
+    .where(and(eq(schema.cashFlow.chainId, chainId), inArray(schema.cashFlow.tokenId, ids)))
+    .orderBy(asc(schema.cashFlow.block));
+  const mirrors = ruleKeys.length ? await db.select().from(schema.mirror).where(inArray(schema.mirror.id, ruleKeys)) : [];
+  return c.body(
+    json({ chainId, tokenId, position: here ?? null, lineage, rules, mirrors, actions: await withProofs(actions), cashFlows }),
+    200,
+    { "content-type": "application/json", "cache-control": "no-store" },
+  );
+});
+
+/** One action (any kind) with its proof, rule and the positions before and after: the proof sheet. */
+app.get("/action/:id", async (c) => {
+  const id = c.req.param("id").toLowerCase();
+  const a = (await db.select().from(schema.action).where(eq(schema.action.id, id)))[0];
+  if (!a) return c.json({ error: "not indexed" }, 404);
+  const [joined] = await withProofs([a]);
+  const r = a.ruleKey ? (await db.select().from(schema.rule).where(eq(schema.rule.id, a.ruleKey)))[0] : undefined;
+  const positionAt = (tokenId: bigint | null) =>
+    tokenId
+      ? db
+          .select()
+          .from(schema.position)
+          .where(and(eq(schema.position.chainId, a.chainId), eq(schema.position.tokenId, tokenId)))
+          .then((x) => x[0] ?? null)
+      : null;
+  const before = await positionAt(a.fromTokenId ?? a.tokenId);
+  const after = a.newTokenId ? await positionAt(a.newTokenId) : null;
+  // a cross-chain Move's two ends: the action that sent it, or the arrival on the other chain
+  const move =
+    (await db
+      .select()
+      .from(schema.move)
+      .where(or(eq(schema.move.arrivedTx, a.callbackTx), eq(schema.move.sentTx, a.callbackTx)))
+      .then((x) => x[0])) ?? null;
+  return c.body(json({ action: joined, rule: r ?? null, before, after, move }), 200, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
+});
+
+/**
+ * Deposits and withdrawals per position, each across its whole lineage (the positions it was re-ranged or moved
+ * from), for the PnL column on Home: `/flows/84532?ids=1,2,3` → { "1": CashFlow[], … }.
+ */
+app.get("/flows/:chainId", async (c) => {
+  const chainId = Number(c.req.param("chainId"));
+  const ids = (c.req.query("ids") ?? "")
+    .split(",")
+    .filter((x) => /^\d+$/.test(x))
+    .slice(0, 100)
+    .map(BigInt);
+  const out: Record<string, (typeof schema.cashFlow.$inferSelect)[]> = {};
+  for (const id of ids) {
+    const lineage = [id];
+    for (let cur = id, guard = 0; guard < 50; guard++) {
+      const prev = (
+        await db
+          .select({ tokenId: schema.position.tokenId })
+          .from(schema.position)
+          .where(and(eq(schema.position.chainId, chainId), eq(schema.position.replacedBy, cur)))
+      )[0];
+      if (!prev) break;
+      lineage.push(prev.tokenId);
+      cur = prev.tokenId;
+    }
+    out[id.toString()] = await db
+      .select()
+      .from(schema.cashFlow)
+      .where(and(eq(schema.cashFlow.chainId, chainId), inArray(schema.cashFlow.tokenId, lineage)))
+      .orderBy(asc(schema.cashFlow.block));
+  }
+  return c.body(json(out), 200, { "content-type": "application/json", "cache-control": "max-age=10" });
+});
+
+/**
+ * The current Watcher's health on Lasna for the app's footer: its lREACT balance, any debt to Reactive's system
+ * contract (debt stops its reactions), and its latest mirror. Read once a minute for everyone, so visitors never call
+ * Reactive's RPC themselves (it has blocked bursts).
+ */
+let watcherCache: { at: number; body: unknown } | null = null;
+app.get("/watcher", async (c) => {
+  if (watcherCache && Date.now() - watcherCache.at < 60_000) return c.body(json(watcherCache.body), 200, { "content-type": "application/json" });
+  const watcher = deployments.watchers.v2[deployments.watchers.v2.length - 1]!;
+  const rpc = process.env.PONDER_RPC_URL_5318007 ?? "https://lasna-rpc.rnk.dev";
+  const call = async (method: string, params: unknown[]) => {
+    const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    const j = (await r.json()) as { result?: string; error?: unknown };
+    if (!j.result) throw new Error("rpc");
+    return BigInt(j.result);
+  };
+  try {
+    const debtData = `0x9b6c56ec${watcher.slice(2).padStart(64, "0")}`; // debt(address)
+    const [balance, debt] = await Promise.all([
+      call("eth_getBalance", [watcher, "latest"]),
+      call("eth_call", [{ to: SYSTEM_CONTRACT, data: debtData }, "latest"]),
+    ]);
+    const last = (await db.select().from(schema.mirror).where(eq(schema.mirror.watcher, watcher)).orderBy(desc(schema.mirror.block)).limit(1))[0];
+    const body = { watcher, balance, debt, state: debt > 0n ? "in-debt" : "active", lastMirrorBlock: last?.block ?? null, readAt: Date.now() };
+    watcherCache = { at: Date.now(), body };
+    return c.body(json(body), 200, { "content-type": "application/json" });
+  } catch {
+    return c.json({ watcher, state: "unknown" }, 200);
+  }
+});
+
+/** A pool's price history from its indexed swaps (our pools only), oldest first. */
+app.get("/pool/:chainId/:poolId/prices", async (c) => {
+  const chainId = Number(c.req.param("chainId"));
+  const poolId = c.req.param("poolId").toLowerCase() as `0x${string}`;
+  const since = BigInt(c.req.query("since") ?? "0");
+  const rows = await db
+    .select({ time: schema.poolPrice.time, tick: schema.poolPrice.tick, block: schema.poolPrice.block })
+    .from(schema.poolPrice)
+    .where(and(eq(schema.poolPrice.chainId, chainId), eq(schema.poolPrice.poolId, poolId), gte(schema.poolPrice.time, since)))
+    .orderBy(asc(schema.poolPrice.block))
+    .limit(5000);
+  return c.body(json(rows), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
 });
 
 /** JSON with bigints as strings (block numbers, ids and times are bigints in the schema). */

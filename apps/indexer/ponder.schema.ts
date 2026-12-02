@@ -85,6 +85,7 @@ export const action = onchainTable(
     status: t.integer(), // 0 done · 1 skipped · 2 failed
     reason: t.integer(),
     tokenId: t.bigint(),
+    fromTokenId: t.bigint(), // the position a re-range or move came from (its Lineage event)
     newTokenId: t.bigint(),
     returned0: t.bigint(),
     returned1: t.bigint(),
@@ -122,11 +123,37 @@ export const proof = onchainTable(
     callbackBlock: t.bigint(),
     callbackTimeMs: t.bigint(),
     latencyMs: t.bigint(), // callback time − origin time
+    requestTick: t.integer(), // the tick the Watcher saw when it fired (its Requested event)
+    triggerTick: t.integer(), // the trigger pool's tick and the action pool's tick passed to execute(…)
+    actionTick: t.integer(),
     precision: t.text(), // "ms" (both ends on Base) · "s" (an end on a whole-second chain)
     status: t.integer(),
     reason: t.integer(),
   }),
   (p) => ({ timeIdx: index().on(p.callbackBlock) }),
+);
+
+/**
+ * Liquidity added to or taken from a position in our pools (PoolManager ModifyLiquidity, salt = token id), with the
+ * token amounts at that block's price: the deposits and withdrawals that PnL is measured against.
+ */
+export const cashFlow = onchainTable(
+  "cash_flow",
+  (t) => ({
+    id: t.text().primaryKey(), // event id
+    chainId: t.integer().notNull(),
+    tokenId: t.bigint().notNull(),
+    poolId: t.hex().notNull(),
+    sender: t.hex().notNull(),
+    liquidityDelta: t.bigint().notNull(),
+    amount0: t.bigint().notNull(), // + into the pool, − out of it
+    amount1: t.bigint().notNull(),
+    tick: t.integer().notNull(), // the pool's tick at that block
+    tx: t.hex().notNull(),
+    block: t.bigint().notNull(),
+    time: t.bigint().notNull(),
+  }),
+  (c) => ({ positionIdx: index().on(c.chainId, c.tokenId) }),
 );
 
 /** Positions that rules act on, and what replaced them (re-range, Move). */

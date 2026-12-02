@@ -6,7 +6,8 @@ WORKDIR /repo
 RUN npm install --global pnpm@11.24.0
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/indexer/package.json apps/indexer/
-RUN pnpm install --frozen-lockfile --prod --filter @tsuneni/indexer
+COPY packages/shared/package.json packages/shared/
+RUN pnpm install --frozen-lockfile --prod --filter "@tsuneni/indexer..."
 
 FROM node:22.21-alpine
 ENV NODE_ENV=production \
@@ -16,6 +17,11 @@ WORKDIR /repo/apps/indexer
 COPY --from=deps /repo/node_modules /repo/node_modules
 COPY --from=deps /repo/apps/indexer/node_modules ./node_modules
 COPY packages/shared/latency/testnet-baseline.json /repo/packages/shared/latency/
+# @tsuneni/shared (the v4 math) is TypeScript source, loaded by Ponder's own loader like the handlers
+COPY --from=deps /repo/packages/shared/node_modules /repo/packages/shared/node_modules
+COPY packages/shared/package.json /repo/packages/shared/
+COPY packages/shared/src /repo/packages/shared/src
+COPY packages/shared/addresses /repo/packages/shared/addresses
 # Ponder's start runs codegen (rewrites ponder-env.d.ts, writes generated/ and .ponder/), so the app is node's.
 COPY --chown=node:node apps/indexer/package.json apps/indexer/tsconfig.json apps/indexer/ponder-env.d.ts apps/indexer/ponder.config.ts apps/indexer/ponder.schema.ts ./
 COPY --chown=node:node apps/indexer/abis ./abis

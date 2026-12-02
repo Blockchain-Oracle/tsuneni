@@ -4,9 +4,10 @@
 // Chains index independently ("multichain"), so either leg may come first; whichever completes the pair computes the
 // latency. Charges, payouts, swaps and lineage attach to their action by transaction hash.
 import { ponder } from "ponder:registry";
-import { action, budget, mirror, move, pool, poolPrice, position, proof, rule } from "ponder:schema";
-import { type Hex, decodeFunctionData } from "viem";
-import { SystemTriggerAbi } from "../abis/events";
+import { action, budget, cashFlow, mirror, move, pool, poolPrice, position, proof, rule } from "ponder:schema";
+import { amountsForDelta } from "@tsuneni/shared";
+import { type Hex, decodeAbiParameters, decodeFunctionData } from "viem";
+import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
 import { blockTimeMs } from "./blocks";
 import {
   BASE,
@@ -69,7 +70,7 @@ async function upsertAction(
 async function onAck(
   event: {
     args: { requestId: bigint; ruleId: bigint; status: number; reason: number; tokenId: bigint };
-    transaction: { hash: Hex };
+    transaction: { hash: Hex; input: Hex };
     transactionReceipt?: { gasUsed: bigint };
     block: { number: bigint };
     log: { address: Hex };
@@ -99,8 +100,10 @@ async function onAck(
     gasUsed: event.transactionReceipt?.gasUsed,
   });
   if (!pk) return;
+  const ticks = executeTicks(event.transaction.input);
   const callback = {
     ruleId,
+    ...ticks,
     callbackTx: event.transaction.hash,
     callbackBlock: event.block.number,
     callbackTimeMs,
@@ -112,6 +115,23 @@ async function onAck(
     .values({ id: pk, chainId, executor, requestId, ...callback })
     .onConflictDoUpdate(callback);
   await complete(context, pk);
+}
+
+/** The trigger and action ticks the Watcher passed to execute(…), read from the callback transaction's input. */
+function executeTicks(input: Hex) {
+  try {
+    const outer = decodeFunctionData({ abi: CallbackDeliveryAbi, data: input });
+    if (outer.functionName !== "deliverCallback") return {};
+    const [config] = decodeAbiParameters(
+      [{ type: "tuple", components: [{ type: "uint256" }, { type: "address" }, { type: "uint64" }, { type: "bytes" }] }],
+      outer.args[1],
+    );
+    const inner = decodeFunctionData({ abi: CallbackDeliveryAbi, data: config[3] });
+    if (inner.functionName !== "execute") return {};
+    return { triggerTick: inner.args[5], actionTick: inner.args[6] };
+  } catch {
+    return {}; // S01's execute had other arguments; those proofs keep the Watcher's request tick
+  }
 }
 
 ponder.on("ExecutorV1:Ack", ({ event, context }) => onAck(event, context));
@@ -143,6 +163,7 @@ async function onRequested(
   actionChainId: number,
   ruleId: bigint,
   requestId: bigint,
+  tick: number,
 ) {
   const watcher = lower(event.log.address);
   const executor = servedBy[watcher]?.[actionChainId];
@@ -160,6 +181,7 @@ async function onRequested(
           : "other";
   const reactive = {
     ruleId,
+    requestTick: tick,
     watcher,
     reactiveTx: event.transaction.hash,
     reactiveBlock: event.block.number,
@@ -177,10 +199,12 @@ async function onRequested(
 }
 
 ponder.on("WatcherV1:Requested", ({ event, context }) =>
-  onRequested(event, context, v1WatcherChain[lower(event.log.address)] ?? BASE, event.args.ruleId, event.args.requestId),
+  onRequested(
+    event, context, v1WatcherChain[lower(event.log.address)] ?? BASE, event.args.ruleId, event.args.requestId, event.args.tick,
+  ),
 );
 ponder.on("WatcherV2:Requested", ({ event, context }) =>
-  onRequested(event, context, Number(event.args.chainId), event.args.ruleId, event.args.requestId),
+  onRequested(event, context, Number(event.args.chainId), event.args.ruleId, event.args.requestId, event.args.tick),
 );
 
 // ---------------------------------------------------------------- rules and the Watcher's mirror
@@ -328,7 +352,7 @@ ponder.on("WatcherV2:RuleMirrored", ({ event, context }) =>
 for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3"] as const) {
   ponder.on(`${c}:Lineage`, async ({ event, context }) => {
     const chainId = context.chain.id;
-    await upsertAction(context, event, { newTokenId: event.args.newTokenId });
+    await upsertAction(context, event, { fromTokenId: event.args.oldTokenId, newTokenId: event.args.newTokenId });
     const old = `${chainId}-${event.args.oldTokenId}`;
     if (await context.db.find(position, { id: old })) {
       await context.db
@@ -444,6 +468,35 @@ ponder.on("PoolManager:Swap", async ({ event, context }) => {
     poolId: event.args.id,
     tick: event.args.tick,
     sqrtPriceX96: event.args.sqrtPriceX96,
+    tx: event.transaction.hash,
+    block: event.block.number,
+    time: event.block.timestamp,
+  });
+});
+
+/** A position's deposit or withdrawal in one of our pools, valued at that block's price (StateView, end of block). */
+ponder.on("PoolManager:ModifyLiquidity", async ({ event, context }) => {
+  const chainId = context.chain.id;
+  const { id: poolId, sender, tickLower, tickUpper, liquidityDelta, salt } = event.args;
+  if (liquidityDelta === 0n) return; // a fee collection: amounts aren't in the event (the Executor's Returned has them)
+  const [sqrtPriceX96, tick] = await context.client.readContract({
+    abi: StateViewAbi,
+    address: deployments.stateView[chainId]!,
+    functionName: "getSlot0",
+    args: [poolId],
+    blockNumber: event.block.number,
+  });
+  const { amount0, amount1 } = amountsForDelta(tick, sqrtPriceX96, tickLower, tickUpper, liquidityDelta);
+  await context.db.insert(cashFlow).values({
+    id: event.id,
+    chainId,
+    tokenId: BigInt(salt),
+    poolId,
+    sender: lower(sender),
+    liquidityDelta,
+    amount0,
+    amount1,
+    tick,
     tx: event.transaction.hash,
     block: event.block.number,
     time: event.block.timestamp,

@@ -16,3 +16,10 @@ overrides:
   # Ponder 0.18.9 pins these exactly; same-major patches for their advisories (dependency review 2026-12-02)
   "@hono/node-server@<1.19.18": "1.19.19"
   "vite@>=8.3.0 <8.3.8": "8.3.8"
+# Audit highs with no same-major patch (dependency review 2026-12-02, S05): drizzle-orm 0.41.0 (Ponder pins it; the fix
+# 0.45.2 is a 0.x minor), decode-uri-component 0.2.2 (WalletConnect's query-string; the fix 0.5.1 is a 0.x minor;
+# client-side DoS only), @graphql-tools/utils (the fix is 12.x; the indexer mounts no GraphQL route), and
+# serialize-javascript / tmp (only in the Uniswap SDK's hardhat and solc chain, never imported).
+
+# New resolutions wait three days after a release (in minutes), so a hijacked version has time to be caught.
+minimumReleaseAge: 4320

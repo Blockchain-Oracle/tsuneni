@@ -11,12 +11,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tsuneni/shared": "workspace:*",
     "hono": "4.13.23",
     "ponder": "0.18.9",
     "viem": "2.58.8"
   },
   "devDependencies": {
-    "@types/node": "^22",
+    "@types/node": "22.20.7",
     "typescript": "5.9.3"
   },
   "engines": {

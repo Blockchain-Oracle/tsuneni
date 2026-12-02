@@ -74,7 +74,10 @@ export default createConfig({
         baseSepolia: { address: deployments.poolManager[BASE], startBlock: deployments.start[BASE] },
         unichainSepolia: { address: deployments.poolManager[UNI], startBlock: deployments.start[UNI] },
       },
-      filter: { event: "Swap", args: { id: POOLS } },
+      filter: [
+        { event: "Swap", args: { id: POOLS } },
+        { event: "ModifyLiquidity", args: { id: POOLS } },
+      ],
     },
   },
 });

@@ -13,5 +13,11 @@
   },
   "devDependencies": {
     "typescript": "5.9.3"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./abis/executor": "./src/abis/executor.ts",
+    "./addresses/*": "./addresses/*",
+    "./latency/*": "./latency/*"
   }
 }
