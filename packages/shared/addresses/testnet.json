@@ -60,6 +60,25 @@
       "MoveBook": "0x193b94936f815de59e59d9df919572f49acf5585"
     },
     "spokePool": "0x6999526e507Cc3b03b180BbE05E1Ff938259A874",
-    "v3PositionManager": "0xB7F724d6dDDFd008eFf5cc2834edDE5F9eF0d075"
+    "v3PositionManager": "0xB7F724d6dDDFd008eFf5cc2834edDE5F9eF0d075",
+    "testnetFunder": "0x61eC4263De7A7bFED39b48f795f80322D3E205fA",
+    "tryPools": [
+      {
+        "poolId": "0xe4e2e60fb6ea36b2e1b66f84b50ee68423eface045765eca9819e3361f138aa1",
+        "currency0": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+        "currency1": "0x4200000000000000000000000000000000000006",
+        "fee": 2500,
+        "tickSpacing": 50,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "poolId": "0x4a9176e4273760713e04fa1a2175a5c125b13413adfeb8d8b9fa7522d012a525",
+        "currency0": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+        "currency1": "0x4200000000000000000000000000000000000006",
+        "fee": 3500,
+        "tickSpacing": 70,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    ]
   }
 }

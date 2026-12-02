@@ -3,10 +3,11 @@
 import { parseEther, parseUnits } from "viem";
 
 /** Per chain, per test wallet: the first grant, and the level below which a visit tops it up to the grant again. */
+// Sized to what a first position needs: the preset puts in ≈ 0.001 WETH and the USDC to match (≈ 3.2), plus gas.
 export const TRY_GRANT = {
-  eth: { grant: parseEther("0.0005"), below: parseEther("0.0001") }, // its own gas (≈ 150 transactions)
-  weth: { grant: parseEther("0.002"), below: parseEther("0.0005") },
-  usdc: { grant: parseUnits("5", 6), below: parseUnits("1", 6) },
+  eth: { grant: parseEther("0.0003"), below: parseEther("0.0001") }, // its own gas (≈ 100 transactions with L1 fees)
+  weth: { grant: parseEther("0.0012"), below: parseEther("0.0004") },
+  usdc: { grant: parseUnits("4", 6), below: parseUnits("1", 6) },
   budget: { grant: parseEther("0.0002"), below: parseEther("0.00004") }, // ≈ 50 actions, topped up under ≈ 10
 } as const;
 
@@ -17,8 +18,9 @@ export const TRY_LIMITS = {
   walletsPerIpPerDay: 25,
   /** grants sent in one TestnetFunder transaction */
   batch: 10,
-  /** wallets' worth of grants held back for the judge link: public Try stops at this floor (`try-reserve-empty`) */
-  reserveFloorWallets: 10n,
+  /** wallets' worth of grants held back for the judge link: public Try stops at this floor (`try-reserve-empty`).
+   *  Set by TRY_RESERVE_FLOOR on the server (10 once the judge link exists; 0 before it). */
+  reserveFloorWallets: BigInt(process.env.TRY_RESERVE_FLOOR ?? "10"),
 } as const;
 
 /** The faucets a visitor can use themselves when ours can't send (`try-limit`, `try-reserve-empty`, `faucet-down`). */
