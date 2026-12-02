@@ -1,0 +1,68 @@
+// The events each contract generation emits. Older builds stay indexed because their loops are the recorded proof.
+import { parseAbi } from "viem";
+
+/** S01 (Keep in range only). Executor builds 0: `0xb319…840c`, 1: `0xc5ec…43b6` (Base) · `0x3aae…23a0` (Unichain). */
+export const ExecutorV1Abi = parseAbi([
+  // The first S01 build (0xb319…, retired) emitted RuleSaved without buffer and maxPerDay (its Sourcify ABI).
+  "event RuleSaved(uint256 indexed ruleId, address indexed owner, bytes32 indexed poolId, uint32 version, uint8 kind, bool active, uint256 tokenId, int24 tickLower, int24 tickUpper, int24 currentTick, int24 maxDrift)",
+  "event RuleSaved(uint256 indexed ruleId, address indexed owner, bytes32 indexed poolId, uint32 version, uint8 kind, bool active, uint256 tokenId, int24 tickLower, int24 tickUpper, int24 currentTick, int24 maxDrift, int24 buffer, uint16 maxPerDay)",
+  "event Ack(uint64 indexed requestId, uint256 indexed ruleId, uint8 status, uint8 reason, uint256 tokenId, int24 tickLower, int24 tickUpper)",
+  "event Lineage(uint256 indexed ruleId, uint256 indexed oldTokenId, uint256 indexed newTokenId)",
+  "event Returned(uint256 indexed ruleId, address indexed user, uint256 amount0, uint256 amount1)",
+  "event BudgetChanged(address indexed user, uint256 balance, uint256 owed)",
+  "event Charged(address indexed user, uint256 amount, uint256 fromFloat, uint256 balance)",
+]);
+
+const common = [
+  "event Ack(uint64 indexed requestId, uint256 indexed ruleId, uint8 status, uint8 reason, uint256 tokenId)",
+  "event Lineage(uint256 indexed ruleId, uint256 indexed oldTokenId, uint256 indexed newTokenId)",
+  "event Returned(uint256 indexed ruleId, address indexed user, uint256 amount0, uint256 amount1)",
+  "event Swapped(uint256 indexed ruleId, bool zeroForOne, uint256 amountIn, uint256 amountOut)",
+  "event NextActivated(uint256 indexed ruleId, uint256 indexed nextRuleId)",
+  "event BudgetChanged(address indexed user, uint256 balance, uint256 owed)",
+  "event Charged(address indexed user, uint256 amount, uint256 fromFloat, uint256 balance)",
+  "event Kept(address indexed user, address indexed token, uint256 amount)",
+  "event Stopped(uint256 indexed ruleId, uint8 reason)",
+] as const;
+
+/** S02 (the trigger × action engine). `0x221a…4c91` (Base) · `0xa208…69b8` (Unichain). */
+export const ExecutorV2Abi = parseAbi([
+  "struct RuleView { uint32 version; uint8 trigger; uint8 action; uint8 status; uint8 payout; uint8 options; uint16 slippageBps; uint16 maxPerDay; uint32 interval; uint48 lastAt; uint48 expiresAt; int24 lower; int24 upper; int24 below; int24 above; int24 trail; int24 buffer; int24 maxDrift; int24 ref; int24 triggerTick; int24 actionTick; uint256 tokenId; uint256 triggerChainId; bytes32 triggerPool; bytes32 actionPool; uint256 next; address tokenIn; uint128 amount; uint128 limit; uint128 spent; uint128 minFees; }",
+  "event RuleSaved(uint256 indexed ruleId, address indexed owner, bytes32 indexed triggerPool, uint64 seq, RuleView rule)",
+  ...common,
+]);
+
+/** S03 (Move, Rebalance, Across). `0x87c4…0945` and the bot baseline `0x9316…5ee3` (Base) · `0x6811…4672` (Unichain). */
+export const ExecutorV3Abi = parseAbi([
+  "struct RuleView { uint32 version; uint8 trigger; uint8 action; uint8 status; uint8 payout; uint8 options; uint16 slippageBps; uint16 maxPerDay; uint32 interval; uint48 lastAt; uint48 expiresAt; int24 lower; int24 upper; int24 below; int24 above; int24 trail; int24 buffer; int24 maxDrift; int24 ref; int24 triggerTick; int24 actionTick; int24 targetTick; uint256 tokenId; uint256 triggerChainId; bytes32 triggerPool; bytes32 actionPool; uint256 next; address tokenIn; uint128 amount; uint128 limit; uint128 spent; uint128 minFees; uint256 destChainId; bytes32 targetPool; bytes32 moveId; uint16 maxFeeBps; uint16 targetBps; uint16 driftBps; uint128 spent1; }",
+  "event RuleSaved(uint256 indexed ruleId, address indexed owner, bytes32 indexed triggerPool, uint64 seq, RuleView rule)",
+  ...common,
+  "event BridgeSent(uint256 indexed ruleId, bytes32 indexed moveId, uint256 indexed depositId, address token, uint256 amount, uint256 outputAmount, uint256 destChainId, uint32 fillDeadline)",
+  "event Arrived(bytes32 indexed moveId, address indexed owner, address token, uint256 amount, uint256 tokenId, bool opened, uint8 reason)",
+  "event MoveRegistered(bytes32 indexed moveId, address indexed owner, bytes32 pool, uint256 minAmount, uint256[] rules)",
+]);
+
+/** S01 Watchers: one per action chain (the chain is implied by which Watcher it is). */
+export const WatcherV1Abi = parseAbi([
+  "event RuleMirrored(uint256 indexed ruleId, uint32 version, bool active, uint256 tokenId)",
+  "event Requested(uint256 indexed ruleId, uint64 indexed requestId, uint256 tokenId, int24 tick)",
+]);
+
+/** S02+ Watchers: one per mode, serving every action chain. */
+export const WatcherV2Abi = parseAbi([
+  "event RuleMirrored(uint256 indexed chainId, uint256 indexed ruleId, uint32 version, uint8 status, uint256 tokenId)",
+  "event Requested(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint256 tokenId, int24 tick)",
+  "event AckSeen(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 status, uint8 reason, bool late)",
+  "event TimedOut(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 attempts)",
+]);
+
+/** Uniswap v4 PoolManager `Swap` (v4-core IPoolManager). */
+export const PoolManagerAbi = parseAbi([
+  "event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)",
+]);
+
+/** Reactive's system contract: each reactive transaction calls `trigger(contract, origin log)`. */
+export const SystemTriggerAbi = parseAbi([
+  "struct LogRecord { uint256 chainId; address contractAddress; uint256 topic0; uint256 topic1; uint256 topic2; uint256 topic3; bytes data; uint256 blockNumber; uint256 opCode; uint256 blockHash; uint256 txHash; uint256 logIndex; }",
+  "function trigger(address contract_, LogRecord log_)",
+]);

@@ -1,0 +1,204 @@
+// The read model the app and the judges query. Keys always include the Executor (rule ids restart per build).
+import { index, onchainTable } from "ponder";
+
+/** A rule as it stands (the latest RuleSaved), and the version the Watcher has mirrored. */
+export const rule = onchainTable(
+  "rule",
+  (t) => ({
+    id: t.text().primaryKey(), // chainId-executor-ruleId
+    chainId: t.integer().notNull(),
+    executor: t.hex().notNull(),
+    build: t.integer().notNull(), // 1 · 2 · 3
+    ruleId: t.bigint().notNull(),
+    owner: t.hex().notNull(),
+    version: t.integer().notNull(),
+    status: t.integer().notNull(), // 1 active · 2 paused · 3 waiting · 4 completed · 5 deleted · 6 stopped · 7 waiting for arrival
+    trigger: t.integer().notNull(),
+    action: t.integer().notNull(),
+    payout: t.integer(),
+    options: t.integer(),
+    slippageBps: t.integer(),
+    maxPerDay: t.integer(),
+    interval: t.integer(),
+    lastAt: t.bigint(),
+    expiresAt: t.bigint(),
+    lower: t.integer(),
+    upper: t.integer(),
+    below: t.integer(),
+    above: t.integer(),
+    trail: t.integer(),
+    buffer: t.integer(),
+    maxDrift: t.integer(),
+    tokenId: t.bigint(),
+    triggerChainId: t.integer(),
+    triggerPool: t.hex(),
+    actionPool: t.hex(),
+    next: t.bigint(),
+    tokenIn: t.hex(),
+    amount: t.bigint(),
+    limit: t.bigint(),
+    spent: t.bigint(),
+    spent1: t.bigint(),
+    minFees: t.bigint(),
+    destChainId: t.integer(),
+    targetPool: t.hex(),
+    moveId: t.hex(),
+    maxFeeBps: t.integer(),
+    targetBps: t.integer(),
+    driftBps: t.integer(),
+    seq: t.bigint(),
+    mirroredVersion: t.integer(),
+    savedTx: t.hex().notNull(),
+    updatedAt: t.bigint().notNull(),
+  }),
+  (r) => ({ ownerIdx: index().on(r.owner), positionIdx: index().on(r.chainId, r.tokenId) }),
+);
+
+/**
+ * The Watcher's copy of a rule (its latest RuleMirrored on Lasna). Kept apart from `rule` because chains index
+ * independently: the mirror can index before the RuleSaved it copies, and whichever comes second joins the two.
+ */
+export const mirror = onchainTable("mirror", (t) => ({
+  id: t.text().primaryKey(), // rule.id
+  watcher: t.hex().notNull(),
+  version: t.integer().notNull(),
+  status: t.integer().notNull(), // as the Watcher holds it (S01 Watchers: 1 active · 2 paused)
+  tokenId: t.bigint(),
+  tx: t.hex().notNull(),
+  block: t.bigint().notNull(),
+}));
+
+/** One Executor callback or owner-run action: what happened, what it cost, what came back. */
+export const action = onchainTable(
+  "action",
+  (t) => ({
+    id: t.text().primaryKey(), // chainId-callbackTx
+    chainId: t.integer().notNull(),
+    executor: t.hex().notNull(),
+    build: t.integer().notNull(),
+    ruleId: t.bigint(),
+    ruleKey: t.text(), // rule.id
+    owner: t.hex(),
+    requestId: t.bigint(),
+    proofKey: t.text(), // proof.id (Watcher-requested actions only)
+    kind: t.text(), // "reactive" · "owner-run" · "baseline"
+    status: t.integer(), // 0 done · 1 skipped · 2 failed
+    reason: t.integer(),
+    tokenId: t.bigint(),
+    newTokenId: t.bigint(),
+    returned0: t.bigint(),
+    returned1: t.bigint(),
+    zeroForOne: t.boolean(),
+    swappedIn: t.bigint(),
+    swappedOut: t.bigint(),
+    charged: t.bigint(),
+    fromFloat: t.bigint(),
+    callbackTx: t.hex().notNull(),
+    callbackBlock: t.bigint().notNull(),
+    callbackTimeMs: t.bigint(),
+    gasUsed: t.bigint(),
+  }),
+  (a) => ({ ownerIdx: index().on(a.owner), ruleIdx: index().on(a.ruleKey), timeIdx: index().on(a.callbackBlock) }),
+);
+
+/** The three hashes of one Reactive loop and its latency, joined from both sides in whichever order they index. */
+export const proof = onchainTable(
+  "proof",
+  (t) => ({
+    id: t.text().primaryKey(), // actionChainId-executor-requestId
+    chainId: t.integer().notNull(), // the action chain
+    executor: t.hex().notNull(),
+    requestId: t.bigint().notNull(),
+    ruleId: t.bigint(),
+    watcher: t.hex(),
+    reactiveTx: t.hex(),
+    reactiveBlock: t.bigint(),
+    originKind: t.text(), // "swap" · "rule-saved" · "cron" · "other"
+    originChainId: t.integer(),
+    originTx: t.hex(),
+    originBlock: t.bigint(),
+    originTimeMs: t.bigint(),
+    callbackTx: t.hex(),
+    callbackBlock: t.bigint(),
+    callbackTimeMs: t.bigint(),
+    latencyMs: t.bigint(), // callback time − origin time
+    precision: t.text(), // "ms" (both ends on Base) · "s" (an end on a whole-second chain)
+    status: t.integer(),
+    reason: t.integer(),
+  }),
+  (p) => ({ timeIdx: index().on(p.callbackBlock) }),
+);
+
+/** Positions that rules act on, and what replaced them (re-range, Move). */
+export const position = onchainTable("position", (t) => ({
+  id: t.text().primaryKey(), // chainId-tokenId
+  chainId: t.integer().notNull(),
+  tokenId: t.bigint().notNull(),
+  owner: t.hex(),
+  pool: t.hex(),
+  lower: t.integer(),
+  upper: t.integer(),
+  state: t.text().notNull(), // "open" · "replaced" · "closed"
+  replacedBy: t.bigint(),
+  updatedAt: t.bigint().notNull(),
+}));
+
+export const budget = onchainTable("budget", (t) => ({
+  id: t.text().primaryKey(), // chainId-executor-user
+  chainId: t.integer().notNull(),
+  executor: t.hex().notNull(),
+  user: t.hex().notNull(),
+  balance: t.bigint().notNull(),
+  owed: t.bigint().notNull(),
+  updatedAt: t.bigint().notNull(),
+}));
+
+/** A cross-chain Move: bridging on the origin chain, then arrived (opened or not) on the destination. */
+export const move = onchainTable("move", (t) => ({
+  id: t.hex().primaryKey(), // moveId
+  owner: t.hex(),
+  fromChainId: t.integer(),
+  ruleId: t.bigint(),
+  depositId: t.bigint(),
+  token: t.hex(),
+  amount: t.bigint(),
+  outputAmount: t.bigint(),
+  toChainId: t.integer(),
+  fillDeadline: t.bigint(),
+  sentTx: t.hex(),
+  sentTimeMs: t.bigint(),
+  registeredTx: t.hex(),
+  minAmount: t.bigint(),
+  arrivedTx: t.hex(),
+  arrivedTimeMs: t.bigint(),
+  arrivedAmount: t.bigint(),
+  opened: t.boolean(),
+  arrivedReason: t.integer(),
+  newTokenId: t.bigint(),
+  state: t.text().notNull(), // "registered" · "bridging" · "arrived" · "arrived-not-opened"
+}));
+
+export const pool = onchainTable("pool", (t) => ({
+  id: t.text().primaryKey(), // chainId-poolId
+  chainId: t.integer().notNull(),
+  poolId: t.hex().notNull(),
+  tick: t.integer().notNull(),
+  sqrtPriceX96: t.bigint().notNull(),
+  liquidity: t.bigint().notNull(),
+  updatedAt: t.bigint().notNull(),
+}));
+
+export const poolPrice = onchainTable(
+  "pool_price",
+  (t) => ({
+    id: t.text().primaryKey(), // event id
+    chainId: t.integer().notNull(),
+    poolId: t.hex().notNull(),
+    tick: t.integer().notNull(),
+    sqrtPriceX96: t.bigint().notNull(),
+    tx: t.hex().notNull(),
+    block: t.bigint().notNull(),
+    time: t.bigint().notNull(), // seconds
+  }),
+  (p) => ({ poolTimeIdx: index().on(p.chainId, p.poolId, p.block) }),
+);

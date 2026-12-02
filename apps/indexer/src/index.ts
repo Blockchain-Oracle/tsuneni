@@ -1,0 +1,451 @@
+// Indexing functions. Every action's proof is joined from on-chain data only:
+//   the Executor's Ack (callback tx, request id)  ⟷  the Watcher's Requested on Lasna (reactive tx, same request id)
+//   and the reactive tx's own input, `trigger(contract, LogRecord)`, which carries the origin chain, block and tx.
+// Chains index independently ("multichain"), so either leg may come first; whichever completes the pair computes the
+// latency. Charges, payouts, swaps and lineage attach to their action by transaction hash.
+import { ponder } from "ponder:registry";
+import { action, budget, mirror, move, pool, poolPrice, position, proof, rule } from "ponder:schema";
+import { type Hex, decodeFunctionData } from "viem";
+import { SystemTriggerAbi } from "../abis/events";
+import { blockTimeMs } from "./blocks";
+import {
+  BASE,
+  CRON_EMITTER,
+  SYSTEM_CONTRACT,
+  deployments,
+  servedBy,
+  v1WatcherChain,
+} from "./deployments";
+
+type Ctx = Parameters<Parameters<typeof ponder.on>[1]>[0]["context"];
+
+const lower = (a: string) => a.toLowerCase() as Hex;
+const ruleKey = (chainId: number, executor: string, ruleId: bigint) => `${chainId}-${lower(executor)}-${ruleId}`;
+const proofKey = (chainId: number, executor: string, requestId: bigint) => `${chainId}-${lower(executor)}-${requestId}`;
+const actionKey = (chainId: number, tx: string) => `${chainId}-${lower(tx)}`;
+/** Which build (1, 2, 3) an Executor belongs to. */
+function buildOf(executor: string): number {
+  for (const [name, byChain] of Object.entries(deployments.executors)) {
+    if (Object.values(byChain).flat().includes(lower(executor))) return Number(name.slice(1));
+  }
+  return 3;
+}
+
+/** Fills in the latency once both legs of a proof are known. */
+async function complete(context: Ctx, id: string) {
+  const p = await context.db.find(proof, { id });
+  if (!p || p.callbackTimeMs == null || p.originTimeMs == null || p.originKind === "cron") return;
+  await context.db.update(proof, { id }).set({
+    latencyMs: p.callbackTimeMs - p.originTimeMs,
+    precision: p.chainId === BASE && p.originChainId === BASE ? "ms" : "s",
+  });
+}
+
+/** An action row, created or completed by whichever of its events comes first (all from one transaction). */
+async function upsertAction(
+  context: Ctx,
+  event: { transaction: { hash: Hex }; block: { number: bigint }; log: { address: Hex } },
+  values: Partial<typeof action.$inferInsert>,
+) {
+  const chainId = context.chain.id;
+  const executor = lower(event.log.address);
+  await context.db
+    .insert(action)
+    .values({
+      id: actionKey(chainId, event.transaction.hash),
+      chainId,
+      executor,
+      build: buildOf(executor),
+      callbackTx: event.transaction.hash,
+      callbackBlock: event.block.number,
+      kind: "owner-run", // a transaction with no Ack (an owner call, or an Across arrival); an Ack overwrites it
+      ...values,
+    })
+    .onConflictDoUpdate(values);
+}
+
+// ---------------------------------------------------------------- the Executor's acknowledgement (every build)
+
+async function onAck(
+  event: {
+    args: { requestId: bigint; ruleId: bigint; status: number; reason: number; tokenId: bigint };
+    transaction: { hash: Hex };
+    transactionReceipt?: { gasUsed: bigint };
+    block: { number: bigint };
+    log: { address: Hex };
+  },
+  context: Ctx,
+) {
+  const chainId = context.chain.id;
+  const executor = lower(event.log.address);
+  const { requestId, ruleId, status, reason, tokenId } = event.args;
+  const callbackTimeMs = await blockTimeMs(chainId, event.block.number);
+  const kind =
+    executor === deployments.baselineExecutor ? "baseline" : requestId === 0n ? "owner-run" : "reactive";
+  const rk = ruleKey(chainId, executor, ruleId);
+  const r = await context.db.find(rule, { id: rk });
+  const pk = kind === "reactive" ? proofKey(chainId, executor, requestId) : undefined;
+  await upsertAction(context, event, {
+    ruleId,
+    ruleKey: rk,
+    owner: r?.owner,
+    requestId,
+    proofKey: pk,
+    kind,
+    status,
+    reason,
+    tokenId,
+    callbackTimeMs,
+    gasUsed: event.transactionReceipt?.gasUsed,
+  });
+  if (!pk) return;
+  const callback = {
+    ruleId,
+    callbackTx: event.transaction.hash,
+    callbackBlock: event.block.number,
+    callbackTimeMs,
+    status,
+    reason,
+  };
+  await context.db
+    .insert(proof)
+    .values({ id: pk, chainId, executor, requestId, ...callback })
+    .onConflictDoUpdate(callback);
+  await complete(context, pk);
+}
+
+ponder.on("ExecutorV1:Ack", ({ event, context }) => onAck(event, context));
+ponder.on("ExecutorV2:Ack", ({ event, context }) => onAck(event, context));
+ponder.on("ExecutorV3:Ack", ({ event, context }) => onAck(event, context));
+
+// ---------------------------------------------------------------- the Watcher's request on Lasna (every build)
+
+/** The origin a reactive transaction reacted to, read from its input: `trigger(contract, LogRecord)`. */
+function originOf(tx: { to: Hex | null; input: Hex }) {
+  if (!tx.to || lower(tx.to) !== SYSTEM_CONTRACT) return undefined;
+  try {
+    const { args } = decodeFunctionData({ abi: SystemTriggerAbi, data: tx.input });
+    const log = args[1];
+    return {
+      chainId: Number(log.chainId),
+      contract: lower(log.contractAddress),
+      tx: `0x${log.txHash.toString(16).padStart(64, "0")}` as Hex,
+      block: log.blockNumber,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+async function onRequested(
+  event: { transaction: { hash: Hex; to: Hex | null; input: Hex }; block: { number: bigint }; log: { address: Hex } },
+  context: Ctx,
+  actionChainId: number,
+  ruleId: bigint,
+  requestId: bigint,
+) {
+  const watcher = lower(event.log.address);
+  const executor = servedBy[watcher]?.[actionChainId];
+  if (!executor) return;
+  const id = proofKey(actionChainId, executor, requestId);
+  const origin = originOf(event.transaction);
+  const kind = !origin
+    ? "other"
+    : origin.contract === CRON_EMITTER
+      ? "cron"
+      : origin.contract === deployments.poolManager[origin.chainId]
+        ? "swap"
+        : origin.contract === executor
+          ? "rule-saved"
+          : "other";
+  const reactive = {
+    ruleId,
+    watcher,
+    reactiveTx: event.transaction.hash,
+    reactiveBlock: event.block.number,
+    originKind: kind,
+    originChainId: origin?.chainId,
+    originTx: origin?.tx,
+    originBlock: origin?.block,
+    originTimeMs: origin && kind !== "cron" ? await blockTimeMs(origin.chainId, origin.block) : undefined,
+  };
+  await context.db
+    .insert(proof)
+    .values({ id, chainId: actionChainId, executor, requestId, ...reactive })
+    .onConflictDoUpdate(reactive);
+  await complete(context, id);
+}
+
+ponder.on("WatcherV1:Requested", ({ event, context }) =>
+  onRequested(event, context, v1WatcherChain[lower(event.log.address)] ?? BASE, event.args.ruleId, event.args.requestId),
+);
+ponder.on("WatcherV2:Requested", ({ event, context }) =>
+  onRequested(event, context, Number(event.args.chainId), event.args.ruleId, event.args.requestId),
+);
+
+// ---------------------------------------------------------------- rules and the Watcher's mirror
+
+type V1Rule = {
+  ruleId: bigint; owner: Hex; poolId: Hex; version: number; active: boolean; tokenId: bigint; tickLower: number;
+  tickUpper: number; maxDrift: number; buffer?: number; maxPerDay?: number;
+};
+
+async function onRuleSavedV1(
+  event: { args: V1Rule; transaction: { hash: Hex }; block: { timestamp: bigint }; log: { address: Hex } },
+  context: Ctx,
+) {
+  const chainId = context.chain.id;
+  const executor = lower(event.log.address);
+  const a = event.args;
+  const id = ruleKey(chainId, executor, a.ruleId);
+  const values = {
+    mirroredVersion: (await context.db.find(mirror, { id }))?.version ?? null,
+    owner: lower(a.owner),
+    version: a.version,
+    status: a.active ? 1 : 2,
+    trigger: 1,
+    action: 1,
+    tokenId: a.tokenId,
+    lower: a.tickLower,
+    upper: a.tickUpper,
+    maxDrift: a.maxDrift,
+    buffer: a.buffer,
+    maxPerDay: a.maxPerDay,
+    triggerChainId: chainId,
+    triggerPool: a.poolId,
+    actionPool: a.poolId,
+    savedTx: event.transaction.hash,
+    updatedAt: event.block.timestamp,
+  };
+  await context.db
+    .insert(rule)
+    .values({ id, chainId, executor, build: 1, ruleId: a.ruleId, ...values })
+    .onConflictDoUpdate(values);
+  await openPosition(context, chainId, a.tokenId, lower(a.owner), a.poolId, a.tickLower, a.tickUpper, event.block.timestamp);
+}
+
+ponder.on(
+  "ExecutorV1:RuleSaved(uint256 indexed ruleId, address indexed owner, bytes32 indexed poolId, uint32 version, uint8 kind, bool active, uint256 tokenId, int24 tickLower, int24 tickUpper, int24 currentTick, int24 maxDrift)",
+  ({ event, context }) => onRuleSavedV1(event, context),
+);
+ponder.on(
+  "ExecutorV1:RuleSaved(uint256 indexed ruleId, address indexed owner, bytes32 indexed poolId, uint32 version, uint8 kind, bool active, uint256 tokenId, int24 tickLower, int24 tickUpper, int24 currentTick, int24 maxDrift, int24 buffer, uint16 maxPerDay)",
+  ({ event, context }) => onRuleSavedV1(event, context),
+);
+
+type View = {
+  version: number; trigger: number; action: number; status: number; payout: number; options: number; slippageBps: number;
+  maxPerDay: number; interval: number; lastAt: number; expiresAt: number; lower: number; upper: number; below: number;
+  above: number; trail: number; buffer: number; maxDrift: number; tokenId: bigint; triggerChainId: bigint;
+  triggerPool: Hex; actionPool: Hex; next: bigint; tokenIn: Hex; amount: bigint; limit: bigint; spent: bigint;
+  minFees: bigint; destChainId?: bigint; targetPool?: Hex; moveId?: Hex; maxFeeBps?: number; targetBps?: number;
+  driftBps?: number; spent1?: bigint;
+};
+
+async function onRuleSaved(
+  event: {
+    args: { ruleId: bigint; owner: Hex; seq: bigint; rule: View };
+    transaction: { hash: Hex };
+    block: { timestamp: bigint };
+    log: { address: Hex };
+  },
+  context: Ctx,
+  build: number,
+) {
+  const chainId = context.chain.id;
+  const executor = lower(event.log.address);
+  const { ruleId, owner, seq } = event.args;
+  const v = event.args.rule;
+  const id = ruleKey(chainId, executor, ruleId);
+  const existing = await context.db.find(rule, { id });
+  if (existing?.seq != null && existing.seq >= seq) return; // an older event: a newer state is already here
+  const values = {
+    owner: lower(owner), version: v.version, status: v.status, trigger: v.trigger, action: v.action, payout: v.payout,
+    options: v.options, slippageBps: v.slippageBps, maxPerDay: v.maxPerDay, interval: v.interval,
+    lastAt: BigInt(v.lastAt), expiresAt: BigInt(v.expiresAt), lower: v.lower, upper: v.upper, below: v.below,
+    above: v.above, trail: v.trail, buffer: v.buffer, maxDrift: v.maxDrift, tokenId: v.tokenId,
+    triggerChainId: Number(v.triggerChainId), triggerPool: v.triggerPool, actionPool: v.actionPool, next: v.next,
+    tokenIn: v.tokenIn, amount: v.amount, limit: v.limit, spent: v.spent, minFees: v.minFees,
+    destChainId: v.destChainId == null ? undefined : Number(v.destChainId), targetPool: v.targetPool,
+    moveId: v.moveId, maxFeeBps: v.maxFeeBps, targetBps: v.targetBps, driftBps: v.driftBps, spent1: v.spent1,
+    seq, savedTx: event.transaction.hash, updatedAt: event.block.timestamp,
+    mirroredVersion: (await context.db.find(mirror, { id }))?.version ?? null,
+  };
+  await context.db.insert(rule).values({ id, chainId, executor, build, ruleId, ...values }).onConflictDoUpdate(values);
+  if (v.tokenId !== 0n && v.action !== 5 && v.action !== 7) {
+    await openPosition(context, chainId, v.tokenId, lower(owner), v.actionPool, v.lower, v.upper, event.block.timestamp);
+  }
+}
+
+ponder.on("ExecutorV2:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 2));
+ponder.on("ExecutorV3:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 3));
+
+async function openPosition(
+  context: Ctx, chainId: number, tokenId: bigint, owner: Hex, poolId: Hex, lowerTick: number, upperTick: number, at: bigint,
+) {
+  const id = `${chainId}-${tokenId}`;
+  const values = { owner, pool: poolId, lower: lowerTick, upper: upperTick, updatedAt: at };
+  await context.db
+    .insert(position)
+    .values({ id, chainId, tokenId, state: "open", ...values })
+    .onConflictDoUpdate(values);
+}
+
+/** Records the Watcher's copy, then marks the rule if its RuleSaved has already indexed (else RuleSaved joins it). */
+async function onMirrored(
+  context: Ctx,
+  event: { transaction: { hash: Hex }; block: { number: bigint }; log: { address: Hex } },
+  chainId: number,
+  ruleId: bigint,
+  version: number,
+  status: number,
+  tokenId: bigint,
+) {
+  const watcher = lower(event.log.address);
+  const executor = servedBy[watcher]?.[chainId];
+  if (!executor) return;
+  const id = ruleKey(chainId, executor, ruleId);
+  const values = { watcher, version, status, tokenId, tx: event.transaction.hash, block: event.block.number };
+  await context.db.insert(mirror).values({ id, ...values }).onConflictDoUpdate(values);
+  if (await context.db.find(rule, { id })) await context.db.update(rule, { id }).set({ mirroredVersion: version });
+}
+
+ponder.on("WatcherV1:RuleMirrored", ({ event, context }) =>
+  onMirrored(
+    context, event, v1WatcherChain[lower(event.log.address)] ?? BASE, event.args.ruleId, event.args.version,
+    event.args.active ? 1 : 2, event.args.tokenId,
+  ),
+);
+ponder.on("WatcherV2:RuleMirrored", ({ event, context }) =>
+  onMirrored(
+    context, event, Number(event.args.chainId), event.args.ruleId, event.args.version, event.args.status,
+    event.args.tokenId,
+  ),
+);
+
+// ---------------------------------------------------------------- what an action did (same transaction as its Ack)
+
+for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3"] as const) {
+  ponder.on(`${c}:Lineage`, async ({ event, context }) => {
+    const chainId = context.chain.id;
+    await upsertAction(context, event, { newTokenId: event.args.newTokenId });
+    const old = `${chainId}-${event.args.oldTokenId}`;
+    if (await context.db.find(position, { id: old })) {
+      await context.db
+        .update(position, { id: old })
+        .set({ state: "replaced", replacedBy: event.args.newTokenId, updatedAt: event.block.timestamp });
+    }
+  });
+  ponder.on(`${c}:Returned`, ({ event, context }) =>
+    upsertAction(context, event, { returned0: event.args.amount0, returned1: event.args.amount1 }),
+  );
+  ponder.on(`${c}:Charged`, async ({ event, context }) => {
+    await upsertAction(context, event, { charged: event.args.amount, fromFloat: event.args.fromFloat });
+    if (lower(event.args.user) !== "0x0000000000000000000000000000000000000000") {
+      await setBudget(context, event, event.args.user, event.args.balance, undefined);
+    }
+  });
+  ponder.on(`${c}:BudgetChanged`, ({ event, context }) =>
+    setBudget(context, event, event.args.user, event.args.balance, event.args.owed),
+  );
+}
+
+for (const c of ["ExecutorV2", "ExecutorV3"] as const) {
+  ponder.on(`${c}:Swapped`, ({ event, context }) =>
+    upsertAction(context, event, {
+      zeroForOne: event.args.zeroForOne,
+      swappedIn: event.args.amountIn,
+      swappedOut: event.args.amountOut,
+    }),
+  );
+}
+
+async function setBudget(
+  context: Ctx,
+  event: { block: { timestamp: bigint }; log: { address: Hex } },
+  user: Hex,
+  balance: bigint,
+  owed: bigint | undefined,
+) {
+  const chainId = context.chain.id;
+  const executor = lower(event.log.address);
+  const id = `${chainId}-${executor}-${lower(user)}`;
+  const values = { balance, updatedAt: event.block.timestamp, ...(owed === undefined ? {} : { owed }) };
+  await context.db
+    .insert(budget)
+    .values({ id, chainId, executor, user: lower(user), owed: owed ?? 0n, ...values })
+    .onConflictDoUpdate(values);
+}
+
+// ---------------------------------------------------------------- cross-chain Moves
+
+ponder.on("ExecutorV3:MoveRegistered", async ({ event, context }) => {
+  const values = {
+    owner: lower(event.args.owner),
+    toChainId: context.chain.id,
+    registeredTx: event.transaction.hash,
+    minAmount: event.args.minAmount,
+  };
+  await context.db.insert(move).values({ id: event.args.moveId, state: "registered", ...values }).onConflictDoUpdate(values);
+});
+
+ponder.on("ExecutorV3:BridgeSent", async ({ event, context }) => {
+  const values = {
+    fromChainId: context.chain.id,
+    ruleId: event.args.ruleId,
+    depositId: event.args.depositId,
+    token: lower(event.args.token),
+    amount: event.args.amount,
+    outputAmount: event.args.outputAmount,
+    toChainId: Number(event.args.destChainId),
+    fillDeadline: BigInt(event.args.fillDeadline),
+    sentTx: event.transaction.hash,
+    sentTimeMs: await blockTimeMs(context.chain.id, event.block.number),
+  };
+  const existing = await context.db.find(move, { id: event.args.moveId });
+  const state = existing?.state?.startsWith("arrived") ? existing.state : "bridging";
+  await context.db.insert(move).values({ id: event.args.moveId, state, ...values }).onConflictDoUpdate({ ...values, state });
+});
+
+ponder.on("ExecutorV3:Arrived", async ({ event, context }) => {
+  await upsertAction(context, event, { kind: "arrival", owner: lower(event.args.owner), newTokenId: event.args.tokenId });
+  if (event.args.moveId === `0x${"0".repeat(64)}`) return; // an unreadable message: nothing to join
+  const values = {
+    owner: lower(event.args.owner),
+    toChainId: context.chain.id,
+    arrivedTx: event.transaction.hash,
+    arrivedTimeMs: await blockTimeMs(context.chain.id, event.block.number),
+    arrivedAmount: event.args.amount,
+    opened: event.args.opened,
+    arrivedReason: event.args.reason,
+    newTokenId: event.args.opened ? event.args.tokenId : undefined,
+    state: event.args.opened ? "arrived" : "arrived-not-opened",
+  };
+  await context.db.insert(move).values({ id: event.args.moveId, ...values }).onConflictDoUpdate(values);
+});
+
+// ---------------------------------------------------------------- our pools' prices
+
+ponder.on("PoolManager:Swap", async ({ event, context }) => {
+  const chainId = context.chain.id;
+  const values = {
+    tick: event.args.tick,
+    sqrtPriceX96: event.args.sqrtPriceX96,
+    liquidity: event.args.liquidity,
+    updatedAt: event.block.timestamp,
+  };
+  await context.db
+    .insert(pool)
+    .values({ id: `${chainId}-${event.args.id}`, chainId, poolId: event.args.id, ...values })
+    .onConflictDoUpdate(values);
+  await context.db.insert(poolPrice).values({
+    id: event.id,
+    chainId,
+    poolId: event.args.id,
+    tick: event.args.tick,
+    sqrtPriceX96: event.args.sqrtPriceX96,
+    tx: event.transaction.hash,
+    block: event.block.number,
+    time: event.block.timestamp,
+  });
+});

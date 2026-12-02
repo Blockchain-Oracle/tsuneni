@@ -1,0 +1,10 @@
+# The build context is the repo root; send only what the indexer image copies.
+*
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!packages/shared/latency/testnet-baseline.json
+!apps/indexer
+apps/indexer/node_modules
+apps/indexer/.ponder
+apps/indexer/generated

@@ -1,0 +1,25 @@
+{
+  "name": "@tsuneni/indexer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only index of every Tsuneni rule, action (with its three hashes and latency), position, budget and cross-chain move. Never in the execution loop.",
+  "scripts": {
+    "dev": "ponder dev",
+    "start": "ponder start",
+    "codegen": "ponder codegen",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "hono": "4.13.23",
+    "ponder": "0.18.9",
+    "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

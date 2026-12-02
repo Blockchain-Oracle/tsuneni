@@ -13,3 +13,6 @@ allowBuilds:
 # never runs in the app (Uniswap SDK's hardhat/mocha dev chain) or can't move without breaking a peer (zod 3 for abitype).
 overrides:
   "ws@>=8.0.0 <8.23.1": "8.23.1"
+  # Ponder 0.18.9 pins these exactly; same-major patches for their advisories (dependency review 2026-12-02)
+  "@hono/node-server@<1.19.18": "1.19.19"
+  "vite@>=8.3.0 <8.3.8": "8.3.8"
