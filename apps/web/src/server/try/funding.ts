@@ -1,18 +1,16 @@
 // Granting a test wallet its funds: read what it holds on each chain, reserve a grant for every line below its
 // threshold (within the day's limits), and let one worker per chain send the queued grants in batches through
 // TestnetFunder with the operator key. Server only.
-import { type Address, type Hex, createPublicClient, createWalletClient, erc20Abi, http, parseAbi } from "viem";
+import { type Address, type Hex, createPublicClient, createWalletClient, erc20Abi, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia, unichainSepolia } from "viem/chains";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { testnetFunderAbi } from "@tsuneni/shared/abis/testnetFunder";
 import { type ChainConfig, chainList } from "@/modes/testnet";
 import { TRY_GRANT, TRY_LIMITS } from "@/modes/try";
 import { ledger } from "./db";
 
-const funderAbi = parseAbi([
-  "function fund((address wallet, uint128 eth, uint128 weth, uint128 usdc, uint128 budget)[] grants) payable",
-  "function reserve() view returns (uint256 eth, uint256 wethBal, uint256 usdcBal)",
-]);
+const funderAbi = testnetFunderAbi;
 
 const viemChain = (c: ChainConfig) => (c.id === unichainSepolia.id ? unichainSepolia : baseSepolia);
 const reader = (c: ChainConfig) => createPublicClient({ chain: viemChain(c), transport: http(c.rpc) });
