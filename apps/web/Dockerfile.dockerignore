@@ -1,0 +1,12 @@
+# The build context is the repo root; send only what the web image needs.
+*
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!packages/shared
+packages/shared/node_modules
+!apps/web
+apps/web/node_modules
+apps/web/.next
+apps/web/.env*
+apps/web/tsconfig.tsbuildinfo

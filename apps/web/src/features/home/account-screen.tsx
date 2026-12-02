@@ -1,0 +1,458 @@
+"use client";
+
+import { useQueries } from "@tanstack/react-query";
+import { CopyIcon, ExternalLinkIcon, EyeIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { formatEther } from "viem";
+import { useAccount } from "wagmi";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { LiveDot, StatusChip } from "@/components/marks/status-chip";
+import { ChainLogo } from "@/components/marks/token-pair";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ActivityList } from "@/features/activity/activity-list";
+import { chainKeyOf, useAccountIndex, useBudgets, useLivePositions, useOwnedIds, useWallet, valued } from "@/features/data/hooks";
+import { MoneyPanel } from "@/features/home/money-panel";
+import { BudgetDialog } from "@/features/money/budget-dialog";
+import { PositionRow, PositionRowSkeleton, ROW_GRID, ReplacedRow } from "@/features/home/position-row";
+import { pnlOf } from "@/features/position/pnl";
+import type { BudgetLine } from "@/lib/chain";
+import { amount as fmt, quoteValue, shortHash } from "@/lib/format";
+import { indexer, type RuleRow } from "@/lib/indexer";
+import { frameFor } from "@/lib/price";
+import { describe, glyphOf, stateLabel, stateOf, stateRank, stateTone } from "@/lib/rules";
+import { cn } from "@/lib/utils";
+import { chainById, chainList, explorerAddress, testnet } from "@/modes/testnet";
+
+function median(xs: bigint[]) {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => (a < b ? -1 : 1));
+  return s[Math.floor(s.length / 2)]!;
+}
+
+/** "Not seeing a position?": open any position by its id on either chain. */
+function Lookup() {
+  const router = useRouter();
+  const [chain, setChain] = useState<string>(testnet.chains.base.key);
+  const [id, setId] = useState("");
+  const ok = /^\d+$/.test(id.trim());
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) router.push(`/position/${chain}/${id.trim()}`);
+      }}
+    >
+      <span className="text-ink-3">Not seeing a position?</span>
+      <ToggleGroup type="single" size="sm" variant="outline" value={chain} onValueChange={(v) => v && setChain(v)} aria-label="Chain">
+        {chainList.map((c) => (
+          <ToggleGroupItem key={c.key} value={c.key} className="gap-1.5 px-2 text-xs" aria-label={c.name}>
+            <ChainLogo chain={c} size={12} /> {c.name.replace(" Sepolia", "")}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <Input value={id} onChange={(e) => setId(e.target.value)} inputMode="numeric" placeholder="Position id" aria-label="Position id" className="h-7 w-32 font-mono text-xs" />
+      <Button type="submit" size="sm" variant="outline" disabled={!ok}>
+        Open
+      </Button>
+    </form>
+  );
+}
+
+export function AccountScreen({ address }: { address: string }) {
+  const { address: me } = useAccount();
+  const mine = !!me && me.toLowerCase() === address.toLowerCase();
+  const isDemo = address.toLowerCase() === testnet.demoWallet.toLowerCase();
+  const idx = useAccountIndex(address);
+  const owned = useOwnedIds(address);
+  const wallets = useWallet(address);
+  const budgets = useBudgets(address);
+  const [showClosed, setShowClosed] = useState(false);
+  const [chainFilter, setChainFilter] = useState<string>("all");
+  const [settling, setSettling] = useState<BudgetLine | null>(null);
+
+  // positions: what the wallet holds now (Blockscout) plus what our index knows it owns
+  const keys = useMemo(() => {
+    const set = new Map<string, { chainId: number; tokenId: string }>();
+    owned.forEach((q, i) => {
+      const chain = chainList[i]!;
+      q.data?.forEach((id) => set.set(`${chain.id}-${id}`, { chainId: chain.id, tokenId: id.toString() }));
+    });
+    idx.data?.positions
+      .filter((p) => p.state === "open")
+      .forEach((p) => set.set(`${p.chainId}-${p.tokenId}`, { chainId: p.chainId, tokenId: p.tokenId }));
+    return [...set.values()];
+  }, [owned, idx.data]);
+  const lives = useLivePositions(keys);
+  const rows = lives
+    .map((q) => q.data)
+    .filter((l): l is NonNullable<typeof l> => !!l && !!l.owner && l.owner.toLowerCase() === address.toLowerCase())
+    .map(valued);
+  const open = rows
+    .filter((v) => v.live.liquidity > 0n)
+    .sort((a, b) => Number(!!b.frame) - Number(!!a.frame) || Number(a.inRange) - Number(b.inRange) || (b.value ?? 0) - (a.value ?? 0));
+  const shown = open.filter((v) => chainFilter === "all" || v.live.chain.key === chainFilter);
+  const emptied = rows.filter((v) => v.live.liquidity === 0n);
+  const replaced = (idx.data?.positions ?? []).filter((p) => p.state === "replaced" && p.replacedBy);
+  const lookupFailed = owned.some((q) => q.isError);
+  // positions whose live read failed (an RPC down or rate-limited): named by chain, never silently missing
+  const unreadable = chainList
+    .map((c) => ({ chain: c, n: lives.filter((q, i) => q.isError && !q.data && keys[i]?.chainId === c.id).length }))
+    .filter((x) => x.n > 0);
+  const positionsLoading = owned.some((q) => q.isLoading) || lives.some((q) => q.isLoading) || idx.isLoading;
+
+  // PnL per row: deposits and withdrawals across each position's lineage
+  const flows = useQueries({
+    queries: chainList.map((c) => {
+      const ids = open.filter((v) => v.live.chain.id === c.id && v.frame).map((v) => v.live.tokenId.toString());
+      return { queryKey: ["flows", c.id, ids.join(",")], queryFn: () => indexer.flows(c.id, ids), enabled: ids.length > 0, staleTime: 30_000 };
+    }),
+  });
+  const pnlFor = (v: (typeof open)[number]) => {
+    const i = chainList.findIndex((c) => c.id === v.live.chain.id);
+    const f = flows[i]?.data?.[v.live.tokenId.toString()];
+    return f && v.frame && v.value != null && v.fees != null ? pnlOf(f, v.frame, v.value, v.fees) : null;
+  };
+
+  // the index down with nothing cached: rules, activity and PnL are unknown, never "none"
+  const indexDown = !idx.data && (idx.isError || idx.failureCount > 0);
+  const rules = (idx.data?.rules ?? []).filter((r) => stateOf(r) !== "deleted");
+  const liveRules = rules.filter((r) => ["watching", "mirroring", "waiting", "arrival"].includes(stateOf(r)));
+  const stopped = rules.filter((r) => stateOf(r) === "stopped");
+  const rulesFor = (chainId: number, tokenId: bigint) =>
+    rules.filter((r) => r.chainId === chainId && r.tokenId === tokenId.toString() && r.executor.toLowerCase() === chainById(chainId)?.executor.toLowerCase());
+  const priced = open.filter((v) => v.value != null);
+  const unpriced = open.length - priced.length;
+  const value = priced.reduce((s, v) => s + (v.value ?? 0), 0);
+  const fees = priced.reduce((s, v) => s + (v.fees ?? 0), 0);
+  const outOfRange = open.filter((v) => v.frame && !v.inRange);
+  const unguarded = indexDown ? [] : outOfRange.filter((v) => !rulesFor(v.live.chain.id, v.live.tokenId).some((r) => stateOf(r) === "watching"));
+  const owing = budgets.flatMap((q) => q.data ?? []).filter((b) => b.owed > 0n);
+  const actions = idx.data?.actions ?? [];
+  const perAction = Object.fromEntries(
+    chainList.map((c) => [c.id, median(actions.filter((a) => a.chainId === c.id && a.charged && a.charged !== "0").map((a) => BigInt(a.charged!)))]),
+  );
+  const figure = (n: number) => (positionsLoading ? "…" : unpriced && !priced.length ? "—" : quoteValue(n));
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="label-micro">{mine ? "Your portfolio" : isDemo ? "Demo wallet" : "Address"}</span>
+            {!mine && (
+              <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
+                <EyeIcon className="size-3" /> Read only
+              </span>
+            )}
+          </div>
+          <h1 className="mt-1 flex items-center gap-1 font-mono text-lg font-medium whitespace-nowrap md:gap-2 md:text-2xl">
+            {shortHash(address)}
+            <Button variant="ghost" size="icon-sm" aria-label="Copy address" onClick={() => navigator.clipboard.writeText(address).then(() => toast.success("Address copied"))}>
+              <CopyIcon />
+            </Button>
+            <Button variant="ghost" size="icon-sm" asChild>
+              <a href={explorerAddress(testnet.chains.base.id, address)} target="_blank" rel="noreferrer" aria-label="Open on the explorer">
+                <ExternalLinkIcon />
+              </a>
+            </Button>
+          </h1>
+        </div>
+        <dl className="grid w-full grid-cols-3 gap-x-4 gap-y-3 md:flex md:w-auto md:gap-x-8">
+          <div>
+            <dt className="label-micro">Positions value</dt>
+            <dd className="num-display text-xl font-medium md:text-2xl">
+              {figure(value)}
+              <span className="ml-1 text-sm font-normal text-ink-3">USDC</span>
+            </dd>
+            {unpriced > 0 && <dd className="text-[11px] text-ink-3">{unpriced} without a Testnet price</dd>}
+          </div>
+          <div>
+            <dt className="label-micro">
+              <span className="md:hidden">Fees</span>
+              <span className="hidden md:inline">Uncollected fees</span>
+            </dt>
+            <dd className="num-display text-xl font-medium md:text-2xl">
+              {figure(fees)}
+              <span className="ml-1 text-sm font-normal text-ink-3">USDC</span>
+            </dd>
+          </div>
+          <div>
+            <dt className="label-micro">Rules on watch</dt>
+            <dd className="flex items-center gap-2 num-display text-xl font-medium md:text-2xl">
+              {indexDown ? <span className="text-ink-3">—</span> : liveRules.length}
+              {liveRules.length > 0 && <LiveDot />}
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      {/* what needs the person, on top */}
+      {(stopped.length > 0 || owing.length > 0 || unguarded.length > 0) && (
+        <div className="flex flex-col gap-2">
+          {stopped.length > 0 && (
+            <Alert variant="destructive">
+              <AlertTitle>
+                {stopped.length} rule{stopped.length > 1 ? "s" : ""} stopped
+              </AlertTitle>
+              <AlertDescription>
+                {stopped.slice(0, 3).map((r) => (
+                  <Link key={r.id} href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="block underline-offset-2 hover:underline">
+                    {describe(r)} · #{r.tokenId}
+                  </Link>
+                ))}
+              </AlertDescription>
+            </Alert>
+          )}
+          {unguarded.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-down/30 bg-down-soft px-4 py-3 text-sm">
+              <span>
+                <span className="font-medium text-down">{unguarded.length} out of range</span> with no rule watching
+              </span>
+              <span className="flex flex-wrap gap-1.5">
+                {unguarded.slice(0, 5).map((v) => (
+                  <Link key={`${v.live.chain.id}-${v.live.tokenId}`} href={`/position/${v.live.chain.key}/${v.live.tokenId}`} className="rounded-sm bg-card px-2 py-0.5 font-mono text-xs hover:text-signal">
+                    #{v.live.tokenId.toString()}
+                  </Link>
+                ))}
+              </span>
+            </div>
+          )}
+          {owing.map((b) => (
+            <div key={b.executor} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-wait/30 bg-wait-soft px-4 py-3 text-sm">
+              <span className="min-w-0">
+                <span className="mr-1.5 inline-flex align-[-1px]">
+                  <ChainLogo chain={b.chain} size={12} />
+                </span>
+                {mine ? "You owe" : "This wallet owes"} <span className="font-medium whitespace-nowrap num">{fmt(Number(formatEther(b.owed)), 3)} ETH</span> to {b.current ? "its gas budget" : "an older contract"} on {b.chain.name} for a skipped action
+              </span>
+              <span className="flex items-center gap-3">
+                <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
+                  {shortHash(b.executor)}
+                </a>
+                <Button size="xs" variant="outline" disabled={!mine} title={mine ? undefined : "Connect this wallet to settle"} onClick={() => setSettling(b)}>
+                  Settle
+                </Button>
+              </span>
+            </div>
+          ))}
+          {settling && (
+            <BudgetDialog
+              open
+              onOpenChange={(o) => !o && setSettling(null)}
+              kind="top-up"
+              chain={settling.chain}
+              executor={settling.executor}
+              balance={settling.balance}
+              perAction={null}
+              owed={settling.owed}
+            />
+          )}
+        </div>
+      )}
+      {indexDown && (
+        <Alert>
+          <AlertTitle>Can&apos;t reach the index right now · retrying</AlertTitle>
+          <AlertDescription>Rules, activity and PnL return when it answers. Positions, prices and balances below are read from the chains.</AlertDescription>
+        </Alert>
+      )}
+      {unreadable.length > 0 && (
+        <Alert>
+          <AlertTitle>
+            Can&apos;t read {unreadable.map((u) => `${u.n} position${u.n > 1 ? "s" : ""} on ${u.chain.name}`).join(" and ")} right now · retrying
+          </AlertTitle>
+          <AlertDescription>The rest are current. Totals leave the unread ones out until they answer.</AlertDescription>
+        </Alert>
+      )}
+      {lookupFailed && (
+        <Alert>
+          <AlertTitle>Can&apos;t load all positions right now · retrying</AlertTitle>
+          <AlertDescription>Positions with rules still show.</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
+          <Tabs defaultValue="positions">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <TabsList>
+                <TabsTrigger value="positions">
+                  Positions <span className="ml-1 text-ink-3 num">{open.length}</span>
+                  {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-down-soft px-1 text-[11px] text-down num">{outOfRange.length} out</span>}
+                </TabsTrigger>
+                <TabsTrigger value="rules">
+                  Rules <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveRules.length}</span>
+                </TabsTrigger>
+                <TabsTrigger value="activity">Activity</TabsTrigger>
+              </TabsList>
+              <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain">
+                <ToggleGroupItem value="all" className="px-2.5 text-xs">
+                  All
+                </ToggleGroupItem>
+                {chainList.map((c) => (
+                  <ToggleGroupItem key={c.key} value={c.key} className="gap-1.5 px-2.5 text-xs" aria-label={c.name}>
+                    <ChainLogo chain={c} size={12} />
+                    <span className="hidden sm:inline">{c.name.replace(" Sepolia", "")}</span>
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+
+            <TabsContent value="positions" className="mt-4 flex flex-col gap-3">
+              <div className="overflow-hidden rounded-lg border bg-card">
+                <div className={cn("hidden gap-x-4 border-b px-4 py-2 text-[11px] uppercase tracking-wide text-ink-3", ROW_GRID, (shown.length || positionsLoading) && "lg:grid")}>
+                  <span />
+                  <span>Pool</span>
+                  <span>Range · triggers</span>
+                  <span className="text-right">Value</span>
+                  <span className="text-right">PnL</span>
+                  <span className="text-right">Fees</span>
+                  <span className="text-right">Rules</span>
+                </div>
+                {positionsLoading && !open.length ? (
+                  <div className="divide-y">
+                    <PositionRowSkeleton />
+                    <PositionRowSkeleton />
+                    <PositionRowSkeleton />
+                  </div>
+                ) : shown.length ? (
+                  <div className="divide-y">
+                    {shown.map((v) => (
+                      <PositionRow
+                        key={`${v.live.chain.id}-${v.live.tokenId}`}
+                        v={v}
+                        rules={indexDown ? null : rulesFor(v.live.chain.id, v.live.tokenId)}
+                        pnl={pnlFor(v)}
+                        mine={mine}
+                        href={`/position/${v.live.chain.key}/${v.live.tokenId}`}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <Empty className="py-12">
+                    <EmptyHeader>
+                      <EmptyTitle>{open.length ? "None on this chain" : mine ? "No open positions yet" : "No open v4 positions on Testnet"}</EmptyTitle>
+                    </EmptyHeader>
+                    {!isDemo && !open.length && (
+                      <EmptyContent>
+                        <Button variant="outline" asChild>
+                          <Link href={`/account/${testnet.demoWallet}`}>View the demo wallet</Link>
+                        </Button>
+                      </EmptyContent>
+                    )}
+                  </Empty>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Lookup />
+                {(emptied.length > 0 || replaced.length > 0) && (
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
+                    <Switch checked={showClosed} onCheckedChange={setShowClosed} />
+                    Show closed ({emptied.length + replaced.length})
+                  </label>
+                )}
+              </div>
+              {showClosed && (
+                <div className="divide-y overflow-hidden rounded-lg border bg-card">
+                  {replaced.map((p) => (
+                    <ReplacedRow key={p.id} p={p} chain={chainById(p.chainId)} />
+                  ))}
+                  {emptied.map((v) => (
+                    <PositionRow key={`${v.live.chain.id}-${v.live.tokenId}`} v={v} rules={[]} pnl={null} mine={mine} href={`/position/${v.live.chain.key}/${v.live.tokenId}`} />
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="rules" className="mt-4">
+              {indexDown ? <IndexDown /> : <RulesList rules={liveRules.concat(stopped)} />}
+            </TabsContent>
+
+            <TabsContent value="activity" className="mt-4">
+              <ActivityList actions={actions} rules={idx.data?.rules ?? []} unavailable={indexDown} />
+            </TabsContent>
+          </Tabs>
+        </div>
+
+        <aside>
+          <div className="xl:sticky xl:top-20">
+            <MoneyPanel
+              mine={mine}
+              positionsValue={positionsLoading || (!priced.length && unpriced > 0) ? null : value}
+              positionsCount={priced.length}
+              unpriced={unpriced}
+              fees={positionsLoading || (!priced.length && unpriced > 0) ? null : fees}
+              wallets={wallets.map((q) => q.data ?? (q.isError ? null : undefined))}
+              budgets={budgets.map((q) => q.data ?? (q.isError ? null : undefined))}
+              perAction={perAction}
+              moves={idx.data?.moves ?? []}
+              loading={positionsLoading}
+              actionsKnown={!!idx.data}
+            />
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function IndexDown() {
+  return (
+    <Empty className="border border-dashed py-10">
+      <EmptyHeader>
+        <EmptyTitle>Can&apos;t reach the index right now</EmptyTitle>
+        <EmptyDescription>This list returns when it answers.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+function RulesList({ rules }: { rules: RuleRow[] }) {
+  if (!rules.length)
+    return (
+      <Empty className="border border-dashed py-10">
+        <EmptyHeader>
+          <EmptyTitle>No rules on watch</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    );
+  return (
+    <ul className="divide-y rounded-lg border bg-card">
+      {[...rules].sort((a, b) => stateRank[stateOf(a)] - stateRank[stateOf(b)]).map((r) => {
+        const chain = chainById(r.chainId);
+        const pool = chain?.pools.find((p) => p.id.toLowerCase() === r.actionPool?.toLowerCase());
+        const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+        const st = stateOf(r);
+        return (
+          <li key={r.id}>
+            <Link href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-signal-soft">
+                <RuleGlyph kind={glyphOf(r, frame)} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{describe(r, frame)}</span>
+                <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
+                  {chain && <ChainLogo chain={chain} size={12} />}
+                  {chain?.name} · <span className="font-mono">#{r.tokenId}</span>
+                </span>
+              </span>
+              <StatusChip tone={stateTone[st]} live={st === "watching"}>
+                {stateLabel[st]}
+              </StatusChip>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -1,0 +1,499 @@
+"use client";
+
+import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { useAccount } from "wagmi";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { StatusChip } from "@/components/marks/status-chip";
+import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
+import { WatchLine } from "@/components/marks/watch-line";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ActivityList } from "@/features/activity/activity-list";
+import { useLivePosition, usePoolPrice, usePositionIndex, usePrices, valued } from "@/features/data/hooks";
+import { notchesFor } from "@/features/home/position-row";
+import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
+import { pnlOf } from "@/features/position/pnl";
+import { type ChartLine, PriceChart } from "@/features/position/price-chart";
+import { ago, amount as fmt, pct, price as fmtPrice, quoteValue, shortHash, signedQuote } from "@/lib/format";
+import type { RuleRow } from "@/lib/indexer";
+import { priceAt } from "@/lib/price";
+import { describe, glyphOf, nextTrigger, ruleName, stateLabel, stateOf, stateTone, triggerTicks, TRIGGER } from "@/lib/rules";
+import { type LivePosition, positionManagerAbi } from "@/lib/chain";
+import { wagmiConfig } from "@/lib/wagmi";
+import { switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { chainById, chainList, poolOn, testnet } from "@/modes/testnet";
+import { useNow } from "@/hooks/use-now";
+import { useOnline } from "@/hooks/use-online";
+import Image from "next/image";
+
+const INTERVALS = { "1D": 86400, "1W": 7 * 86400, All: 0 } as const;
+
+function Kpi({ label, children, sub }: { label: string; children: React.ReactNode; sub?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="label-micro">{label}</span>
+      <span className="num-display text-[26px] leading-8 font-medium">{children}</span>
+      {sub && <span className="text-xs text-ink-3 num">{sub}</span>}
+    </div>
+  );
+}
+
+export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId: string }) {
+  const chain = chainById(chainId)!;
+  const { address: me } = useAccount();
+  const idx = usePositionIndex(chainId, tokenId);
+  const acting = false;
+  const liveQ = useLivePosition(chainId, tokenId, acting);
+  // a burned v4 position reads back an empty pool key; the index still knows its pool and range
+  const known = idx.data?.position ?? null;
+  // the index down with nothing cached: rules, activity and PnL are unknown, never "none"
+  const indexDown = !idx.data && (idx.isError || idx.failureCount > 0);
+  const closedPool = liveQ.data?.missing && known?.pool && known.lower != null && known.upper != null ? poolOn(chain, known.pool) : undefined;
+  const slot = usePoolPrice(chainId, closedPool?.id);
+  const live: LivePosition | undefined =
+    closedPool && known?.lower != null && known.upper != null && liveQ.data && slot.data
+      ? { ...liveQ.data, poolKey: closedPool.key, poolId: closedPool.id, tickLower: known.lower, tickUpper: known.upper, tick: slot.data.tick, sqrtPriceX96: slot.data.sqrtPriceX96, missing: false }
+      : liveQ.data;
+  const v = live ? valued(live) : null;
+  const frame = v?.frame;
+  const prices = usePrices(chainId, live?.poolId);
+  const [interval, setInterval] = useState<keyof typeof INTERVALS>("1W");
+  // "?add=1" opens Add rule on arrival (the replaced position's "Add it again on #N" link)
+  const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
+
+  const mine = !!me && !!live?.owner && me.toLowerCase() === live.owner.toLowerCase();
+  const thisRules = (idx.data?.rules ?? []).filter((r) => r.tokenId === tokenId && stateOf(r) !== "deleted");
+  const onCurrent = thisRules.filter((r) => r.executor.toLowerCase() === chain.executor.toLowerCase());
+  const older = thisRules.filter((r) => r.executor.toLowerCase() !== chain.executor.toLowerCase());
+  const lineage = idx.data?.lineage ?? [];
+  const at = lineage.findIndex((p) => p.tokenId === tokenId);
+  const from = at > 0 ? lineage[at - 1] : undefined;
+  const into = idx.data?.position?.replacedBy ?? null;
+  const burned = liveQ.isSuccess && !live?.owner;
+  const empty = !!live && live.liquidity === 0n;
+
+  const now = useNow();
+  const online = useOnline();
+  // the fix for a lost approval: set it again on the position manager (the owner only)
+  const [allowing, setAllowing] = useState(false);
+  const allowAgain = async () => {
+    setAllowing(true);
+    try {
+      await switchChain(wagmiConfig, { chainId: chain.id });
+      const hash = await writeContract(wagmiConfig, { address: chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [chain.executor, true], chainId: chain.id });
+      await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
+      await liveQ.refetch();
+    } catch {
+      // declined or failed: the alert stays, with its button
+    } finally {
+      setAllowing(false);
+    }
+  };
+  const windowStart = INTERVALS[interval] && now ? now / 1000 - INTERVALS[interval] : 0;
+  const points = !frame || !prices.data ? [] : prices.data.filter((p) => Number(p.time) >= windowStart).map((p) => ({ time: Number(p.time), price: priceAt(frame, p.tick) }));
+
+  const lines: ChartLine[] = (() => {
+    if (!v || v.low == null || v.high == null || !frame) return [];
+    const out: ChartLine[] = [
+      { price: v.low, tone: v.inRange ? "up" : "down", title: "range", dashed: true },
+      { price: v.high, tone: v.inRange ? "up" : "down", title: "range", dashed: true },
+    ];
+    for (const r of onCurrent.filter((r) => stateOf(r) === "watching" || stateOf(r) === "mirroring")) {
+      // a Keep rule with no buffer acts at the range edges, already drawn; with one, it acts a little past them
+      if (r.trigger === TRIGGER.OUT_OF_RANGE && !r.buffer) continue;
+      for (const t of triggerTicks(r)) out.push({ price: priceAt(frame, t), tone: "signal", title: r.trigger === TRIGGER.OUT_OF_RANGE ? "Keep" : ruleName[glyphOf(r, frame)] });
+    }
+    return out;
+  })();
+
+  // a replaced position's PnL lives on the lineage's newest position, which holds the money now
+  const pnl = !into && v && frame && v.value != null && v.fees != null ? pnlOf(idx.data?.cashFlows ?? [], frame, v.value, v.fees) : null;
+
+  if ((liveQ.isError || live?.missing) && idx.isSuccess && !idx.data.position)
+    return (
+      <Empty className="py-24">
+        <EmptyHeader>
+          <EmptyTitle>Position #{tokenId} not found on {chain.name}</EmptyTitle>
+        </EmptyHeader>
+        <div className="flex gap-2">
+          {chainList
+            .filter((c) => c.id !== chainId)
+            .map((c) => (
+              <Button key={c.key} variant="outline" asChild>
+                <Link href={`/position/${c.key}/${tokenId}`}>Look on {c.name}</Link>
+              </Button>
+            ))}
+          <Button variant="ghost" asChild>
+            <Link href={me ? `/account/${me}` : `/account/${testnet.demoWallet}`}>Portfolio</Link>
+          </Button>
+        </div>
+      </Empty>
+    );
+
+  const header = (
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex items-center gap-4">
+        <TokenPair base={frame?.base} quote={frame?.quote} chain={chain} size={40} />
+        <div>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
+            {frame ? `${frame.base.symbol}/${frame.quote.symbol}` : <Skeleton className="h-7 w-32" />}
+            {live && <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium text-ink-2 num">{(live.poolKey.fee / 10000).toFixed(2)}%</span>}
+            <span className="inline-flex items-center gap-1 rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium text-ink-2">
+              <Image src="/logos/uniswap.svg" alt="Uniswap" width={12} height={12} /> v4
+            </span>
+          </h1>
+          {/* wraps by item, each separator going with the item after it, so a line never ends on "·" */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-3">
+            <span className="font-mono">#{tokenId}</span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <ChainLogo chain={chain} size={12} />
+              {chain.name}
+            </span>
+            <span className="inline-flex items-center gap-2 whitespace-nowrap">
+              {live?.owner ? (
+                <Link href={`/account/${live.owner}`} className="hover:text-foreground">
+                  {mine ? "yours" : `owner ${shortHash(live.owner)}`}
+                </Link>
+              ) : burned ? (
+                "closed"
+              ) : (
+                "…"
+              )}
+              <a href={`${chain.explorer}/token/${chain.positionManager}/instance/${tokenId}`} target="_blank" rel="noreferrer" aria-label="Open the position NFT on the explorer" className="hover:text-foreground">
+                <ExternalLinkIcon className="size-3.5" />
+              </a>
+            </span>
+            {live?.owner && !mine && (
+              <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
+                <EyeIcon className="size-3" /> Read only
+              </span>
+            )}
+          </div>
+          {from && (
+            <div className="mt-1 text-xs text-ink-3">
+              Re-ranged from{" "}
+              <Link href={`/position/${chain.key}/${from.tokenId}`} className="font-mono text-signal hover:underline">
+                #{from.tokenId}
+              </Link>
+              {at > 1 && ` · ${at} re-ranges so far`}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        {burned ? (
+          <StatusChip tone="muted">{into ? "Re-ranged" : "Closed"}</StatusChip>
+        ) : (
+          v &&
+          !empty && (
+            <StatusChip tone={v.inRange ? "up" : "down"} live>
+              {v.inRange ? "In range" : "Out of range"}
+            </StatusChip>
+          )
+        )}
+        {live?.owner && !empty && (
+          <Button className="bg-signal text-signal-foreground hover:bg-signal/90" onClick={() => setAdding(true)} disabled={!online} title={online ? undefined : "Needs a connection"}>
+            <PlusIcon data-icon="inline-start" /> Add rule
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  // share of the pool's active liquidity (in range only) and fee APR since the last liquidity change
+  const share = live && v?.inRange && live.poolLiquidity > 0n ? Number((live.liquidity * 1_000_000n) / live.poolLiquidity) / 10_000 : null;
+  const lastChange = (idx.data?.cashFlows ?? []).filter((f) => f.tokenId === tokenId).at(-1);
+  const since = lastChange && now ? now / 1000 - Number(lastChange.time) : null;
+  const feeApr = v?.fees != null && v.value && since && since > 3600 ? (v.fees / v.value) * ((365 * 86400) / since) * 100 : null;
+
+  const kpis = (
+    <div className="grid grid-cols-2 gap-x-6 gap-y-5 rounded-lg border bg-card p-5">
+      <Kpi label={`Value · ${frame?.quote.symbol ?? ""}`} sub={burned ? "closed: nothing left in it" : v?.base && v.quote && frame ? `${fmt(v.base.amount)}\u00a0${frame.base.symbol} + ${fmt(v.quote.amount)}\u00a0${frame.quote.symbol}` : undefined}>
+        {v?.value != null ? quoteValue(v.value) : <Skeleton className="h-8 w-24" />}
+      </Kpi>
+      <Kpi label="Uncollected fees" sub={burned ? "collected when it closed" : v?.base && v.quote && frame ? `${fmt(v.base.fees)}\u00a0${frame.base.symbol} + ${fmt(v.quote.fees)}\u00a0${frame.quote.symbol}` : undefined}>
+        {v?.fees != null ? quoteValue(v.fees) : <Skeleton className="h-8 w-20" />}
+      </Kpi>
+      <Kpi
+        label="PnL"
+        sub={
+          into ? (
+            <>
+              across the lineage, on{" "}
+              <Link href={`/position/${chain.key}/${into}`} className="font-mono text-signal hover:underline">
+                #{into}
+              </Link>
+            </>
+          ) : pnl ? (
+            `${burned ? "realised · " : ""}since ${new Date(pnl.since).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+          ) : idx.isLoading ? undefined : indexDown ? (
+            "index unreachable"
+          ) : (
+            "no indexed deposits"
+          )
+        }
+      >
+        {pnl ? (
+          <span className={Math.abs(pnl.pnl) < 0.005 ? "" : pnl.pnl > 0 ? "text-up" : "text-down"}>
+            {Math.abs(pnl.pnl) < 0.005 ? "0.00" : signedQuote(pnl.pnl)}
+            {Math.abs(pnl.pnl) >= 0.005 && pnl.deposited > 0 && <span className="ml-1.5 text-sm">{pct((pnl.pnl / pnl.deposited) * 100, true)}</span>}
+          </span>
+        ) : idx.isLoading ? (
+          <Skeleton className="h-8 w-20" />
+        ) : (
+          <span className="text-ink-3">—</span>
+        )}
+      </Kpi>
+      <Kpi label="Fee APR" sub={burned ? "closed" : feeApr != null ? "since the last liquidity change" : since != null && since <= 3600 ? "too early to say" : "no indexed history"}>
+        {feeApr != null && !burned ? pct(feeApr) : <span className="text-ink-3">—</span>}
+      </Kpi>
+      <Kpi label="Share of the pool" sub={burned ? "closed" : v && !v.inRange ? "out of range: earns nothing" : "of the active liquidity"}>
+        {share != null ? `${share < 0.1 ? "< 0.1" : share.toFixed(1)}%` : <span className="text-ink-3">—</span>}
+      </Kpi>
+      <Kpi label={`${frame?.base.symbol ?? ""} price`} sub={live ? `read ${ago(live.readAt)}` : undefined}>
+        {v?.price != null ? fmtPrice(v.price) : <Skeleton className="h-8 w-20" />}
+      </Kpi>
+      <div className="col-span-2">
+        {v?.low != null && v.high != null ? (
+          <>
+            <div className="pt-6">
+              <WatchLine low={v.low} high={v.high} price={v.price} notches={notchesFor(onCurrent, v)} inRange={v.inRange} size="kpi" />
+            </div>
+            <dl className="mt-2 grid grid-cols-3 text-sm num">
+              <div>
+                <dt className="label-micro">Low</dt>
+                <dd>{fmtPrice(v.low)}</dd>
+              </div>
+              <div className="text-center">
+                <dt className="label-micro">{burned ? "Price now" : v.inRange ? "Price · in" : "Price · out"}</dt>
+                <dd className={v.inRange ? "whitespace-nowrap" : "whitespace-nowrap text-down"}>
+                  {v.price == null
+                    ? "—"
+                    : !v.inRange && fmtPrice(v.price) === fmtPrice(v.low)
+                      ? `just below ${fmtPrice(v.price)}`
+                      : !v.inRange && fmtPrice(v.price) === fmtPrice(v.high)
+                        ? `just above ${fmtPrice(v.price)}`
+                        : fmtPrice(v.price)}
+                </dd>
+              </div>
+              <div className="text-right">
+                <dt className="label-micro">High</dt>
+                <dd>{fmtPrice(v.high)}</dd>
+              </div>
+            </dl>
+          </>
+        ) : (
+          <Skeleton className="h-16 w-full" />
+        )}
+      </div>
+    </div>
+  );
+
+  const chart = (
+    <div className="rounded-lg border bg-card">
+      <div className="flex items-center justify-between gap-3 px-5 pt-4">
+        <div>
+          <div className="label-micro">
+            {frame ? `${frame.base.symbol} in ${frame.quote.symbol}` : "Price"} · Testnet pool
+          </div>
+          <div className="num-display text-2xl font-medium">{v?.price != null ? fmtPrice(v.price) : "…"}</div>
+        </div>
+        <ToggleGroup type="single" variant="outline" size="sm" value={interval} onValueChange={(x) => x && setInterval(x as keyof typeof INTERVALS)}>
+          {Object.keys(INTERVALS).map((k) => (
+            <ToggleGroupItem key={k} value={k} className="px-3 text-xs">
+              {k}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <div className="px-2 pb-2">
+        {prices.isLoading || !frame ? (
+          <Skeleton className="m-3 h-[280px]" />
+        ) : points.length < 2 ? (
+          <div className="flex h-[300px] items-center justify-center text-sm text-ink-3">Not enough swaps in this window · try All</div>
+        ) : (
+          <PriceChart points={points} live={v?.price} lines={lines} />
+        )}
+      </div>
+    </div>
+  );
+
+  const rulesSection = (
+    <section aria-labelledby="rules-h" className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h2 id="rules-h" className="text-base font-semibold">
+          Rules <span className="text-ink-3 num">{onCurrent.length}</span>
+        </h2>
+        {live?.owner && !empty && (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)} disabled={!online} title={online ? undefined : "Needs a connection"}>
+            <PlusIcon data-icon="inline-start" /> Add rule
+          </Button>
+        )}
+      </div>
+      {idx.isLoading ? (
+        <Skeleton className="h-20 w-full" />
+      ) : indexDown ? (
+        <Empty className="border border-dashed py-8">
+          <EmptyHeader>
+            <EmptyTitle>Can&apos;t reach the index right now</EmptyTitle>
+            <EmptyDescription>Rules show when it answers.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : onCurrent.length ? (
+        <ul className="flex flex-col gap-2">
+          {onCurrent.map((r) => (
+            <RuleCard key={r.id} r={r} frame={frame} price={v?.price ?? null} />
+          ))}
+        </ul>
+      ) : (
+        <Empty className="border border-dashed py-8">
+          <EmptyHeader>
+            <EmptyTitle>{into ? "No rules here now" : "No rules on this position"}</EmptyTitle>
+            {into && (
+              <EmptyDescription>
+                {older.length ? "Its rule was on an older contract and stopped · " : "A re-range takes its rules along · "}
+                <Link href={`/position/${chain.key}/${into}${older.length ? "?add=1" : ""}`} className="text-signal hover:underline">
+                  {older.length ? `Add it again on #${into}` : `Open #${into}`}
+                </Link>
+              </EmptyDescription>
+            )}
+          </EmptyHeader>
+        </Empty>
+      )}
+      {older.length > 0 && !into && (
+        <p className="text-xs text-ink-3">
+          {older.length} rule{older.length > 1 ? "s" : ""} on an older contract no longer act{older.length > 1 ? "" : "s"}: {older.map((r) => describe(r, frame)).join(" · ")}
+          {live?.owner && !empty && (
+            <>
+              {" · "}
+              <button type="button" onClick={() => setAdding(true)} className="text-signal hover:underline">
+                Add it again
+              </button>
+            </>
+          )}
+        </p>
+      )}
+    </section>
+  );
+
+  const activity = <ActivityList actions={idx.data?.actions ?? []} rules={idx.data?.rules ?? []} unavailable={indexDown} />;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Link href={live?.owner ? `/account/${live.owner}` : "/"} className="inline-flex w-fit items-center gap-1 text-sm text-ink-3 hover:text-foreground">
+        <ArrowLeftIcon className="size-4" /> Portfolio
+      </Link>
+      {header}
+
+      {(into || (empty && !burned)) && (
+        <Alert>
+          <AlertTitle>{into ? `Re-ranged into #${into}` : "This position is empty"}</AlertTitle>
+          <AlertDescription className="flex items-center gap-2">
+            {into ? (
+              <Link href={`/position/${chain.key}/${into}`} className="inline-flex items-center gap-1 text-signal hover:underline">
+                Open #{into} <ArrowRightIcon className="size-3.5" />
+              </Link>
+            ) : (
+              "Its liquidity was removed. Its history stays below."
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {live?.owner && !live.executorApproved && onCurrent.some((r) => ["watching", "mirroring"].includes(stateOf(r))) && (
+        <Alert variant="destructive">
+          <AlertTitle>Tsuneni isn&apos;t allowed on this position any more, so its rules can&apos;t act</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            The approval on {chain.name}&apos;s position manager was turned off.
+            {mine ? (
+              <Button size="xs" variant="outline" onClick={allowAgain} disabled={allowing}>
+                {allowing ? "Allow in your wallet…" : "Allow again"}
+              </Button>
+            ) : (
+              <span className="text-ink-3">Only the owner can allow it again.</span>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {liveQ.isError && (
+        <Alert>
+          <AlertTitle>Can&apos;t read this position from {chain.name} right now</AlertTitle>
+          <AlertDescription>Showing what the index has; live values return when the chain answers.</AlertDescription>
+        </Alert>
+      )}
+
+      {/* desktop: chart + activity left, numbers + rules right; phone: tabs */}
+      <div className="hidden gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          {chart}
+          <section aria-labelledby="act-h" className="flex flex-col gap-3">
+            <h2 id="act-h" className="text-base font-semibold">Activity</h2>
+            {activity}
+          </section>
+        </div>
+        <div className="flex flex-col gap-6">
+          {kpis}
+          {rulesSection}
+        </div>
+      </div>
+      <Tabs defaultValue="metrics" className="lg:hidden">
+        <TabsList className="w-full">
+          <TabsTrigger value="metrics" className="flex-1">Metrics</TabsTrigger>
+          <TabsTrigger value="chart" className="flex-1">Chart</TabsTrigger>
+          <TabsTrigger value="rules" className="flex-1">Rules <span className="ml-1 text-ink-3 num">{onCurrent.length}</span></TabsTrigger>
+        </TabsList>
+        <TabsContent value="metrics" className="mt-4 flex flex-col gap-4">{kpis}</TabsContent>
+        <TabsContent value="chart" className="mt-4">{chart}</TabsContent>
+        <TabsContent value="rules" className="mt-4 flex flex-col gap-6">
+          {rulesSection}
+          {activity}
+        </TabsContent>
+      </Tabs>
+
+      {live && frame && <AddRuleDialog open={adding} onOpenChange={setAdding} live={live} frame={frame} existing={onCurrent} />}
+    </div>
+  );
+}
+
+function RuleCard({ r, frame, price }: { r: RuleRow; frame: ReturnType<typeof valued>["frame"]; price: number | null }) {
+  const st = stateOf(r);
+  const next = nextTrigger(r, frame ?? undefined, price);
+  const dist = next?.pct ?? null;
+  return (
+    <li className="rounded-lg border bg-card p-4">
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-signal-soft">
+          <RuleGlyph kind={glyphOf(r, frame)} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">{ruleName[glyphOf(r, frame)]}</span>
+            <StatusChip tone={stateTone[st]} live={st === "watching"}>
+              {stateLabel[st]}
+            </StatusChip>
+          </div>
+          <p className="mt-0.5 text-sm text-ink-2">{describe(r, frame)}</p>
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3 num">
+            {dist != null && st === "watching" && (
+              <span className="text-signal">
+                {r.trigger === TRIGGER.OUT_OF_RANGE ? "re-ranges at" : "acts at"} {fmtPrice(next!.price)} · {pct(dist, true)} from now
+              </span>
+            )}
+            {r.trigger === TRIGGER.OUT_OF_RANGE && r.buffer ? <span>buffer {pct((1.0001 ** r.buffer - 1) * 100)} past the edge</span> : null}
+            {st === "mirroring" && <span>Saved · waiting for the Watcher to pick it up</span>}
+            {r.maxPerDay != null && <span>up to {r.maxPerDay}/day</span>}
+            {r.slippageBps != null && <span>slippage {(r.slippageBps / 100).toFixed(r.slippageBps % 10 ? 2 : 1)}%</span>}
+            <span>v{r.version} · saved {ago(Number(r.updatedAt) * 1000)}</span>
+          </div>
+        </div>
+      </div>
+    </li>
+  );
+}
+

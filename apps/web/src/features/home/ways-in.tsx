@@ -1,0 +1,145 @@
+"use client";
+
+import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo } from "react";
+import { useAccount } from "wagmi";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { LiveDot } from "@/components/marks/status-chip";
+import { Stopwatch } from "@/components/marks/stopwatch";
+import { TokenPair } from "@/components/marks/token-pair";
+import { WatchLine } from "@/components/marks/watch-line";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { actionTitle, swapLine } from "@/features/activity/activity-list";
+import { useAccountIndex, useLivePosition, valued } from "@/features/data/hooks";
+import { notchesFor } from "@/features/home/position-row";
+import { ago, price as fmtPrice } from "@/lib/format";
+import { glyphOf, shortLabel, stateOf } from "@/lib/rules";
+import { chainById, testnet } from "@/modes/testnet";
+
+/** No wallet yet: the demo wallet's rules running live, and the ways in. A connected wallet goes to its portfolio. */
+export function WaysIn() {
+  const { address } = useAccount();
+  const router = useRouter();
+  useEffect(() => {
+    if (address) router.replace(`/account/${address}`);
+  }, [address, router]);
+
+  const demo = useAccountIndex(testnet.demoWallet);
+  // the demo position to show: one with a rule on watch on the current contract
+  const watched = useMemo(
+    () =>
+      (demo.data?.rules ?? []).find(
+        (r) => stateOf(r) === "watching" && r.tokenId && r.tokenId !== "0" && r.executor.toLowerCase() === chainById(r.chainId)?.executor.toLowerCase(),
+      ),
+    [demo.data],
+  );
+  const live = useLivePosition(watched?.chainId ?? testnet.chains.base.id, watched?.tokenId ?? "0", false);
+  const v = live.data && watched ? valued(live.data) : null;
+  const rules = (demo.data?.rules ?? []).filter((r) => r.tokenId === watched?.tokenId && r.chainId === watched?.chainId && stateOf(r) === "watching");
+  const loops = (demo.data?.actions ?? []).filter((a) => a.kind === "reactive" && a.status === 0 && a.proof?.latencyMs).slice(0, 3);
+  const byKey = new Map((demo.data?.rules ?? []).map((r) => [r.id, r]));
+
+  return (
+    <div className="grid gap-10 py-4 md:py-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+      <div className="lg:pt-6">
+        <p className="label-micro flex items-center gap-2">
+          <LiveDot /> Runs on Reactive ·{" "}
+          <span className="inline-flex items-center gap-1">
+            <Image src="/logos/uniswap.svg" alt="" width={12} height={12} /> Uniswap v4
+          </span>
+        </p>
+        <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-5xl">Your rules for your Uniswap positions, always on.</h1>
+        <p className="mt-4 max-w-[46ch] text-lg text-ink-2">Each rule runs on-chain in about a second. No bot, no backend, and the position stays in your wallet.</p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Button size="lg" asChild>
+            <Link href={`/account/${testnet.demoWallet}`}>
+              Open the demo wallet <ArrowRightIcon data-icon="inline-end" />
+            </Link>
+          </Button>
+          <ConnectButton.Custom>
+            {({ openConnectModal, mounted }) => (
+              <Button size="lg" variant="outline" onClick={openConnectModal} disabled={!mounted}>
+                Connect your wallet
+              </Button>
+            )}
+          </ConnectButton.Custom>
+        </div>
+      </div>
+
+      {/* the product, live: the demo wallet's watched position and its latest loops, each with its proof */}
+      <section aria-label="Live on Testnet" className="flex flex-col gap-3">
+        <div className="rounded-xl border bg-card p-5">
+          <div className="flex items-center justify-between">
+            <span className="label-micro flex items-center gap-2">
+              <LiveDot /> Live on Testnet · demo wallet
+            </span>
+            {watched && (
+              <Link href={`/position/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
+                #{watched.tokenId} <ChevronRightIcon className="size-3.5" />
+              </Link>
+            )}
+          </div>
+          {v?.frame && v.low != null && v.high != null ? (
+            <>
+              <div className="mt-4 flex items-center gap-3">
+                <TokenPair base={v.frame.base} quote={v.frame.quote} chain={v.live.chain} size={30} />
+                <div>
+                  <div className="font-medium">
+                    {v.frame.base.symbol}/{v.frame.quote.symbol}
+                  </div>
+                  <div className="text-xs text-ink-3 num">
+                    {v.frame.base.symbol} {fmtPrice(v.price ?? 0)} {v.frame.quote.symbol} · {v.inRange ? <span className="text-up">in range</span> : <span className="text-down">out of range</span>}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-5 mb-4">
+                <WatchLine low={v.low} high={v.high} price={v.price} notches={notchesFor(rules, v)} inRange={v.inRange} size="full" />
+              </div>
+              <ul className="mt-6 flex flex-wrap gap-2">
+                {rules.map((r) => (
+                  <li key={r.id} className="inline-flex items-center gap-1.5 rounded-sm bg-signal-soft px-2 py-1 text-xs font-medium text-signal">
+                    <RuleGlyph kind={glyphOf(r, v.frame)} /> {shortLabel(r, v.frame, v.price)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <Skeleton className="mt-4 h-40 w-full" />
+          )}
+        </div>
+        <p className="label-micro mt-2 px-1">Latest loops on the demo wallet</p>
+        <ul className="divide-y rounded-xl border bg-card">
+          {loops.length
+            ? loops.map((a) => {
+                const p = a.proof!;
+                const rule = a.ruleKey ? byKey.get(a.ruleKey) : undefined;
+                return (
+                  <li key={a.id}>
+                    <Link href={`/account/${testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/40">
+                      <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{actionTitle(a, rule)}</span>
+                        <span className="text-xs text-ink-3 num">
+                          {[chainById(a.chainId)?.name, swapLine(a, rule), a.callbackTimeMs ? ago(Number(a.callbackTimeMs)) : null].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                      <Stopwatch ms={Number(p.latencyMs)} precision={p.precision} legs={[true, true, true]} className="items-end" />
+                    </Link>
+                  </li>
+                );
+              })
+            : [0, 1, 2].map((i) => (
+                <li key={i} className="px-5 py-3">
+                  <Skeleton className="h-8 w-full" />
+                </li>
+              ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

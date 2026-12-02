@@ -1,0 +1,389 @@
+"use client";
+
+import { ArrowRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon } from "lucide-react";
+import Link from "next/link";
+import { useMedia } from "@/hooks/use-media";
+import Image from "next/image";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { StatusChip } from "@/components/marks/status-chip";
+import { Stopwatch } from "@/components/marks/stopwatch";
+import { ChainLogo } from "@/components/marks/token-pair";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Timeline, TimelineContent, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from "@/components/ui/cubby-ui/timeline";
+import baselineBook from "@tsuneni/shared/latency/testnet-baseline.json";
+import { actionTitle, useProofHref } from "@/features/activity/activity-list";
+import { useAction } from "@/features/data/hooks";
+import { dateTime, latency, price as fmtPrice, shortHash, units } from "@/lib/format";
+import type { ActionData } from "@/lib/indexer";
+import { frameFor, priceAt, rangeAt } from "@/lib/price";
+import { describe, glyphOf, outcome, reasonText } from "@/lib/rules";
+import { chainById, explorerTx, testnet, tokenOn } from "@/modes/testnet";
+
+function Hash({ chainId, hash }: { chainId: number; hash: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <a href={explorerTx(chainId, hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal underline-offset-2 hover:underline">
+        {shortHash(hash)}
+      </a>
+      <Button variant="ghost" size="icon-xs" aria-label="Copy hash" onClick={() => navigator.clipboard.writeText(hash).then(() => toast.success("Hash copied"))}>
+        <CopyIcon />
+      </Button>
+      <a href={explorerTx(chainId, hash)} target="_blank" rel="noreferrer" aria-label="Open on the explorer" className="text-ink-3 hover:text-foreground">
+        <ExternalLinkIcon className="size-3.5" />
+      </a>
+    </span>
+  );
+}
+
+export function Leg({ step, title, chainId, hash, at, children }: { step: number; title: string; chainId: number | null; hash: string | null; at?: string | null; children?: React.ReactNode }) {
+  const chain = chainId ? chainById(chainId) : undefined;
+  const reactive = chainId === testnet.reactive.id;
+  return (
+    <TimelineItem step={step}>
+      <TimelineHeader>
+        <TimelineSeparator />
+        <TimelineTitle className="flex flex-col gap-0.5">
+          <span>{title}</span>
+          <span className="flex items-center gap-1.5 text-xs font-normal text-ink-3">
+            {chain ? <ChainLogo chain={chain} size={12} /> : reactive ? <Image src="/logos/reactive-mark.svg" alt="" width={12} height={12} /> : null}
+            {chain?.name ?? (reactive ? testnet.reactive.name : "—")}
+          </span>
+        </TimelineTitle>
+        <TimelineIndicator>{hash ? <CheckIcon className="size-3.5" /> : null}</TimelineIndicator>
+      </TimelineHeader>
+      <TimelineContent className="flex flex-col gap-1">
+        {hash && chainId ? <Hash chainId={chainId} hash={hash} /> : <span className="text-xs text-ink-3">Not indexed yet</span>}
+        {at && <span className="text-xs text-ink-3 num">{at}</span>}
+        {children}
+      </TimelineContent>
+    </TimelineItem>
+  );
+}
+
+/** "+600 ms", or "≈ 2 s" when an end is on a whole-second chain (no plus before an estimate). */
+const later = (ms: number, precision?: string | null) => {
+  const t = latency(ms, precision);
+  return t.startsWith("≈") ? t : `+${t}`;
+};
+
+/** The bot baseline's measured loops (apps/baseline): each level's swap, the bot's action and Reactive's, timed. */
+type BaselineRow = { level: number; origin: { tx: string; timeMs: number }; reactive: { tx: string; latencyMs: number }; bot: { tx: string; latencyMs: number } };
+const baselineRows = (baselineBook as unknown as { rows: BaselineRow[] }).rows;
+
+function Body({ data }: { data: ActionData }) {
+  const { action: a, rule, before, after, move } = data;
+  const proofHref = useProofHref();
+  const p = a.proof;
+  const chain = chainById(a.chainId)!;
+  // the action's pool; an owner call names none, and then the chain's pools tell the pair when they all share it
+  const samePair = chain.pools.every((x) => x.key.currency0 === chain.pools[0]!.key.currency0 && x.key.currency1 === chain.pools[0]!.key.currency1);
+  const pool = chain.pools.find((x) => x.id.toLowerCase() === (rule?.actionPool ?? before?.pool ?? after?.pool ?? "").toLowerCase()) ?? (samePair ? chain.pools[0] : undefined);
+  const frame = pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+  const o = outcome(a.status, a.kind);
+  const tok0 = pool ? tokenOn(chain, pool.key.currency0) : undefined;
+  const tok1 = pool ? tokenOn(chain, pool.key.currency1) : undefined;
+  const reactiveLoop = a.kind === "reactive";
+  const step = !p ? 3 : p.callbackTx ? 4 : p.reactiveTx ? 3 : 2;
+  const range = (pos: typeof before) => (frame && pos?.lower != null && pos.upper != null ? rangeAt(frame, pos.lower, pos.upper) : null);
+  const r0 = range(before);
+  const r1 = range(after);
+  const trigger = p?.triggerTick ?? p?.requestTick ?? null;
+
+  // the bot's own loop for this action, measured block to block like Reactive's
+  const bot = a.kind === "baseline" ? baselineRows.find((r) => r.bot.tx.toLowerCase() === a.callbackTx.toLowerCase()) : undefined;
+  // a cross-chain Move: this action is its arrival, or the action that sent it
+  const arrival = a.kind === "arrival" && move ? move : null;
+  const sent = !arrival && move && move.sentTx?.toLowerCase() === a.callbackTx.toLowerCase() ? move : null;
+  const from = arrival?.fromChainId ? chainById(arrival.fromChainId) : undefined;
+  const to = sent?.toChainId ? chainById(sent.toChainId) : undefined;
+  const moveMs = (m: typeof move) => (m?.sentTimeMs && m.arrivedTimeMs ? Number(m.arrivedTimeMs) - Number(m.sentTimeMs) : null);
+  const moved = arrival?.token ? tokenOn(chain, arrival.token) ?? (from ? tokenOn(from, arrival.token) : undefined) : undefined;
+  const owner = a.owner ?? before?.owner ?? after?.owner ?? null;
+
+  const title = arrival ? `Arrived from ${from?.name ?? "the other chain"}` : o === "skipped" ? "Skipped" : o === "failed" ? "Failed" : actionTitle(a, rule ?? undefined);
+  const why = o !== "done" && a.reason != null ? (reasonText[a.reason] ?? `reason ${a.reason}`) : null;
+
+  return (
+    <div className="flex flex-col gap-6 px-5 pb-8">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            {rule && <RuleGlyph kind={glyphOf(rule, frame)} />}
+            <span className="text-lg font-semibold">{title}</span>
+          </div>
+          <p className="mt-1 text-sm text-ink-2">
+            {after && before ? (
+              <>
+                <Link href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal hover:underline">#{before.tokenId}</Link>
+                {r0 && <span className="whitespace-nowrap num"> · {fmtPrice(r0[0])}–{fmtPrice(r0[1])}</span>}{" "}
+                <span className="whitespace-nowrap">
+                  →{" "}
+                  <Link href={`/position/${chain.key}/${after.tokenId}`} className="font-mono text-signal hover:underline">#{after.tokenId}</Link>
+                  {r1 && <span className="num"> · {fmtPrice(r1[0])}–{fmtPrice(r1[1])}</span>}
+                </span>
+                {/* the default re-range needs no swap: the new range sits just beside the price, all in one token */}
+                {r1 && frame && trigger != null && (priceAt(frame, trigger) < r1[0] || priceAt(frame, trigger) > r1[1]) && (
+                  <span className="block text-xs text-ink-3">Placed beside the price, so no swap was needed</span>
+                )}
+              </>
+            ) : arrival ? (
+              <>
+                {arrival.arrivedAmount && moved ? `${units(arrival.arrivedAmount, moved.decimals)} ${moved.symbol} through Across · ` : "Through Across · "}
+                {arrival.opened && arrival.newTokenId ? (
+                  <>
+                    opened{"\u00a0"}
+                    <Link href={`/position/${chain.key}/${arrival.newTokenId}`} className="font-mono text-signal hover:underline">
+                      #{arrival.newTokenId}
+                    </Link>
+                  </>
+                ) : (
+                  `not opened (${reasonText[arrival.arrivedReason ?? 0] ?? "the price moved"}): the tokens went to the wallet`
+                )}
+              </>
+            ) : a.kind === "owner-run" ? (
+              "Started by the owner in the app: no reactive leg"
+            ) : (
+              [
+                before && (
+                  <Link key="pos" href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal hover:underline">
+                    #{before.tokenId}
+                  </Link>
+                ),
+                rule && <span key="rule">{describe(rule, frame)}</span>,
+              ]
+                .filter(Boolean)
+                .map((x, i) => (i ? [<span key={`s${i}`}> · </span>, x] : x))
+            )}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {o === "done" && <StatusChip tone="up">Done</StatusChip>}
+            {a.kind === "baseline" && <StatusChip tone="muted">Bot baseline · its own contract</StatusChip>}
+            {a.kind === "owner-run" && <StatusChip tone="muted">Owner-run</StatusChip>}
+            {arrival && <StatusChip tone="muted">Across</StatusChip>}
+          </div>
+        </div>
+        {reactiveLoop ? (
+          <span title={p?.precision === "s" ? "Block to block, to the second: an end is on a whole-second chain" : "Block to block on Base's millisecond clock"}>
+            <Stopwatch ms={p?.latencyMs ? Number(p.latencyMs) : null} precision={p?.precision} legs={[!!p?.originTx, !!p?.reactiveTx, !!p?.callbackTx]} size="lg" className="items-end" />
+          </span>
+        ) : bot ? (
+          <span title="Block to block on Base's millisecond clock: the swap's block to the bot's">
+            <Stopwatch ms={bot.bot.latencyMs} precision="ms" legs={[true, true]} names={["swap", "bot"]} size="lg" className="items-end" />
+          </span>
+        ) : arrival && moveMs(arrival) != null ? (
+          <span title="Sent to arrived, to the second: Unichain's blocks carry whole seconds">
+            <Stopwatch ms={moveMs(arrival)} precision="s" legs={[true, true]} names={["sent", "arrived"]} size="lg" className="items-end" />
+          </span>
+        ) : null}
+      </div>
+      {after && (
+        <Button variant="outline" size="sm" className="-mt-2 w-fit" asChild>
+          <Link href={`/position/${chain.key}/${after.tokenId}`}>
+            Open #{after.tokenId} <ArrowRightIcon data-icon="inline-end" />
+          </Link>
+        </Button>
+      )}
+
+      {reactiveLoop ? (
+        <Timeline value={step}>
+          <Leg step={1} title={p?.originKind === "rule-saved" ? "Rule saved past its trigger" : p?.originKind === "cron" ? "Scheduled check" : "Swap crossed the trigger"} chainId={p?.originChainId ?? null} hash={p?.originTx ?? null} at={p?.originTimeMs ? dateTime(Number(p.originTimeMs)) : null}>
+            {frame && trigger != null && (
+              <span className="text-xs text-ink-2 num">
+                {frame.base.symbol} at {fmtPrice(priceAt(frame, trigger))} {frame.quote.symbol} · <span className="font-mono">tick {trigger.toLocaleString("en-US")}</span>
+              </span>
+            )}
+          </Leg>
+          <Leg step={2} title="Watcher reacted" chainId={testnet.reactive.id} hash={p?.reactiveTx ?? null} />
+          <Leg
+            step={3}
+            title={o === "done" ? "Executor acted" : "Executor checked and skipped"}
+            chainId={a.chainId}
+            hash={a.callbackTx}
+            at={
+              a.callbackTimeMs && p?.originTimeMs
+                ? `${later(Number(a.callbackTimeMs) - Number(p.originTimeMs), p.precision)} after the swap`
+                : a.callbackTimeMs
+                  ? dateTime(Number(a.callbackTimeMs))
+                  : null
+            }
+          />
+        </Timeline>
+      ) : bot ? (
+        <Timeline value={3}>
+          <Leg step={1} title="Swap crossed the level" chainId={a.chainId} hash={bot.origin.tx} at={dateTime(bot.origin.timeMs)}>
+            {frame && (
+              <span className="text-xs text-ink-2 num">
+                {frame.base.symbol} level {fmtPrice(priceAt(frame, bot.level))} {frame.quote.symbol} · <span className="font-mono">tick {bot.level.toLocaleString("en-US")}</span>
+              </span>
+            )}
+          </Leg>
+          <Leg step={2} title="Bot polled, then acted" chainId={a.chainId} hash={a.callbackTx} at={`${later(bot.bot.latencyMs, "ms")} after the swap`}>
+            <Link href={proofHref(`${a.chainId}-${bot.reactive.tx}`)} className="text-xs text-signal hover:underline">
+              Same swap through Reactive: {latency(bot.reactive.latencyMs, "ms")} →
+            </Link>
+          </Leg>
+        </Timeline>
+      ) : arrival ? (
+        <Timeline value={3}>
+          <Leg step={1} title="Sent through Across" chainId={arrival.fromChainId} hash={arrival.sentTx} at={arrival.sentTimeMs ? dateTime(Number(arrival.sentTimeMs)) : null}>
+            {arrival.sentTx && arrival.fromChainId && (
+              <Link href={proofHref(`${arrival.fromChainId}-${arrival.sentTx}`)} className="text-xs text-signal hover:underline">
+                Its loop on {from?.name ?? "the origin chain"} →
+              </Link>
+            )}
+          </Leg>
+          <Leg
+            step={2}
+            title={arrival.opened ? "Filled here, position opened" : "Filled here, tokens to the wallet"}
+            chainId={a.chainId}
+            hash={a.callbackTx}
+            at={moveMs(arrival) != null ? `${later(moveMs(arrival)!, "s")} after sending` : null}
+          />
+        </Timeline>
+      ) : (
+        <div className="rounded-md bg-sunken p-3">
+          <div className="label-micro">Transaction</div>
+          <div className="mt-1 flex items-center gap-2">
+            <ChainLogo chain={chain} size={14} />
+            <Hash chainId={a.chainId} hash={a.callbackTx} />
+          </div>
+        </div>
+      )}
+
+      <Separator />
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+        {why && (
+          <>
+            <dt className="text-ink-3">Why</dt>
+            <dd>
+              {why} · nothing moved
+              {a.reason === 5 && owner && (
+                <>
+                  {" · "}
+                  <Link href={`/account/${owner}`} className="text-signal hover:underline">
+                    Top up
+                  </Link>
+                </>
+              )}
+            </dd>
+          </>
+        )}
+        {sent && (
+          <>
+            <dt className="text-ink-3">Across</dt>
+            <dd className="num">
+              {sent.arrivedTx && sent.toChainId ? (
+                <>
+                  arrived on {to?.name ?? "the other chain"}
+                  {moveMs(sent) != null ? ` in ${latency(moveMs(sent)!, "s")}` : ""}
+                  {sent.opened && sent.newTokenId ? ` · opened #${sent.newTokenId}` : " · tokens to the wallet"}
+                  {" · "}
+                  <Link href={proofHref(`${sent.toChainId}-${sent.arrivedTx}`)} className="text-signal hover:underline">
+                    Its arrival
+                  </Link>
+                </>
+              ) : (
+                "bridging · it arrives or is refunded on this chain"
+              )}
+            </dd>
+          </>
+        )}
+        {(a.returned0 || a.returned1) && tok0 && tok1 && (a.returned0 !== "0" || a.returned1 !== "0") && (
+          <>
+            <dt className="text-ink-3">Returned to wallet</dt>
+            <dd className="num">
+              {units(a.returned0 ?? "0", tok0.decimals)} {tok0.symbol} + {units(a.returned1 ?? "0", tok1.decimals)} {tok1.symbol}
+            </dd>
+          </>
+        )}
+        {a.charged && a.charged !== "0" && (
+          <>
+            <dt className="text-ink-3">Charged</dt>
+            <dd className="num">
+              {units(a.charged, 18)} ETH
+              {a.fromFloat && a.fromFloat !== "0" ? (
+                <>
+                  {" · "}the budget was empty, so the house float paid {units(a.fromFloat, 18)} ETH, now owed
+                  {owner && (
+                    <>
+                      {" · "}
+                      <Link href={`/account/${owner}`} className="text-signal hover:underline">
+                        Settle
+                      </Link>
+                    </>
+                  )}
+                </>
+              ) : (
+                " from the gas budget"
+              )}
+            </dd>
+          </>
+        )}
+        {a.gasUsed && (
+          <>
+            <dt className="text-ink-3">Gas used</dt>
+            <dd className="num">{Number(a.gasUsed).toLocaleString("en-US")}</dd>
+          </>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+export function ProofSheet() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const id = params.get("action");
+  const q = useAction(id);
+  const wide = useMedia("(min-width: 640px)");
+  const close = () => {
+    const next = new URLSearchParams(params.toString());
+    next.delete("action");
+    router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
+  };
+  return (
+    <Sheet open={!!id} onOpenChange={(o) => !o && close()}>
+      <SheetContent
+        side={wide ? "right" : "bottom"}
+        // focus the sheet itself, not its first button: the copy-link control isn't where reading starts
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.target as HTMLElement).focus();
+        }}
+        className="overflow-y-auto outline-none data-[side=bottom]:max-h-[88dvh] data-[side=bottom]:rounded-t-xl data-[side=right]:w-full data-[side=right]:sm:max-w-[460px]"
+      >
+        <SheetHeader className="px-5">
+          <SheetTitle className="flex items-center gap-2">
+            Proof
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Copy a link to this proof"
+              onClick={() => navigator.clipboard.writeText(window.location.href).then(() => toast.success("Link copied"))}
+            >
+              <LinkIcon />
+            </Button>
+          </SheetTitle>
+          <SheetDescription className="sr-only">The swap, Reactive&apos;s reaction and the callback, from the chain itself.</SheetDescription>
+        </SheetHeader>
+        {q.isLoading ? (
+          <div className="flex flex-col gap-4 px-5">
+            <Skeleton className="h-7 w-48" />
+            <Skeleton className="h-4 w-64" />
+            <Skeleton className="h-40 w-full" />
+          </div>
+        ) : q.isError ? (
+          <p className="px-5 text-sm text-ink-2">This action isn&apos;t indexed yet. It shows here a few seconds after its transaction.</p>
+        ) : q.data ? (
+          <Body data={q.data} />
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+}

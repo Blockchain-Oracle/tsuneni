@@ -1,0 +1,148 @@
+"use client";
+// Add rule's last step and its result, as plain views of a state: the dialog drives them, and the /dev gallery
+// renders every state from the same code.
+import { CheckIcon, ExternalLinkIcon, EyeIcon, Loader2Icon } from "lucide-react";
+import Link from "next/link";
+import type { Hex } from "viem";
+import { formatEther } from "viem";
+import { LiveDot } from "@/components/marks/status-chip";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { amount as fmt, shortHash } from "@/lib/format";
+import { type ChainId, explorerTx } from "@/modes/testnet";
+
+export type Phase =
+  | { at: "idle" }
+  | { at: "switching" }
+  | { at: "allowing"; hash?: Hex }
+  | { at: "saving"; hash?: Hex }
+  | { at: "saved"; hash: Hex; ruleId: bigint | null }
+  | { at: "error"; text: string };
+
+/** Who is looking: no wallet yet, the position's owner, or someone else. */
+export type Viewer = "none" | "owner" | "other";
+
+export function StepDot({ state, n }: { state: "todo" | "active" | "done"; n: number }) {
+  return (
+    <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${state === "done" ? "bg-signal text-signal-foreground" : state === "active" ? "bg-signal-soft text-signal" : "border text-ink-3"}`}>
+      {state === "done" ? <CheckIcon className="size-3.5" /> : state === "active" ? <Loader2Icon className="size-3.5 animate-spin" /> : n}
+    </span>
+  );
+}
+
+type SignProps = {
+  words: string;
+  chainName: string;
+  chainId: ChainId;
+  tokenId: string;
+  owner: string;
+  ownerIsDemo: boolean;
+  viewer: Viewer;
+  /** where "Use one of yours" goes, for a connected viewer who isn't the owner */
+  homeHref?: string;
+  value: bigint;
+  needsAllow: boolean;
+  phase: Phase;
+};
+
+/** The read-back: what is signed, where, who it belongs to, and the one or two transactions it takes. */
+export function SignStep(p: SignProps) {
+  const { phase } = p;
+  return (
+    <div className="flex flex-col gap-4">
+      {p.viewer !== "owner" && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm">
+          <span className="inline-flex items-center gap-1.5">
+            <EyeIcon className="size-3.5 shrink-0 text-ink-3" />
+            {p.ownerIsDemo ? "The demo wallet's position · read only" : `${shortHash(p.owner)}'s position · only its owner can sign`}
+          </span>
+          {p.homeHref && (
+            <Link href={p.homeHref} className="text-signal hover:underline">
+              Use one of yours
+            </Link>
+          )}
+        </div>
+      )}
+      <div className="rounded-lg border p-4">
+        <div className="label-micro">{p.viewer === "owner" ? "You're signing" : "The owner would sign"}</div>
+        <p className="mt-1 text-sm font-medium">{p.words}</p>
+        <p className="mt-1 text-xs text-ink-3">
+          On {p.chainName} · position #{p.tokenId} stays in {p.viewer === "owner" ? "your" : "the owner's"} wallet
+          {p.value > 0n ? ` · adds ${fmt(Number(formatEther(p.value)), 4)} ETH to the gas budget` : ""}
+        </p>
+      </div>
+      <ol className="flex flex-col gap-2 text-sm">
+        {p.needsAllow && (
+          <li className="flex items-center gap-3">
+            <StepDot state={phase.at === "allowing" ? "active" : phase.at === "saving" ? "done" : "todo"} n={1} />
+            Allow Tsuneni to act on the owner&apos;s positions on {p.chainName} (once per chain; revoke any time)
+          </li>
+        )}
+        <li className="flex items-center gap-3">
+          <StepDot state={phase.at === "saving" ? "active" : "todo"} n={p.needsAllow ? 2 : 1} />
+          Save the rule on {p.chainName}
+        </li>
+      </ol>
+      {phase.at === "error" && (
+        <Alert variant="destructive">
+          <AlertDescription>{phase.text}</AlertDescription>
+        </Alert>
+      )}
+      {(phase.at === "allowing" || phase.at === "saving") && phase.hash && (
+        <p className="flex items-center gap-2 text-xs text-ink-2">
+          <Loader2Icon className="size-3.5 animate-spin" /> Confirming ·
+          <a href={explorerTx(p.chainId, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal">
+            {shortHash(phase.hash)}
+          </a>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The sign button's words for each state; null when the viewer can't sign (the caller shows Connect or read only). */
+export function signLabel(phase: Phase, wrongChain: boolean, needsAllow: boolean, chainName: string): string {
+  if (phase.at === "switching") return `Switching to ${chainName}`;
+  if (phase.at === "allowing") return "Allow in your wallet";
+  if (phase.at === "saving") return phase.hash ? "Saving…" : "Confirm in your wallet";
+  if (wrongChain) return `Switch to ${chainName} and sign`;
+  return needsAllow ? "Allow and save" : "Save rule";
+}
+
+type SavedProps = {
+  chainName: string;
+  chainId: ChainId;
+  hash: Hex;
+  watching: boolean;
+  elapsedS: number;
+  /** no mirror after 60 s: offer to send the rule to the Watcher again */
+  slow: boolean;
+  resent: "idle" | "sending" | "sent" | "failed";
+  onResend?: () => void;
+};
+
+/** After saving: "Saved · waiting for the Watcher" until its mirror arrives, then "Watching"; Resend after 60 s. */
+export function SavedView(p: SavedProps) {
+  return (
+    <div className="flex flex-col gap-3 py-2">
+      <div className={`flex items-center gap-3 rounded-lg p-4 ${p.watching ? "bg-signal-soft" : "bg-wait-soft"}`}>
+        {p.watching ? <LiveDot /> : <Loader2Icon className="size-4 animate-spin text-wait" />}
+        <div>
+          <p className="text-sm font-medium">{p.watching ? "Watching" : `Saved on ${p.chainName} · waiting for the Watcher to pick it up`}</p>
+          <p className="text-xs text-ink-2">{p.watching ? "It runs on its own from here, on every swap of this pool." : `${p.elapsedS} s · it usually takes a few seconds`}</p>
+        </div>
+      </div>
+      <a href={explorerTx(p.chainId, p.hash)} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 font-mono text-xs text-signal hover:underline">
+        Saved in {shortHash(p.hash)} <ExternalLinkIcon className="size-3" />
+      </a>
+      {p.slow && (
+        <div className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
+          <span>Not picked up yet. Send it to the Watcher again?</span>
+          <Button size="sm" variant="outline" disabled={p.resent === "sending" || p.resent === "sent"} onClick={p.onResend}>
+            {p.resent === "sending" ? "Sending…" : p.resent === "sent" ? "Sent" : p.resent === "failed" ? "Try again" : "Resend"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

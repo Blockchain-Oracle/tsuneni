@@ -1,0 +1,532 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { ChevronDownIcon, Loader2Icon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, formatEther, parseEther } from "viem";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
+import { useAccount } from "wagmi";
+import { simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { ChainLogo } from "@/components/marks/token-pair";
+import { WatchLine } from "@/components/marks/watch-line";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Stepper, StepperIndicator, StepperItem, StepperSeparator, StepperTitle, StepperTrigger } from "@/components/ui/stepper";
+import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { usePrices, valued } from "@/features/data/hooks";
+import { PriceChart } from "@/features/position/price-chart";
+import { type LivePosition, positionManagerAbi, readBudgets } from "@/lib/chain";
+import { indexer, type RuleRow } from "@/lib/indexer";
+import { amount as fmt, pct, price as fmtPrice } from "@/lib/format";
+import type { PriceFrame } from "@/lib/price";
+import { describe, type GlyphKind, shortLabel, triggerTicks, TRIGGER } from "@/lib/rules";
+import { wagmiConfig } from "@/lib/wagmi";
+import { type ChainId, testnet } from "@/modes/testnet";
+import { useNow } from "@/hooks/use-now";
+import { priceAt as displayPrice } from "@/lib/price";
+import { type Draft, type Kind, check, defaultDraft, emptyPermits, encode, parsePrice } from "./encode";
+import { type Phase, SavedView, SignStep, signLabel } from "./sign-step";
+import { priceAt, tickCondition } from "@/lib/price";
+
+const KINDS: { kind: Kind; glyph: GlyphKind; name: string; line: string }[] = [
+  { kind: "keep", glyph: "keep", name: "Keep in range", line: "Re-opens your range right beside the price when it leaves, with no swap" },
+  { kind: "exit", glyph: "exit-falls", name: "Exit", line: "Closes the position at a price: stop-loss, take-profit or whichever first" },
+  { kind: "trailing", glyph: "trailing", name: "Trailing exit", line: "Closes when the price turns from its best by a set amount" },
+  { kind: "fees", glyph: "fees", name: "Fees", line: "Collects or compounds your fees on a schedule" },
+];
+
+const STEPS = ["Type", "Settings", "Preview", "Sign"] as const;
+
+
+function explain(e: unknown): string {
+  if (e instanceof BaseError) {
+    const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
+    if (rev?.data?.errorName === "BadRule") return `The contract refused this rule (BadRule ${String(rev.data.args?.[0])}). Check the settings.`;
+    if (rev?.data?.errorName === "NotPositionOwner") return "Only this position's owner can add rules.";
+    if (rev?.data?.errorName === "TooMany") return "This position already has the most rules it can hold.";
+    if (/reject|denied/i.test(e.shortMessage)) return "You declined in your wallet. Nothing was sent.";
+    return e.shortMessage;
+  }
+  return "Something went wrong. Nothing was sent.";
+}
+
+export function AddRuleDialog({
+  open,
+  onOpenChange,
+  live,
+  frame,
+  existing,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  live: LivePosition;
+  frame: PriceFrame;
+  existing: RuleRow[];
+}) {
+  const { address, chainId } = useAccount();
+  const { openConnectModal } = useConnectModal();
+  const qc = useQueryClient();
+  const v = valued(live);
+  const [step, setStep] = useState(1);
+  const [draft, setDraft] = useState<Draft>(() => defaultDraft("keep", v.price));
+  const [advanced, setAdvanced] = useState(false);
+  const [phase, setPhase] = useState<Phase>({ at: "idle" });
+  const [topUp, setTopUp] = useState(true);
+  const chain = live.chain;
+
+  const problems = check(draft, v.price);
+  const set = <K extends keyof Draft>(k: K, val: Draft[K]) => setDraft((d) => ({ ...d, [k]: val }));
+  const err = (f: keyof Draft) => problems.find((p) => p.field === f)?.text;
+  const input = problems.length ? null : encode(draft, live, frame);
+
+  // what pays: the action chain's budget, measured cost per action
+  // the owner's budget pays (whoever is looking), and the cost per action is what this chain's actions charged
+  const owner = live.owner;
+  const budget = useQuery({
+    queryKey: ["budgets", chain.id, owner?.toLowerCase()],
+    queryFn: () => readBudgets(chain, owner!),
+    enabled: open && !!owner,
+  });
+  const charges = useQuery({ queryKey: ["account", owner?.toLowerCase()], queryFn: () => indexer.account(owner!), enabled: open && !!owner });
+  const isOwner = !!address && !!owner && address.toLowerCase() === owner.toLowerCase();
+  const prices = usePrices(chain.id, open ? live.poolId : undefined);
+  const perAction = useMemo(() => {
+    const xs = (charges.data?.actions ?? []).filter((a) => a.chainId === chain.id && a.charged && a.charged !== "0").map((a) => BigInt(a.charged!));
+    if (!xs.length) return null;
+    xs.sort((a, b) => (a < b ? -1 : 1));
+    return xs[Math.floor(xs.length / 2)]!;
+  }, [charges.data, chain.id]);
+  const current = budget.data?.find((b) => b.current);
+  const short = !!current && (perAction ? current.balance < perAction * 3n : current.balance === 0n);
+  const topUpWei = perAction ? perAction * 25n : parseEther("0.0005");
+  const value = short && topUp ? topUpWei : 0n;
+
+  // the rule as a preview: what would happen now, where its lines sit
+  const preview = useMemo(() => {
+    if (!input || v.price == null) return null;
+    const lines: { price: number; tone: "signal"; title: string }[] = [];
+    const draftRule = { ...input, lower: live.tickLower, upper: live.tickUpper, tokenId: live.tokenId.toString() } as unknown as RuleRow;
+    let now = "Nothing yet. It watches every swap on this pool.";
+    if (draft.kind === "keep") {
+      const [lo, hi] = [v.low!, v.high!];
+      const edge = v.price! - lo < hi - v.price! ? { at: lo, word: "low" } : { at: hi, word: "high" };
+      now = v.inRange
+        ? `Nothing now · ${fmtPrice(v.price!)} is in range, ${pct((Math.abs(v.price! - edge.at) / v.price!) * 100)} from the ${edge.word}.`
+        : "Acts on the next swap: the price is already outside the range.";
+    } else if (draft.kind === "exit") {
+      // the levels the pool can actually trigger on (snapped to its tick spacing), as the read-back says them
+      const at = (dir: "falls" | "rises", p: string) => priceAt(frame, tickCondition(frame, dir, parsePrice(p), live.poolKey.tickSpacing).tick);
+      if (draft.exitMode !== "rises") lines.push({ price: at("falls", draft.fallsTo), tone: "signal", title: "exit" });
+      if (draft.exitMode !== "falls") lines.push({ price: at("rises", draft.risesTo), tone: "signal", title: "exit" });
+      const parts = lines.map((l) => `${fmtPrice(l.price)} (${pct(((l.price - v.price!) / v.price!) * 100, true)})`);
+      now = `Nothing yet. It closes the position at ${parts.join(" or ")} and pays out ${draft.payout === "both" ? "both tokens" : draft.payout === "quote" ? `all in ${frame.quote.symbol}` : `all in ${frame.base.symbol}`}.`;
+    } else if (draft.kind === "trailing") {
+      now = `It tracks ${frame.base.symbol}'s best price from now and closes the position if it turns ${draft.trailPct}% from there.`;
+    } else {
+      now = `First ${draft.feeMode === "compound" ? "compound" : "collect"} after ${draft.intervalS >= 3600 ? `${draft.intervalS / 3600} h` : `${draft.intervalS / 60} min`}, then on that schedule.`;
+    }
+    return { lines, now, words: describe(draftRule, frame) };
+  }, [input, v, draft, frame, live]);
+
+  const needsAllow = !live.executorApproved;
+
+  async function sign() {
+    if (!input || !address) return;
+    try {
+      if (chainId !== chain.id) {
+        setPhase({ at: "switching" });
+        await switchChain(wagmiConfig, { chainId: chain.id });
+      }
+      if (needsAllow) {
+        setPhase({ at: "allowing" });
+        const hash = await writeContract(wagmiConfig, {
+          address: chain.positionManager,
+          abi: positionManagerAbi,
+          functionName: "setApprovalForAll",
+          args: [chain.executor, true],
+          chainId: chain.id,
+        });
+        setPhase({ at: "allowing", hash });
+        await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
+      }
+      setPhase({ at: "saving" });
+      const sim = await simulateContract(wagmiConfig, {
+        address: chain.executor,
+        abi: executorAbi,
+        functionName: "createRules",
+        args: [[input], emptyPermits],
+        value,
+        account: address,
+        chainId: chain.id,
+      });
+      const hash = await writeContract(wagmiConfig, sim.request);
+      setPhase({ at: "saving", hash });
+      const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
+      if (receipt.status !== "success") throw new Error("reverted");
+      let ruleId: bigint | null = null;
+      for (const log of receipt.logs) {
+        try {
+          const ev = decodeEventLog({ abi: executorAbi, data: log.data, topics: log.topics });
+          if (ev.eventName === "RuleSaved") ruleId = (ev.args as { ruleId: bigint }).ruleId;
+        } catch {}
+      }
+      setPhase({ at: "saved", hash, ruleId });
+      qc.invalidateQueries({ queryKey: ["position-index"] });
+      qc.invalidateQueries({ queryKey: ["position-live"] });
+      qc.invalidateQueries({ queryKey: ["budgets"] });
+    } catch (e) {
+      setPhase({ at: "error", text: explain(e) });
+    }
+  }
+
+  const busy = phase.at === "switching" || phase.at === "allowing" || phase.at === "saving";
+  const saved = phase.at === "saved";
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (busy) return;
+        if (!o && step > 1 && !saved && !confirm("Close and lose this draft?")) return;
+        if (!o) {
+          // the next open starts fresh
+          setStep(1);
+          setPhase({ at: "idle" });
+          setDraft(defaultDraft("keep", v.price));
+        }
+        onOpenChange(o);
+      }}
+    >
+      <DialogContent
+        className="max-h-[92vh] overflow-y-auto sm:max-w-[600px]"
+        // start on the chosen rule type, where the choice is made, not on the stepper
+        onOpenAutoFocus={(e) => {
+          const chosen = (e.target as HTMLElement).querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+          if (!chosen) return;
+          e.preventDefault();
+          chosen.focus({ preventScroll: true });
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Add a rule</DialogTitle>
+          <DialogDescription className="flex items-center gap-1.5">
+            <ChainLogo chain={chain} size={12} /> {frame.base.symbol}/{frame.quote.symbol} <span className="font-mono">#{live.tokenId.toString()}</span> · runs on {chain.name}
+          </DialogDescription>
+        </DialogHeader>
+
+        {!saved && (
+          <Stepper value={step} onValueChange={(s) => !busy && s < step && setStep(s)} className="my-1">
+            {STEPS.map((name, i) => (
+              <StepperItem key={name} step={i + 1} completed={step > i + 1} disabled={busy || i + 1 > step} className="not-last:flex-1">
+                <StepperTrigger className="gap-2">
+                  <StepperIndicator />
+                  <StepperTitle className="hidden text-xs sm:block">{name}</StepperTitle>
+                </StepperTrigger>
+                {i < STEPS.length - 1 && <StepperSeparator />}
+              </StepperItem>
+            ))}
+          </Stepper>
+        )}
+
+        {/* 1 · type */}
+        {step === 1 && (
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Rule type">
+            {KINDS.map((k) => {
+              const on = draft.kind === k.kind;
+              return (
+                <button
+                  key={k.kind}
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setDraft(defaultDraft(k.kind, v.price))}
+                  className={`flex items-start gap-3 rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "border-signal bg-signal-soft" : "hover:bg-muted/50"}`}
+                >
+                  <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card">
+                    <RuleGlyph kind={k.glyph} />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-medium">{k.name}</span>
+                    <span className="block text-xs text-ink-2">{k.line}</span>
+                  </span>
+                </button>
+              );
+            })}
+            {existing.length > 0 && (
+              <p className="text-xs text-ink-3 sm:col-span-2">
+                Already on this position: {existing.map((r) => describe(r, frame)).join(" · ")}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* 2 · settings */}
+        {step === 2 && (
+          <FieldGroup>
+            {draft.kind === "keep" && (
+              <>
+                <Field>
+                  <FieldLabel>When the price leaves your range</FieldLabel>
+                  <ToggleGroup type="single" variant="outline" value={draft.centred ? "centred" : "swapfree"} onValueChange={(x) => x && set("centred", x === "centred")} className="w-full">
+                    <ToggleGroupItem value="swapfree" className="flex-1 text-xs">New range beside the price, no swap</ToggleGroupItem>
+                    <ToggleGroupItem value="centred" className="flex-1 text-xs">Centred on the price, with a swap</ToggleGroupItem>
+                  </ToggleGroup>
+                  <FieldDescription>Same width as now ({fmtPrice(v.low!)}–{fmtPrice(v.high!)}). No swap means no slippage, one token until the price comes back.</FieldDescription>
+                </Field>
+                <Field data-invalid={!!err("bufferPct") || undefined}>
+                  <FieldLabel htmlFor="buffer">Act only once the price is this far past an edge (%)</FieldLabel>
+                  <Input id="buffer" inputMode="decimal" value={draft.bufferPct} onChange={(e) => set("bufferPct", e.target.value)} className="num" aria-invalid={!!err("bufferPct") || undefined} />
+                  {err("bufferPct") ? <FieldError>{err("bufferPct")}</FieldError> : <FieldDescription>0 acts at the edge. A little room avoids re-ranging on a brief poke.</FieldDescription>}
+                </Field>
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  Send fees to my wallet instead of the new position
+                  <Switch checked={draft.feesToWallet} onCheckedChange={(c) => set("feesToWallet", c)} />
+                </label>
+              </>
+            )}
+            {draft.kind === "exit" && (
+              <>
+                <Field>
+                  <FieldLabel>Exit when {frame.base.symbol}</FieldLabel>
+                  <ToggleGroup type="single" variant="outline" value={draft.exitMode} onValueChange={(x) => x && set("exitMode", x as Draft["exitMode"])} className="w-full">
+                    <ToggleGroupItem value="falls" className="flex-1 text-xs">falls to</ToggleGroupItem>
+                    <ToggleGroupItem value="rises" className="flex-1 text-xs">rises to</ToggleGroupItem>
+                    <ToggleGroupItem value="either" className="flex-1 text-xs">whichever first</ToggleGroupItem>
+                  </ToggleGroup>
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {draft.exitMode !== "rises" && (
+                    <Field data-invalid={!!err("fallsTo") || undefined}>
+                      <FieldLabel htmlFor="falls">Falls to ({frame.quote.symbol})</FieldLabel>
+                      <Input id="falls" inputMode="decimal" value={draft.fallsTo} onChange={(e) => set("fallsTo", e.target.value)} className="num" aria-invalid={!!err("fallsTo") || undefined} />
+                      {err("fallsTo") ? <FieldError>{err("fallsTo")}</FieldError> : <FieldDescription className="num">{v.price && parsePrice(draft.fallsTo) > 0 ? `${pct(((parsePrice(draft.fallsTo) - v.price) / v.price) * 100, true)} from now · fires at ${fmtPrice(priceAt(frame, tickCondition(frame, "falls", parsePrice(draft.fallsTo), live.poolKey.tickSpacing).tick))}, the nearest level the pool can trigger on` : ""}</FieldDescription>}
+                    </Field>
+                  )}
+                  {draft.exitMode !== "falls" && (
+                    <Field data-invalid={!!err("risesTo") || undefined}>
+                      <FieldLabel htmlFor="rises">Rises to ({frame.quote.symbol})</FieldLabel>
+                      <Input id="rises" inputMode="decimal" value={draft.risesTo} onChange={(e) => set("risesTo", e.target.value)} className="num" aria-invalid={!!err("risesTo") || undefined} />
+                      {err("risesTo") ? <FieldError>{err("risesTo")}</FieldError> : <FieldDescription className="num">{v.price && parsePrice(draft.risesTo) > 0 ? `${pct(((parsePrice(draft.risesTo) - v.price) / v.price) * 100, true)} from now · fires at ${fmtPrice(priceAt(frame, tickCondition(frame, "rises", parsePrice(draft.risesTo), live.poolKey.tickSpacing).tick))}, the nearest level the pool can trigger on` : ""}</FieldDescription>}
+                    </Field>
+                  )}
+                </div>
+                <Field>
+                  <FieldLabel>Pay out</FieldLabel>
+                  <ToggleGroup type="single" variant="outline" value={draft.payout} onValueChange={(x) => x && set("payout", x as Draft["payout"])} className="w-full">
+                    <ToggleGroupItem value="both" className="flex-1 text-xs">Both tokens</ToggleGroupItem>
+                    <ToggleGroupItem value="quote" className="flex-1 text-xs">All in {frame.quote.symbol}</ToggleGroupItem>
+                    <ToggleGroupItem value="base" className="flex-1 text-xs">All in {frame.base.symbol}</ToggleGroupItem>
+                  </ToggleGroup>
+                  <FieldDescription>Fees are always paid out with it. If the swap can&apos;t be done, you get both tokens.</FieldDescription>
+                </Field>
+              </>
+            )}
+            {draft.kind === "trailing" && (
+              <Field data-invalid={!!err("trailPct") || undefined}>
+                <FieldLabel htmlFor="trail">Exit if {frame.base.symbol} falls this far from its best (%)</FieldLabel>
+                <Input id="trail" inputMode="decimal" value={draft.trailPct} onChange={(e) => set("trailPct", e.target.value)} className="num" aria-invalid={!!err("trailPct") || undefined} />
+                {err("trailPct") ? <FieldError>{err("trailPct")}</FieldError> : <FieldDescription className="num">From {fmtPrice(v.price ?? 0)} now: it would exit at {fmtPrice((v.price ?? 0) * (1 - Number(draft.trailPct) / 100))}, and the level rises with the price.</FieldDescription>}
+              </Field>
+            )}
+            {draft.kind === "fees" && (
+              <>
+                <Field>
+                  <FieldLabel>What to do with the fees</FieldLabel>
+                  <ToggleGroup type="single" variant="outline" value={draft.feeMode} onValueChange={(x) => x && set("feeMode", x as Draft["feeMode"])} className="w-full">
+                    <ToggleGroupItem value="collect" className="flex-1 text-xs">Collect to my wallet</ToggleGroupItem>
+                    <ToggleGroupItem value="compound" className="flex-1 text-xs">Compound into the position</ToggleGroupItem>
+                  </ToggleGroup>
+                </Field>
+                <Field>
+                  <FieldLabel>Every</FieldLabel>
+                  <ToggleGroup type="single" variant="outline" value={String(draft.intervalS)} onValueChange={(x) => x && set("intervalS", Number(x))} className="w-full">
+                    {[
+                      [600, "10 min"],
+                      [3600, "1 h"],
+                      [21600, "6 h"],
+                      [86400, "24 h"],
+                    ].map(([s, l]) => (
+                      <ToggleGroupItem key={s} value={String(s)} className="flex-1 text-xs">
+                        {l}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                  <FieldDescription>Each run is charged to your gas budget, even with few fees to collect.</FieldDescription>
+                </Field>
+              </>
+            )}
+            <button type="button" onClick={() => setAdvanced((a) => !a)} className="flex w-fit items-center gap-1 text-sm text-ink-2 hover:text-foreground" aria-expanded={advanced}>
+              <ChevronDownIcon className={`size-4 transition-transform ${advanced ? "rotate-180" : ""}`} /> Limits and safety
+            </button>
+            {advanced && (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field>
+                  <FieldLabel htmlFor="cap">Actions a day</FieldLabel>
+                  <Input id="cap" inputMode="numeric" value={draft.maxPerDay} onChange={(e) => set("maxPerDay", Math.max(1, Math.min(100, Number(e.target.value) || 1)))} className="num" />
+                </Field>
+                <Field data-invalid={!!err("slippagePct") || undefined}>
+                  <FieldLabel htmlFor="slip">Slippage (%)</FieldLabel>
+                  <Input id="slip" inputMode="decimal" value={draft.slippagePct} onChange={(e) => set("slippagePct", e.target.value)} className="num" aria-invalid={!!err("slippagePct") || undefined} />
+                  {err("slippagePct") && <FieldError>{err("slippagePct")}</FieldError>}
+                </Field>
+                <Field data-invalid={!!err("maxDriftPct") || undefined}>
+                  <FieldLabel htmlFor="drift">Max price drift (%)</FieldLabel>
+                  <Input id="drift" inputMode="decimal" value={draft.maxDriftPct} onChange={(e) => set("maxDriftPct", e.target.value)} className="num" aria-invalid={!!err("maxDriftPct") || undefined} />
+                  {err("maxDriftPct") ? <FieldError>{err("maxDriftPct")}</FieldError> : <FieldDescription>Skips if the price moved further than this since the trigger.</FieldDescription>}
+                </Field>
+              </div>
+            )}
+          </FieldGroup>
+        )}
+
+        {/* 3 · preview */}
+        {step === 3 && preview && (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-lg border bg-sunken p-4">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <RuleGlyph kind={KINDS.find((k) => k.kind === draft.kind)!.glyph} />
+                {preview.words}
+              </div>
+              <p className="mt-2 text-sm text-ink-2">{preview.now}</p>
+              {v.low != null && v.high != null && (prices.data?.length ?? 0) >= 2 ? (
+                <div className="-mx-2 mt-3">
+                  <PriceChart
+                    height={180}
+                    points={prices.data!.map((p) => ({ time: Number(p.time), price: displayPrice(frame, p.tick) }))}
+                    live={v.price}
+                    lines={[
+                      { price: v.low, tone: v.inRange ? "up" : "down", title: "", dashed: true },
+                      { price: v.high, tone: v.inRange ? "up" : "down", title: "", dashed: true },
+                      ...existing
+                        .filter((r) => r.trigger !== TRIGGER.OUT_OF_RANGE)
+                        .flatMap((r) => triggerTicks(r).map((t) => ({ price: displayPrice(frame, t), tone: "muted" as const, title: shortLabel(r, frame, null) }))),
+                      ...preview.lines.map((l) => ({ price: l.price, tone: "signal" as const, title: KINDS.find((k) => k.kind === draft.kind)!.name })),
+                    ]}
+                  />
+                </div>
+              ) : (
+                v.low != null &&
+                v.high != null && (
+                  <div className="mt-5 mb-3">
+                    <WatchLine
+                      low={v.low}
+                      high={v.high}
+                      price={v.price}
+                      inRange={v.inRange}
+                      notches={preview.lines.map((l) => ({ price: l.price, kind: KINDS.find((k) => k.kind === draft.kind)!.glyph }))}
+                      size="full"
+                    />
+                  </div>
+                )
+              )}
+            </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+              <dt className="text-ink-3">Paid from</dt>
+              <dd className="num">
+                the owner&apos;s gas budget on {chain.name}: {current ? `${fmt(Number(formatEther(current.balance)), 4)} ETH` : "…"}
+                {perAction ? ` · ≈\u00a0${fmt(Number(formatEther(perAction)), 3)}\u00a0ETH per\u00a0action` : ""}
+                <span className="block text-xs text-ink-3">Skips are charged too: the callback is paid either way.</span>
+              </dd>
+            </dl>
+            {short && (
+              <label className="flex items-center justify-between gap-3 rounded-md border border-wait/40 bg-wait-soft p-3 text-sm">
+                <span>
+                  Your budget on {chain.name} is low. Add {fmt(Number(formatEther(topUpWei)), 4)} ETH with this rule{perAction ? ` (≈ 25 actions)` : ""}?
+                </span>
+                <Switch checked={topUp} onCheckedChange={setTopUp} />
+              </label>
+            )}
+          </div>
+        )}
+
+        {/* 4 · read-back and sign */}
+        {step === 4 && !saved && preview && owner && (
+          <SignStep
+            words={preview.words}
+            chainName={chain.name}
+            chainId={chain.id}
+            tokenId={live.tokenId.toString()}
+            owner={owner}
+            ownerIsDemo={owner.toLowerCase() === testnet.demoWallet.toLowerCase()}
+            viewer={!address ? "none" : isOwner ? "owner" : "other"}
+            homeHref={address && !isOwner ? `/account/${address}` : undefined}
+            value={value}
+            needsAllow={needsAllow}
+            phase={phase}
+          />
+        )}
+
+        {saved && <Saved chainName={chain.name} chainId={chain.id} hash={phase.hash} ruleId={phase.ruleId} executor={chain.executor} tokenId={live.tokenId.toString()} />}
+
+        <DialogFooter className="gap-2">
+          {saved ? (
+            <Button onClick={() => onOpenChange(false)}>Done</Button>
+          ) : (
+            <>
+              {step > 1 && (
+                <Button variant="ghost" onClick={() => setStep(step - 1)} disabled={busy}>
+                  Back
+                </Button>
+              )}
+              {step < 4 ? (
+                <Button onClick={() => setStep(step + 1)} disabled={step >= 2 && problems.length > 0}>
+                  Continue
+                </Button>
+              ) : !address ? (
+                <Button onClick={() => openConnectModal?.()}>{owner?.toLowerCase() === testnet.demoWallet.toLowerCase() ? "Connect to use one of yours" : "Connect your wallet to sign"}</Button>
+              ) : !isOwner ? (
+                <Button disabled>Only the owner can sign</Button>
+              ) : (
+                <Button onClick={sign} disabled={busy || !input}>
+                  {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
+                  {signLabel(phase, chainId !== chain.id, needsAllow, chain.name)}
+                </Button>
+              )}
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** After saving: the rule's mirror state from the index, shown by SavedView; Resend after 60 s. */
+function Saved({ chainName, chainId, hash, ruleId, executor, tokenId }: { chainName: string; chainId: ChainId; hash: Hex; ruleId: bigint | null; executor: `0x${string}`; tokenId: string }) {
+  const now = useNow();
+  const [since, setSince] = useState(0);
+  if (!since && now) setSince(now);
+  const q = useQuery({
+    queryKey: ["position-index", chainId, tokenId, "saved", hash],
+    queryFn: () => indexer.position(chainId, tokenId),
+    refetchInterval: 2_000,
+  });
+  const r = q.data?.rules.find((x) => x.executor.toLowerCase() === executor.toLowerCase() && ruleId != null && x.ruleId === ruleId.toString());
+  const watching = !!r && r.mirroredVersion != null && r.mirroredVersion >= r.version;
+  const slow = !watching && ruleId != null && now - since > 60_000;
+  const [resent, setResent] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  return (
+    <SavedView
+      chainName={chainName}
+      chainId={chainId}
+      hash={hash}
+      watching={watching}
+      elapsedS={Math.round((now - since) / 1000)}
+      slow={slow}
+      resent={resent}
+      onResend={async () => {
+        setResent("sending");
+        try {
+          const h = await writeContract(wagmiConfig, { address: executor, abi: executorAbi, functionName: "reannounce", args: [[ruleId!]], chainId });
+          await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId });
+          setResent("sent");
+        } catch {
+          setResent("failed");
+        }
+      }}
+    />
+  );
+}

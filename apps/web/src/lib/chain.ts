@@ -1,0 +1,198 @@
+// Direct chain reads (viem): live price, position liquidity and amounts, uncollected fees, owner and approval,
+// balances and gas budgets. ABI fragments follow v4-periphery's PositionManager and lens/StateView.
+import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { amountsForLiquidity, feesOwed } from "@tsuneni/shared";
+import { type Address, type Hex, createPublicClient, encodeAbiParameters, erc20Abi, http, keccak256, pad, parseAbi, toHex } from "viem";
+import { baseSepolia, unichainSepolia } from "viem/chains";
+import { type ChainConfig, chainById, testnet } from "@/modes/testnet";
+
+export const positionManagerAbi = parseAbi([
+  "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
+  "function getPoolAndPositionInfo(uint256 tokenId) view returns (PoolKey poolKey, uint256 info)",
+  "function getPositionLiquidity(uint256 tokenId) view returns (uint128)",
+  "function ownerOf(uint256 tokenId) view returns (address)",
+  "function isApprovedForAll(address owner, address operator) view returns (bool)",
+  "function getApproved(uint256 tokenId) view returns (address)",
+  "function setApprovalForAll(address operator, bool approved)",
+]);
+
+export const stateViewAbi = parseAbi([
+  "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
+  "function getPositionInfo(bytes32 poolId, address owner, int24 tickLower, int24 tickUpper, bytes32 salt) view returns (uint128 liquidity, uint256 feeGrowthInside0LastX128, uint256 feeGrowthInside1LastX128)",
+  "function getFeeGrowthInside(bytes32 poolId, int24 tickLower, int24 tickUpper) view returns (uint256 feeGrowthInside0X128, uint256 feeGrowthInside1X128)",
+  "function getLiquidity(bytes32 poolId) view returns (uint128)",
+]);
+
+const clients = {
+  [baseSepolia.id]: createPublicClient({ chain: baseSepolia, transport: http(testnet.chains.base.rpc), batch: { multicall: true } }),
+  [unichainSepolia.id]: createPublicClient({ chain: unichainSepolia, transport: http(testnet.chains.unichain.rpc), batch: { multicall: true } }),
+};
+
+export function clientFor(chainId: number) {
+  const c = clients[chainId as keyof typeof clients];
+  if (!c) throw new Error(`no client for chain ${chainId}`);
+  return c;
+}
+
+/** PositionInfo packs, from the lowest bit: 8 bits hasSubscriber · 24 tickLower · 24 tickUpper · 200 poolId (v4-periphery). */
+export function decodePositionInfo(info: bigint) {
+  const int24 = (v: bigint) => {
+    const n = Number(v & 0xffffffn);
+    return n >= 0x800000 ? n - 0x1000000 : n;
+  };
+  return { hasSubscriber: (info & 0xffn) !== 0n, tickLower: int24(info >> 8n), tickUpper: int24(info >> 32n) };
+}
+
+export type LivePosition = {
+  chain: ChainConfig;
+  tokenId: bigint;
+  owner: Address | null; // null when burned
+  poolKey: { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
+  poolId: Hex;
+  tickLower: number;
+  tickUpper: number;
+  liquidity: bigint;
+  /** the pool's active liquidity at the current tick (StateView.getLiquidity) */
+  poolLiquidity: bigint;
+  sqrtPriceX96: bigint;
+  tick: number;
+  amount0: bigint;
+  amount1: bigint;
+  fees0: bigint;
+  fees1: bigint;
+  executorApproved: boolean;
+  /** each currency's symbol and decimals, from our token list or the token itself (native ETH for address 0) */
+  symbols: [string, string];
+  /** true when the id was never minted (v4 returns an empty pool key instead of reverting) */
+  missing: boolean;
+  readAt: number;
+};
+
+/** A v4 pool's id: keccak256(abi.encode(PoolKey)). */
+export function poolIdOf(key: { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address }): Hex {
+  return keccak256(
+    encodeAbiParameters(
+      [{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }],
+      [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks],
+    ),
+  );
+}
+
+/** Everything live about one position, in two multicall rounds. */
+export async function readPosition(chainId: number, tokenId: bigint): Promise<LivePosition> {
+  const chain = chainById(chainId)!;
+  const c = clientFor(chainId);
+  const posm = chain.positionManager;
+  const [owner, poolAndInfo, liquidity] = await Promise.all([
+    c.readContract({ address: posm, abi: positionManagerAbi, functionName: "ownerOf", args: [tokenId] }).catch(() => null),
+    c.readContract({ address: posm, abi: positionManagerAbi, functionName: "getPoolAndPositionInfo", args: [tokenId] }),
+    c.readContract({ address: posm, abi: positionManagerAbi, functionName: "getPositionLiquidity", args: [tokenId] }).catch(() => 0n),
+  ]);
+  const [rawKey, info] = poolAndInfo;
+  const poolKey = { ...rawKey, fee: Number(rawKey.fee), tickSpacing: Number(rawKey.tickSpacing) };
+  const poolId = poolIdOf(poolKey);
+  const { tickLower, tickUpper } = decodePositionInfo(info);
+  const salt = pad(toHex(tokenId), { size: 32 });
+  const [slot0, last, inside, approved, poolLiquidity] = await Promise.all([
+    c.readContract({ address: chain.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [poolId] }),
+    c.readContract({ address: chain.stateView, abi: stateViewAbi, functionName: "getPositionInfo", args: [poolId, posm, tickLower, tickUpper, salt] }),
+    c.readContract({ address: chain.stateView, abi: stateViewAbi, functionName: "getFeeGrowthInside", args: [poolId, tickLower, tickUpper] }),
+    owner
+      ? c.readContract({ address: posm, abi: positionManagerAbi, functionName: "isApprovedForAll", args: [owner, chain.executor] })
+      : Promise.resolve(false),
+    c.readContract({ address: chain.stateView, abi: stateViewAbi, functionName: "getLiquidity", args: [poolId] }).catch(() => 0n),
+  ]);
+  const [sqrtPriceX96, tick] = slot0;
+  const symbolOf = async (addr: Address) => {
+    if (addr === "0x0000000000000000000000000000000000000000") return "ETH";
+    const known = chain.tokens.find((t) => t.address.toLowerCase() === addr.toLowerCase());
+    if (known) return known.symbol;
+    return c.readContract({ address: addr, abi: erc20Abi, functionName: "symbol" }).catch(() => addr.slice(0, 6));
+  };
+  const missing = !owner && poolKey.currency0 === "0x0000000000000000000000000000000000000000" && poolKey.currency1 === "0x0000000000000000000000000000000000000000";
+  const symbols = missing ? (["?", "?"] as [string, string]) : ((await Promise.all([symbolOf(poolKey.currency0), symbolOf(poolKey.currency1)])) as [string, string]);
+  const { amount0, amount1 } = amountsForLiquidity(tick, sqrtPriceX96, tickLower, tickUpper, liquidity);
+  return {
+    chain,
+    tokenId,
+    owner,
+    poolKey,
+    poolId,
+    tickLower,
+    tickUpper,
+    liquidity,
+    poolLiquidity,
+    sqrtPriceX96,
+    tick,
+    amount0,
+    amount1,
+    fees0: feesOwed(liquidity, inside[0], last[1]),
+    fees1: feesOwed(liquidity, inside[1], last[2]),
+    executorApproved: approved,
+    symbols,
+    missing,
+    readAt: Date.now(),
+  };
+}
+
+export async function readSlot0(chainId: number, poolId: Hex) {
+  const chain = chainById(chainId)!;
+  const [sqrtPriceX96, tick] = await clientFor(chainId).readContract({
+    address: chain.stateView,
+    abi: stateViewAbi,
+    functionName: "getSlot0",
+    args: [poolId],
+  });
+  return { sqrtPriceX96, tick, readAt: Date.now() };
+}
+
+export type WalletLine = { chain: ChainConfig; eth: bigint; tokens: { address: Address; balance: bigint }[] };
+
+/** Native ETH and the mode's tokens, per chain. */
+export async function readWallet(chain: ChainConfig, user: Address): Promise<WalletLine> {
+  const c = clientFor(chain.id);
+  const [eth, ...balances] = await Promise.all([
+    c.getBalance({ address: user }),
+    ...chain.tokens.map((t) => c.readContract({ address: t.address, abi: erc20Abi, functionName: "balanceOf", args: [user] })),
+  ]);
+  return { chain, eth, tokens: chain.tokens.map((t, i) => ({ address: t.address, balance: balances[i]! })) };
+}
+
+export type BudgetLine = { chain: ChainConfig; executor: Address; current: boolean; balance: bigint; owed: bigint; approved: boolean };
+
+/** The user's gas budget and what's owed at each Executor (current and past), plus the v4 approval per Executor. */
+export async function readBudgets(chain: ChainConfig, user: Address): Promise<BudgetLine[]> {
+  const c = clientFor(chain.id);
+  const executors = [chain.executor, ...chain.pastExecutors];
+  return Promise.all(
+    executors.map(async (executor, i) => {
+      const [balance, owed, approved] = await Promise.all([
+        c.readContract({ address: executor, abi: executorAbi, functionName: "budget", args: [user] }).catch(() => 0n),
+        c.readContract({ address: executor, abi: executorAbi, functionName: "owed", args: [user] }).catch(() => 0n),
+        c.readContract({ address: chain.positionManager, abi: positionManagerAbi, functionName: "isApprovedForAll", args: [user, executor] }),
+      ]);
+      return { chain, executor, current: i === 0, balance, owed, approved };
+    }),
+  );
+}
+
+/** The wallet's v4 position NFTs on a chain, from Blockscout's holdings (keyless). Throws when Blockscout can't answer. */
+export async function ownedPositionIds(chain: ChainConfig, user: Address): Promise<bigint[]> {
+  const ids: bigint[] = [];
+  let next: string | null = "";
+  for (let page = 0; page < 5 && next !== null; page++) {
+    const url: string = `${chain.blockscoutApi}/addresses/${user}/nft?type=ERC-721${next}`;
+    const res = await fetch(url, { headers: { accept: "application/json" } });
+    if (!res.ok) throw new Error(`blockscout ${res.status}`);
+    const body = (await res.json()) as {
+      items: { id: string; token: { address_hash?: string; address?: string } }[];
+      next_page_params: Record<string, string> | null;
+    };
+    for (const item of body.items) {
+      const addr = (item.token.address_hash ?? item.token.address ?? "").toLowerCase();
+      if (addr === chain.positionManager.toLowerCase()) ids.push(BigInt(item.id));
+    }
+    next = body.next_page_params ? "&" + new URLSearchParams(body.next_page_params).toString() : null;
+  }
+  return ids;
+}

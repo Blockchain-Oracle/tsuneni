@@ -1,0 +1,128 @@
+// Everything the app needs to know about Testnet, in one place: chains, contracts, tokens, explorers, the indexer.
+// Contract addresses come from the deploy scripts' address book (packages/shared/addresses/testnet.json).
+import book from "@tsuneni/shared/addresses/testnet.json";
+import { indexers } from "@tsuneni/shared";
+import type { Address, Hex } from "viem";
+import { baseSepolia, unichainSepolia } from "viem/chains";
+
+export type ChainKey = "base" | "unichain";
+
+export type Token = {
+  address: Address;
+  symbol: string;
+  name: string;
+  decimals: number;
+  logo: string;
+  /** a stable quote: priced at 1 in "Testnet pool price" terms */
+  stable?: boolean;
+};
+
+export type PoolKey = { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
+
+export type ChainId = typeof baseSepolia.id | typeof unichainSepolia.id;
+
+export type ChainConfig = {
+  key: ChainKey;
+  id: ChainId;
+  name: string;
+  logo: string;
+  rpc: string;
+  explorer: string;
+  executor: Address;
+  /** older Executors: budgets and rules there still show (with their way out) */
+  pastExecutors: Address[];
+  baselineExecutor?: Address;
+  positionManager: Address;
+  stateView: Address;
+  priceMover: Address;
+  blockscoutApi: string;
+  tokens: Token[];
+  pools: { id: Hex; key: PoolKey; label: string }[];
+};
+
+const usdcLogo = "/logos/usdc.png";
+const wethLogo = "/logos/weth.png";
+
+export const testnet = {
+  mode: "testnet" as const,
+  indexer: process.env.NEXT_PUBLIC_INDEXER_URL ?? indexers.testnet!,
+  reactive: {
+    id: 5318007,
+    name: "Reactive Lasna",
+    explorer: "https://lasna.reactscan.net",
+    watcher: book.lasna.watcher as Address,
+  },
+  chains: {
+    base: {
+      key: "base",
+      id: baseSepolia.id,
+      name: "Base Sepolia",
+      logo: "/logos/base.svg",
+      rpc: "https://base-sepolia-rpc.publicnode.com",
+      explorer: "https://base-sepolia.blockscout.com",
+      executor: book.baseSepolia.executor as Address,
+      pastExecutors: [
+        "0x221a99aabf1d342b47215b74f0fa15f315564c91",
+        "0xc5ec758a6983ab8d1647013f149b108a795a43b6",
+        "0xb31967a765b9675602187eaa5c60e1dfdd05840c",
+      ],
+      baselineExecutor: book.baseSepolia.baselineExecutor as Address,
+      positionManager: book.baseSepolia.positionManager as Address,
+      stateView: "0x571291b572ed32ce6751a2cb2486ebee8defb9b4",
+      priceMover: book.baseSepolia.priceMover as Address,
+      blockscoutApi: "https://base-sepolia.blockscout.com/api/v2",
+      tokens: [
+        { address: book.baseSepolia.usdc as Address, symbol: "USDC", name: "USD Coin", decimals: 6, logo: usdcLogo, stable: true },
+        { address: book.baseSepolia.weth as Address, symbol: "WETH", name: "Wrapped Ether", decimals: 18, logo: wethLogo },
+      ],
+      pools: [
+        { id: book.baseSepolia.testPool.poolId as Hex, key: book.baseSepolia.testPool as unknown as PoolKey, label: "USDC/WETH 0.30%" },
+        { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "USDC/WETH 0.20%" },
+      ],
+    },
+    unichain: {
+      key: "unichain",
+      id: unichainSepolia.id,
+      name: "Unichain Sepolia",
+      logo: "/logos/unichain.svg",
+      rpc: "https://unichain-sepolia-rpc.publicnode.com",
+      explorer: "https://unichain-sepolia.blockscout.com",
+      executor: book.unichainSepolia.executor as Address,
+      pastExecutors: ["0xa208543856f9c4b48324073ccb554cfefca069b8", "0x3aaec535f3a8f63ec0cb345c83720484203123a0"],
+      positionManager: book.unichainSepolia.positionManager as Address,
+      stateView: "0xc199f1072a74d4e905aba1a84d9a45e2546b6222",
+      priceMover: book.unichainSepolia.priceMover as Address,
+      blockscoutApi: "https://unichain-sepolia.blockscout.com/api/v2",
+      tokens: [
+        { address: book.unichainSepolia.usdc as Address, symbol: "USDC", name: "USD Coin", decimals: 6, logo: usdcLogo, stable: true },
+        { address: book.unichainSepolia.weth as Address, symbol: "WETH", name: "Wrapped Ether", decimals: 18, logo: wethLogo },
+      ],
+      pools: [
+        { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "USDC/WETH 0.30%" },
+      ],
+    },
+  } satisfies Record<ChainKey, ChainConfig>,
+  /** Our own Testnet wallet with S01–S03 positions and live rules: "View demo wallet". */
+  demoWallet: "0xeB56Cd93bBFe22bD410D638bF37bBee915cC3664" as Address,
+};
+
+export const chainList: ChainConfig[] = [testnet.chains.base, testnet.chains.unichain];
+
+export function chainById(id: number): ChainConfig | undefined {
+  return chainList.find((c) => c.id === id);
+}
+
+export function tokenOn(chain: ChainConfig, address: string): Token | undefined {
+  return chain.tokens.find((t) => t.address.toLowerCase() === address.toLowerCase());
+}
+
+export function poolOn(chain: ChainConfig, poolId: string) {
+  return chain.pools.find((p) => p.id.toLowerCase() === poolId.toLowerCase());
+}
+
+export const explorerTx = (chainId: number, hash: string) =>
+  chainId === testnet.reactive.id ? `${testnet.reactive.explorer}/tx/${hash}` : `${chainById(chainId)?.explorer}/tx/${hash}`;
+export const explorerAddress = (chainId: number, address: string) =>
+  chainId === testnet.reactive.id
+    ? `${testnet.reactive.explorer}/address/${address}`
+    : `${chainById(chainId)?.explorer}/address/${address}`;

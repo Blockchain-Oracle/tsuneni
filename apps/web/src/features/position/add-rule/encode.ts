@@ -1,0 +1,187 @@
+// Draft → the contract's RuleInput (contracts/src/Types.sol), every field explicit. Prices become tick conditions
+// through lib/price.ts so "falls to" and "rises to" mean what the user sees.
+import type { Address, Hex } from "viem";
+import { zeroAddress } from "viem";
+import type { LivePosition } from "@/lib/chain";
+import { type PriceFrame, tickCondition } from "@/lib/price";
+import { ACTION, OPT, TRIGGER } from "@/lib/rules";
+
+/** A typed price: thousands separators allowed ("3,006.7"). */
+export const parsePrice = (s: string) => Number(s.replace(/,/g, ""));
+/** A suggested price as people read it: five significant figures with separators. */
+const seedPrice = (p: number) => p.toLocaleString("en-US", { maximumSignificantDigits: 5, useGrouping: true });
+
+export type Kind = "keep" | "exit" | "trailing" | "fees";
+
+export type Draft = {
+  kind: Kind;
+  bufferPct: string; // keep: how far past an edge before acting
+  centred: boolean; // keep: re-centre with a swap instead of the swap-free range
+  feesToWallet: boolean;
+  exitMode: "falls" | "rises" | "either";
+  fallsTo: string;
+  risesTo: string;
+  payout: "both" | "quote" | "base";
+  trailPct: string;
+  feeMode: "collect" | "compound";
+  intervalS: number;
+  maxPerDay: number;
+  slippagePct: string;
+  maxDriftPct: string;
+};
+
+export function defaultDraft(kind: Kind, price: number | null): Draft {
+  const p = price ?? 0;
+  return {
+    kind,
+    bufferPct: "0",
+    centred: false,
+    feesToWallet: false,
+    exitMode: "falls",
+    fallsTo: p ? seedPrice(p * 0.95) : "",
+    risesTo: p ? seedPrice(p * 1.05) : "",
+    payout: "both",
+    trailPct: "3",
+    feeMode: "collect",
+    intervalS: 3600,
+    maxPerDay: 6,
+    slippagePct: "0.5",
+    maxDriftPct: "1",
+  };
+}
+
+const pctToTicks = (pct: number) => Math.max(1, Math.round(Math.log(1 + pct / 100) / Math.log(1.0001)));
+
+export type RuleInputArg = {
+  trigger: number;
+  action: number;
+  payout: number;
+  options: number;
+  slippageBps: number;
+  maxPerDay: number;
+  interval: number;
+  expiresAt: number;
+  below: number;
+  above: number;
+  trail: number;
+  buffer: number;
+  maxDrift: number;
+  tokenId: bigint;
+  triggerChainId: bigint;
+  triggerPool: Hex;
+  orderPool: { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
+  tokenIn: Address;
+  amount: bigint;
+  limit: bigint;
+  minFees: bigint;
+  nextIndex: number;
+  destChainId: bigint;
+  moveId: Hex;
+  maxFeeBps: number;
+  targetBps: number;
+  driftBps: number;
+};
+
+const ZERO32 = `0x${"0".repeat(64)}` as Hex;
+
+export type Problem = { field: keyof Draft; text: string };
+
+/** Checks a draft the way RuleBook._write does, in the user's terms. */
+export function check(d: Draft, price: number | null): Problem[] {
+  const out: Problem[] = [];
+  const num = (s: string) => Number(s);
+  const slip = num(d.slippagePct);
+  if (!(slip > 0 && slip <= 50)) out.push({ field: "slippagePct", text: "Slippage must be above 0 and at most 50%" });
+  const drift = num(d.maxDriftPct);
+  if (!(drift > 0 && drift <= 50)) out.push({ field: "maxDriftPct", text: "Max price drift must be above 0 and at most 50%" });
+  if (d.kind === "keep" && !(num(d.bufferPct) >= 0 && num(d.bufferPct) <= 20)) out.push({ field: "bufferPct", text: "Between 0 and 20%" });
+  if (d.kind === "exit") {
+    const f = parsePrice(d.fallsTo);
+    const r = parsePrice(d.risesTo);
+    if (d.exitMode !== "rises" && !(f > 0)) out.push({ field: "fallsTo", text: "Enter a price" });
+    if (d.exitMode !== "falls" && !(r > 0)) out.push({ field: "risesTo", text: "Enter a price" });
+    if (d.exitMode === "either" && f > 0 && r > 0 && f >= r) out.push({ field: "risesTo", text: "The upper price must be above the lower one" });
+    if (price && d.exitMode !== "rises" && f >= price * 0.999) out.push({ field: "fallsTo", text: "Below the current price, or it acts at once" });
+    if (price && d.exitMode !== "falls" && r <= price * 1.001) out.push({ field: "risesTo", text: "Above the current price, or it acts at once" });
+  }
+  if (d.kind === "trailing" && !(num(d.trailPct) >= 0.1 && num(d.trailPct) <= 50)) out.push({ field: "trailPct", text: "Between 0.1% and 50%" });
+  if (d.kind === "fees" && d.intervalS < 60) out.push({ field: "intervalS", text: "At least a minute" });
+  return out;
+}
+
+export function encode(d: Draft, live: LivePosition, frame: PriceFrame): RuleInputArg {
+  const spacing = live.poolKey.tickSpacing;
+  const base: RuleInputArg = {
+    trigger: TRIGGER.OUT_OF_RANGE,
+    action: ACTION.RERANGE,
+    payout: 0,
+    options: 0,
+    slippageBps: Math.round(Number(d.slippagePct) * 100),
+    maxPerDay: d.maxPerDay,
+    interval: 0,
+    expiresAt: 0,
+    below: 0,
+    above: 0,
+    trail: 0,
+    buffer: 0,
+    maxDrift: pctToTicks(Number(d.maxDriftPct)),
+    tokenId: live.tokenId,
+    triggerChainId: 0n,
+    triggerPool: ZERO32,
+    orderPool: { currency0: zeroAddress, currency1: zeroAddress, fee: 0, tickSpacing: 0, hooks: zeroAddress },
+    tokenIn: zeroAddress,
+    amount: 0n,
+    limit: 0n,
+    minFees: 0n,
+    nextIndex: 0,
+    destChainId: 0n,
+    moveId: ZERO32,
+    maxFeeBps: 0,
+    targetBps: 0,
+    driftBps: 0,
+  };
+  switch (d.kind) {
+    case "keep":
+      return {
+        ...base,
+        buffer: Number(d.bufferPct) > 0 ? pctToTicks(Number(d.bufferPct)) : 0,
+        options: (d.centred ? OPT.SWAP : 0) | (d.feesToWallet ? OPT.FEES_TO_WALLET : 0),
+      };
+    case "exit": {
+      // which of the pool's tokens is the quote: PAY_TOKEN0 = 1, PAY_TOKEN1 = 2
+      const quoteIs0 = frame.inverted;
+      const payout = d.payout === "both" ? 0 : d.payout === "quote" ? (quoteIs0 ? 1 : 2) : quoteIs0 ? 2 : 1;
+      const out = { ...base, action: ACTION.EXIT, payout };
+      if (d.exitMode === "either") {
+        const a = tickCondition(frame, "falls", parsePrice(d.fallsTo), spacing);
+        const b = tickCondition(frame, "rises", parsePrice(d.risesTo), spacing);
+        const below = a.trigger === "BELOW" ? a.tick : b.tick;
+        const above = a.trigger === "ABOVE" ? a.tick : b.tick;
+        return { ...out, trigger: TRIGGER.EITHER, below, above };
+      }
+      const c = tickCondition(frame, d.exitMode, parsePrice(d.exitMode === "falls" ? d.fallsTo : d.risesTo), spacing);
+      return c.trigger === "BELOW" ? { ...out, trigger: TRIGGER.BELOW, below: c.tick } : { ...out, trigger: TRIGGER.ABOVE, above: c.tick };
+    }
+    case "trailing": {
+      // "exits if the price falls X% from its best": in an inverted frame a falling price is a rising tick, so the
+      // contract tracks the lowest tick and fires above it (trail < 0); otherwise the highest tick and below (trail > 0)
+      const ticks = pctToTicks(Number(d.trailPct));
+      return { ...base, trigger: TRIGGER.TRAILING, action: ACTION.EXIT, trail: frame.inverted ? -ticks : ticks };
+    }
+    case "fees":
+      return {
+        ...base,
+        trigger: TRIGGER.SCHEDULE,
+        action: d.feeMode === "compound" ? ACTION.COMPOUND : ACTION.COLLECT,
+        interval: d.intervalS,
+      };
+  }
+}
+
+export const emptyPermits = {
+  nftDeadline: 0n,
+  nftNonce: 0n,
+  nftSig: "0x" as Hex,
+  batch: { details: [] as { token: Address; amount: bigint; expiration: number; nonce: number }[], spender: zeroAddress, sigDeadline: 0n },
+  batchSig: "0x" as Hex,
+};

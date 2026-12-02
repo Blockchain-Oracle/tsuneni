@@ -1,0 +1,237 @@
+"use client";
+
+import Image from "next/image";
+import { useState } from "react";
+import { type Address, formatEther } from "viem";
+import { ChainLogo, TokenLogo } from "@/components/marks/token-pair";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { BudgetDialog } from "@/features/money/budget-dialog";
+import type { BudgetLine, WalletLine } from "@/lib/chain";
+import { amount as fmt, quoteValue, shortHash, units } from "@/lib/format";
+import type { MoveRow } from "@/lib/indexer";
+import { type ChainConfig, chainList, explorerAddress, tokenOn } from "@/modes/testnet";
+
+type Props = {
+  mine: boolean;
+  positionsValue: number | null;
+  positionsCount: number;
+  unpriced: number;
+  fees: number | null;
+  /** per chain, in the mode's chain order: the read, undefined while loading, null when the chain can't be read */
+  wallets: (WalletLine | null | undefined)[];
+  budgets: (BudgetLine[] | null | undefined)[];
+  perAction: Record<number, bigint | null>;
+  moves: MoveRow[];
+  loading: boolean;
+  /** false with the index down: the actions left are unknown, not "none yet" */
+  actionsKnown: boolean;
+};
+
+function Line({ label, value, sub }: { label: React.ReactNode; value: React.ReactNode; sub?: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2.5">
+      <div className="min-w-0 text-sm text-ink-2">
+        {label}
+        {sub && <span className="ml-1.5 text-xs text-ink-3">{sub}</span>}
+      </div>
+      <div className="text-sm font-medium num">{value}</div>
+    </div>
+  );
+}
+
+/** A way out that this viewer can't take: shown, disabled, with the reason. */
+function Locked({ children }: { children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0}>{children}</span>
+      </TooltipTrigger>
+      <TooltipContent>Connect this wallet to use it</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A chain that didn't answer: named, never a blank box. */
+function Unreadable({ chain }: { chain: ChainConfig }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-ink-3">
+      <ChainLogo chain={chain} size={12} /> {chain.name} can&apos;t be read right now · retrying
+    </span>
+  );
+}
+
+/** One row per chain, one column per token (ETH first), so the units sit once in the header. */
+function WalletTable({ wallets, failed }: { wallets: WalletLine[]; failed: ChainConfig[] }) {
+  const columns = [...new Set(wallets.flatMap((w) => w.tokens.map((t) => tokenOn(w.chain, t.address)!.symbol)))];
+  const first = (symbol: string) => {
+    for (const w of wallets) {
+      const t = w.tokens.find((x) => tokenOn(w.chain, x.address)?.symbol === symbol);
+      if (t) return tokenOn(w.chain, t.address)!;
+    }
+  };
+  return (
+    <table className="w-full text-sm num">
+      <thead>
+        <tr className="text-[11px] text-ink-3">
+          <th className="w-5 font-normal" />
+          <th className="pb-1 text-right font-normal">
+            <span className="inline-flex items-center gap-1">
+              <Image src="/logos/eth.png" alt="" width={12} height={12} className="rounded-full bg-white" /> ETH
+            </span>
+          </th>
+          {columns.map((s) => (
+            <th key={s} className="pb-1 text-right font-normal">
+              <span className="inline-flex items-center gap-1">
+                <TokenLogo token={first(s)!} size={12} /> {s}
+              </span>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {wallets.map((w) => (
+          <tr key={w.chain.id}>
+            <td className="py-0.5">
+              <ChainLogo chain={w.chain} size={14} />
+            </td>
+            <td className="py-0.5 text-right">{fmt(Number(formatEther(w.eth)), 4)}</td>
+            {columns.map((s) => {
+              const t = w.tokens.find((x) => tokenOn(w.chain, x.address)?.symbol === s);
+              const tok = t ? tokenOn(w.chain, t.address)! : null;
+              return (
+                <td key={s} className="py-0.5 text-right">
+                  {t && tok ? units(t.balance, tok.decimals, 4) : <span className="text-ink-3">—</span>}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+        {failed.map((c) => (
+          <tr key={c.id}>
+            <td colSpan={columns.length + 2} className="py-0.5">
+              <Unreadable chain={c} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function MoneyPanel(p: Props) {
+  const [dialog, setDialog] = useState<null | { kind: "top-up" | "withdraw"; chain: ChainConfig; executor: Address; balance: bigint }>(null);
+  const lines = p.budgets.flatMap((b) => b ?? []);
+  const approved = lines.filter((b) => b.approved);
+  const inTransit = p.moves.filter((m) => m.state === "bridging");
+  return (
+    <section aria-labelledby="money" className="rounded-lg border bg-card">
+      <header className="px-5 pt-4">
+        <h2 id="money" className="text-base font-semibold">
+          Where the money is
+        </h2>
+        <p className="text-xs text-ink-3">USDC at the Testnet pool price</p>
+      </header>
+      <div className="divide-y px-5">
+        <Line
+          label="In positions"
+          sub={p.unpriced ? `${p.positionsCount} priced · ${p.unpriced} unpriced` : `${p.positionsCount}`}
+          value={p.loading ? <Skeleton className="h-4 w-16" /> : p.positionsValue != null ? quoteValue(p.positionsValue) : "—"}
+        />
+        <Line label="Uncollected fees" value={p.loading ? <Skeleton className="h-4 w-12" /> : p.fees != null ? quoteValue(p.fees) : "—"} />
+        <div className="flex flex-col gap-1.5 py-2.5">
+          <span className="text-sm text-ink-2">Wallet</span>
+          {p.wallets.some((w) => w === undefined) ? (
+            <Skeleton className="h-14 w-full" />
+          ) : p.wallets.some(Boolean) ? (
+            <WalletTable wallets={p.wallets.filter((w): w is WalletLine => !!w)} failed={chainList.filter((_, i) => p.wallets[i] === null)} />
+          ) : (
+            chainList.map((c) => <Unreadable key={c.id} chain={c} />)
+          )}
+        </div>
+        <div className="flex flex-col gap-2 py-2.5">
+          <span className="text-sm text-ink-2">Gas budgets</span>
+          {p.budgets.map((ls, i) =>
+            ls === null ? (
+              <Unreadable key={i} chain={chainList[i]!} />
+            ) : !ls ? (
+              <Skeleton key={i} className="h-9 w-full" />
+            ) : (
+              ls
+                .filter((b) => b.current || b.balance > 0n || b.owed > 0n)
+                .map((b) => {
+                  const per = p.perAction[b.chain.id];
+                  const left = per && per > 0n ? Number(b.balance / per) : null;
+                  const top = (
+                    <Button size="xs" variant="outline" disabled={!p.mine} onClick={() => setDialog({ kind: "top-up", chain: b.chain, executor: b.executor, balance: b.balance })}>
+                      Top up
+                    </Button>
+                  );
+                  const out = (
+                    <Button size="xs" variant="ghost" disabled={!p.mine || b.balance === 0n} onClick={() => setDialog({ kind: "withdraw", chain: b.chain, executor: b.executor, balance: b.balance })}>
+                      Withdraw
+                    </Button>
+                  );
+                  return (
+                    <div key={b.executor} className="flex items-center justify-between gap-2 rounded-md bg-sunken px-3 py-2">
+                      <span className="flex min-w-0 flex-col">
+                        <span className="flex items-center gap-1.5 text-sm font-medium num">
+                          <ChainLogo chain={b.chain} size={12} />
+                          {fmt(Number(formatEther(b.balance)), 4)} ETH
+                        </span>
+                        <span className="text-[11px] text-ink-3 num">
+                          {(() => {
+                            const note = b.owed > 0n ? `${p.mine ? "you owe" : "owes"} ${fmt(Number(formatEther(b.owed)), 3)}` : left != null ? `≈\u00a0${left.toLocaleString("en-US")}\u00a0actions` : b.current && p.actionsKnown ? "no actions yet" : "";
+                            return (
+                              <>
+                                {!b.current && (
+                                  <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="text-signal hover:underline">
+                                    older contract {shortHash(b.executor)}
+                                  </a>
+                                )}
+                                {!b.current && note && " · "}
+                                {note}
+                              </>
+                            );
+                          })()}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 gap-1">
+                        {b.current && (p.mine ? top : <Locked>{top}</Locked>)}
+                        {p.mine ? out : <Locked>{out}</Locked>}
+                      </span>
+                    </div>
+                  );
+                })
+            ),
+          )}
+        </div>
+        <Line
+          label="Permissions"
+          sub={
+            approved.length
+              ? [...new Set(approved.map((b) => b.chain.name))]
+                  .map((n) => `${n.replace(" Sepolia", "")} ${approved.filter((b) => b.chain.name === n).length}`)
+                  .join(" · ")
+              : undefined
+          }
+          value={p.loading ? <Skeleton className="h-4 w-6" /> : approved.length}
+        />
+        <Line label="In transit" value={inTransit.length} />
+      </div>
+      <p className="border-t px-5 py-3 text-xs text-ink-3">Only the gas budget is held · withdraw any time</p>
+      {dialog && (
+        <BudgetDialog
+          open
+          onOpenChange={(o) => !o && setDialog(null)}
+          kind={dialog.kind}
+          chain={dialog.chain}
+          executor={dialog.executor}
+          balance={dialog.balance}
+          perAction={p.perAction[dialog.chain.id] ?? null}
+        />
+      )}
+    </section>
+  );
+}

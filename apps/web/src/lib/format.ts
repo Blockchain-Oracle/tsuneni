@@ -1,0 +1,98 @@
+// One way to write every number (context/design/look.md §Number formatting).
+
+const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
+
+/** 0.0000016 → "0.0₅16": the zeros after the point counted in a subscript, from the Uniswap reference. Rounds to
+ * `sig` significant digits through toExponential (toFixed would expose binary float error: 0.00007424 → …7423). */
+function subscriptZeros(x: number, sig: number) {
+  const [mantissa, exp] = x.toExponential(sig - 1).split("e");
+  const zeros = -Number(exp) - 1;
+  const digits = mantissa!.replace(".", "").replace(/0+$/, "");
+  const sub = String(zeros)
+    .split("")
+    .map((d) => SUBSCRIPT[Number(d)])
+    .join("");
+  return `0.0${sub}${digits}`;
+}
+
+/** Token amounts: up to 6 significant digits, trailing zeros trimmed, tiny values in subscript-zero notation. */
+export function amount(x: number, sig = 6): string {
+  if (!Number.isFinite(x)) return "—";
+  if (x === 0) return "0";
+  const abs = Math.abs(x);
+  const sign = x < 0 ? "−" : "";
+  if (abs < 0.0001) return sign + subscriptZeros(abs, 4);
+  if (abs >= 1e6) return sign + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return sign + Number(abs.toPrecision(sig)).toLocaleString("en-US", { maximumFractionDigits: 8 });
+}
+
+/** A token amount from base units. */
+export function units(raw: bigint | string | number, decimals: number, sig = 6) {
+  const v = typeof raw === "bigint" ? raw : BigInt(raw);
+  const neg = v < 0n;
+  const abs = neg ? -v : v;
+  const whole = abs / 10n ** BigInt(decimals);
+  const frac = Number(abs % 10n ** BigInt(decimals)) / 10 ** decimals;
+  return amount((neg ? -1 : 1) * (Number(whole) + frac), sig);
+}
+
+export function toNumber(raw: bigint | string, decimals: number) {
+  const v = typeof raw === "bigint" ? raw : BigInt(raw);
+  return Number(v) / 10 ** decimals;
+}
+
+/** Prices: 5 significant digits with grouping. */
+export function price(x: number): string {
+  if (!Number.isFinite(x) || x <= 0) return "—";
+  if (x < 0.0001) return subscriptZeros(x, 4);
+  return Number(x.toPrecision(5)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+}
+
+/** A value in the quote token ("Testnet pool price" on Testnet), two decimals. */
+export function quoteValue(x: number): string {
+  if (!Number.isFinite(x)) return "—";
+  const sign = x < 0 ? "−" : "";
+  return sign + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function signedQuote(x: number): string {
+  if (!Number.isFinite(x)) return "—";
+  return (x > 0 ? "+" : "") + quoteValue(x);
+}
+
+export function pct(x: number, signed = false): string {
+  if (!Number.isFinite(x)) return "—";
+  const v = Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(1);
+  return (signed && x > 0 ? "+" : x < 0 ? "−" : "") + v.replace("-", "") + "%";
+}
+
+export function shortHash(h: string, head = 6, tail = 4) {
+  return h.length <= head + tail + 2 ? h : `${h.slice(0, head)}…${h.slice(-tail)}`;
+}
+
+/** "3 min ago" under a day, then the date. */
+export function ago(ms: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 5) return "just now";
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+export function dateTime(ms: number) {
+  return new Date(ms).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+/** Latency on Base's millisecond clock in ms ("1,200 ms"); where an end is a whole-second chain, "≈ 2 s". */
+export function latency(ms: number, precision: string | null | undefined) {
+  if (precision === "s") return `≈ ${(ms / 1000).toFixed(0)} s`;
+  return `${ms.toLocaleString("en-US")} ms`;
+}
