@@ -99,9 +99,13 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
       buffer: 0,
       mirroredVersion: status === "watching" ? 1 : null,
     }) as unknown as RuleRow;
-  const moveView = (phase: MovePhase, opts: { blocked?: Parameters<typeof MoveView>[0]["blocked"]; acted?: Acted; waitedS?: number; rule?: RuleRow; testWallet?: boolean; checking?: boolean } = {}) => {
+  const actedKeep: NonNullable<Acted> = { id: "x", latencyMs: "1210", precision: "ms", legs: [true, true, true], title: "Re-ranged", glyph: "keep", ruleName: "Keep in range" };
+  const moveView = (
+    phase: MovePhase,
+    opts: { blocked?: Parameters<typeof MoveView>[0]["blocked"]; acted?: Acted; waitedS?: number; rule?: RuleRow; testWallet?: boolean; checking?: boolean; noRules?: boolean; resend?: boolean } = {},
+  ) => {
     if (!frame || tick == null) return <Frame title="Move the price">…</Frame>;
-    const targets = moveTargets([opts.rule ?? keep("watching")], frame, tick);
+    const targets = opts.noRules ? [] : moveTargets([opts.rule ?? keep("watching")], frame, tick);
     return (
       <Frame
         title={moveTitle(phase, opts.acted ?? null)}
@@ -109,7 +113,7 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
         footer={
           <MoveAction
             phase={phase}
-            ready={!opts.blocked}
+            ready={!opts.blocked && !opts.noRules}
             checking={!!opts.checking}
             testWallet={!!opts.testWallet}
             proofHref={opts.acted ? "#proof" : null}
@@ -118,7 +122,19 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
           />
         }
       >
-        <MoveView chain={base} frame={frame} tick={tick} targets={targets} target={targets[0] ?? null} onPick={noop} phase={phase} blocked={opts.blocked ?? null} waitedS={opts.waitedS ?? 0} acted={opts.acted ?? null} />
+        <MoveView
+          chain={base}
+          frame={frame}
+          tick={tick}
+          targets={targets}
+          target={targets[0] ?? null}
+          onPick={noop}
+          phase={phase}
+          blocked={opts.blocked ?? null}
+          waitedS={opts.waitedS ?? 0}
+          acted={opts.acted ?? null}
+          resend={opts.resend ? { onResend: noop, busy: false } : null}
+        />
       </Frame>
     );
   };
@@ -216,15 +232,27 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
         </div>
       </Section>
 
-      <Section title="Move the price: pick, checking, refilling, waiting for the Watcher, moving, watching, acted, failed">
+      <Section title="Move the price: pick, checking, no trigger, refilling, watcher paused, too far, not our pool">
         <div className="grid gap-4 lg:grid-cols-2">
           {moveView({ at: "pick" })}
           {moveView({ at: "pick" }, { checking: true })}
+          {moveView({ at: "pick" }, { noRules: true })}
           {moveView({ at: "pick" }, { blocked: "price-mover-refilling" })}
+          {moveView({ at: "pick" }, { blocked: "watcher-unhealthy" })}
+          {moveView({ at: "pick" }, { blocked: "move-too-far" })}
+          {moveView({ at: "pick" }, { blocked: "move-pool-not-ours" })}
+        </div>
+      </Section>
+
+      <Section title="Move the price: waiting for the Watcher (then Resend), signing, watching, slow, acted, measured, failed">
+        <div className="grid gap-4 lg:grid-cols-2">
           {moveView({ at: "pick" }, { blocked: "rule-mirroring", rule: keep("mirroring") })}
+          {moveView({ at: "pick" }, { blocked: "rule-mirroring", rule: keep("mirroring"), resend: true })}
           {moveView({ at: "sending" }, { testWallet: true })}
           {moveView({ at: "watching", hash: HASH, landedAt: 0, reached: 0 }, { waitedS: 1.4 })}
-          {moveView({ at: "watching", hash: HASH, landedAt: 0, reached: 0 }, { acted: { id: "x", latencyMs: "1210", precision: "ms" } })}
+          {moveView({ at: "watching", hash: HASH, landedAt: 0, reached: 0 }, { waitedS: 75 })}
+          {moveView({ at: "watching", hash: HASH, landedAt: 0, reached: 0 }, { waitedS: 1.9, acted: { ...actedKeep, latencyMs: null, legs: [true, false, true] } })}
+          {moveView({ at: "watching", hash: HASH, landedAt: 0, reached: 0 }, { acted: actedKeep })}
           {moveView({ at: "error", text: "You declined in your wallet. The price didn't move." })}
         </div>
       </Section>

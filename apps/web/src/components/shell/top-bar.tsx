@@ -99,7 +99,8 @@ export function TopBar() {
             Testnet
           </span>
           <ThemeToggle />
-          <ConnectButton chainStatus="icon" accountStatus="address" showBalance={false} label="Connect" />
+          {/* no chain picker: each action asks the wallet to switch when it needs to (flows/first-run.md "The mode switch") */}
+          <ConnectButton chainStatus="none" accountStatus="address" showBalance={false} label="Connect" />
         </div>
       </div>
     </header>

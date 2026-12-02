@@ -14,7 +14,7 @@ import { condition } from "@/capabilities/conditions";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { WatchLine } from "@/components/marks/watch-line";
 import { Skeleton } from "@/components/ui/skeleton";
-import { failureOf } from "./funds-checklist";
+import { ConditionLine, failureOf } from "./funds-checklist";
 import { useTestFunds } from "./use-test-funds";
 import { useNow } from "@/hooks/use-now";
 import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
@@ -150,7 +150,7 @@ export const presetLine = (phase: PresetPhase) =>
   phase.at === "done" ? "The Watcher on Reactive has your rules." : "A small WETH/USDC position, centred on the price, with Keep in range and an exit.";
 
 /** The way to funds when the chosen chain has none: the faucet (or the other chain, if it's funded). */
-export type PresetFunds = { pending: boolean; secs: number | null; onRequest: () => void; other: ChainConfig | null; failure: string | null };
+export type PresetFunds = { pending: boolean; secs: number | null; onRequest: () => void; other: ChainConfig | null; failure: string | null; address?: Address };
 
 type ViewProps = {
   chain: ChainConfig;
@@ -230,7 +230,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
           <AlertDescription className="flex items-start justify-between gap-3">
             <span className="min-w-0 flex-1">{poolsFull.copy}</span>
             {poolsFull.fix?.kind === "place" && (
-              <Button size="xs" variant="outline" className="shrink-0 no-underline" asChild>
+              <Button size="xs" variant="outline" className="shrink-0 no-underline!" asChild>
                 <Link href={poolsFull.fix.href} onClick={onLeave}>
                   {poolsFull.fix.copy}
                 </Link>
@@ -289,11 +289,13 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
             </li>
           </ul>
 
-          {plan.blocked && phase.at === "idle" && (
+          {plan.blocked && phase.at === "idle" && funds?.failure && !funds.pending && funds.address ? (
+            <ConditionLine id={failureOf(funds.failure) ?? "faucet-down"} address={funds.address} onRetry={funds.onRequest} />
+          ) : plan.blocked && phase.at === "idle" && (
             <div className="flex items-start justify-between gap-3 rounded-md bg-muted/60 px-3 py-2.5 text-sm">
               <span className="flex min-w-0 flex-1 items-center gap-2 pt-0.5 text-ink-2" aria-live="polite">
                 {funds?.pending && <Loader2Icon className="size-3.5 shrink-0 animate-spin text-signal" />}
-                {funds?.pending ? `Test funds on their way${funds.secs != null ? `… ${funds.secs} s` : "…"}` : funds?.failure ? condition(failureOf(funds.failure) ?? "faucet-down").copy : plan.blocked}
+                {funds?.pending ? `Test funds on their way${funds.secs != null ? `… ${funds.secs} s` : "…"}` : plan.blocked}
               </span>
               {funds && !funds.pending && (
                 <span className="flex shrink-0 gap-2">
@@ -303,7 +305,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
                     </Button>
                   )}
                   <Button size="xs" variant="outline" onClick={funds.onRequest}>
-                    {funds.failure ? "Try again" : "Get test funds"}
+                    Get test funds
                   </Button>
                 </span>
               )}
@@ -406,6 +408,7 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
     onRequest: () => void tf.requestFunds(),
     other,
     failure: tf.failure,
+    address: owner,
   };
 
   const run = async () => {

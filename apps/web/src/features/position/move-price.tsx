@@ -24,7 +24,9 @@ import { type LivePosition, clientFor } from "@/lib/chain";
 import { pct, price as fmtPrice, shortHash } from "@/lib/format";
 import { indexer, type RuleRow } from "@/lib/indexer";
 import { type PriceFrame, directionOf, priceAt } from "@/lib/price";
-import { TRIGGER, glyphOf, ruleName, stateOf } from "@/lib/rules";
+import { type GlyphKind, TRIGGER, glyphOf, ruleName, stateOf } from "@/lib/rules";
+import { actionTitle } from "@/features/activity/activity-list";
+import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { cn } from "@/lib/utils";
 import { wagmiConfig } from "@/lib/wagmi";
 import { type ChainConfig, explorerTx } from "@/modes/testnet";
@@ -102,8 +104,8 @@ export type MovePhase =
   | { at: "watching"; hash: Hex; landedAt: number; reached: number }
   | { at: "error"; text: string };
 
-/** The action the swap set off: not yet, acted (its loop still being measured), or measured. */
-export type Acted = null | { id: string; latencyMs: string | null; precision: string | null };
+/** The action the swap set off: not yet, or the rule that acted, what it did, and its loop's legs as they land. */
+export type Acted = null | { id: string; latencyMs: string | null; precision: string | null; legs: boolean[]; title: string; glyph: GlyphKind; ruleName: string };
 
 type ViewProps = {
   chain: ChainConfig;
@@ -116,6 +118,8 @@ type ViewProps = {
   blocked: ConditionId | null;
   waitedS: number;
   acted: Acted;
+  /** a rule still reaching the Watcher after a minute: send it again (its owner only) */
+  resend?: { onResend: () => void; busy: boolean } | null;
 };
 
 export const moveTitle = (phase: MovePhase, acted: Acted) => (phase.at === "watching" ? (acted ? "Your rule acted" : "Price moved · Reactive is on it") : "Move the price");
@@ -123,27 +127,30 @@ export const moveLine = (phase: MovePhase) =>
   phase.at === "watching" ? "The Watcher on Reactive saw the swap and calls your rule back on its own." : "A real swap from our test reserve, just past a trigger. Other rules on this pool may act too.";
 
 /** The dialog's body as a plain view of its state (the /dev gallery renders each state from it). */
-export function MoveView({ chain, frame, tick, targets, target, onPick, phase, blocked, waitedS, acted }: ViewProps) {
+export function MoveView({ chain, frame, tick, targets, target, onPick, phase, blocked, waitedS, acted, resend }: ViewProps) {
   const busy = phase.at === "sending" || phase.at === "confirming";
   const cond = blocked ? condition(blocked) : null;
   return (
     <div className="flex flex-col gap-4">
       {phase.at === "watching" ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border p-5 text-center">
-          {acted?.latencyMs ? (
-            <>
-              <Stopwatch ms={Number(acted.latencyMs)} precision={acted.precision} legs={[true, true, true]} className="items-center" />
-              <p className="text-sm text-ink-2">Swap to action, on-chain, measured from the blocks</p>
-            </>
-          ) : (
-            <>
-              <span className="num-display text-3xl font-medium">{waitedS.toFixed(1)} s</span>
-              <p className="flex items-center gap-2 text-sm text-ink-2">
-                <Loader2Icon className="size-4 animate-spin" />
-                {acted ? "Acted · measuring the loop from its three blocks" : "Waiting for the Watcher's callback"}
-              </p>
-            </>
+          {acted && (
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <RuleGlyph kind={acted.glyph} /> {acted.ruleName} · {acted.title}
+            </p>
           )}
+          {/* the loop's own stopwatch: counting while the legs land, then the measured value */}
+          <Stopwatch
+            ms={acted?.latencyMs ? Number(acted.latencyMs) : Math.round(waitedS * 10) * 100}
+            precision={acted?.latencyMs ? acted.precision : waitedS >= 10 ? "s" : "ms"}
+            legs={acted?.legs ?? [true, false, false]}
+            size="lg"
+            className="items-center"
+          />
+          <p className="flex items-center gap-2 text-sm text-ink-2">
+            {!acted?.latencyMs && <Loader2Icon className="size-3.5 animate-spin" />}
+            {acted?.latencyMs ? "Swap to action, on-chain, measured from the blocks" : acted ? "Acted · measuring the loop from its blocks" : "Waiting for the Watcher's callback"}
+          </p>
           <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
             swap {shortHash(phase.hash)}
           </a>
@@ -175,7 +182,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
                     {t.edge} · {ruleName[glyphOf(t.rule, frame)]} acts
                   </span>
                 </span>
-                <span className={cn("num inline-flex items-center gap-0.5 text-xs", change < 0 ? "text-down" : "text-up")}>
+                <span className="num inline-flex items-center gap-0.5 text-xs text-ink-2">
                   {change < 0 ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" />}
                   {pct(Math.abs(change))}
                 </span>
@@ -193,8 +200,14 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
               {cond.copy}
             </span>
             {cond.fix?.kind === "place" && (
-              <Button size="xs" variant="outline" className="shrink-0 no-underline" asChild>
+              <Button size="xs" variant="outline" className="shrink-0 no-underline!" asChild>
                 <Link href={cond.fix.href}>{cond.fix.copy}</Link>
+              </Button>
+            )}
+            {blocked === "rule-mirroring" && resend && (
+              <Button size="xs" variant="outline" className="shrink-0" onClick={resend.onResend} disabled={resend.busy}>
+                {resend.busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
+                Resend
               </Button>
             )}
           </AlertDescription>
@@ -292,7 +305,36 @@ export function MovePriceDialog({ live, frame, rules, onOpenChange }: { live: Li
   const idx = usePositionIndex(live.chain.id, live.tokenId.toString(), phase.at === "watching" || mirroring);
   const hash = phase.at === "watching" ? phase.hash.toLowerCase() : null;
   const row = hash ? idx.data?.actions.find((a) => a.proof?.originTx?.toLowerCase() === hash) : undefined;
-  const acted: Acted = row ? { id: row.id, latencyMs: row.proof?.latencyMs ?? null, precision: row.proof?.precision ?? null } : null;
+  const actedRule = row ? (rules.find((r) => r.id === row.ruleKey) ?? idx.data?.rules.find((r) => r.id === row.ruleKey)) : undefined;
+  const acted: Acted = row
+    ? {
+        id: row.id,
+        latencyMs: row.proof?.latencyMs ?? null,
+        precision: row.proof?.precision ?? null,
+        legs: [true, !!row.proof?.reactiveTx, true],
+        title: actionTitle(row, actedRule),
+        glyph: actedRule ? glyphOf(actedRule, frame) : "keep",
+        ruleName: actedRule ? ruleName[glyphOf(actedRule, frame)] : "Your rule",
+      }
+    : null;
+
+  // a rule still reaching the Watcher after a minute: its owner can send it again (Executor.reannounce)
+  const mine = !!address && !!live.owner && address.toLowerCase() === live.owner.toLowerCase();
+  const savedAt = target ? Number(target.rule.updatedAt) : 0;
+  const mirrorAgeS = mirroring && now && savedAt ? now / 1000 - (savedAt > 1e12 ? savedAt / 1000 : savedAt) : 0;
+  const [resending, setResending] = useState(false);
+  const resendRule = async () => {
+    if (!target) return;
+    setResending(true);
+    try {
+      const h = await writeContract(wagmiConfig, { address: live.chain.executor, abi: executorAbi, functionName: "reannounce", args: [[BigInt(target.rule.ruleId)]], chainId: live.chain.id });
+      await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: live.chain.id });
+    } catch {
+      // declined or failed: the line stays, with its button
+    } finally {
+      setResending(false);
+    }
+  };
 
   const move = async () => {
     if (!target) return;
@@ -320,7 +362,19 @@ export function MovePriceDialog({ live, frame, rules, onOpenChange }: { live: Li
           <DialogTitle>{moveTitle(phase, acted)}</DialogTitle>
           <DialogDescription>{moveLine(phase)}</DialogDescription>
         </DialogHeader>
-        <MoveView chain={live.chain} frame={frame} tick={live.tick} targets={targets} target={target} onPick={setPicked} phase={phase} blocked={blocked} waitedS={waitedS} acted={acted} />
+        <MoveView
+          chain={live.chain}
+          frame={frame}
+          tick={live.tick}
+          targets={targets}
+          target={target}
+          onPick={setPicked}
+          phase={phase}
+          blocked={blocked}
+          waitedS={waitedS}
+          acted={acted}
+          resend={mine && mirrorAgeS > 60 ? { onResend: () => void resendRule(), busy: resending } : null}
+        />
         <DialogFooter>
           <MoveAction
             phase={phase}
