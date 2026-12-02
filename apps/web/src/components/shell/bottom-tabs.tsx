@@ -4,7 +4,7 @@ import { SearchIcon, WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { useAccount } from "wagmi";
+import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { asAddress } from "@/lib/address";
 
 /** Phone navigation: the places that exist, at the thumb (Activity and Status join as they're built). */
 export function BottomTabs() {
-  const { address } = useAccount();
+  const { address } = useConnectedWallet();
   const pathname = usePathname();
   const router = useRouter();
   const [finding, setFinding] = useState(false);

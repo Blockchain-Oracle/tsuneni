@@ -4,7 +4,7 @@ import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, Arr
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { useAccount } from "wagmi";
+import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { StatusChip } from "@/components/marks/status-chip";
 import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
@@ -49,7 +49,7 @@ function Kpi({ label, children, sub }: { label: string; children: React.ReactNod
 
 export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId: string }) {
   const chain = chainById(chainId)!;
-  const { address: me } = useAccount();
+  const { address: me } = useConnectedWallet();
   const idx = usePositionIndex(chainId, tokenId);
   const acting = false;
   const liveQ = useLivePosition(chainId, tokenId, acting);
@@ -471,7 +471,16 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       </Tabs>
 
       {live && frame && <AddRuleDialog open={adding} onOpenChange={setAdding} live={live} frame={frame} existing={onCurrent} />}
-      {moving && live && frame && <MovePriceDialog live={live} frame={frame} rules={watchingHere} onOpenChange={setMoving} />}
+      {moving && live && frame && <MovePriceDialog
+          live={live}
+          frame={frame}
+          rules={watchingHere}
+          onOpenChange={setMoving}
+          onAddRule={() => {
+            setMoving(false);
+            setAdding(true);
+          }}
+        />}
     </div>
   );
 }

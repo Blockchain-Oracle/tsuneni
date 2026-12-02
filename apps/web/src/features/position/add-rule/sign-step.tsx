@@ -1,7 +1,7 @@
 "use client";
 // Add rule's last step and its result, as plain views of a state: the dialog drives them, and the /dev gallery
 // renders every state from the same code.
-import { CheckIcon, ExternalLinkIcon, EyeIcon, Loader2Icon } from "lucide-react";
+import { CheckIcon, ExternalLinkIcon, EyeIcon, Loader2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import type { Hex } from "viem";
 import { formatEther } from "viem";
@@ -22,10 +22,12 @@ export type Phase =
 /** Who is looking: no wallet yet, the position's owner, or someone else. */
 export type Viewer = "none" | "owner" | "other";
 
-export function StepDot({ state, n }: { state: "todo" | "active" | "done"; n: number }) {
+export function StepDot({ state, n }: { state: "todo" | "active" | "done" | "failed"; n: number }) {
   return (
-    <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${state === "done" ? "bg-signal text-signal-foreground" : state === "active" ? "bg-signal-soft text-signal" : "border text-ink-3"}`}>
-      {state === "done" ? <CheckIcon className="size-3.5" /> : state === "active" ? <Loader2Icon className="size-3.5 animate-spin" /> : n}
+    <span
+      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${state === "done" ? "bg-signal text-signal-foreground" : state === "active" ? "bg-signal-soft text-signal" : state === "failed" ? "bg-down-soft text-down" : "border text-ink-3"}`}
+    >
+      {state === "done" ? <CheckIcon className="size-3.5" /> : state === "active" ? <Loader2Icon className="size-3.5 animate-spin" /> : state === "failed" ? <XIcon className="size-3.5" /> : n}
     </span>
   );
 }

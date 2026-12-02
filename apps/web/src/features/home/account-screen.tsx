@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatEther } from "viem";
-import { useAccount } from "wagmi";
+import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { FundsCard } from "@/features/try/funds-checklist";
 import { OpenPresetDialog } from "@/features/try/open-preset";
 import { isTestWallet } from "@/features/try/way-in";
@@ -72,7 +72,7 @@ function Lookup() {
 }
 
 export function AccountScreen({ address }: { address: string }) {
-  const { address: me, connector } = useAccount();
+  const { address: me, connector } = useConnectedWallet();
   const mine = !!me && me.toLowerCase() === address.toLowerCase();
   const isDemo = address.toLowerCase() === testnet.demoWallet.toLowerCase();
   const idx = useAccountIndex(address);

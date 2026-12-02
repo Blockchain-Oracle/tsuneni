@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useState } from "react";
-import { useAccount } from "wagmi";
+import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { Seal } from "@/components/brand/seal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,7 +72,7 @@ function ThemeToggle() {
 }
 
 export function TopBar() {
-  const { address } = useAccount();
+  const { address } = useConnectedWallet();
   const pathname = usePathname();
   const home = address ? `/account/${address}` : "/";
   const onHome = pathname === "/" || pathname.startsWith("/account");

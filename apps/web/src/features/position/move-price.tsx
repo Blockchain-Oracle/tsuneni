@@ -5,7 +5,7 @@
 // watches for the action the swap set off and opens its proof.
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, Loader2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, Loader2Icon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -120,6 +120,8 @@ type ViewProps = {
   acted: Acted;
   /** a rule still reaching the Watcher after a minute: send it again (its owner only) */
   resend?: { onResend: () => void; busy: boolean } | null;
+  /** where a position on one of our test pools opens (the preset), for a pool the mover can't move */
+  tryHref?: string | null;
 };
 
 export const moveTitle = (phase: MovePhase, acted: Acted) => (phase.at === "watching" ? (acted ? "Your rule acted" : "Price moved · Reactive is on it") : "Move the price");
@@ -127,7 +129,7 @@ export const moveLine = (phase: MovePhase) =>
   phase.at === "watching" ? "The Watcher on Reactive saw the swap and calls your rule back on its own." : "A real swap from our test reserve, just past a trigger. Other rules on this pool may act too.";
 
 /** The dialog's body as a plain view of its state (the /dev gallery renders each state from it). */
-export function MoveView({ chain, frame, tick, targets, target, onPick, phase, blocked, waitedS, acted, resend }: ViewProps) {
+export function MoveView({ chain, frame, tick, targets, target, onPick, phase, blocked, waitedS, acted, resend, tryHref }: ViewProps) {
   const busy = phase.at === "sending" || phase.at === "confirming";
   const cond = blocked ? condition(blocked) : null;
   return (
@@ -157,7 +159,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
           {!acted && waitedS > 60 && <p className="text-xs text-ink-3">Taking longer than usual. It shows in Activity when it lands; you can close this.</p>}
         </div>
       ) : !targets.length ? (
-        <p className="rounded-md bg-muted/60 px-3 py-2 text-sm text-ink-2">No rule on this position has a price trigger to cross. Add one, then move the price.</p>
+        <p className="rounded-md bg-muted/60 px-3 py-2 text-sm text-ink-2">No rule on this position has a price trigger to cross.</p>
       ) : (
         <div className="flex flex-col gap-2" role="radiogroup" aria-label="Where to move the price">
           {targets.map((t) => {
@@ -204,6 +206,11 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
                 <Link href={cond.fix.href}>{cond.fix.copy}</Link>
               </Button>
             )}
+            {blocked === "move-pool-not-ours" && tryHref && (
+              <Button size="xs" variant="outline" className="shrink-0 no-underline!" asChild>
+                <Link href={tryHref}>Open one on a test pool</Link>
+              </Button>
+            )}
             {blocked === "rule-mirroring" && resend && (
               <Button size="xs" variant="outline" className="shrink-0" onClick={resend.onResend} disabled={resend.busy}>
                 {resend.busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
@@ -226,7 +233,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
           <AlertDescription>{phase.text}</AlertDescription>
         </Alert>
       )}
-      {(phase.at === "pick" || phase.at === "error") && target && <p className="text-xs text-ink-3">Gas only: the swap spends our reserve, never your tokens.</p>}
+      {(phase.at === "pick" || phase.at === "error") && target && <p className="text-xs text-ink-3">You pay only gas: the swap spends our reserve, never your tokens.</p>}
     </div>
   );
 }
@@ -240,6 +247,7 @@ export function MoveAction({
   proofHref,
   onMove,
   onClose,
+  onAddRule,
 }: {
   phase: MovePhase;
   ready: boolean;
@@ -248,6 +256,8 @@ export function MoveAction({
   proofHref: string | null;
   onMove: () => void;
   onClose: () => void;
+  /** nothing to cross: the action becomes Add a rule */
+  onAddRule?: (() => void) | null;
 }) {
   if (phase.at === "watching")
     return proofHref ? (
@@ -262,6 +272,12 @@ export function MoveAction({
       </Button>
     );
   const busy = phase.at === "sending" || phase.at === "confirming";
+  if (onAddRule && phase.at === "pick")
+    return (
+      <Button onClick={onAddRule}>
+        <PlusIcon data-icon="inline-start" /> Add a rule
+      </Button>
+    );
   return (
     <Button onClick={onMove} disabled={!ready || busy || checking}>
       {(busy || checking) && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
@@ -280,7 +296,19 @@ export function MoveAction({
   );
 }
 
-export function MovePriceDialog({ live, frame, rules, onOpenChange }: { live: LivePosition; frame: PriceFrame; rules: RuleRow[]; onOpenChange: (o: boolean) => void }) {
+export function MovePriceDialog({
+  live,
+  frame,
+  rules,
+  onOpenChange,
+  onAddRule,
+}: {
+  live: LivePosition;
+  frame: PriceFrame;
+  rules: RuleRow[];
+  onOpenChange: (o: boolean) => void;
+  onAddRule?: () => void;
+}) {
   const { address, connector } = useAccount();
   const pathname = usePathname();
   const now = useNow();
@@ -374,6 +402,7 @@ export function MovePriceDialog({ live, frame, rules, onOpenChange }: { live: Li
           waitedS={waitedS}
           acted={acted}
           resend={mine && mirrorAgeS > 60 ? { onResend: () => void resendRule(), busy: resending } : null}
+          tryHref={address ? `/account/${address}?open=1` : null}
         />
         <DialogFooter>
           <MoveAction
@@ -384,6 +413,7 @@ export function MovePriceDialog({ live, frame, rules, onOpenChange }: { live: Li
             proofHref={acted ? `${pathname}?action=${acted.id}` : null}
             onMove={move}
             onClose={() => onOpenChange(false)}
+            onAddRule={!targets.length && onAddRule ? onAddRule : null}
           />
         </DialogFooter>
       </DialogContent>

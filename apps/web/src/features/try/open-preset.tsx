@@ -68,7 +68,7 @@ export type PresetPhase =
   | { at: "idle" }
   | { at: "running"; step: OpenStep; hash?: Hex; done: OpenStep[] }
   | { at: "done"; hash: Hex; tokenId: bigint | null }
-  | { at: "error"; text: string };
+  | { at: "error"; text: string; done?: OpenStep[]; failed?: OpenStep };
 
 export const PRESET_STEPS: { step: OpenStep; label: string }[] = [
   { step: "approve-token", label: "Let Permit2 move WETH and USDC (once per token)" },
@@ -318,8 +318,19 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
       {(phase.at === "running" || phase.at === "error") && (
         <ol className="flex flex-col gap-2 text-sm" aria-live="polite">
           {PRESET_STEPS.map((s, i) => {
+            // a failed run keeps what landed: finished steps stay ticked, the failed one is marked
             const state =
-              phase.at !== "running" ? "todo" : phase.done.includes(s.step) ? "done" : phase.step === s.step || (s.step === "open" && phase.step === "confirming") ? "active" : "todo";
+              phase.at === "error"
+                ? phase.done?.includes(s.step)
+                  ? "done"
+                  : phase.failed === s.step || (s.step === "open" && phase.failed === "confirming")
+                    ? "failed"
+                    : "todo"
+                : phase.done.includes(s.step)
+                  ? "done"
+                  : phase.step === s.step || (s.step === "open" && phase.step === "confirming")
+                    ? "active"
+                    : "todo";
             return (
               <li key={s.step} className="flex items-center gap-3">
                 <StepDot state={state} n={i + 1} />
@@ -339,7 +350,10 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
       )}
       {phase.at === "error" && (
         <Alert variant="destructive">
-          <AlertDescription>{phase.text}</AlertDescription>
+          <AlertDescription>
+            {phase.done?.some((d) => d === "approve-token" || d === "allow-positions") && <span className="font-medium">Approvals are in place · </span>}
+            {phase.text}
+          </AlertDescription>
         </Alert>
       )}
     </div>
@@ -414,7 +428,8 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
   const run = async () => {
     if (!plan || !pool) return;
     const done: OpenStep[] = [];
-    setPhase({ at: "running", step: "approve-token", done });
+    let current: OpenStep = "approve-token";
+    setPhase({ at: "running", step: current, done });
     try {
       const r = await openWithRules({
         chain,
@@ -434,13 +449,14 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
           const i = PRESET_STEPS.findIndex((s) => s.step === step);
           const before = i < 0 ? PRESET_STEPS : PRESET_STEPS.slice(0, i);
           before.forEach((s) => !done.includes(s.step) && done.push(s.step));
+          current = step;
           setPhase({ at: "running", step, hash, done: [...done] });
         },
       });
       setPhase({ at: "done", hash: r.hash, tokenId: r.tokenId });
       for (const k of [["owned", chain.id], ["wallet", chain.id], ["budgets", chain.id], ["account"], ["pool-load", chain.id]]) void qc.invalidateQueries({ queryKey: k });
     } catch (e) {
-      setPhase({ at: "error", text: explain(e) });
+      setPhase({ at: "error", text: explain(e), done: [...done], failed: current });
     }
   };
 

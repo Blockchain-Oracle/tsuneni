@@ -119,6 +119,7 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
             proofHref={opts.acted ? "#proof" : null}
             onMove={noop}
             onClose={noop}
+            onAddRule={opts.noRules ? noop : null}
           />
         }
       >
@@ -134,6 +135,7 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
           waitedS={opts.waitedS ?? 0}
           acted={opts.acted ?? null}
           resend={opts.resend ? { onResend: noop, busy: false } : null}
+          tryHref="#preset"
         />
       </Frame>
     );
@@ -225,7 +227,7 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
           {view({ at: "idle" }, waiting, false, false, { ...getFunds, other: testnet.chains.unichain })}
           {view({ at: "running", step: "sign-tokens", done: ["approve-token", "allow-positions"] }, ready, false)}
           {view({ at: "running", step: "open", done: ["approve-token", "allow-positions", "sign-tokens"] }, ready, true)}
-          {view({ at: "error", text: "The price moved while you were signing. Nothing was opened; try again." })}
+          {view({ at: "error", text: "The price moved while you were signing. Nothing was opened; try again.", done: ["approve-token", "allow-positions", "sign-tokens"], failed: "open" })}
           {view({ at: "done", hash: HASH, tokenId: 34_901n })}
           {view({ at: "idle" }, ready, true, true)}
           {view({ at: "idle" }, null)}
