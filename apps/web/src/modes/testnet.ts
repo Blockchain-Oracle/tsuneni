@@ -139,8 +139,9 @@ export function tokenOn(chain: ChainConfig, address: string): Token | undefined 
   return chain.tokens.find((t) => t.address.toLowerCase() === address.toLowerCase());
 }
 
+/** Any of our pools on a chain: the demo and trigger pools, and Try's. */
 export function poolOn(chain: ChainConfig, poolId: string) {
-  return chain.pools.find((p) => p.id.toLowerCase() === poolId.toLowerCase());
+  return [...chain.pools, ...chain.tryPools].find((p) => p.id.toLowerCase() === poolId.toLowerCase());
 }
 
 export const explorerTx = (chainId: number, hash: string) =>

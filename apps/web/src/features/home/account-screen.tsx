@@ -34,7 +34,7 @@ import { indexer, type RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
 import { describe, glyphOf, stateLabel, stateOf, stateRank, stateTone } from "@/lib/rules";
 import { cn } from "@/lib/utils";
-import { chainById, chainList, explorerAddress, testnet } from "@/modes/testnet";
+import { chainById, chainList, explorerAddress, testnet, poolOn } from "@/modes/testnet";
 
 function median(xs: bigint[]) {
   if (!xs.length) return null;
@@ -453,7 +453,7 @@ function RulesList({ rules }: { rules: RuleRow[] }) {
     <ul className="divide-y rounded-lg border bg-card">
       {[...rules].sort((a, b) => stateRank[stateOf(a)] - stateRank[stateOf(b)]).map((r) => {
         const chain = chainById(r.chainId);
-        const pool = chain?.pools.find((p) => p.id.toLowerCase() === r.actionPool?.toLowerCase());
+        const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
         const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
         const st = stateOf(r);
         return (

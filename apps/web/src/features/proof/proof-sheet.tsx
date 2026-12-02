@@ -22,7 +22,7 @@ import { dateTime, latency, price as fmtPrice, shortHash, units } from "@/lib/fo
 import type { ActionData } from "@/lib/indexer";
 import { frameFor, priceAt, rangeAt } from "@/lib/price";
 import { describe, glyphOf, outcome, reasonText } from "@/lib/rules";
-import { chainById, explorerTx, testnet, tokenOn } from "@/modes/testnet";
+import { chainById, explorerTx, testnet, tokenOn, poolOn } from "@/modes/testnet";
 
 function Hash({ chainId, hash }: { chainId: number; hash: string }) {
   return (
@@ -82,7 +82,7 @@ function Body({ data }: { data: ActionData }) {
   const chain = chainById(a.chainId)!;
   // the action's pool; an owner call names none, and then the chain's pools tell the pair when they all share it
   const samePair = chain.pools.every((x) => x.key.currency0 === chain.pools[0]!.key.currency0 && x.key.currency1 === chain.pools[0]!.key.currency1);
-  const pool = chain.pools.find((x) => x.id.toLowerCase() === (rule?.actionPool ?? before?.pool ?? after?.pool ?? "").toLowerCase()) ?? (samePair ? chain.pools[0] : undefined);
+  const pool = poolOn(chain, rule?.actionPool ?? before?.pool ?? after?.pool ?? "") ?? (samePair ? chain.pools[0] : undefined);
   const frame = pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
   const o = outcome(a.status, a.kind);
   const tok0 = pool ? tokenOn(chain, pool.key.currency0) : undefined;

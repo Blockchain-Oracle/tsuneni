@@ -12,7 +12,7 @@ import baselineBook from "@tsuneni/shared/latency/testnet-baseline.json";
 import { ago, units } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
 import { ACTION, glyphOf, outcome, reasonText } from "@/lib/rules";
-import { chainById, tokenOn } from "@/modes/testnet";
+import { chainById, tokenOn, poolOn } from "@/modes/testnet";
 
 /** The bot baseline's measured loop per bot transaction (apps/baseline), for its rows' stopwatch. */
 const botMs = new Map(
@@ -22,7 +22,7 @@ const botMs = new Map(
 /** A token order's fill in its tokens: "0.0012 WETH for 4.1 USDC". */
 export function swapLine(a: ActionRow, rule: RuleRow | undefined): string | null {
   const chain = chainById(a.chainId);
-  const pool = chain?.pools.find((x) => x.id.toLowerCase() === rule?.actionPool?.toLowerCase());
+  const pool = chain && rule?.actionPool ? poolOn(chain, rule.actionPool) : undefined;
   if (!chain || !pool || !a.swappedIn || !a.swappedOut || a.zeroForOne == null) return null;
   const [tin, tout] = a.zeroForOne ? [pool.key.currency0, pool.key.currency1] : [pool.key.currency1, pool.key.currency0];
   const i = tokenOn(chain, tin);
