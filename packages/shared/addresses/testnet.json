@@ -1,7 +1,8 @@
 {
   "lasna": {
     "chainId": 5318007,
-    "watcher": "0xfF2Cf14B3837F4F7639480115e71Ab746b1C343A"
+    "watcher": "0xfF2Cf14B3837F4F7639480115e71Ab746b1C343A",
+    "demoMover": "0x41733F33f00527Ffcb45F8C79185aDECF8d3FcF1"
   },
   "baseSepolia": {
     "callbackProxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
@@ -35,7 +36,26 @@
     },
     "spokePool": "0x82B564983aE7274c86695917BBf8C99ECb6F0F8F",
     "v3PositionManager": "0x27F971cb582BF9E50F397e4d29a5C7A34f11faA2",
-    "baselineExecutor": "0x9316D6a386d1773D3c141D27BE76A153de155ee3"
+    "baselineExecutor": "0x9316D6a386d1773D3c141D27BE76A153de155ee3",
+    "testnetFunder": "0x04c89888F628174fBA6eFa8cF8F95ABC4998719e",
+    "tryPools": [
+      {
+        "poolId": "0x033f9c6a29740ff07044ab5e63e2dff909793801a0b1e51496d9963765052937",
+        "currency0": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "currency1": "0x4200000000000000000000000000000000000006",
+        "fee": 2500,
+        "tickSpacing": 50,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "poolId": "0x60699bde534426c5070e42608cfcbf1afc6bace2a0c4d71b9b1c2c82c19685e7",
+        "currency0": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "currency1": "0x4200000000000000000000000000000000000006",
+        "fee": 3500,
+        "tickSpacing": 70,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    ]
   },
   "unichainSepolia": {
     "callbackProxy": "0x775c9B990ADe401060B78D0e98684eEf8d2466C1",
