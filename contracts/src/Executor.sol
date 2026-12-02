@@ -2,262 +2,307 @@
 pragma solidity 0.8.30;
 
 import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
-import {Actions} from "@uniswap/v4-periphery/src/libraries/Actions.sol";
-import {LiquidityAmounts} from "@uniswap/v4-periphery/src/libraries/LiquidityAmounts.sol";
-import {PositionInfo, PositionInfoLibrary} from "@uniswap/v4-periphery/src/libraries/PositionInfoLibrary.sol";
+import {ISubscriber} from "@uniswap/v4-periphery/src/interfaces/ISubscriber.sol";
+import {PositionInfo} from "@uniswap/v4-periphery/src/libraries/PositionInfoLibrary.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {IUnlockCallback} from "@uniswap/v4-core/src/interfaces/callback/IUnlockCallback.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
-import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
+import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
+import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
-import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
-import {SqrtPriceMath} from "@uniswap/v4-core/src/libraries/SqrtPriceMath.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
 import {IPayer} from "@reactive/src/interfaces/IPayer.sol";
+import {
+    Kinds,
+    Reasons,
+    Rule,
+    RuleView,
+    RuleInput,
+    Permits,
+    OpenInput,
+    MoveInput,
+    BridgeRoute,
+    ExecState,
+    Ctx,
+    Ack,
+    BudgetChanged,
+    Charged,
+    NotOwner,
+    NotSelf,
+    TransferFailed
+} from "./Types.sol";
+import {RuleBook} from "./libraries/RuleBook.sol";
+import {ActionBook} from "./libraries/ActionBook.sol";
+import {MoveBook} from "./libraries/MoveBook.sol";
 
-interface IERC20Min {
-    function balanceOf(address) external view returns (uint256);
-    function transfer(address, uint256) external returns (bool);
-    function approve(address, uint256) external returns (bool);
-}
-
-interface IERC721View {
+interface IPositionNftView {
     function ownerOf(uint256 id) external view returns (address);
     function isApprovedForAll(address owner, address operator) external view returns (bool);
     function getApproved(uint256 id) external view returns (address);
 }
 
+interface IDebt {
+    function debt(address contract_) external view returns (uint256);
+}
+
 /// @title Tsuneni Executor
-/// @notice Holds users' rules and gas budgets on one chain, and acts on their Uniswap v4 positions when the
-///         Reactive Watcher calls back. Positions never leave the user's wallet: the user approves this contract
-///         on the PositionManager, and a re-range burns the position and mints the new one with `owner = user`
-///         inside one transaction. Each callback is paid for by the user whose rule it served: the user is kept
-///         in transient storage during `execute` and charged when the callback proxy calls `pay`.
-/// @dev Implements `IPayer` directly (reactive-lib-omni's `AbstractPayer.pay` is not virtual), and checks the
+/// @notice Holds users' rules and gas budgets on one chain and acts on their Uniswap v4 positions and tokens when
+///         the Reactive Watcher calls back. Positions never leave the user's wallet: the user approves this
+///         contract on the PositionManager, and every action takes out, swaps and re-mints with `owner = user`
+///         inside one transaction. Each callback is paid for by the user whose rule it served: the user is kept in
+///         transient storage during `execute` and charged when the callback proxy calls `pay`.
+/// @dev Implements `IPayer` directly (reactive-lib-omni's `AbstractPayer.pay` is not virtual) and checks the
 ///      Watcher from storage (the library's `AbstractCallback` fixes it at deploy time). Never `depositTo` this
-///      contract at the proxy: prepaid reserves would skip `pay()` and lose the per-user attribution.
-contract Executor is IPayer {
-    using PoolIdLibrary for PoolKey;
+///      contract at the proxy: prepaid reserves would skip `pay()` and lose the per-user attribution. Rule
+///      bookkeeping and actions live in two external libraries (`RuleBook`, `ActionBook`) that run in this
+///      contract's storage, so it stays under the 24 KB limit.
+contract Executor is IPayer, ISubscriber, IUnlockCallback {
     using StateLibrary for IPoolManager;
-    using PositionInfoLibrary for PositionInfo;
 
-    // ---------------------------------------------------------------- constants
-
-    uint8 public constant KIND_KEEP_IN_RANGE = 1;
-
-    uint8 public constant STATUS_DONE = 0;
-    uint8 public constant STATUS_SKIPPED = 1;
-    uint8 public constant STATUS_FAILED = 2;
-
-    uint8 public constant REASON_NONE = 0;
-    uint8 public constant REASON_RULE_INACTIVE = 1;
-    uint8 public constant REASON_RULE_CHANGED = 2;
-    uint8 public constant REASON_RULE_MOVED = 3;
-    uint8 public constant REASON_PAUSED = 4;
-    uint8 public constant REASON_BUDGET_EMPTY = 5;
-    uint8 public constant REASON_NOT_OWNER = 6;
-    uint8 public constant REASON_NOT_ALLOWED = 7;
-    uint8 public constant REASON_DRIFT = 8;
-    uint8 public constant REASON_PRICE_RETURNED = 9;
-    uint8 public constant REASON_RANGE_INVALID = 10;
-    uint8 public constant REASON_ACTION_REVERTED = 11;
-    uint8 public constant REASON_DUPLICATE = 12;
-    uint8 public constant REASON_OUT_OF_GAS = 13;
-    uint8 public constant REASON_ALREADY_PLACED = 14;
-    uint8 public constant REASON_DAILY_CAP = 15;
-
-    uint16 public constant DEFAULT_MAX_PER_DAY = 6;
-
-    /// @dev Gas kept back from the action so the outcome can always be recorded and acknowledged.
+    /// @dev Gas kept back from the action so the outcome can always be acknowledged.
     uint256 public constant GAS_RESERVE = 60_000;
-    /// @dev A budget below this can't pay for a callback; the Watcher shouldn't call, and the Executor skips.
-    uint256 public constant MIN_BUDGET = 1;
-    uint16 public constant MAX_SLIPPAGE_BPS = 5_000;
+    /// @dev The callback proxy's own gas around a delivery (extra 80k + charge 50k + the failure event), used to
+    ///      price the worst case of the call in hand.
+    uint256 public constant PROXY_OVERHEAD = 150_000;
 
     bytes32 private constant ATTRIBUTION_SLOT = keccak256("tsuneni.executor.attributed-user");
-
-    // ---------------------------------------------------------------- immutables and settings
+    bytes32 private constant LOCK_SLOT = keccak256("tsuneni.executor.lock");
 
     IPositionManager public immutable posm;
     IPoolManager public immutable poolManager;
     IAllowanceTransfer public immutable permit2;
+    address public immutable weth;
     address public immutable callbackProxy;
+    /// @notice Across on this chain (cross-chain Moves leave and arrive through it).
+    address public immutable spokePool;
+    /// @notice Uniswap v3's position manager on this chain (v3 → v4 moves).
+    address public immutable v3Npm;
 
-    address public owner;
-    address public guardian;
-    /// @notice The Reactive contract whose callbacks are trusted (the injected `rvmId`). Mutable so a redeployed
-    ///         Watcher doesn't strand this Executor.
-    address public watcher;
-    bool public paused;
+    ExecState internal s;
 
-    // ---------------------------------------------------------------- rules
-
-    struct Rule {
-        address owner;
-        uint32 version;
-        uint8 kind;
-        bool active;
-        uint16 slippageBps;
-        int24 maxDrift;
-        /// @dev Keep in range acts only when the price is this many ticks past the range edge.
-        int24 buffer;
-        uint16 maxPerDay;
-        uint16 doneToday;
-        uint32 day;
-        uint256 tokenId;
-    }
-
-    struct RuleInput {
-        uint8 kind;
-        uint256 tokenId;
-        int24 maxDrift;
-        uint16 slippageBps;
-        int24 buffer; // 0 = one tick spacing
-        uint16 maxPerDay; // 0 = DEFAULT_MAX_PER_DAY
-    }
-
-    struct PermitForAll {
-        uint256 deadline;
-        uint256 nonce;
-        bytes signature;
-    }
-
-    mapping(uint256 => Rule) public rules;
-    uint256 public nextRuleId = 1;
-
-    // ---------------------------------------------------------------- budgets
-
-    mapping(address => uint256) public budget;
-    mapping(address => uint256) public owed;
-    uint256 public totalBudgets;
-    mapping(uint64 => bool) public seenRequest;
-
-    // ---------------------------------------------------------------- events
-
-    /// @notice The Watcher mirrors rules from this one event: the rule as it now stands plus the pool's tick, so a
-    ///         rule saved while the price is already past its trigger acts at once.
-    event RuleSaved(
-        uint256 indexed ruleId,
-        address indexed owner,
-        bytes32 indexed poolId,
-        uint32 version,
-        uint8 kind,
-        bool active,
-        uint256 tokenId,
-        int24 tickLower,
-        int24 tickUpper,
-        int24 currentTick,
-        int24 maxDrift,
-        int24 buffer,
-        uint16 maxPerDay
-    );
-    /// @notice One per delivered callback, whatever the outcome; the Watcher clears in-flight on it.
-    event Ack(
-        uint64 indexed requestId,
-        uint256 indexed ruleId,
-        uint8 status,
-        uint8 reason,
-        uint256 tokenId,
-        int24 tickLower,
-        int24 tickUpper
-    );
-    event Lineage(uint256 indexed ruleId, uint256 indexed oldTokenId, uint256 indexed newTokenId);
-    event Returned(uint256 indexed ruleId, address indexed user, uint256 amount0, uint256 amount1);
-    /// @notice Every change to a budget, with the new balance (the Watcher's budget mirror reads it).
-    event BudgetChanged(address indexed user, uint256 balance, uint256 owed);
-    /// @notice Each payment to the proxy: who was charged, how much came from the float, and the new balance.
-    event Charged(address indexed user, uint256 amount, uint256 fromFloat, uint256 balance);
     event CallbackRejected(address indexed rvmId, uint64 requestId);
     event WatcherSet(address watcher);
     event PausedSet(bool paused);
+    event Claimed(address indexed user, address indexed token, uint256 amount);
 
-    // ---------------------------------------------------------------- errors
-
-    error NotOwner();
-    error NotGuardian();
     error NotProxy();
-    error NotSelf();
-    error NotPositionOwner();
-    error UnknownKind();
-    error BadSlippage();
+    error NotGuardian();
+    error NotPoolManager();
+    error Locked();
     error InsufficientBudget();
-    error TransferFailed();
-    error NoLiquidity();
     error NothingToCover();
-    error BadBuffer();
+    error BadValue();
+    error NotSpokePool();
+
+    modifier nonReentrant() {
+        bytes32 slot = LOCK_SLOT;
+        bool locked;
+        assembly ("memory-safe") {
+            locked := tload(slot)
+        }
+        if (locked) revert Locked();
+        assembly ("memory-safe") {
+            tstore(slot, 1)
+        }
+        _;
+        assembly ("memory-safe") {
+            tstore(slot, 0)
+        }
+    }
+
+    modifier onlySelf() {
+        if (msg.sender != address(this)) revert NotSelf();
+        _;
+    }
 
     constructor(
         IPositionManager posm_,
         IAllowanceTransfer permit2_,
+        address weth_,
         address callbackProxy_,
         address watcher_,
-        address guardian_
+        address guardian_,
+        address spokePool_,
+        address v3Npm_
     ) payable {
         posm = posm_;
         poolManager = posm_.poolManager();
         permit2 = permit2_;
+        weth = weth_;
         callbackProxy = callbackProxy_;
-        watcher = watcher_;
-        owner = msg.sender;
-        guardian = guardian_;
+        spokePool = spokePool_;
+        v3Npm = v3Npm_;
+        s.owner = msg.sender;
+        s.guardian = guardian_;
+        s.watcher = watcher_;
+        s.nextRuleId = 1;
+    }
+
+    function _ctx() internal view returns (Ctx memory) {
+        return Ctx({posm: posm, pm: poolManager, permit2: permit2, weth: weth, spokePool: spokePool, v3Npm: v3Npm});
     }
 
     // ---------------------------------------------------------------- rules: user calls
 
-    /// @notice Create one or more rules, topping up the caller's budget with `msg.value`. If `permit.signature`
-    ///         is set, the caller's `permitForAll` signature is submitted first, so allowing and creating happen in
-    ///         one transaction.
-    function createRules(RuleInput[] calldata inputs, PermitForAll calldata permit)
+    /// @notice Create rules, topping up the caller's budget with `msg.value`. Signatures in `p` are submitted
+    ///         first (position approval, Permit2 allowances), so allowing and creating take one transaction.
+    function createRules(RuleInput[] calldata inputs, Permits calldata p)
         external
         payable
+        nonReentrant
         returns (uint256[] memory ids)
     {
-        if (permit.signature.length != 0) {
-            posm.permitForAll(msg.sender, address(this), true, permit.deadline, permit.nonce, permit.signature);
-        }
+        _permits(p);
         if (msg.value != 0) _credit(msg.sender, msg.value);
-        ids = new uint256[](inputs.length);
-        for (uint256 i; i < inputs.length; ++i) {
-            ids[i] = _createRule(inputs[i]);
-        }
+        ids = RuleBook.create(s, _ctx(), inputs, 0, bytes32(0));
     }
 
-    function _createRule(RuleInput calldata input) internal returns (uint256 ruleId) {
-        if (input.kind != KIND_KEEP_IN_RANGE) revert UnknownKind();
-        if (input.slippageBps > MAX_SLIPPAGE_BPS) revert BadSlippage();
-        if (IERC721View(address(posm)).ownerOf(input.tokenId) != msg.sender) revert NotPositionOwner();
-        if (input.buffer < 0) revert BadBuffer();
-        (PoolKey memory key,) = posm.getPoolAndPositionInfo(input.tokenId);
-        ruleId = nextRuleId++;
-        rules[ruleId] = Rule({
-            owner: msg.sender,
-            version: 1,
-            kind: input.kind,
-            active: true,
-            slippageBps: input.slippageBps,
-            maxDrift: input.maxDrift,
-            buffer: input.buffer == 0 ? key.tickSpacing : input.buffer,
-            maxPerDay: input.maxPerDay == 0 ? DEFAULT_MAX_PER_DAY : input.maxPerDay,
-            doneToday: 0,
-            day: 0,
-            tokenId: input.tokenId
-        });
-        _emitRule(ruleId);
+    /// @notice Mint a position and set its rules in one transaction. `msg.value` pays for native ETH in the
+    ///         position (`o.amount0` when currency0 is ETH) and the rest tops up the budget.
+    function openWithRules(OpenInput calldata o, RuleInput[] calldata inputs, Permits calldata p)
+        external
+        payable
+        nonReentrant
+        returns (uint256 tokenId, uint256[] memory ids)
+    {
+        _permits(p);
+        uint256 nativeIn = Currency.unwrap(o.key.currency0) == address(0) ? o.amount0 : 0;
+        if (msg.value < nativeIn) revert BadValue();
+        tokenId = ActionBook.open(s, _ctx(), o, msg.sender, nativeIn);
+        if (msg.value > nativeIn) _credit(msg.sender, msg.value - nativeIn);
+        if (inputs.length != 0) ids = RuleBook.create(s, _ctx(), inputs, tokenId, bytes32(0));
     }
 
-    /// @notice Pause or resume a rule. Any change bumps the version, so a callback for the old one skips.
-    function setRuleActive(uint256 ruleId, bool active) external {
-        Rule storage r = rules[ruleId];
+    /// @notice Move a Uniswap v3 position to v4 in one transaction (the v3 NFT approved to this contract first;
+    ///         `min0`/`min1` bound what its liquidity returns), and set the new position's rules.
+    function moveFromV3(
+        uint256 v3TokenId,
+        uint256 min0,
+        uint256 min1,
+        OpenInput calldata o,
+        RuleInput[] calldata inputs,
+        Permits calldata p
+    ) external payable nonReentrant returns (uint256 tokenId, uint256[] memory ids) {
+        _permits(p);
+        if (msg.value != 0) _credit(msg.sender, msg.value);
+        tokenId = MoveBook.fromV3(s, _ctx(), v3TokenId, min0, min1, o);
+        if (inputs.length != 0) ids = RuleBook.create(s, _ctx(), inputs, tokenId, bytes32(0));
+    }
+
+    /// @notice On the destination chain of a cross-chain Move: register where it opens and the rules its new
+    ///         position gets (they wait for it). `msg.value` tops up the budget here.
+    function registerMove(bytes32 moveId, MoveInput calldata m, RuleInput[] calldata inputs, Permits calldata p)
+        external
+        payable
+        nonReentrant
+        returns (uint256[] memory ids)
+    {
+        _permits(p);
+        if (msg.value != 0) _credit(msg.sender, msg.value);
+        ids = MoveBook.register(s, _ctx(), moveId, m, inputs);
+    }
+
+    /// @notice Across's fill hook: `amount` of `tokenSent` has just been transferred here by the SpokePool. Never
+    ///         reverts past the caller check: the move opens, or the tokens go to the owner.
+    function handleV3AcrossMessage(address tokenSent, uint256 amount, address, bytes memory message)
+        external
+        nonReentrant
+    {
+        if (msg.sender != spokePool) revert NotSpokePool();
+        MoveBook.arrive(s, _ctx(), tokenSent, amount, message);
+    }
+
+    function openArrival(bytes32 moveId, address owner_, address token, uint256 amount, int24 seen)
+        external
+        onlySelf
+        returns (uint256)
+    {
+        return MoveBook.openArrival(s, _ctx(), moveId, owner_, token, amount, seen);
+    }
+
+    function updateRule(uint256 ruleId, RuleInput calldata input) external nonReentrant {
+        RuleBook.update(s, _ctx(), ruleId, input);
+    }
+
+    /// @notice Pause or resume a rule (version + 1, so a callback for the old one skips).
+    function setRuleActive(uint256 ruleId, bool active) external nonReentrant {
+        RuleBook.setActive(s, _ctx(), ruleId, active);
+    }
+
+    function deleteRules(uint256[] calldata ids) external nonReentrant {
+        RuleBook.remove(s, _ctx(), ids);
+    }
+
+    /// @notice Start stopped, auto-paused or expiring rules again, with a new expiry (0 = never).
+    function renewRules(uint256[] calldata ids, uint48 expiresAt) external nonReentrant {
+        RuleBook.renew(s, _ctx(), ids, expiresAt);
+    }
+
+    /// @notice Carry your rules from a position to the one that replaced it elsewhere (same pool).
+    function moveRules(uint256 fromTokenId, uint256 toTokenId) external nonReentrant {
+        RuleBook.moveRules(s, _ctx(), fromTokenId, toTokenId);
+    }
+
+    /// @notice Re-emit rules so a new or rebuilt Watcher can mirror them. Anyone may call it.
+    function reannounce(uint256[] calldata ids) external nonReentrant {
+        RuleBook.reannounce(s, _ctx(), ids);
+    }
+
+    /// @notice Run your rule's action now, yourself (no Reactive call, no budget). `force` skips the trigger
+    ///         ("act now"); without it the trigger must hold ("retry now"). `expectedTick` is the action pool's
+    ///         price you saw, checked against the rule's drift bound.
+    function actNow(uint256 ruleId, bool force, int24 expectedTick) external nonReentrant {
+        Rule storage r = s.rules[ruleId];
         if (r.owner != msg.sender) revert NotOwner();
-        r.active = active;
-        ++r.version;
-        _emitRule(ruleId);
+        _run(0, ruleId, r.v.tokenId, expectedTick, expectedTick, r.v.ref, true, force);
     }
 
-    /// @notice Re-emit rules so a new or rebuilt Watcher can mirror them.
-    function reannounce(uint256[] calldata ruleIds) external {
-        for (uint256 i; i < ruleIds.length; ++i) {
-            if (rules[ruleIds[i]].owner != address(0)) _emitRule(ruleIds[i]);
+    // ---------------------------------------------------------------- positions: owner calls
+
+    /// @notice Move a position to a new range (with `swap`, rebalanced around the price: "re-centre"), carrying
+    ///         its rules to the new position.
+    function moveRange(
+        uint256 tokenId,
+        int24 lower,
+        int24 upper,
+        bool swap,
+        uint16 slippageBps,
+        int24 expectedTick,
+        int24 maxDrift
+    ) external nonReentrant returns (uint256 newTokenId) {
+        return ActionBook.moveRange(s, _ctx(), tokenId, lower, upper, swap, slippageBps, expectedTick, maxDrift);
+    }
+
+    /// @notice Close a position into your wallet, as both tokens or one (`payout`), and stop its rules.
+    function closePosition(uint256 tokenId, uint8 payout, uint16 slippageBps, int24 expectedTick, int24 maxDrift)
+        external
+        nonReentrant
+    {
+        ActionBook.close(s, _ctx(), tokenId, payout, slippageBps, expectedTick, maxDrift);
+    }
+
+    /// @notice Leave cleanly: delete every rule, send the whole budget and any kept ETH to `to`, forgive what's owed.
+    function leave(address to) external nonReentrant {
+        RuleBook.removeAll(s, _ctx());
+        uint256 b = s.budget[msg.sender];
+        s.budget[msg.sender] = 0;
+        s.totalBudgets -= b;
+        s.owed[msg.sender] = 0; // the float absorbs it
+        uint256 kept = s.claimable[msg.sender][address(0)];
+        s.claimable[msg.sender][address(0)] = 0;
+        s.totalClaimableEth -= kept;
+        emit BudgetChanged(msg.sender, 0, 0);
+        _sendEth(to, b + kept);
+    }
+
+    function _permits(Permits calldata p) internal {
+        if (p.nftSig.length != 0) {
+            // tolerate a signature someone already submitted: the approval stands either way
+            try posm.permitForAll(msg.sender, address(this), true, p.nftDeadline, p.nftNonce, p.nftSig) {} catch {}
+        }
+        if (p.batchSig.length != 0) {
+            try permit2.permit(msg.sender, p.batch, p.batchSig) {} catch {}
         }
     }
 
@@ -272,328 +317,254 @@ contract Executor is IPayer {
         _credit(user, msg.value);
     }
 
-    /// @notice Always works, including while paused.
-    function withdraw(uint256 amount) external {
-        uint256 b = budget[msg.sender];
+    /// @notice Always works, including while paused. `to` lets a wallet that can't take ETH send it elsewhere.
+    function withdraw(uint256 amount, address to) external nonReentrant {
+        uint256 b = s.budget[msg.sender];
         if (amount > b) revert InsufficientBudget();
-        budget[msg.sender] = b - amount;
-        totalBudgets -= amount;
-        emit BudgetChanged(msg.sender, b - amount, owed[msg.sender]);
-        (bool ok,) = msg.sender.call{value: amount}("");
-        if (!ok) revert TransferFailed();
+        s.budget[msg.sender] = b - amount;
+        s.totalBudgets -= amount;
+        emit BudgetChanged(msg.sender, b - amount, s.owed[msg.sender]);
+        _sendEth(to, amount);
+    }
+
+    /// @notice Take a payout your wallet refused earlier (ETH is `token = address(0)`), to `to`.
+    function claim(address token, address to) external nonReentrant {
+        uint256 amount = s.claimable[msg.sender][token];
+        s.claimable[msg.sender][token] = 0;
+        if (token == address(0)) {
+            s.totalClaimableEth -= amount;
+            _sendEth(to, amount);
+        } else {
+            Currency.wrap(token).transfer(to, amount);
+        }
+        emit Claimed(msg.sender, token, amount);
     }
 
     function _credit(address user, uint256 amount) internal {
-        uint256 o = owed[user];
+        uint256 o = s.owed[user];
         if (o != 0) {
             uint256 repay = amount < o ? amount : o;
-            owed[user] = o - repay;
+            s.owed[user] = o - repay;
             amount -= repay; // repaid into the float
         }
-        budget[user] += amount;
-        totalBudgets += amount;
-        emit BudgetChanged(user, budget[user], owed[user]);
+        s.budget[user] += amount;
+        s.totalBudgets += amount;
+        emit BudgetChanged(user, s.budget[user], s.owed[user]);
     }
 
-    /// @notice ETH held beyond users' budgets: the house float that pays for callbacks no user can be charged for.
+    function _sendEth(address to, uint256 amount) internal {
+        if (amount == 0) return;
+        (bool ok,) = to.call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    /// @notice ETH held beyond users' budgets and kept payouts: the house float that pays for callbacks no user
+    ///         can be charged for.
     function float() public view returns (uint256) {
-        return address(this).balance - totalBudgets;
+        return address(this).balance - s.totalBudgets - s.totalClaimableEth;
     }
 
     // ---------------------------------------------------------------- the callback
 
     /// @notice Called by the callback proxy for a request from the Watcher. Never reverts on a check: every
-    ///         outcome is acknowledged, and the acting user is attributed before every return so `pay` charges them.
+    ///         outcome is acknowledged with the request's id, and the rule's owner is attributed before any check
+    ///         that can fail on their account, so `pay` charges them (our own pause is paid by the float).
     /// @param rvmId Injected by Reactive with the requesting contract's address (the payload carries a placeholder).
+    /// @param triggerTick The trigger pool's tick the Watcher saw (the only price a cross-chain trigger has).
+    /// @param actionTick The action pool's tick the Watcher last saw: the live tick may drift from it by `maxDrift`.
+    /// @param bestTick A trailing rule's best tick since it was saved, as the Watcher tracked it.
     function execute(
         address rvmId,
         uint64 requestId,
         uint256 ruleId,
         uint32 version,
         uint256 tokenId,
-        int24 triggerTick
-    ) external {
+        int24 triggerTick,
+        int24 actionTick,
+        int24 bestTick
+    ) external nonReentrant {
         if (msg.sender != callbackProxy) revert NotProxy();
         _attribute(address(0));
-        if (rvmId != watcher) {
+        if (rvmId != s.watcher) {
             emit CallbackRejected(rvmId, requestId);
             return;
         }
-        if (seenRequest[requestId]) {
-            emit Ack(requestId, ruleId, STATUS_SKIPPED, REASON_DUPLICATE, tokenId, 0, 0);
-            return;
+        if (s.seenRequest[requestId]) return _ack(requestId, ruleId, Kinds.SKIPPED, Reasons.DUPLICATE, tokenId);
+        s.seenRequest[requestId] = true;
+        if (s.paused) return _ack(requestId, ruleId, Kinds.SKIPPED, Reasons.PAUSED, tokenId);
+        Rule storage r = s.rules[ruleId];
+        _attribute(r.owner);
+        if (r.v.version != version && r.v.status == Kinds.ACTIVE) {
+            return _ack(requestId, ruleId, Kinds.SKIPPED, Reasons.RULE_CHANGED, tokenId);
         }
-        seenRequest[requestId] = true;
-
-        Rule storage r = rules[ruleId];
-        address user = r.owner;
-        if (paused) return _skip(requestId, ruleId, tokenId, REASON_PAUSED); // our pause: the float pays
-        _attribute(user);
-        if (user == address(0) || !r.active) return _skip(requestId, ruleId, tokenId, REASON_RULE_INACTIVE);
-        if (r.version != version) return _skip(requestId, ruleId, tokenId, REASON_RULE_CHANGED);
-        if (r.tokenId != tokenId) return _skip(requestId, ruleId, tokenId, REASON_RULE_MOVED);
-        if (budget[user] < MIN_BUDGET) return _skip(requestId, ruleId, tokenId, REASON_BUDGET_EMPTY);
-
-        if (!_ownsAndAllowed(user, tokenId, ruleId)) return;
-
-        (PoolKey memory key, PositionInfo info) = posm.getPoolAndPositionInfo(tokenId);
-        (, int24 tick,,) = poolManager.getSlot0(key.toId());
-        int24 drift = tick > triggerTick ? tick - triggerTick : triggerTick - tick;
-        if (drift > r.maxDrift) return _skip(requestId, ruleId, tokenId, REASON_DRIFT);
-        int24 lower = info.tickLower();
-        int24 upper = info.tickUpper();
-        // Act only when the price is past the edge by more than the buffer (a swap-free re-range leaves the price
-        // within one tick spacing of the new range, so this is also what stops it re-triggering itself).
-        if (tick >= lower - r.buffer && tick < upper + r.buffer) {
-            return _skip(requestId, ruleId, tokenId, REASON_PRICE_RETURNED);
-        }
-
-        (int24 newLower, int24 newUpper, bool ok) = _swapFreeRange(tick, upper - lower, key.tickSpacing, tick < lower);
-        if (!ok) return _skip(requestId, ruleId, tokenId, REASON_RANGE_INVALID);
-        if (newLower == lower && newUpper == upper) return _skip(requestId, ruleId, tokenId, REASON_ALREADY_PLACED);
-
-        uint32 today = uint32(block.timestamp / 1 days); // UTC day; timestamps, never block counts (R3)
-        if (r.day != today) {
-            r.day = today;
-            r.doneToday = 0;
-        }
-        if (r.doneToday >= r.maxPerDay) return _skip(requestId, ruleId, tokenId, REASON_DAILY_CAP);
-
-        if (gasleft() <= GAS_RESERVE * 2) return _fail(requestId, ruleId, tokenId, lower, upper, REASON_OUT_OF_GAS);
-        try this.reRange{gas: gasleft() - GAS_RESERVE}(ruleId, user, tokenId, key, newLower, newUpper, r.slippageBps)
-        returns (uint256 newTokenId) {
-            r.tokenId = newTokenId;
-            ++r.doneToday;
-            emit Lineage(ruleId, tokenId, newTokenId);
-            emit Ack(requestId, ruleId, STATUS_DONE, REASON_NONE, newTokenId, newLower, newUpper);
-            _emitRule(ruleId);
-        } catch {
-            _fail(requestId, ruleId, tokenId, lower, upper, REASON_ACTION_REVERTED);
-        }
+        _run(requestId, ruleId, tokenId, triggerTick, actionTick, bestTick, false, false);
     }
 
-    function _ownsAndAllowed(address user, uint256 tokenId, uint256 ruleId) internal returns (bool) {
-        IERC721View nft = IERC721View(address(posm));
-        uint8 reason;
-        try nft.ownerOf(tokenId) returns (address holder) {
-            if (holder != user) reason = REASON_NOT_OWNER;
-            else if (!nft.isApprovedForAll(user, address(this)) && nft.getApproved(tokenId) != address(this)) {
-                reason = REASON_NOT_ALLOWED;
-            }
-        } catch {
-            reason = REASON_NOT_OWNER; // burned
-        }
-        if (reason == REASON_NONE) return true;
-        // The position changed hands, was closed, or the permission was revoked: the rule stops with its reason.
-        Rule storage r = rules[ruleId];
-        r.active = false;
-        ++r.version;
-        _skip(0, ruleId, tokenId, reason);
-        _emitRule(ruleId);
-        return false;
-    }
-
-    /// @notice The re-range itself, as one external self-call so a failure anywhere rolls all of it back.
-    /// @dev Burn + take to this contract, then mint the new range to the user, then return what's left of
-    ///      this position's tokens (balance deltas only, never anything else this contract holds).
-    function reRange(
+    function _run(
+        uint64 requestId,
         uint256 ruleId,
-        address user,
         uint256 tokenId,
-        PoolKey calldata key,
-        int24 newLower,
-        int24 newUpper,
-        uint16 slippageBps
-    ) external returns (uint256 newTokenId) {
-        if (msg.sender != address(this)) revert NotSelf();
-        address t0 = Currency.unwrap(key.currency0);
-        address t1 = Currency.unwrap(key.currency1);
-        uint256 before0 = IERC20Min(t0).balanceOf(address(this));
-        uint256 before1 = IERC20Min(t1).balanceOf(address(this));
+        int24 triggerTick,
+        int24 actionTick,
+        int24 bestTick,
+        bool manual,
+        bool force
+    ) internal {
+        Rule storage r = s.rules[ruleId];
+        RuleView storage v = r.v;
+        uint8 reason = _gate(r, tokenId, manual);
+        if (reason != 0) return _ack(requestId, ruleId, Kinds.SKIPPED, reason, tokenId);
 
-        (uint128 min0, uint128 min1) = _minOut(key, tokenId, slippageBps);
-        _burn(key, tokenId, min0, min1);
-
-        uint256 got0 = IERC20Min(t0).balanceOf(address(this)) - before0;
-        uint256 got1 = IERC20Min(t1).balanceOf(address(this)) - before1;
-        (uint160 sqrtP,,,) = poolManager.getSlot0(key.toId());
-        uint128 liquidity = LiquidityAmounts.getLiquidityForAmounts(
-            sqrtP,
-            TickMath.getSqrtPriceAtTick(newLower),
-            TickMath.getSqrtPriceAtTick(newUpper),
-            got0 * 999 / 1000,
-            got1 * 999 / 1000
-        );
-        if (liquidity == 0) revert NoLiquidity();
-
-        newTokenId = posm.nextTokenId();
-        _mint(key, newLower, newUpper, liquidity, got0, got1, user);
-
-        uint256 left0 = IERC20Min(t0).balanceOf(address(this)) - before0;
-        uint256 left1 = IERC20Min(t1).balanceOf(address(this)) - before1;
-        if (left0 != 0 && !IERC20Min(t0).transfer(user, left0)) revert TransferFailed();
-        if (left1 != 0 && !IERC20Min(t1).transfer(user, left1)) revert TransferFailed();
-        emit Returned(ruleId, user, left0, left1);
+        (, int24 tick,,) = poolManager.getSlot0(PoolId.wrap(v.actionPool));
+        if (_dist(tick, actionTick) > v.maxDrift) return _ack(requestId, ruleId, Kinds.SKIPPED, Reasons.DRIFT, tokenId);
+        if (!force) {
+            reason = _triggerHolds(v, tick, triggerTick, bestTick);
+            if (reason != 0) return _ack(requestId, ruleId, Kinds.SKIPPED, reason, tokenId);
+        }
+        if (!manual && Kinds.isRecurring(v.trigger, v.action)) {
+            uint32 today = uint32(block.timestamp / 1 days); // UTC day; timestamps, never block counts (R3)
+            if (r.day == today && r.doneToday >= v.maxPerDay) {
+                return _ack(requestId, ruleId, Kinds.SKIPPED, Reasons.DAILY_CAP, tokenId);
+            }
+        }
+        if (gasleft() <= GAS_RESERVE * 2) return _ack(requestId, ruleId, Kinds.FAILED, Reasons.OUT_OF_GAS, tokenId);
+        try this.act{gas: gasleft() - GAS_RESERVE}(ruleId, tick, bestTick) returns (uint8 status, uint8 why) {
+            _ack(requestId, ruleId, status, why, tokenId);
+        } catch {
+            _ack(requestId, ruleId, Kinds.FAILED, Reasons.ACTION_REVERTED, tokenId);
+        }
     }
 
-    function _minOut(PoolKey calldata key, uint256 tokenId, uint16 slippageBps)
+    /// @dev The checks that need no price: state, version, position, expiry, budget, ownership and permission.
+    ///      A position that changed hands, closed or lost its permission stops its rules here.
+    function _gate(Rule storage r, uint256 tokenId, bool manual) internal returns (uint8) {
+        RuleView storage v = r.v;
+        uint8 st = v.status;
+        if (st != Kinds.ACTIVE && !(manual && st == Kinds.PAUSED)) return Reasons.RULE_INACTIVE;
+        if (v.tokenId != tokenId) return Reasons.RULE_MOVED;
+        if (v.expiresAt != 0 && block.timestamp > v.expiresAt) return Reasons.EXPIRED;
+        if (!manual && s.budget[r.owner] < _worstFee()) return Reasons.BUDGET_EMPTY;
+        if (!Kinds.isPositionAction(v.action)) return 0;
+        uint8 reason = _ownsAndAllowed(r.owner, tokenId);
+        // closed or no longer allowed: every rule on it stops; sold: only the former owner's rules stop
+        if (reason != 0) RuleBook.stopPosition(s, _ctx(), tokenId, reason, reason == Reasons.NOT_OWNER, 0);
+        return reason;
+    }
+
+    /// @dev The most this delivery can cost, twice over (the proxy adds an L1 data fee on rollups): every gas the
+    ///      call still has plus the proxy's overhead, at the price the proxy charges. A budget below it skips, so
+    ///      a full action is never paid by the float.
+    function _worstFee() internal view returns (uint256) {
+        uint256 price = tx.gasprice > block.basefee ? tx.gasprice : block.basefee;
+        return 2 * (gasleft() + PROXY_OVERHEAD) * price * 11 / 10;
+    }
+
+    function _ownsAndAllowed(address user, uint256 tokenId) internal view returns (uint8) {
+        IPositionNftView nft = IPositionNftView(address(posm));
+        try nft.ownerOf(tokenId) returns (address holder) {
+            if (holder != user) return Reasons.NOT_OWNER;
+        } catch {
+            return Reasons.POSITION_CLOSED;
+        }
+        if (!nft.isApprovedForAll(user, address(this)) && nft.getApproved(tokenId) != address(this)) {
+            return Reasons.NOT_ALLOWED;
+        }
+        return 0;
+    }
+
+    /// @dev Re-checks the trigger: on the live price when the trigger pool is on this chain, else on the tick the
+    ///      Watcher saw (it is the only authority for another chain's price). Schedules check the interval.
+    function _triggerHolds(RuleView storage v, int24 tick, int24 triggerTick, int24 bestTick)
         internal
         view
-        returns (uint128 min0, uint128 min1)
+        returns (uint8)
     {
-        (, PositionInfo info) = posm.getPoolAndPositionInfo(tokenId);
-        (uint160 sqrtP,,,) = poolManager.getSlot0(key.toId());
-        (uint256 a0, uint256 a1) = _amountsForLiquidity(
-            sqrtP,
-            TickMath.getSqrtPriceAtTick(info.tickLower()),
-            TickMath.getSqrtPriceAtTick(info.tickUpper()),
-            posm.getPositionLiquidity(tokenId)
-        );
-        min0 = uint128(a0 * (10_000 - slippageBps) / 10_000);
-        min1 = uint128(a1 * (10_000 - slippageBps) / 10_000);
-    }
-
-    /// @dev Token amounts a position's liquidity is worth at the current price (rounded down).
-    function _amountsForLiquidity(uint160 sqrtP, uint160 sqrtA, uint160 sqrtB, uint128 liquidity)
-        internal
-        pure
-        returns (uint256 a0, uint256 a1)
-    {
-        if (sqrtP <= sqrtA) {
-            a0 = SqrtPriceMath.getAmount0Delta(sqrtA, sqrtB, liquidity, false);
-        } else if (sqrtP < sqrtB) {
-            a0 = SqrtPriceMath.getAmount0Delta(sqrtP, sqrtB, liquidity, false);
-            a1 = SqrtPriceMath.getAmount1Delta(sqrtA, sqrtP, liquidity, false);
-        } else {
-            a1 = SqrtPriceMath.getAmount1Delta(sqrtA, sqrtB, liquidity, false);
+        uint8 trigger = v.trigger;
+        if (Kinds.needsInterval(trigger, v.action) && block.timestamp < uint256(v.lastAt) + v.interval) {
+            return Reasons.NOT_YET;
         }
-    }
-
-    function _burn(PoolKey calldata key, uint256 tokenId, uint128 min0, uint128 min1) internal {
-        bytes memory actions = abi.encodePacked(uint8(Actions.BURN_POSITION), uint8(Actions.TAKE_PAIR));
-        bytes[] memory params = new bytes[](2);
-        params[0] = abi.encode(tokenId, min0, min1, bytes(""));
-        params[1] = abi.encode(key.currency0, key.currency1, address(this));
-        posm.modifyLiquidities(abi.encode(actions, params), block.timestamp);
-    }
-
-    function _mint(
-        PoolKey calldata key,
-        int24 lower,
-        int24 upper,
-        uint128 liquidity,
-        uint256 max0,
-        uint256 max1,
-        address recipient
-    ) internal {
-        _approveForPosm(key.currency0);
-        _approveForPosm(key.currency1);
-        bytes memory actions = abi.encodePacked(uint8(Actions.MINT_POSITION), uint8(Actions.SETTLE_PAIR));
-        bytes[] memory params = new bytes[](2);
-        params[0] = abi.encode(key, lower, upper, uint256(liquidity), uint128(max0), uint128(max1), recipient, bytes(""));
-        params[1] = abi.encode(key.currency0, key.currency1);
-        posm.modifyLiquidities(abi.encode(actions, params), block.timestamp);
-    }
-
-    /// @dev The PositionManager settles through Permit2 from this contract; approvals cover only what passes
-    ///      through within one call (this contract holds no tokens between calls).
-    function _approveForPosm(Currency currency) internal {
-        address token = Currency.unwrap(currency);
-        (uint160 amount,,) = permit2.allowance(address(this), token, address(posm));
-        if (amount < type(uint128).max) {
-            IERC20Min(token).approve(address(permit2), type(uint256).max);
-            permit2.approve(token, address(posm), type(uint160).max, type(uint48).max);
+        int24 t = triggerTick;
+        int24 best = bestTick;
+        if (v.triggerChainId == block.chainid) {
+            t = tick;
+            if (v.triggerPool != v.actionPool) (, t,,) = poolManager.getSlot0(PoolId.wrap(v.triggerPool));
+            // the best can't be worse than where the trail started
+            int24 ref = v.ref;
+            if (v.trail > 0 ? best < ref : best > ref) best = ref;
         }
+        bool holds = Kinds.triggered(trigger, t, v.lower, v.upper, v.buffer, v.below, v.above, v.trail, best);
+        return holds ? 0 : Reasons.PRICE_RETURNED;
     }
 
-    /// @notice A swap-free range of the same width just beyond the current price, on the side the held token
-    ///         can fund alone: above the price when the position fell below its range (it holds token0), below
-    ///         the price when it rose above (it holds token1).
-    function _swapFreeRange(int24 tick, int24 width, int24 spacing, bool belowRange)
-        internal
-        pure
-        returns (int24 lower, int24 upper, bool ok)
+    /// @notice The action itself, as one external self-call so a failure anywhere rolls all of it back. `aux` is
+    ///         the trailing best, or for a Move the target pool's tick the Watcher saw.
+    function act(uint256 ruleId, int24 tick, int24 aux) external onlySelf returns (uint8 status, uint8 reason) {
+        if (s.rules[ruleId].v.action >= Kinds.MOVE) return MoveBook.act(s, _ctx(), ruleId, tick, aux);
+        return ActionBook.act(s, _ctx(), ruleId, tick);
+    }
+
+    /// @notice One swap as its own self-call, so an exit can catch a failed swap and still pay out.
+    function swapStep(PoolKey calldata key, bool zeroForOne, uint256 amountIn, uint16 slippageBps)
+        external
+        onlySelf
+        returns (uint256 spent, uint256 out)
     {
-        if (width <= 0 || width % spacing != 0) return (0, 0, false);
-        int24 floorTick = tick / spacing * spacing;
-        if (tick < 0 && tick % spacing != 0) floorTick -= spacing;
-        if (belowRange) {
-            lower = floorTick + spacing;
-            upper = lower + width;
-        } else {
-            upper = floorTick;
-            lower = upper - width;
-        }
-        int24 minTick = TickMath.minUsableTick(spacing);
-        int24 maxTick = TickMath.maxUsableTick(spacing);
-        ok = lower >= minTick && upper <= maxTick && lower < upper;
+        return ActionBook.swapNow(_ctx(), key, zeroForOne, amountIn, slippageBps);
     }
 
-    function _fail(uint64 requestId, uint256 ruleId, uint256 tokenId, int24 lower, int24 upper, uint8 reason)
-        internal
-    {
-        emit Ack(requestId, ruleId, STATUS_FAILED, reason, tokenId, lower, upper);
+    /// @notice The PoolManager calls back here for the swaps this contract starts (no one else can make it).
+    function unlockCallback(bytes calldata data) external returns (bytes memory) {
+        if (msg.sender != address(poolManager)) revert NotPoolManager();
+        return ActionBook.onUnlock(poolManager, data);
     }
 
-    function _skip(uint64 requestId, uint256 ruleId, uint256 tokenId, uint8 reason) internal {
-        emit Ack(requestId, ruleId, STATUS_SKIPPED, reason, tokenId, 0, 0);
+    function _ack(uint64 requestId, uint256 ruleId, uint8 status, uint8 reason, uint256 tokenId) internal {
+        emit Ack(requestId, ruleId, status, reason, tokenId);
     }
 
-    function _emitRule(uint256 ruleId) internal {
-        Rule storage r = rules[ruleId];
-        (PoolKey memory key, PositionInfo info) = posm.getPoolAndPositionInfo(r.tokenId);
-        PoolId id = key.toId();
-        (, int24 tick,,) = poolManager.getSlot0(id);
-        emit RuleSaved(
-            ruleId,
-            r.owner,
-            PoolId.unwrap(id),
-            r.version,
-            r.kind,
-            r.active,
-            r.tokenId,
-            info.tickLower(),
-            info.tickUpper(),
-            tick,
-            r.maxDrift,
-            r.buffer,
-            r.maxPerDay
-        );
+    function _dist(int24 a, int24 b) internal pure returns (int24) {
+        return a > b ? a - b : b - a;
     }
 
     // ---------------------------------------------------------------- paying the callback proxy
 
     /// @notice Called by the callback proxy after `execute` with the debt to settle. Charges the attributed user's
-    ///         budget; whatever their budget can't cover is paid by the float and recorded as owed.
+    ///      budget; what their budget can't cover is paid by the float and recorded as owed. It never spends ETH
+    ///      that backs other users' budgets or kept payouts: if the float is short, the rest stays as debt at the
+    ///      proxy until the float is refilled and `coverDebt` runs.
     function pay(uint256 amount) external {
         if (msg.sender != callbackProxy) revert NotProxy();
         address user = _attributed();
         _attribute(address(0));
-        uint256 fromFloat = amount;
+        uint256 free = float();
+        uint256 charged;
         uint256 balance;
         if (user != address(0)) {
-            uint256 b = budget[user];
-            uint256 charged = b < amount ? b : amount;
+            uint256 b = s.budget[user];
+            charged = b < amount ? b : amount;
             balance = b - charged;
-            budget[user] = balance;
-            totalBudgets -= charged;
-            fromFloat = amount - charged;
-            if (fromFloat != 0) owed[user] += fromFloat;
+            s.budget[user] = balance;
+            s.totalBudgets -= charged;
         }
+        uint256 fromFloat = amount - charged;
+        if (fromFloat > free) fromFloat = free;
+        if (user != address(0) && fromFloat != 0) s.owed[user] += fromFloat;
         emit Charged(user, amount, fromFloat, balance); // one event: pay() runs under the proxy's 50k gas cap
-        (bool ok,) = callbackProxy.call{value: amount}("");
+        (bool ok,) = callbackProxy.call{value: charged + fromFloat}("");
         if (!ok) revert TransferFailed();
     }
 
-    /// @notice Settles any debt at the callback proxy from the float. Anyone may call it.
+    /// @notice Settles debt at the callback proxy from the float (never from budgets). Anyone may call it.
     function coverDebt() external {
         uint256 d = IDebt(callbackProxy).debt(address(this));
+        uint256 free = float();
+        if (d > free) d = free;
         if (d == 0) revert NothingToCover();
         (bool ok,) = callbackProxy.call{value: d}("");
         if (!ok) revert TransferFailed();
     }
 
-    receive() external payable {} // the house float
+    receive() external payable {} // the house float, WETH unwraps, PoolManager and PositionManager payouts
 
     function _attribute(address user) internal {
         bytes32 slot = ATTRIBUTION_SLOT;
@@ -609,30 +580,147 @@ contract Executor is IPayer {
         }
     }
 
+    function _locked() internal view returns (bool locked) {
+        bytes32 slot = LOCK_SLOT;
+        assembly ("memory-safe") {
+            locked := tload(slot)
+        }
+    }
+
+    // ---------------------------------------------------------------- PositionManager notifications
+
+    /// @notice Positions with rules subscribe this contract, so a position closed or sold elsewhere stops its
+    ///         rules at once. These never revert (a revert would block the owner's own transaction) and do
+    ///         nothing while this contract is itself acting.
+    function notifySubscribe(uint256, bytes memory) external view {
+        if (msg.sender != address(posm)) revert NotSelf();
+    }
+
+    function notifyUnsubscribe(uint256 tokenId) external {
+        if (msg.sender != address(posm) || _locked()) return;
+        try this.stopPosition(tokenId, Reasons.NOT_OWNER, true) {} catch {} // only if it changed hands
+    }
+
+    function notifyBurn(uint256 tokenId, address, PositionInfo, uint256, BalanceDelta) external {
+        if (msg.sender != address(posm) || _locked()) return;
+        try this.stopPosition(tokenId, Reasons.POSITION_CLOSED, false) {} catch {}
+    }
+
+    function notifyModifyLiquidity(uint256, int256, BalanceDelta) external {}
+
+    function stopPosition(uint256 tokenId, uint8 reason, bool onlyFormer) external onlySelf {
+        RuleBook.stopPosition(s, _ctx(), tokenId, reason, onlyFormer, 0);
+    }
+
+    // ---------------------------------------------------------------- views
+
+    function getRule(uint256 ruleId)
+        external
+        view
+        returns (address owner_, uint16 doneToday, uint32 day, RuleView memory rule)
+    {
+        Rule storage r = s.rules[ruleId];
+        return (r.owner, r.doneToday, r.day, r.v);
+    }
+
+    function rulesOf(address user) external view returns (uint256[] memory) {
+        return s.byOwner[user];
+    }
+
+    function rulesOn(uint256 tokenId) external view returns (uint256[] memory) {
+        return s.byPosition[tokenId];
+    }
+
+    function budget(address user) external view returns (uint256) {
+        return s.budget[user];
+    }
+
+    function owed(address user) external view returns (uint256) {
+        return s.owed[user];
+    }
+
+    function claimable(address user, address token) external view returns (uint256) {
+        return s.claimable[user][token];
+    }
+
+    function totalBudgets() external view returns (uint256) {
+        return s.totalBudgets;
+    }
+
+    function seenRequest(uint64 requestId) external view returns (bool) {
+        return s.seenRequest[requestId];
+    }
+
+    function nextRuleId() external view returns (uint256) {
+        return s.nextRuleId;
+    }
+
+    function owner() external view returns (address) {
+        return s.owner;
+    }
+
+    function watcher() external view returns (address) {
+        return s.watcher;
+    }
+
+    function paused() external view returns (bool) {
+        return s.paused;
+    }
+
     // ---------------------------------------------------------------- admin
 
     function setWatcher(address watcher_) external {
-        if (msg.sender != owner) revert NotOwner();
-        watcher = watcher_;
+        if (msg.sender != s.owner) revert NotOwner();
+        s.watcher = watcher_;
         emit WatcherSet(watcher_);
     }
 
-    /// @notice The guardian pause stops actions only; withdrawals always work.
+    /// @notice The Executor on another chain (the recipient of cross-chain Moves to it).
+    function setPeer(uint256 chainId, address executor) external {
+        if (msg.sender != s.owner) revert NotOwner();
+        s.peers[chainId] = executor;
+    }
+
+    /// @notice A bridge route the relayers fill: `token` here arrives as `outToken` on `chainId`, within limits.
+    function setRoute(uint256 chainId, address token, address outToken, uint128 min, uint128 max) external {
+        if (msg.sender != s.owner) revert NotOwner();
+        s.routes[chainId][token] = BridgeRoute(outToken, min, max);
+    }
+
+    function route(uint256 chainId, address token) external view returns (BridgeRoute memory) {
+        return s.routes[chainId][token];
+    }
+
+    function peer(uint256 chainId) external view returns (address) {
+        return s.peers[chainId];
+    }
+
+    function moveOf(bytes32 moveId)
+        external
+        view
+        returns (address owner_, uint8 state, address token, uint256 minAmount, bytes32 pool, uint256[] memory rules)
+    {
+        return (
+            s.moves[moveId].owner,
+            s.moves[moveId].state,
+            s.moves[moveId].token,
+            s.moves[moveId].minAmount,
+            s.moves[moveId].pool,
+            s.moves[moveId].rules
+        );
+    }
+
+    /// @notice The guardian pause stops actions only; withdrawals, claims and leaving always work.
     function setPaused(bool paused_) external {
-        if (msg.sender != guardian && msg.sender != owner) revert NotGuardian();
-        paused = paused_;
+        if (msg.sender != s.guardian && msg.sender != s.owner) revert NotGuardian();
+        s.paused = paused_;
         emit PausedSet(paused_);
     }
 
-    /// @notice The owner can take float only, never users' budgets.
+    /// @notice The owner can take float only, never users' budgets or kept payouts.
     function withdrawFloat(uint256 amount, address to) external {
-        if (msg.sender != owner) revert NotOwner();
+        if (msg.sender != s.owner) revert NotOwner();
         if (amount > float()) revert InsufficientBudget();
-        (bool ok,) = to.call{value: amount}("");
-        if (!ok) revert TransferFailed();
+        _sendEth(to, amount);
     }
-}
-
-interface IDebt {
-    function debt(address contract_) external view returns (uint256);
 }

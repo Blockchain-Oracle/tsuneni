@@ -1,0 +1,78 @@
+// The polling-bot baseline: what an off-chain keeper does in place of Reactive. Every POLL_MS it reads the pool's
+// tick over RPC; when an order rule on its own Executor instance holds, it calls `execute` itself (its key is that
+// instance's proxy and watcher). Same contracts and action code as the Reactive path; only the trigger path differs.
+import type { Address, Hex } from "viem";
+import { base, executorAbi, pub, sleep, tickOf, wallet } from "./chain.ts";
+
+type Rule = { version: number; trigger: number; action: number; status: number; below: number; above: number };
+
+const BELOW = 2;
+const ABOVE = 3;
+const EITHER = 4;
+
+function holds(r: Rule, tick: number): boolean {
+  if (r.trigger === BELOW) return tick <= r.below;
+  if (r.trigger === ABOVE) return tick >= r.above;
+  if (r.trigger === EITHER) return tick <= r.below || tick >= r.above;
+  return false;
+}
+
+export type BotEvent = { ruleId: bigint; tick: number; seenAt: number; hash: Hex };
+
+export async function runBot(opts: {
+  pollMs: number;
+  executor: Address;
+  poolId: Hex;
+  owner: Address;
+  onSend?: (e: BotEvent) => void;
+  stop: () => boolean;
+}) {
+  const w = wallet("baseline-bot.key");
+  const me = w.account.address;
+  const rules = new Map<bigint, Rule>();
+  const sent = new Set<bigint>();
+  let requestId = BigInt(Date.now()) << 16n;
+  let refreshedAt = 0;
+  while (!opts.stop()) {
+    const started = Date.now();
+    if (started - refreshedAt > 3000) {
+      const ids = (await pub.readContract({ address: opts.executor, abi: executorAbi, functionName: "rulesOf", args: [opts.owner] })) as bigint[];
+      for (const id of ids) {
+        if (sent.has(id)) continue;
+        const [, , , v] = (await pub.readContract({ address: opts.executor, abi: executorAbi, functionName: "getRule", args: [id] })) as [Address, number, number, Rule];
+        if (v.status === 1) rules.set(id, v);
+        else rules.delete(id);
+      }
+      refreshedAt = Date.now();
+    }
+    const tick = await tickOf(opts.poolId);
+    for (const [id, r] of rules) {
+      if (sent.has(id) || !holds(r, tick)) continue;
+      sent.add(id);
+      const hash = await w.writeContract({
+        address: opts.executor,
+        abi: executorAbi,
+        functionName: "execute",
+        args: [me, ++requestId, id, r.version, 0n, tick, tick, 0],
+        gas: 700_000n,
+      });
+      opts.onSend?.({ ruleId: id, tick, seenAt: Date.now(), hash });
+    }
+    await sleep(Math.max(0, opts.pollMs - (Date.now() - started)));
+  }
+}
+
+// `node src/bot.ts`: run on its own against the baseline Executor and the test pool.
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const pollMs = Number(process.env.POLL_MS ?? 1000);
+  const owner = (process.env.OWNER ?? "0xeB56Cd93bBFe22bD410D638bF37bBee915cC3664") as Address;
+  console.log(`baseline bot · polling every ${pollMs} ms · executor ${base.baselineExecutor}`);
+  await runBot({
+    pollMs,
+    executor: base.baselineExecutor,
+    poolId: base.testPool.poolId,
+    owner,
+    onSend: (e) => console.log(`rule ${e.ruleId} at tick ${e.tick} → ${e.hash}`),
+    stop: () => false,
+  });
+}

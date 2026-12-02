@@ -1,0 +1,193 @@
+// The latency comparison: Reactive (the Watcher) vs a polling bot, on the same swaps.
+//
+// N matching token orders ("sell a little USDC below level i") are saved on both Executors: the Reactive one and the
+// bot's own instance. The price then steps down one level at a time; each step's swap is the origin of exactly one
+// Reactive order and one bot order. Latency for both = the action's block time − the swap's block time
+// (Base Sepolia `timestampMs`). Results: per-sample rows, median and p90 for each side, gas for each side, and every
+// skipped or missing sample, written to packages/shared/latency/testnet-baseline.json.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { type Address, type Hex, decodeEventLog, parseAbi } from "viem";
+import { runBot } from "./bot.ts";
+import { base, blockTimeMs, book, executorAbi, lasna, pub, sleep, tickOf, wallet, watcherAbi } from "./chain.ts";
+
+const N = Number(process.env.SAMPLES ?? 10);
+const STEP = Number(process.env.STEP_TICKS ?? 100); // ticks between levels
+const POLL_MS = Number(process.env.POLL_MS ?? 1000);
+const SELL = 2_000n; // 0.002 USDC per order: small, so a fill barely moves the price
+const BASE_CHAIN = 84532n;
+
+const deployer = wallet("testnet-deployer.key");
+const owner = deployer.account.address;
+const mover = parseAbi(["function moveTo((address,address,uint24,int24,address),int24) returns (int24)"]);
+const ackEvent = executorAbi.find((x: { type: string; name?: string }) => x.type === "event" && x.name === "Ack");
+const key = [base.testPool.currency0, base.testPool.currency1, base.testPool.fee, base.testPool.tickSpacing, base.testPool.hooks] as const;
+
+function order(below: number) {
+  return {
+    trigger: 2, action: 5, payout: 0, options: 0, slippageBps: 300, maxPerDay: 0, interval: 0, expiresAt: 0,
+    below, above: 0, trail: 0, buffer: 0, maxDrift: 600, tokenId: 0n, triggerChainId: 0n,
+    triggerPool: `0x${"0".repeat(64)}` as Hex,
+    orderPool: { currency0: key[0], currency1: key[1], fee: key[2], tickSpacing: key[3], hooks: key[4] },
+    tokenIn: key[0], amount: SELL, limit: SELL, minFees: 0n, nextIndex: 0,
+    destChainId: 0n, moveId: `0x${"0".repeat(64)}` as Hex, maxFeeBps: 0, targetBps: 0, driftBps: 0,
+  };
+}
+const noPermits = {
+  nftDeadline: 0n, nftNonce: 0n, nftSig: "0x" as Hex,
+  batch: { details: [], spender: owner, sigDeadline: 0n }, batchSig: "0x" as Hex,
+};
+
+async function saveOrders(executor: Address, levels: number[]): Promise<Map<number, bigint>> {
+  const before = (await pub.readContract({ address: executor, abi: executorAbi, functionName: "rulesOf", args: [owner] })) as bigint[];
+  const hash = await deployer.writeContract({
+    address: executor, abi: executorAbi, functionName: "createRules", args: [levels.map(order), noPermits],
+  });
+  await pub.waitForTransactionReceipt({ hash });
+  const after = (await pub.readContract({ address: executor, abi: executorAbi, functionName: "rulesOf", args: [owner] })) as bigint[];
+  const ids = after.slice(before.length);
+  return new Map(levels.map((l, i) => [l, ids[i]]));
+}
+
+/** The first Ack for `ruleId` at or after `fromBlock`. */
+async function ackFor(executor: Address, ruleId: bigint, fromBlock: bigint) {
+  const logs = await pub.getLogs({
+    address: executor, event: ackEvent, args: { ruleId }, fromBlock, toBlock: "latest",
+  });
+  if (!logs.length) return undefined;
+  const l = logs[0];
+  const { args } = decodeEventLog({ abi: executorAbi, data: l.data, topics: l.topics }) as unknown as {
+    args: { status: number; reason: number };
+  };
+  const receipt = await pub.getTransactionReceipt({ hash: l.transactionHash });
+  return { tx: l.transactionHash, block: l.blockNumber, status: args.status, reason: args.reason, gas: receipt.gasUsed };
+}
+
+function pct(xs: number[], p: number) {
+  const s = [...xs].sort((a, b) => a - b);
+  if (!s.length) return NaN;
+  return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)];
+}
+
+/** This run's orders still active on an Executor, by level. */
+async function activeOrders(executor: Address): Promise<Map<number, bigint>> {
+  const ids = (await pub.readContract({ address: executor, abi: executorAbi, functionName: "rulesOf", args: [owner] })) as bigint[];
+  const out = new Map<number, bigint>();
+  for (const id of ids) {
+    const [, , , v] = (await pub.readContract({ address: executor, abi: executorAbi, functionName: "getRule", args: [id] })) as [
+      Address, number, number, { status: number; action: number; amount: bigint; below: number },
+    ];
+    if (v.status === 1 && v.action === 5 && v.amount === SELL) out.set(v.below, id);
+  }
+  return out;
+}
+
+const t0 = await tickOf(base.testPool.poolId);
+let levels: number[];
+let reactiveIds: Map<number, bigint>;
+let botIds: Map<number, bigint>;
+if (process.env.RESUME) {
+  // reuse a stopped run's orders (each new order costs the Watcher a mirror): pair the levels still active on both
+  // sides and below the price; delete orders already past their trigger, so they can't fire into a sample
+  const r = await activeOrders(base.executor);
+  const b = await activeOrders(base.baselineExecutor);
+  const listed = async (id: bigint) =>
+    ((await lasna.readContract({ address: book.lasna.watcher, abi: watcherAbi, functionName: "rule", args: [BASE_CHAIN, id] })) as {
+      listed: boolean;
+    }).listed;
+  const candidates = [...r.keys()].filter((l) => b.has(l) && l < t0).sort((x, y) => y - x);
+  levels = [];
+  for (const l of candidates) if (levels.length < N && (await listed(r.get(l)!))) levels.push(l);
+  for (const [executor, m] of [[base.executor, r], [base.baselineExecutor, b]] as const) {
+    const stale = [...m.entries()].filter(([l]) => !levels.includes(l)).map(([, id]) => id);
+    if (stale.length) {
+      const hash = await deployer.writeContract({ address: executor, abi: executorAbi, functionName: "deleteRules", args: [stale] });
+      await pub.waitForTransactionReceipt({ hash });
+    }
+  }
+  reactiveIds = new Map(levels.map((l) => [l, r.get(l)!]));
+  botIds = new Map(levels.map((l) => [l, b.get(l)!]));
+  console.log(`resuming · tick ${t0} · ${levels.length} paired levels ${levels.join(", ")}`);
+} else {
+  levels = Array.from({ length: N }, (_, i) => t0 - STEP * (i + 1));
+  console.log(`tick ${t0} · ${N} levels from ${levels[0]} to ${levels[N - 1]} · bot polls every ${POLL_MS} ms`);
+  reactiveIds = await saveOrders(base.executor, levels);
+  botIds = await saveOrders(base.baselineExecutor, levels);
+}
+
+// the Watcher mirrors the Reactive orders
+for (let i = 0; i < 30; i++) {
+  const listed = await Promise.all(
+    [...reactiveIds.values()].map(async (id) => {
+      const m = (await lasna.readContract({
+        address: book.lasna.watcher, abi: watcherAbi, functionName: "rule", args: [BASE_CHAIN, id],
+      }).catch(() => undefined)) as { listed: boolean } | undefined;
+      return m?.listed;
+    }),
+  ).catch(() => []);
+  if (listed.length === levels.length && listed.every(Boolean)) break;
+  await sleep(2000);
+}
+
+let stopped = false;
+const bot = runBot({ pollMs: POLL_MS, executor: base.baselineExecutor, poolId: base.testPool.poolId, owner, stop: () => stopped });
+await sleep(4000); // the bot has loaded its rules
+
+const rows = [];
+for (const level of levels) {
+  const hash = await deployer.writeContract({
+    address: base.priceMover, abi: mover, functionName: "moveTo", args: [key, level - STEP / 2],
+  });
+  const origin = await pub.waitForTransactionReceipt({ hash });
+  const originMs = await blockTimeMs(origin.blockNumber);
+  let reactive;
+  let botAck;
+  for (let i = 0; i < 40 && !(reactive && botAck); i++) {
+    await sleep(1000);
+    reactive ??= await ackFor(base.executor, reactiveIds.get(level)!, origin.blockNumber);
+    botAck ??= await ackFor(base.baselineExecutor, botIds.get(level)!, origin.blockNumber);
+  }
+  const row = {
+    level,
+    origin: { tx: hash, block: Number(origin.blockNumber), timeMs: originMs },
+    reactive: reactive && { ...reactive, block: Number(reactive.block), gas: Number(reactive.gas), latencyMs: (await blockTimeMs(reactive.block)) - originMs },
+    bot: botAck && { ...botAck, block: Number(botAck.block), gas: Number(botAck.gas), latencyMs: (await blockTimeMs(botAck.block)) - originMs },
+  };
+  rows.push(row);
+  console.log(`level ${level}: reactive ${row.reactive?.latencyMs ?? "—"} ms (status ${row.reactive?.status}) · bot ${row.bot?.latencyMs ?? "—"} ms (status ${row.bot?.status})`);
+  await sleep(2000);
+}
+stopped = true;
+await bot;
+
+const done = (side: "reactive" | "bot") => rows.filter((r) => r[side]?.status === 0).map((r) => r[side]!.latencyMs);
+const summary = (side: "reactive" | "bot") => {
+  const xs = done(side);
+  const gas = rows.filter((r) => r[side]?.status === 0).map((r) => r[side]!.gas);
+  return {
+    samples: xs.length,
+    missingOrSkipped: rows.length - xs.length,
+    medianMs: pct(xs, 50),
+    p90Ms: pct(xs, 90),
+    minMs: Math.min(...xs),
+    maxMs: Math.max(...xs),
+    medianGas: pct(gas, 50),
+  };
+};
+const result = {
+  measuredAt: new Date().toISOString(),
+  chain: "Base Sepolia (84532)",
+  method:
+    "One swap per level is the origin of one Reactive order and one bot order. Latency = action block timestampMs − origin block timestampMs (Base Sepolia, 200 ms blocks). The bot polls the pool tick over the public RPC and sends `execute` to its own Executor instance; the Reactive path is the Watcher on Lasna calling back through the callback proxy.",
+  botPollMs: POLL_MS,
+  reactive: summary("reactive"),
+  bot: summary("bot"),
+  rows,
+  contracts: { reactiveExecutor: base.executor, botExecutor: base.baselineExecutor, watcher: book.lasna.watcher },
+};
+const out = join(dirname(fileURLToPath(import.meta.url)), "../../../packages/shared/latency/testnet-baseline.json");
+mkdirSync(dirname(out), { recursive: true });
+writeFileSync(out, `${JSON.stringify(result, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2)}\n`);
+console.log(JSON.stringify({ reactive: result.reactive, bot: result.bot }, null, 2));
+console.log(`saved ${out}`);

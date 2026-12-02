@@ -4,24 +4,31 @@ pragma solidity 0.8.30;
 import {Script, console2} from "forge-std/Script.sol";
 import {Watcher} from "../src/Watcher.sol";
 
-/// @notice Deploys the Watcher on Lasna, pointed at one action chain's Executor, and funds it with lREACT.
-/// Env: PRIVATE_KEY, ACTION_CHAIN_ID, EXECUTOR, POOL_MANAGER, WATCHER_FUNDING (wei), CALLBACK_GAS, CHAIN_KEY.
+/// @notice Deploys the one Watcher for the mode on Lasna, serving both action chains' Executors from the address
+///         book, and funds it with lREACT. Each Executor is then pointed at it (`setWatcher`).
+/// Env: PRIVATE_KEY, WATCHER_FUNDING (wei), GUARD_POOLS (Mainnet: true).
 contract DeployWatcher is Script {
+    string constant BOOK = "../packages/shared/addresses/testnet.json";
+
     function run() external {
         uint256 pk = vm.envUint("PRIVATE_KEY");
+        string memory book = vm.readFile(BOOK);
+        uint256[] memory ids = new uint256[](2);
+        address[] memory executors = new address[](2);
+        address[] memory pms = new address[](2);
+        ids[0] = vm.parseJsonUint(book, ".baseSepolia.chainId");
+        executors[0] = vm.parseJsonAddress(book, ".baseSepolia.executor");
+        pms[0] = vm.parseJsonAddress(book, ".baseSepolia.poolManager");
+        ids[1] = vm.parseJsonUint(book, ".unichainSepolia.chainId");
+        executors[1] = vm.parseJsonAddress(book, ".unichainSepolia.executor");
+        pms[1] = vm.parseJsonAddress(book, ".unichainSepolia.poolManager");
+
         vm.startBroadcast(pk);
-        Watcher watcher = new Watcher{value: vm.envUint("WATCHER_FUNDING")}(
-            vm.envUint("ACTION_CHAIN_ID"),
-            vm.envAddress("EXECUTOR"),
-            vm.envAddress("POOL_MANAGER"),
-            uint64(vm.envUint("CALLBACK_GAS")),
-            60 // ack timeout in Lasna blocks (≈ 66 s)
-        );
+        Watcher watcher = new Watcher{value: vm.envUint("WATCHER_FUNDING")}(ids, executors, pms, vm.envOr("GUARD_POOLS", false));
         vm.stopBroadcast();
-        // Each action chain's object records the Watcher (on Lasna) that serves it.
-        string memory path = "../packages/shared/addresses/testnet.json";
-        vm.writeJson(string.concat('"', vm.toString(address(watcher)), '"'), path, string.concat(".", vm.envString("CHAIN_KEY"), ".watcher"));
-        vm.writeJson(vm.toString(block.chainid), path, ".lasna.chainId");
+
+        vm.writeJson(vm.toString(address(watcher)), BOOK, ".lasna.watcher");
+        vm.writeJson(vm.toString(block.chainid), BOOK, ".lasna.chainId");
         console2.log("Watcher", address(watcher));
     }
 }

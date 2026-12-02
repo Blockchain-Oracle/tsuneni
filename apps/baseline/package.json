@@ -1,0 +1,17 @@
+{
+  "name": "@tsuneni/baseline",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Measurement only: a polling bot that runs the same actions as the Reactive Watcher, on its own Executor instance, for the latency comparison.",
+  "scripts": {
+    "bot": "node src/bot.ts",
+    "measure": "node src/measure.ts"
+  },
+  "dependencies": {
+    "viem": "2.58.8"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

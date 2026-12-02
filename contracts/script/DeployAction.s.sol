@@ -7,10 +7,13 @@ import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol"
 import {Executor} from "../src/Executor.sol";
 import {PriceMover} from "../src/testnet/PriceMover.sol";
 
-/// @notice Deploys the Executor and the PriceMover on an action chain (Base Sepolia or Unichain Sepolia).
-/// Env: PRIVATE_KEY, POSITION_MANAGER, CALLBACK_PROXY, CHAIN_KEY (baseSepolia | unichainSepolia), PRICE_MOVER (optional).
+/// @notice Deploys the Executor (its RuleBook and ActionBook libraries are deployed and linked by forge) and a
+///         PriceMover on an action chain, and records them in the address book. The Watcher is set afterwards.
+/// Env: PRIVATE_KEY, CHAIN_KEY (baseSepolia | unichainSepolia), POSITION_MANAGER, CALLBACK_PROXY, WETH, SPOKE_POOL, V3_NPM,
+///      PRICE_MOVER (optional: reuse one).
 contract DeployAction is Script {
     address constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
+    string constant BOOK = "../packages/shared/addresses/testnet.json";
 
     function run() external {
         uint256 pk = vm.envUint("PRIVATE_KEY");
@@ -20,21 +23,24 @@ contract DeployAction is Script {
         string memory chainKey = vm.envString("CHAIN_KEY");
 
         vm.startBroadcast(pk);
-        Executor executor = new Executor(posm, IAllowanceTransfer(PERMIT2), proxy, address(0), deployer);
-        // Reuse an existing PriceMover (and its reserve) when PRICE_MOVER is set.
+        Executor executor = new Executor(
+            posm, IAllowanceTransfer(PERMIT2), vm.envAddress("WETH"), proxy, address(0), deployer, vm.envAddress("SPOKE_POOL"), vm.envAddress("V3_NPM")
+        );
         address existing = vm.envOr("PRICE_MOVER", address(0));
-        PriceMover mover = existing != address(0) ? PriceMover(existing) : new PriceMover(posm.poolManager());
+        PriceMover mover = existing != address(0) ? PriceMover(payable(existing)) : new PriceMover(posm.poolManager());
         vm.stopBroadcast();
 
-        string memory obj = "action";
-        vm.serializeAddress(obj, "executor", address(executor));
-        vm.serializeAddress(obj, "priceMover", address(mover));
-        vm.serializeAddress(obj, "positionManager", address(posm));
-        vm.serializeAddress(obj, "poolManager", address(posm.poolManager()));
-        vm.serializeAddress(obj, "callbackProxy", proxy);
-        vm.serializeAddress(obj, "watcher", address(0)); // set by DeployWatcher
-        string memory json = vm.serializeUint(obj, "chainId", block.chainid);
-        vm.writeJson(json, "../packages/shared/addresses/testnet.json", string.concat(".", chainKey));
+        string memory k = string.concat(".", chainKey);
+        // BOOK_EXECUTOR_KEY: "baselineExecutor" for the polling-bot baseline's own instance
+        vm.writeJson(vm.toString(address(executor)), BOOK, string.concat(k, ".", vm.envOr("BOOK_EXECUTOR_KEY", string("executor"))));
+        if (keccak256(bytes(vm.envOr("BOOK_EXECUTOR_KEY", string("executor")))) != keccak256("executor")) return;
+        vm.writeJson(vm.toString(address(mover)), BOOK, string.concat(k, ".priceMover"));
+        vm.writeJson(vm.toString(address(posm)), BOOK, string.concat(k, ".positionManager"));
+        vm.writeJson(vm.toString(address(posm.poolManager())), BOOK, string.concat(k, ".poolManager"));
+        vm.writeJson(vm.toString(proxy), BOOK, string.concat(k, ".callbackProxy"));
+        vm.writeJson(vm.toString(block.chainid), BOOK, string.concat(k, ".chainId"));
+        vm.writeJson(vm.toString(vm.envAddress("SPOKE_POOL")), BOOK, string.concat(k, ".spokePool"));
+        vm.writeJson(vm.toString(vm.envAddress("V3_NPM")), BOOK, string.concat(k, ".v3PositionManager"));
         console2.log("Executor", address(executor));
         console2.log("PriceMover", address(mover));
     }

@@ -53,7 +53,9 @@ contract PriceMover is IUnlockCallback {
         if (msg.sender != address(poolManager)) revert NotPoolManager();
         (PoolKey memory key, bool zeroForOne, uint160 limit) = abi.decode(data, (PoolKey, bool, uint160));
         Currency input = zeroForOne ? key.currency0 : key.currency1;
-        uint256 reserve = IERC20Min(Currency.unwrap(input)).balanceOf(address(this));
+        uint256 reserve = Currency.unwrap(input) == address(0)
+            ? address(this).balance
+            : IERC20Min(Currency.unwrap(input)).balanceOf(address(this));
         BalanceDelta delta = poolManager.swap(
             key, SwapParams({zeroForOne: zeroForOne, amountSpecified: -int256(reserve), sqrtPriceLimitX96: limit}), ""
         );
@@ -65,11 +67,14 @@ contract PriceMover is IUnlockCallback {
     /// @dev Pay what we owe the pool; take what it owes us (kept here as reserve).
     function _settle(Currency currency, int128 amount) internal {
         if (amount < 0) {
+            uint256 owe = uint256(uint128(-amount));
             poolManager.sync(currency);
-            if (!IERC20Min(Currency.unwrap(currency)).transfer(address(poolManager), uint256(uint128(-amount)))) {
-                revert TransferFailed();
+            if (Currency.unwrap(currency) == address(0)) {
+                poolManager.settle{value: owe}(); // native ETH pools
+            } else {
+                if (!IERC20Min(Currency.unwrap(currency)).transfer(address(poolManager), owe)) revert TransferFailed();
+                poolManager.settle();
             }
-            poolManager.settle();
         } else if (amount > 0) {
             poolManager.take(currency, address(this), uint256(uint128(amount)));
         }
@@ -77,6 +82,13 @@ contract PriceMover is IUnlockCallback {
 
     function withdraw(address token, uint256 amount, address to) external {
         if (msg.sender != owner) revert NotOwner();
-        if (!IERC20Min(token).transfer(to, amount)) revert TransferFailed();
+        if (token == address(0)) {
+            (bool ok,) = to.call{value: amount}("");
+            if (!ok) revert TransferFailed();
+        } else if (!IERC20Min(token).transfer(to, amount)) {
+            revert TransferFailed();
+        }
     }
+
+    receive() external payable {} // the native-ETH reserve, and ETH the pool pays out
 }

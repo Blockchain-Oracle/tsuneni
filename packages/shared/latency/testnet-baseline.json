@@ -1,0 +1,151 @@
+{
+  "measuredAt": "2026-12-02T09:20:05.332Z",
+  "chain": "Base Sepolia (84532)",
+  "method": "One swap per level is the origin of one Reactive order and one bot order. Latency = action block timestampMs − origin block timestampMs (Base Sepolia, 200 ms blocks). The bot polls the pool tick over the public RPC and sends `execute` to its own Executor instance; the Reactive path is the Watcher on Lasna calling back through the callback proxy.",
+  "botPollMs": 1000,
+  "reactive": {
+    "samples": 5,
+    "missingOrSkipped": 0,
+    "medianMs": 1200,
+    "p90Ms": 1800,
+    "minMs": 1000,
+    "maxMs": 1800,
+    "medianGas": 353490
+  },
+  "bot": {
+    "samples": 5,
+    "missingOrSkipped": 0,
+    "medianMs": 1000,
+    "p90Ms": 2200,
+    "minMs": 600,
+    "maxMs": 2200,
+    "medianGas": 292162
+  },
+  "rows": [
+    {
+      "level": 193323,
+      "origin": {
+        "tx": "0x4b66af66d3daeccc2d249c3a031b6a3caf9be413ed2b2ae508e8c9ed795a3bea",
+        "block": 66406525,
+        "timeMs": 1796203173800
+      },
+      "reactive": {
+        "tx": "0x40da930285b95cfe8763bebe0440276084380ddf8b199be395d95ca646ae25e0",
+        "block": 66406530,
+        "status": 0,
+        "reason": 0,
+        "gas": 353586,
+        "latencyMs": 1000
+      },
+      "bot": {
+        "tx": "0xc889d3d535169ad448878874fc0470ed857053467f2f27db8716a4f2c012bfe6",
+        "block": 66406530,
+        "status": 0,
+        "reason": 0,
+        "gas": 291309,
+        "latencyMs": 1000
+      }
+    },
+    {
+      "level": 193223,
+      "origin": {
+        "tx": "0x9a34cff5e8d5ef85395b852beda1375c336e7f8e0eca530d56ed29dc0d3623e2",
+        "block": 66406555,
+        "timeMs": 1796203179800
+      },
+      "reactive": {
+        "tx": "0xb439db73d18450016f2994d4350846464934a845ab618948542782772f4884db",
+        "block": 66406563,
+        "status": 0,
+        "reason": 0,
+        "gas": 353490,
+        "latencyMs": 1600
+      },
+      "bot": {
+        "tx": "0xebc56824b7c3b5d6406c8312ad04e0ad33271aab668421cf47c75da53bfb4f1d",
+        "block": 66406560,
+        "status": 0,
+        "reason": 0,
+        "gas": 292194,
+        "latencyMs": 1000
+      }
+    },
+    {
+      "level": 193123,
+      "origin": {
+        "tx": "0x3a8c2dab58673c0eabc14d8814f694cf967f9fd7e3ed63e82156fe0a0f6bc866",
+        "block": 66406590,
+        "timeMs": 1796203186800
+      },
+      "reactive": {
+        "tx": "0xaef5bec67d696937b51e80339db49b8e9c793524a1633a1e95a964420e70b7fa",
+        "block": 66406596,
+        "status": 0,
+        "reason": 0,
+        "gas": 353458,
+        "latencyMs": 1200
+      },
+      "bot": {
+        "tx": "0x248729f50df861c4fd2dac91ee320c6e5548bdcd653b7449944434a2d4b41aaf",
+        "block": 66406601,
+        "status": 0,
+        "reason": 0,
+        "gas": 292130,
+        "latencyMs": 2200
+      }
+    },
+    {
+      "level": 193023,
+      "origin": {
+        "tx": "0xbcf460796624dcd3a10c05612dddeb1d74bbbabfaf520bbd47b7c216432f979e",
+        "block": 66406621,
+        "timeMs": 1796203193000
+      },
+      "reactive": {
+        "tx": "0x8599b0a754105850a210cc31e4341e1861add8691638a835d2864eb38c64ecbd",
+        "block": 66406630,
+        "status": 0,
+        "reason": 0,
+        "gas": 353522,
+        "latencyMs": 1800
+      },
+      "bot": {
+        "tx": "0xafc266181b02acf97c7f15e159fc62abcd7d7590621ed30723a6f792f1fc0694",
+        "block": 66406628,
+        "status": 0,
+        "reason": 0,
+        "gas": 292162,
+        "latencyMs": 1400
+      }
+    },
+    {
+      "level": 192923,
+      "origin": {
+        "tx": "0x265a50dd4ce2dd6fe2d2b2160aa28fca9b6bf7a572dc937251e9ba6c1e703c79",
+        "block": 66406656,
+        "timeMs": 1796203200000
+      },
+      "reactive": {
+        "tx": "0xed4941993dacce7b36a25a5ff6d0560d7cbc05a5475bfa183b8f57e14caf7419",
+        "block": 66406662,
+        "status": 0,
+        "reason": 0,
+        "gas": 353490,
+        "latencyMs": 1200
+      },
+      "bot": {
+        "tx": "0x83affd5c4ac3ad3e39da26737708bef9ea45f0558b6b139e2432c33c761f7dae",
+        "block": 66406659,
+        "status": 0,
+        "reason": 0,
+        "gas": 292226,
+        "latencyMs": 600
+      }
+    }
+  ],
+  "contracts": {
+    "reactiveExecutor": "0x87C4aA23E698dA905D30dd1Be768cdcF29390945",
+    "botExecutor": "0x9316D6a386d1773D3c141D27BE76A153de155ee3",
+    "watcher": "0x562997F336dcB0DAD8e21d43a314fCA705C83ec4"
+  }
+}
