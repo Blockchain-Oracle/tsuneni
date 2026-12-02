@@ -12,6 +12,7 @@ import {
 } from "@rainbow-me/rainbowkit/wallets";
 import { cookieStorage, createConfig, createStorage, http } from "wagmi";
 import { baseSepolia, unichainSepolia } from "wagmi/chains";
+import { testWallet } from "@/lib/test-wallet";
 import { testnet } from "@/modes/testnet";
 
 const projectId = process.env.NEXT_PUBLIC_WC_PROJECT_ID ?? "";
@@ -26,9 +27,12 @@ const connectors = connectorsForWallets(
   { appName: "Tsuneni", projectId: projectId || "none" },
 );
 
+/** Try on Testnet: the test wallet made in this browser (connected from "Try with a test wallet", not the modal). */
+const rpcFor = (chainId: number) => (chainId === unichainSepolia.id ? testnet.chains.unichain.rpc : testnet.chains.base.rpc);
+
 export const wagmiConfig = createConfig({
   chains: [baseSepolia, unichainSepolia],
-  connectors,
+  connectors: [...connectors, testWallet(rpcFor)],
   transports: {
     [baseSepolia.id]: http(testnet.chains.base.rpc),
     [unichainSepolia.id]: http(testnet.chains.unichain.rpc),

@@ -28,6 +28,10 @@ export type Draft = {
   maxPerDay: number;
   slippagePct: string;
   maxDriftPct: string;
+  /** seconds the trigger must hold before acting (the Watcher confirms it); 0 = at once */
+  waitS: number;
+  /** the most it pays for gas, in gwei per gas ("" = no ceiling) */
+  maxGasGwei: string;
 };
 
 export function defaultDraft(kind: Kind, price: number | null): Draft {
@@ -46,6 +50,9 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     intervalS: 3600,
     maxPerDay: 6,
     slippagePct: "0.5",
+    // fidelity: 60 s for Keep in range (a brush with an edge shouldn't re-range), 0 s for exits and every preset
+    waitS: kind === "keep" ? 60 : 0,
+    maxGasGwei: "",
     maxDriftPct: "1",
   };
 }
@@ -80,6 +87,8 @@ export type RuleInputArg = {
   maxFeeBps: number;
   targetBps: number;
   driftBps: number;
+  wait: number;
+  maxGasPrice: bigint;
 };
 
 const ZERO32 = `0x${"0".repeat(64)}` as Hex;
@@ -139,6 +148,8 @@ export function encode(d: Draft, live: LivePosition, frame: PriceFrame): RuleInp
     maxFeeBps: 0,
     targetBps: 0,
     driftBps: 0,
+    wait: Math.max(0, Math.min(86_400, Math.round(d.waitS))),
+    maxGasPrice: d.maxGasGwei.trim() && Number(d.maxGasGwei) > 0 ? BigInt(Math.round(Number(d.maxGasGwei) * 1e9)) : 0n,
   };
   switch (d.kind) {
     case "keep":
