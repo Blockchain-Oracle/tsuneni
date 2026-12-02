@@ -239,6 +239,12 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
         RuleBook.renew(s, _ctx(), ids, expiresAt);
     }
 
+    /// @notice Moves your rules' expiry only (same version and status): what the app does on each visit for a test
+    ///         wallet, without unpausing anything or disturbing an action in flight.
+    function renewExpiry(uint256[] calldata ids, uint48 expiresAt) external nonReentrant {
+        RuleBook.renewExpiry(s, _ctx(), ids, expiresAt);
+    }
+
     /// @notice Carry your rules from a position to the one that replaced it elsewhere (same pool).
     function moveRules(uint256 fromTokenId, uint256 toTokenId) external nonReentrant {
         RuleBook.moveRules(s, _ctx(), fromTokenId, toTokenId);
@@ -289,6 +295,7 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
         s.budget[msg.sender] = 0;
         s.totalBudgets -= b;
         s.owed[msg.sender] = 0; // the float absorbs it
+        ++s.epoch[msg.sender]; // moves registered before leaving now arrive to the wallet
         uint256 kept = s.claimable[msg.sender][address(0)];
         s.claimable[msg.sender][address(0)] = 0;
         s.totalClaimableEth -= kept;
@@ -443,6 +450,8 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
         if (st != Kinds.ACTIVE && !(manual && st == Kinds.PAUSED)) return Reasons.RULE_INACTIVE;
         if (v.tokenId != tokenId) return Reasons.RULE_MOVED;
         if (v.expiresAt != 0 && block.timestamp > v.expiresAt) return Reasons.EXPIRED;
+        // the owner's gas ceiling first: above it the action waits for a cheaper moment (charged like any skip)
+        if (!manual && v.maxGasPrice != 0 && tx.gasprice > v.maxGasPrice) return Reasons.GAS_TOO_HIGH;
         if (!manual && s.budget[r.owner] < _worstFee()) return Reasons.BUDGET_EMPTY;
         if (!Kinds.isPositionAction(v.action)) return 0;
         uint8 reason = _ownsAndAllowed(r.owner, tokenId);

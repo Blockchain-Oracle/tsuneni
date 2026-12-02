@@ -127,6 +127,10 @@ library Reasons {
     uint8 internal constant SHORT_AMOUNT = 26;
     uint8 internal constant ALREADY_OPENED = 27;
     uint8 internal constant OPEN_FAILED = 28;
+    // generation 4
+    uint8 internal constant GAS_TOO_HIGH = 29; // the network's gas price was above the rule's ceiling
+    uint8 internal constant WAIT_PRICE_RETURNED = 30; // Watcher-side: the price came back during the wait
+    uint8 internal constant LEFT = 31; // arrival: the owner left this contract after registering the move
 }
 
 /// @notice A rule as both contracts see it. Emitted whole in `RuleSaved`, so the Watcher's mirror is exact.
@@ -172,6 +176,9 @@ struct RuleView {
     uint16 targetBps; // currency0's target share of the two tokens' value
     uint16 driftBps; // act only when the share is further than this from the target
     uint128 spent1;
+    // generation 4
+    uint32 wait; // seconds the trigger must hold before acting (the Watcher confirms it); 0 = at once
+    uint64 maxGasPrice; // wei per gas above which an action is skipped (charged like any skip); 0 = no ceiling
 }
 
 struct Rule {
@@ -211,6 +218,8 @@ struct RuleInput {
     uint16 maxFeeBps;
     uint16 targetBps;
     uint16 driftBps;
+    uint32 wait; // seconds the trigger must hold before acting; 0 = at once (at most a day)
+    uint64 maxGasPrice; // wei per gas; 0 = no ceiling
 }
 
 /// @notice A cross-chain Move's destination, registered on chain B by its owner when the Move is created.
@@ -235,6 +244,7 @@ struct Move {
     uint256 minAmount;
     bytes32 pool;
     uint256[] rules;
+    uint32 epoch; // the owner's epoch when registered: `leave()` bumps it, and an older move arrives to the wallet
 }
 
 /// @notice Optional signatures consumed in the same transaction, so allowing and creating take one prompt.
@@ -280,6 +290,7 @@ struct ExecState {
     mapping(bytes32 => Move) moves; // cross-chain Moves arriving here
     mapping(uint256 => address) peers; // the Executor on each other chain
     mapping(uint256 => mapping(address => BridgeRoute)) routes; // destination chain => token => route
+    mapping(address => uint32) epoch; // bumped by `leave()`
 }
 
 /// @notice A bridge route the Testnet (or Mainnet) relayers actually fill, set by the owner.

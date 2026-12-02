@@ -257,6 +257,7 @@ library MoveBook {
         mv.token = m.token;
         mv.minAmount = m.minAmount;
         mv.pool = pool;
+        mv.epoch = s.epoch[msg.sender];
         if (rules.length != 0) ids = RuleBook.create(s, c, rules, 0, pool);
         mv.rules = ids;
         emit MoveRegistered(moveId, msg.sender, pool, m.minAmount, ids);
@@ -283,6 +284,7 @@ library MoveBook {
         uint8 reason;
         if (mv.state == 0 || mv.owner != owner) reason = Reasons.UNKNOWN_MOVE;
         else if (mv.state == 2) reason = Reasons.ALREADY_OPENED;
+        else if (mv.epoch != s.epoch[owner]) reason = Reasons.LEFT;
         else if (token != mv.token) reason = Reasons.WRONG_TOKEN;
         else if (amount < mv.minAmount) reason = Reasons.SHORT_AMOUNT;
         else if (mv.expiresAt != 0 && block.timestamp > mv.expiresAt) reason = Reasons.EXPIRED;

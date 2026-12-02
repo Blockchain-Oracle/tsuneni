@@ -30,8 +30,10 @@ contract Watcher is AbstractReactive {
     /// @dev Cron1000 (about every 1,000 blocks, ~14 min): schedules, only while one is live. Every tick bills,
     ///      so schedules are also checked whenever their pool trades.
     uint256 internal constant CRON1000_TOPIC = 0xe20b31294d84c3661ddc8f423abb9c70310d0cf172aa2714ead78029b325e3f4;
+    /// @dev Cron10 (about every 10 blocks, ~10 s on Lasna): rules waiting out their wait time, only while one is.
+    uint256 internal constant CRON10_TOPIC = 0x04463f7c1651e6b9774d7f85c85bb94654e3c46ca79b0c16fb16d4183307b687;
 
-    uint256 public constant MAX_RULES_PER_POOL = 32;
+    uint256 public constant MAX_RULES_PER_POOL = 24; // a full pool crossed at once measured 857k of the 900k reaction cap at 32
     uint256 public constant MAX_SENDS_PER_REACTION = 4;
     uint8 public constant MAX_BACKOFF_SHIFT = 6;
 
@@ -97,6 +99,9 @@ contract Watcher is AbstractReactive {
         bytes32 targetPool; // a Move's destination pool (its tick bounds where the position opens)
         uint64 targetChainId;
         bool targetRef;
+        uint32 wait; // seconds the trigger must hold before the request goes out
+        uint48 crossedAt; // when the trigger was first seen holding (0 = not waiting)
+        int24 crossTick;
     }
 
     struct Pool {
@@ -109,6 +114,7 @@ contract Watcher is AbstractReactive {
         int24 bandLo; // no listed rule triggers while bandLo < tick < bandHi
         int24 bandHi;
         uint48 nextDue; // the soonest schedule on this pool
+        uint32 waiting; // rules on this pool waiting out their wait time: every swap must re-check them
     }
 
     mapping(bytes32 => Mirror) internal _rules; // key: (chainId, ruleId)
@@ -124,13 +130,27 @@ contract Watcher is AbstractReactive {
     mapping(bytes32 => uint256) internal _scheduledIndex; // 1-based
     bool public fastCronOn;
     bool public slowCronOn;
+    bool public waitCronOn;
+    bytes32[] internal _waiting;
+    mapping(bytes32 => uint256) internal _waitingIndex; // 1-based
     /// @dev Unique per deployment, so a late ack addressed to an earlier Watcher can't match one of ours.
     uint64 public lastRequestId;
 
     event RuleMirrored(uint256 indexed chainId, uint256 indexed ruleId, uint32 version, uint8 status, uint256 tokenId);
     event Requested(
-        uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint256 tokenId, int24 tick
+        uint256 indexed chainId,
+        uint256 indexed ruleId,
+        uint64 indexed requestId,
+        uint256 tokenId,
+        int24 tick,
+        uint48 crossedAt // when the trigger first held, for a rule with a wait time (0 = it acted at once)
     );
+    /// @notice A trigger held and the rule is waiting out its wait time; it acts at `dueAt` if the price still holds.
+    event Waiting(uint256 indexed chainId, uint256 indexed ruleId, int24 tick, uint48 dueAt);
+    /// @notice The price came back during the wait: nothing was sent and nothing was charged.
+    event WaitCleared(uint256 indexed chainId, uint256 indexed ruleId, int24 tick);
+    /// @notice An expired rule let go of its pool slot (renewing it lists it again).
+    event RuleExpired(uint256 indexed chainId, uint256 indexed ruleId);
     event AckSeen(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 status, uint8 reason, bool late);
     event TimedOut(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 attempts);
     event PoolWatched(uint256 indexed chainId, bytes32 indexed poolId, bool watched);
@@ -178,7 +198,7 @@ contract Watcher is AbstractReactive {
     function react(LogRecord calldata log) external onlySystem {
         Chain storage ch = chains[log.chainId];
         if (log.contractAddress == CRON_EMITTER) {
-            if (log.topic0 == CRON100_TOPIC || log.topic0 == scheduleCron) _onTick();
+            if (log.topic0 == CRON100_TOPIC || log.topic0 == CRON10_TOPIC || log.topic0 == scheduleCron) _onTick();
         } else if (ch.executor != address(0) && log.contractAddress == ch.executor) {
             if (log.topic0 == RULE_SAVED_TOPIC) _onRule(log);
             else if (log.topic0 == ACK_TOPIC) _onAck(log);
@@ -198,7 +218,8 @@ contract Watcher is AbstractReactive {
         if (m.seq != 0 && seq <= m.seq) return; // a late event: a newer state is already mirrored
         bool fresh = m.owner == address(0) || v.version != m.version;
         if (m.owner != address(0) && (v.triggerPool != m.triggerPool || v.actionPool != m.actionPool)) {
-            // a Move carried it to another pool: let go of the old pools before watching the new ones
+            // a Move carried it to another pool: let go of the old pools (and any wait there) before watching the new
+            if (m.crossedAt != 0) _endWait(rk, m);
             _list(rk, m, _key(m.triggerChainId, m.triggerPool), _key(chainId, m.actionPool), false);
             m.triggerChainId = v.triggerChainId;
             m.triggerPool = v.triggerPool;
@@ -230,9 +251,11 @@ contract Watcher is AbstractReactive {
         m.trail = v.trail;
         m.buffer = v.buffer;
         m.tokenId = v.tokenId;
+        m.wait = v.wait;
         if (fresh) {
             m.attempts = 0; // an edit or renewal clears the auto-pause
             m.failures = 0;
+            if (m.crossedAt != 0) _endWait(rk, m); // an edited rule waits afresh
         }
 
         bytes32 tpk = _key(v.triggerChainId, v.triggerPool);
@@ -247,7 +270,9 @@ contract Watcher is AbstractReactive {
             m.best = local ? v.ref : pools[tpk].lastTick;
         }
 
-        _list(rk, m, tpk, apk, v.status == Kinds.ACTIVE);
+        bool live = v.status == Kinds.ACTIVE && (v.expiresAt == 0 || v.expiresAt > block.timestamp);
+        if (!live && m.crossedAt != 0) _endWait(rk, m);
+        _list(rk, m, tpk, apk, live);
         emit RuleMirrored(chainId, ruleId, v.version, v.status, v.tokenId);
 
         // a rule saved while the price is already past its trigger (or a schedule already due) acts at once
@@ -268,7 +293,10 @@ contract Watcher is AbstractReactive {
         _setTick(p, tick);
         if (paused || p.triggerRefs == 0) return;
         // most swaps land inside every rule's quiet band: nothing to do
-        if (p.bandValid && tick > p.bandLo && tick < p.bandHi && p.trailing == 0 && block.timestamp < p.nextDue) {
+        if (
+            p.bandValid && tick > p.bandLo && tick < p.bandHi && p.trailing == 0 && p.waiting == 0
+                && block.timestamp < p.nextDue
+        ) {
             return;
         }
         _scan(pk, p, tick);
@@ -286,11 +314,17 @@ contract Watcher is AbstractReactive {
         // waiting (in flight or backed off), so a re-range can never jump ahead of a stop-loss
         bytes32[] memory held = new bytes32[](list.length);
         uint256 nHeld;
+        bytes32[] memory expired = new bytes32[](list.length);
+        uint256 nExpired;
         for (uint256 pass; pass < 2; ++pass) {
             for (uint256 i; i < list.length; ++i) {
                 Mirror storage m = _rules[list[i]];
                 bool isExit = m.action == Kinds.EXIT;
                 if ((pass == 0) != isExit) continue;
+                if (m.expiresAt != 0 && block.timestamp > m.expiresAt) {
+                    expired[nExpired++] = list[i]; // let go of its slot once the passes are done
+                    continue;
+                }
                 bool hit;
                 uint8 trigger = m.trigger;
                 if (trigger == Kinds.SCHEDULE) {
@@ -308,7 +342,13 @@ contract Watcher is AbstractReactive {
                     }
                     hit = _trig(m, tick);
                 }
-                if (!hit) continue;
+                if (!hit) {
+                    if (m.crossedAt != 0) {
+                        _endWait(list[i], m); // the price came back during the wait
+                        emit WaitCleared(m.chainId, m.ruleId, tick);
+                    }
+                    continue;
+                }
                 bytes32 lock = _key(uint256(m.chainId), bytes32(m.tokenId));
                 if (isExit) {
                     held[nHeld++] = lock;
@@ -322,6 +362,17 @@ contract Watcher is AbstractReactive {
         p.bandHi = hi;
         p.nextDue = due;
         p.bandValid = true;
+        for (uint256 k; k < nExpired; ++k) _expire(expired[k]);
+    }
+
+    /// @dev Lets an expired rule go: off its pool's list and every other list, so it holds no slot.
+    function _expire(bytes32 rk) internal {
+        Mirror storage m = _rules[rk];
+        if (m.crossedAt != 0) _endWait(rk, m);
+        if (m.listed || m.scheduled) {
+            _list(rk, m, _key(m.triggerChainId, m.triggerPool), _key(uint256(m.chainId), m.actionPool), false);
+        }
+        emit RuleExpired(m.chainId, m.ruleId);
     }
 
     function _isHeld(bytes32[] memory held, uint256 n, bytes32 lock) internal pure returns (bool) {
@@ -411,11 +462,36 @@ contract Watcher is AbstractReactive {
         }
         if (!paused) {
             uint256 sent;
+            // waits that are due: act if the trigger pool's latest price still holds, let go if it came back
+            uint256 w;
+            while (w < _waiting.length && sent < MAX_SENDS_PER_REACTION) {
+                bytes32 rk = _waiting[w];
+                Mirror storage m = _rules[rk];
+                if (block.timestamp < uint256(m.crossedAt) + m.wait) {
+                    ++w;
+                    continue;
+                }
+                int24 tick = pools[_key(m.triggerChainId, m.triggerPool)].lastTick;
+                if (!_trig(m, tick)) {
+                    _endWait(rk, m);
+                    emit WaitCleared(m.chainId, m.ruleId, tick);
+                } else if (_maybeSend(rk, m, tick)) {
+                    ++sent;
+                }
+                if (_waitingIndex[rk] != 0) ++w; // still waiting (in flight elsewhere, no budget): look again later
+            }
+            bytes32[] memory gone = new bytes32[](_scheduled.length);
+            uint256 nGone;
             for (uint256 j; j < _scheduled.length && sent < MAX_SENDS_PER_REACTION; ++j) {
                 Mirror storage m = _rules[_scheduled[j]];
+                if (m.expiresAt != 0 && block.timestamp > m.expiresAt) {
+                    gone[nGone++] = _scheduled[j];
+                    continue;
+                }
                 if (block.timestamp < uint256(m.lastAt) + m.interval) continue;
                 if (_maybeSend(_scheduled[j], m, pools[_key(m.chainId, m.actionPool)].lastTick)) ++sent;
             }
+            for (uint256 k; k < nGone; ++k) _expire(gone[k]);
         }
         _syncCron();
     }
@@ -466,6 +542,23 @@ contract Watcher is AbstractReactive {
             lock = _key(chainId, bytes32(m.tokenId));
             if (positionLock[lock] != 0) return false; // one action per position at a time
         }
+        uint48 crossedAt;
+        if (m.wait != 0 && m.trigger != Kinds.SCHEDULE) {
+            if (m.crossedAt == 0) {
+                // the trigger holds for the first time: wait it out, then confirm on a swap or a Cron10 tick
+                m.crossedAt = uint48(block.timestamp);
+                m.crossTick = tick;
+                ++pools[_key(m.triggerChainId, m.triggerPool)].waiting;
+                _waiting.push(rk);
+                _waitingIndex[rk] = _waiting.length;
+                _syncCron();
+                emit Waiting(chainId, m.ruleId, tick, uint48(block.timestamp + m.wait));
+                return false;
+            }
+            if (block.timestamp < uint256(m.crossedAt) + m.wait) return false;
+            crossedAt = m.crossedAt;
+            _endWait(rk, m);
+        }
         uint64 requestId = ++lastRequestId;
         m.inFlight = requestId;
         m.sentAt = uint64(block.number);
@@ -495,8 +588,23 @@ contract Watcher is AbstractReactive {
                 chainId: chainId, recipient: chains[chainId].executor, gasLimit: gasFor[m.action], payload: payload
             })
         );
-        emit Requested(chainId, m.ruleId, requestId, m.tokenId, tick);
+        emit Requested(chainId, m.ruleId, requestId, m.tokenId, tick, crossedAt);
         return true;
+    }
+
+    function _endWait(bytes32 rk, Mirror storage m) internal {
+        if (m.crossedAt == 0) return;
+        m.crossedAt = 0;
+        Pool storage p = pools[_key(m.triggerChainId, m.triggerPool)];
+        if (p.waiting != 0) --p.waiting;
+        uint256 i = _waitingIndex[rk];
+        if (i == 0) return;
+        bytes32 last = _waiting[_waiting.length - 1];
+        _waiting[i - 1] = last;
+        _waitingIndex[last] = i;
+        _waiting.pop();
+        _waitingIndex[rk] = 0;
+        _syncCron();
     }
 
     // ---------------------------------------------------------------- subscriptions
@@ -606,6 +714,11 @@ contract Watcher is AbstractReactive {
 
     /// @dev Cron bills every tick, so each is subscribed only while it has work.
     function _syncCron() internal {
+        bool wait = _waiting.length != 0;
+        if (wait != waitCronOn) {
+            waitCronOn = wait;
+            _cron(CRON10_TOPIC, wait);
+        }
         bool fast = _inFlight.length != 0;
         bool slow = _scheduled.length != 0;
         if (scheduleCron == CRON100_TOPIC) {
@@ -720,6 +833,10 @@ contract Watcher is AbstractReactive {
 
     function inFlightRules() external view returns (bytes32[] memory) {
         return _inFlight;
+    }
+
+    function waitingRules() external view returns (bytes32[] memory) {
+        return _waiting;
     }
 
     function scheduledRules() external view returns (bytes32[] memory) {

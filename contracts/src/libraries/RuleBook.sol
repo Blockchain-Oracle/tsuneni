@@ -28,6 +28,8 @@ interface IPositionNft {
     function isApprovedForAll(address owner, address operator) external view returns (bool);
     function getApproved(uint256 id) external view returns (address);
     function subscribe(uint256 tokenId, address newSubscriber, bytes calldata data) external payable;
+    function unsubscribe(uint256 tokenId) external payable;
+    function subscriber(uint256 tokenId) external view returns (address);
 }
 
 /// @notice A rule stopped on its own (its position closed or changed hands, or its permission was removed).
@@ -43,6 +45,8 @@ library RuleBook {
 
     uint16 internal constant MAX_SLIPPAGE_BPS = 5_000;
     uint16 internal constant DEFAULT_MAX_PER_DAY = 6;
+    /// @notice The longest wait time a rule may ask for.
+    uint32 internal constant MAX_WAIT = 1 days;
     uint32 internal constant MIN_INTERVAL = 60;
     uint256 internal constant MAX_BATCH = 16;
     uint256 internal constant MAX_PER_POSITION = 8;
@@ -116,6 +120,7 @@ library RuleBook {
         if (_abs(x.below) > Kinds.MAX_TICK || _abs(x.above) > Kinds.MAX_TICK || _abs(x.trail) > Kinds.MAX_TICK) {
             revert BadRule(25);
         }
+        if (x.wait > MAX_WAIT) revert BadRule(38);
         if (x.expiresAt != 0 && x.expiresAt <= block.timestamp) revert BadRule(4);
         if (x.action == Kinds.RERANGE && x.trigger != Kinds.OUT_OF_RANGE) revert BadRule(5);
         if (x.trigger == Kinds.EITHER && x.below >= x.above) revert BadRule(6);
@@ -162,6 +167,8 @@ library RuleBook {
         v.trail = x.trail;
         v.buffer = x.buffer == 0 ? key.tickSpacing : x.buffer;
         v.maxDrift = x.maxDrift;
+        v.wait = x.wait;
+        v.maxGasPrice = x.maxGasPrice;
         v.ref = ref; // a trail restarts from the price when it's saved
         v.triggerChainId = triggerChain;
         v.triggerPool = triggerPool;
@@ -345,11 +352,36 @@ library RuleBook {
         }
     }
 
-    /// @notice Deletes every rule of `msg.sender` (leaving: the Executor then pays out the budget).
+    /// @notice Moves expiries only: the same version and status, so an action in flight isn't skipped as "rule
+    ///         changed" and a paused rule stays paused. One `RuleSaved` each, so the Watcher's mirror updates.
+    function renewExpiry(ExecState storage s, Ctx memory c, uint256[] calldata ids, uint48 expiresAt) external {
+        if (expiresAt != 0 && expiresAt <= block.timestamp) revert BadRule(4);
+        for (uint256 i; i < ids.length; ++i) {
+            Rule storage r = s.rules[ids[i]];
+            if (r.owner != msg.sender) revert NotOwner();
+            if (_terminal(r.v.status)) revert BadRule(23);
+            r.v.expiresAt = expiresAt;
+            emitRule(s, c, ids[i]);
+        }
+    }
+
+    /// @notice Deletes every rule of `msg.sender` (leaving: the Executor then pays out the budget), and lets go of
+    ///         the position notifications this contract holds on their positions.
     function removeAll(ExecState storage s, Ctx memory c) external {
         uint256[] storage list = s.byOwner[msg.sender];
+        IPositionNft nft = IPositionNft(address(c.posm));
         for (uint256 i; i < list.length; ++i) {
-            if (!_terminal(s.rules[list[i]].v.status)) _delete(s, c, list[i]);
+            RuleView storage v = s.rules[list[i]].v;
+            if (_terminal(v.status)) continue;
+            uint256 tokenId = v.tokenId;
+            bool position = Kinds.isPositionAction(v.action) && tokenId != 0;
+            _delete(s, c, list[i]);
+            if (position) {
+                // only our own subscription, and only once per position (a second call finds none)
+                try nft.subscriber(tokenId) returns (address sub) {
+                    if (sub == address(this)) try nft.unsubscribe(tokenId) {} catch {}
+                } catch {}
+            }
         }
         delete s.byOwner[msg.sender];
     }

@@ -21,6 +21,10 @@ import {PermitHash} from "permit2/src/libraries/PermitHash.sol";
 import {Executor} from "../src/Executor.sol";
 import {Watcher} from "../src/Watcher.sol";
 import {PriceMover} from "../src/testnet/PriceMover.sol";
+import {DemoMover} from "../src/testnet/DemoMover.sol";
+import {TestnetFunder} from "../src/testnet/TestnetFunder.sol";
+import {IReactive} from "@reactive/src/interfaces/IReactive.sol";
+import {IPayable} from "@reactive/src/interfaces/IPayable.sol";
 import {Kinds, Reasons, RuleView, RuleInput, Permits, OpenInput, MoveInput, Ack, Arrived} from "../src/Types.sol";
 
 interface I721 {
@@ -56,6 +60,10 @@ interface ISpokeT {
 
 interface IProxyDebt {
     function debt(address) external view returns (uint256);
+}
+
+interface ISubscriberOf {
+    function subscriber(uint256 tokenId) external view returns (address);
 }
 
 /// @dev A token whose transfers to one address can be refused, to make a swap's settle fail on purpose.
@@ -139,7 +147,8 @@ contract EngineTest is ReactiveTest {
 
         executor = new Executor(POSM, PERMIT2, WETH, proxy, address(0), address(this), SPOKE, V3NPM);
         vm.deal(address(executor), 1 ether); // the house float
-        mover = new PriceMover(PM);
+        mover = new PriceMover(PM, IPayable(payable(proxy)));
+        mover.setMaxStep(TickMath.MAX_TICK); // tests move pools far; the deployed mover keeps its bound
         t0.mint(address(mover), 100_000e18);
         t1.mint(address(mover), 100_000e18);
         vm.deal(address(mover), 100_000 ether);
@@ -656,6 +665,207 @@ contract EngineTest is ReactiveTest {
         assertEq(user.balance - before, 0.01 ether, "budget refunded");
     }
 
+    // ================================================================ generation 4: wait time, gas ceiling, renew, expiry, leave
+
+    function test_waitTime_holdsThenActsOnCron_andClearsWhenThePriceReturns() public {
+        RuleInput memory x = _rule(Kinds.OUT_OF_RANGE, Kinds.RERANGE);
+        x.wait = 60;
+        uint256 id = _create(executor, x);
+        _react(FeeMode.Metered); // mirror
+        _move(key, -900);
+        assertEq(_react(FeeMode.Metered).length, 0, "no callback while it waits");
+        assertEq(watcher.waitingRules().length, 1, "waiting");
+        assertTrue(watcher.waitCronOn(), "Cron10 on while something waits");
+        _move(key, 0); // the price comes back inside the range during the wait
+        assertEq(_react(FeeMode.Metered).length, 0, "nothing sent");
+        assertEq(watcher.waitingRules().length, 0, "the wait cleared");
+        _move(key, -900);
+        _react(FeeMode.Metered);
+        assertEq(watcher.waitingRules().length, 1, "waiting again");
+        _emitCron(10);
+        assertEq(_react(FeeMode.Metered).length, 0, "not before the wait is over");
+        vm.warp(block.timestamp + 61);
+        _emitCron(20);
+        CallbackResult[] memory res = _react(FeeMode.Metered);
+        assertEq(res.length, 1, "acted once the wait was over and the price still held");
+        assertTrue(res[0].success, "delivered");
+        assertTrue(_view(executor, id).tokenId != tokenId, "re-ranged");
+        assertEq(watcher.waitingRules().length, 0, "no longer waiting");
+        assertFalse(watcher.waitCronOn(), "Cron10 let go once nothing waits");
+    }
+
+    function test_gasCeiling_skipsAboveIt_actsBelowIt() public {
+        RuleInput memory x = _rule(Kinds.OUT_OF_RANGE, Kinds.RERANGE);
+        x.maxGasPrice = 0.02 gwei; // Base Sepolia runs near 0.006 gwei
+        uint256 id = _create(executor, x);
+        _move(key, -900);
+        vm.txGasPrice(0.05 gwei);
+        vm.expectEmit(true, true, false, true, address(executor));
+        emit Ack(41, id, Kinds.SKIPPED, Reasons.GAS_TOO_HIGH, tokenId);
+        _exec(executor, 41, id, 1, tokenId, -900, -900, 0);
+        assertEq(_view(executor, id).tokenId, tokenId, "nothing moved above the ceiling");
+        vm.txGasPrice(0.01 gwei);
+        _exec(executor, 42, id, 1, tokenId, -900, -900, 0);
+        assertTrue(_view(executor, id).tokenId != tokenId, "acted under the ceiling");
+    }
+
+    function test_renewExpiry_keepsVersionAndStatus_soAnActionInFlightStillRuns() public {
+        RuleInput memory x = _rule(Kinds.OUT_OF_RANGE, Kinds.RERANGE);
+        x.expiresAt = uint48(block.timestamp + 1 days);
+        uint256 id = _create(executor, x);
+        uint256[] memory ids = new uint256[](1);
+        ids[0] = id;
+        _move(key, -900); // a version-1 request is on its way
+        vm.prank(user);
+        executor.renewExpiry(ids, uint48(block.timestamp + 7 days));
+        RuleView memory v = _view(executor, id);
+        assertEq(v.version, 1, "same version");
+        assertEq(v.expiresAt, block.timestamp + 7 days, "only the expiry moved");
+        _exec(executor, 43, id, 1, tokenId, -900, -900, 0);
+        assertTrue(_view(executor, id).tokenId != tokenId, "the in-flight action ran, not skipped as changed");
+        vm.prank(user);
+        executor.setRuleActive(id, false);
+        vm.prank(user);
+        executor.renewExpiry(ids, uint48(block.timestamp + 8 days));
+        assertEq(_view(executor, id).status, Kinds.PAUSED, "a paused rule stays paused");
+    }
+
+    function test_expiredRule_letsGoOfItsPoolSlot_andRenewingListsItAgain() public {
+        RuleInput memory x = _rule(Kinds.OUT_OF_RANGE, Kinds.RERANGE);
+        x.expiresAt = uint48(block.timestamp + 1 hours);
+        uint256 id = _create(executor, x);
+        _react(FeeMode.Metered);
+        bytes32 pid = PoolId.unwrap(key.toId());
+        assertEq(watcher.poolRules(BASE, pid).length, 1, "listed");
+        vm.warp(block.timestamp + 2 hours);
+        _move(key, -900);
+        assertEq(_react(FeeMode.Metered).length, 0, "an expired rule doesn't act");
+        assertEq(watcher.poolRules(BASE, pid).length, 0, "and holds no slot");
+        uint256[] memory ids = new uint256[](1);
+        ids[0] = id;
+        vm.prank(user);
+        executor.renewExpiry(ids, uint48(block.timestamp + 1 days));
+        _react(FeeMode.Metered);
+        assertEq(watcher.poolRules(BASE, pid).length, 1, "renewed: listed again");
+    }
+
+    function test_leave_letsGoOfPositionNotifications_andLaterArrivalsGoToTheWallet() public {
+        _create(executor, _rule(Kinds.OUT_OF_RANGE, Kinds.RERANGE));
+        assertEq(ISubscriberOf(address(POSM)).subscriber(tokenId), address(executor), "subscribed while it has rules");
+        vm.prank(user);
+        executor.leave(user);
+        assertEq(ISubscriberOf(address(POSM)).subscriber(tokenId), address(0), "unsubscribed on leaving");
+
+        _switchToChain(UNI);
+        PoolKey memory bpool = PoolKey(key.currency0, key.currency1, 10_000, 200, IHooks(address(0)));
+        PM.initialize(bpool, TickMath.getSqrtPriceAtTick(0));
+        _mint(bpool, bg, -20_000, 20_000, 100_000e18);
+        bytes32 moveId = keccak256("tsuneni-test-move-epoch");
+        _register(moveId, bpool, address(t0), 10e18);
+        vm.prank(user);
+        executorU.leave(user); // leaves before the move arrives
+        _arrive(address(t0), 20e18, abi.encode(moveId, user, int24(0)), Reasons.LEFT);
+    }
+
+    function test_gas_fullPoolReaction_staysUnderTheReactionBudget() public {
+        // a full pool (24 token orders), all crossed by one swap: the heaviest reaction the Watcher can face
+        t0.mint(user, 1_000e18);
+        RuleInput[] memory xs = new RuleInput[](12);
+        for (uint256 i; i < 12; ++i) {
+            xs[i] = _order(Kinds.BELOW, address(t0), 1e18);
+            xs[i].below = -100 - int24(int256(i));
+        }
+        _createMany(executor, xs);
+        for (uint256 i; i < 12; ++i) xs[i].below = -200 - int24(int256(i));
+        _createMany(executor, xs);
+        _react(FeeMode.Metered); // mirror all 24
+        bytes32 pid = PoolId.unwrap(key.toId());
+        assertEq(watcher.poolRules(BASE, pid).length, watcher.MAX_RULES_PER_POOL(), "a full pool");
+        IReactive.LogRecord memory log = IReactive.LogRecord({
+            chainId: BASE,
+            contractAddress: address(PM),
+            topic0: uint256(keccak256("Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)")),
+            topic1: uint256(pid),
+            topic2: 0,
+            topic3: 0,
+            data: abi.encode(int128(0), int128(0), TickMath.getSqrtPriceAtTick(-900), uint128(1), int24(-900), uint24(3000)),
+            blockNumber: block.number,
+            opCode: 3,
+            blockHash: 0,
+            txHash: 0,
+            logIndex: 0
+        });
+        _switchToChain(LASNA);
+        vm.prank(0x8888888888888888888888888888888888888888);
+        uint256 g = gasleft();
+        watcher.react(log);
+        uint256 used = g - gasleft();
+        console2.log("full-pool reaction gas (24 rules, 4 sends)", used);
+        assertLt(used, 760_000, "inside Reactive's 900k reaction cap with room for the transaction's own cost");
+    }
+
+    // ================================================================ generation 4: testnet helpers
+
+    function test_demoMover_cronMovesTheDemoPool_throughReactive() public {
+        mover.allow(key, true);
+        _switchToChain(LASNA);
+        int24[] memory targets = new int24[](2);
+        (targets[0], targets[1]) = (-900, 0);
+        DemoMover demo = new DemoMover{value: 10 ether}(BASE, address(mover), key, targets);
+        _registerContract(LASNA, address(demo));
+        _switchToChain(BASE);
+        _registerContract(BASE, address(mover)); // the callback's destination
+        mover.setDemoMover(address(demo));
+        _emitCron(1000);
+        CallbackResult[] memory res = _react(FeeMode.Metered);
+        if (res.length == 0) res = _react(FeeMode.Metered); // the cron's callback lands in the next cycle
+        bool moved;
+        for (uint256 i; i < res.length; ++i) {
+            if (res[i].recipient == address(mover)) moved = res[i].success;
+        }
+        assertTrue(moved, "the demo mover's callback was delivered");
+        (, int24 tick,,) = PM.getSlot0(key.toId());
+        assertEq(tick, -900, "the demo pool moved to the first target");
+        assertEq(demo.next(), 1, "the next tick goes to the next target");
+        vm.prank(proxy);
+        vm.expectRevert(PriceMover.NotAllowed.selector);
+        mover.moveByReactive(address(0xBEEF), key, 0); // only the demo mover may move pools by callback
+    }
+
+    function test_priceMover_onlyListedPools_boundedStep() public {
+        mover.setMaxStep(3_000);
+        PoolKey memory other = PoolKey(key.currency0, key.currency1, 500, 10, IHooks(address(0)));
+        PM.initialize(other, TickMath.getSqrtPriceAtTick(0));
+        vm.expectRevert(PriceMover.NotAllowed.selector);
+        mover.moveTo(other, -100);
+        mover.allow(key, true);
+        vm.expectRevert(PriceMover.TooFar.selector);
+        mover.moveTo(key, -5_000);
+        mover.moveTo(key, -900);
+        (, int24 tick,,) = PM.getSlot0(key.toId());
+        assertEq(tick, -900, "a listed pool within the step moves");
+    }
+
+    function test_testnetFunder_grantsABatch_operatorOnly() public {
+        TestnetFunder funder = new TestnetFunder(address(this), address(t0), address(t1), address(executor));
+        t0.mint(address(funder), 10e18);
+        t1.mint(address(funder), 10e18);
+        vm.deal(address(funder), 1 ether);
+        address a = makeAddr("tsuneni-test-try-a");
+        address b = makeAddr("tsuneni-test-try-b");
+        TestnetFunder.Grant[] memory gs = new TestnetFunder.Grant[](2);
+        gs[0] = TestnetFunder.Grant(a, 0.0005 ether, 0.002e18, 5e18, 0.0002 ether);
+        gs[1] = TestnetFunder.Grant(b, 0.0005 ether, 0.002e18, 5e18, 0.0002 ether);
+        funder.fund(gs);
+        assertEq(a.balance, 0.0005 ether, "ETH for gas");
+        assertEq(t0.balanceOf(b), 0.002e18, "WETH");
+        assertEq(t1.balanceOf(a), 5e18, "USDC");
+        assertEq(executor.budget(b), 0.0002 ether, "a gas budget on the Executor");
+        vm.prank(a);
+        vm.expectRevert(TestnetFunder.NotOperator.selector);
+        funder.fund(gs);
+    }
+
     // ================================================================ S03: Move, arrival, Rebalance, v3 → v4
 
     function test_moveSameChain_carriesRulesToTheNewPool() public {
@@ -918,6 +1128,7 @@ contract EngineTest is ReactiveTest {
 
     function _move(PoolKey memory k, int24 target) internal {
         _switchToChain(BASE);
+        if (!mover.allowed(PoolId.unwrap(k.toId()))) mover.allow(k, true);
         mover.moveTo(k, target);
     }
 

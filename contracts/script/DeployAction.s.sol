@@ -5,6 +5,7 @@ import {Script, console2} from "forge-std/Script.sol";
 import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
 import {Executor} from "../src/Executor.sol";
+import {IPayable} from "@reactive/src/interfaces/IPayable.sol";
 import {PriceMover} from "../src/testnet/PriceMover.sol";
 
 /// @notice Deploys the Executor (its RuleBook and ActionBook libraries are deployed and linked by forge) and a
@@ -27,7 +28,7 @@ contract DeployAction is Script {
             posm, IAllowanceTransfer(PERMIT2), vm.envAddress("WETH"), proxy, address(0), deployer, vm.envAddress("SPOKE_POOL"), vm.envAddress("V3_NPM")
         );
         address existing = vm.envOr("PRICE_MOVER", address(0));
-        PriceMover mover = existing != address(0) ? PriceMover(payable(existing)) : new PriceMover(posm.poolManager());
+        PriceMover mover = existing != address(0) ? PriceMover(payable(existing)) : new PriceMover(posm.poolManager(), IPayable(payable(proxy)));
         vm.stopBroadcast();
 
         string memory k = string.concat(".", chainKey);

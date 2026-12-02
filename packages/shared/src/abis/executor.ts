@@ -418,6 +418,16 @@ export const executorAbi = [
       "name": "driftBps",
       "type": "uint16",
       "internalType": "uint16"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
      }
     ]
    },
@@ -801,6 +811,16 @@ export const executorAbi = [
       "name": "spent1",
       "type": "uint128",
       "internalType": "uint128"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
      }
     ]
    }
@@ -1112,6 +1132,16 @@ export const executorAbi = [
       "name": "driftBps",
       "type": "uint16",
       "internalType": "uint16"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
      }
     ]
    },
@@ -1700,6 +1730,16 @@ export const executorAbi = [
       "name": "driftBps",
       "type": "uint16",
       "internalType": "uint16"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
      }
     ]
    },
@@ -2162,6 +2202,16 @@ export const executorAbi = [
       "name": "driftBps",
       "type": "uint16",
       "internalType": "uint16"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
      }
     ]
    },
@@ -2245,6 +2295,24 @@ export const executorAbi = [
    }
   ],
   "stateMutability": "payable"
+ },
+ {
+  "type": "function",
+  "name": "renewExpiry",
+  "inputs": [
+   {
+    "name": "ids",
+    "type": "uint256[]",
+    "internalType": "uint256[]"
+   },
+   {
+    "name": "expiresAt",
+    "type": "uint48",
+    "internalType": "uint48"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
  },
  {
   "type": "function",
@@ -2786,6 +2854,16 @@ export const executorAbi = [
       "name": "driftBps",
       "type": "uint16",
       "internalType": "uint16"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
      }
     ]
    }
@@ -3358,6 +3436,16 @@ export const executorAbi = [
       "name": "spent1",
       "type": "uint128",
       "internalType": "uint128"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
      }
     ]
    }
