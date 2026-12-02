@@ -30,8 +30,12 @@ const connectors = connectorsForWallets(
 /** Try on Testnet: the test wallet made in this browser (connected from "Try with a test wallet", not the modal). */
 const rpcFor = (chainId: number) => (chainId === unichainSepolia.id ? testnet.chains.unichain.rpc : testnet.chains.base.rpc);
 
+// RainbowKit draws each chain's icon: ours, so a chain looks the same in the wallet button and on the page
+const base = { ...baseSepolia, iconUrl: "/logos/base.svg", iconBackground: "transparent" };
+const unichain = { ...unichainSepolia, iconUrl: "/logos/unichain.svg", iconBackground: "transparent" };
+
 export const wagmiConfig = createConfig({
-  chains: [baseSepolia, unichainSepolia],
+  chains: [base, unichain],
   connectors: [...connectors, testWallet(rpcFor)],
   transports: {
     [baseSepolia.id]: http(testnet.chains.base.rpc),

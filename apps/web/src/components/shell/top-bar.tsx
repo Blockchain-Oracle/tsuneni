@@ -99,7 +99,7 @@ export function TopBar() {
             Testnet
           </span>
           <ThemeToggle />
-          <ConnectButton chainStatus="icon" accountStatus={{ smallScreen: "avatar", largeScreen: "address" }} showBalance={false} label="Connect" />
+          <ConnectButton chainStatus="icon" accountStatus="address" showBalance={false} label="Connect" />
         </div>
       </div>
     </header>

@@ -15,7 +15,8 @@ import { useMounted } from "@/hooks/use-mounted";
 import { shortHash } from "@/lib/format";
 import { testWallet, testWalletAddress } from "@/lib/test-wallet";
 import { cn } from "@/lib/utils";
-import { testnet } from "@/modes/testnet";
+import { ChainLogo, TokenLogo } from "@/components/marks/token-pair";
+import { chainList, testnet } from "@/modes/testnet";
 import { FundsChecklist } from "./funds-checklist";
 
 export type WayInRequest = {
@@ -42,7 +43,29 @@ export function useWayIn(): WayIn {
 
 export const isTestWallet = (connector?: { type?: string }) => connector?.type === testWallet.type;
 
-export function Choice({ icon, title, tag, body, onClick, busy, primary }: { icon: ReactNode; title: string; tag?: string; body: string; onClick: () => void; busy?: boolean; primary?: boolean }) {
+/** What Try funds, as marks: test ETH, WETH and USDC on both Testnet chains. */
+export function FundedWith() {
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      Funded for you
+      <span className="inline-flex items-center">
+        {[
+          { symbol: "ETH", logo: "/logos/eth.png" },
+          { symbol: "WETH", logo: "/logos/weth.png" },
+          { symbol: "USDC", logo: "/logos/usdc.png" },
+        ].map((t, i) => (
+          <TokenLogo key={t.symbol} token={t} size={16} className={cn("ring-2 ring-card", i > 0 && "-ml-1")} />
+        ))}
+      </span>
+      on
+      {chainList.map((c) => (
+        <ChainLogo key={c.key} chain={c} size={14} />
+      ))}
+    </span>
+  );
+}
+
+export function Choice({ icon, title, tag, body, onClick, busy, primary }: { icon: ReactNode; title: string; tag?: string; body: ReactNode; onClick: () => void; busy?: boolean; primary?: boolean }) {
   return (
     <button
       type="button"
@@ -61,7 +84,7 @@ export function Choice({ icon, title, tag, body, onClick, busy, primary }: { ico
           {title}
           {tag && <span className="rounded-sm bg-background px-1.5 py-0.5 text-[11px] font-medium text-ink-2">{tag}</span>}
         </span>
-        <span className="mt-0.5 block text-sm text-ink-2">{body}</span>
+        <span className="mt-1 block text-sm text-ink-2">{body}</span>
       </span>
       <ArrowRightIcon className="mt-2.5 size-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
     </button>
@@ -118,7 +141,7 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
             <FundsChecklist address={address} testWallet />
             <DialogFooter>
               <Button onClick={proceed}>
-                Continue <ArrowRightIcon data-icon="inline-end" />
+                {request.then ? "Continue" : "Open a position with rules"} <ArrowRightIcon data-icon="inline-end" />
               </Button>
             </DialogFooter>
           </>
@@ -136,18 +159,14 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
                 icon={<FlaskConicalIcon className="size-4" />}
                 title={existing ? "Use my test wallet" : "Try with a test wallet"}
                 tag={existing ? shortHash(existing) : "Nothing to install"}
-                body={
-                  existing
-                    ? "The one this browser already holds, with its positions and rules."
-                    : "Made in this browser and funded with test ETH, WETH and USDC on Base Sepolia and Unichain Sepolia."
-                }
+                body={existing ? "With its positions and rules." : <FundedWith />}
                 onClick={tryIt}
                 busy={busy}
               />
               <Choice icon={<WalletIcon className="size-4" />} title="Connect your wallet" body="MetaMask, Rabby, Coinbase Wallet or any browser wallet." onClick={onConnectOwn} />
             </div>
             {error && <p className="text-sm text-down">{error}</p>}
-            <p className="text-xs text-ink-3">A test wallet is Testnet only and lives in this browser: export its key from Settings to use it elsewhere.</p>
+            <p className="text-xs text-ink-3">Testnet only. Export its key from Settings to use it in another browser.</p>
           </>
         )}
       </DialogContent>

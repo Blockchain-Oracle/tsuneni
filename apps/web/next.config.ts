@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   cacheComponents: true,
+  // no dev badge: it covers the corner of every review capture
+  devIndicators: false,
   partialPrefetching: true,
   turbopack: {
     // Base Account isn't offered: see src/lib/stubs/base-account.ts

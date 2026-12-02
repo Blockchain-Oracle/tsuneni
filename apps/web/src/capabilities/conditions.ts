@@ -37,10 +37,15 @@ const conditions = {
   "test-funds-limit": { copy: "Today's test funds for your wallet are used · more after 00:00 UTC", faucets: true, addressQr: true },
   "funding-chain-failed": { copy: "Funding on {chain} didn't go through", fix: { kind: "retry", copy: "Retry" } },
   "funding-chain-unreadable": { copy: "Can't read {chain} right now", fix: { kind: "retry", copy: "Retry" } },
-  "faucet-down": { copy: "Our test-funds route is down right now", fix: { kind: "place", href: "/status", copy: "See status" }, faucets: true, addressQr: true },
+  "faucet-down": { copy: "Our faucet is down right now", fix: { kind: "place", href: "/status", copy: "See status" }, faucets: true },
   "funding-check-failed": { copy: "Couldn't confirm you're a person", fix: { kind: "retry", copy: "Try again" }, faucets: true },
   "keep-needs-wallet": { copy: "Connect your own wallet to keep these", fix: { kind: "connect", copy: "Connect your wallet" } },
   "try-pools-full": { copy: "Test pools are full right now", fix: { kind: "place", href: `/account/${testnet.demoWallet}`, copy: "Watch it live" } },
+  "rule-mirroring": { copy: "Waiting for the watcher to pick up this rule" },
+  "price-mover-refilling": { copy: "The price mover is refilling", fix: { kind: "place", href: "/status", copy: "See status" } },
+  "watcher-unhealthy": { copy: "The watcher is paused for everyone · actions resume when it's funded", fix: { kind: "place", href: "/status", copy: "See status" } },
+  "move-pool-not-ours": { copy: "The price mover only moves our test pools" },
+  "move-too-far": { copy: "Too far for one move · the price mover goes up to about ±35% at a time" },
 } satisfies Record<string, Condition>;
 
 export type ConditionId = keyof typeof conditions;

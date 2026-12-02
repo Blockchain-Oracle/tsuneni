@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ArrowDownUpIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -19,6 +19,8 @@ import { ActivityList } from "@/features/activity/activity-list";
 import { useLivePosition, usePoolPrice, usePositionIndex, usePrices, valued } from "@/features/data/hooks";
 import { notchesFor } from "@/features/home/position-row";
 import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
+import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
+import { useWayIn } from "@/features/try/way-in";
 import { pnlOf } from "@/features/position/pnl";
 import { type ChartLine, PriceChart } from "@/features/position/price-chart";
 import { ago, amount as fmt, pct, price as fmtPrice, quoteValue, shortHash, signedQuote } from "@/lib/format";
@@ -67,6 +69,9 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const [interval, setInterval] = useState<keyof typeof INTERVALS>("1W");
   // "?add=1" opens Add rule on arrival (the replaced position's "Add it again on #N" link)
   const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
+  // "?move=1" opens Move the price on arrival (Open with rules' next step)
+  const [moving, setMoving] = useState(useSearchParams().get("move") === "1");
+  const wayIn = useWayIn();
 
   const mine = !!me && !!live?.owner && me.toLowerCase() === live.owner.toLowerCase();
   const thisRules = (idx.data?.rules ?? []).filter((r) => r.tokenId === tokenId && stateOf(r) !== "deleted");
@@ -77,6 +82,10 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const from = at > 0 ? lineage[at - 1] : undefined;
   const into = idx.data?.position?.replacedBy ?? null;
   const burned = liveQ.isSuccess && !live?.owner;
+  // Move the price (Testnet): watching rules whose trigger is this position's own pool, with a trigger to cross
+  // (a rule still reaching the Watcher counts: the dialog waits for it before the swap)
+  const watchingHere = onCurrent.filter((r) => ["watching", "mirroring"].includes(stateOf(r)) && (!r.triggerPool || r.triggerPool.toLowerCase() === live?.poolId.toLowerCase()));
+  const movable = !!live?.owner && !!frame && moveTargets(watchingHere, frame, live.tick).length > 0;
   const empty = !!live && live.liquidity === 0n;
 
   const now = useNow();
@@ -197,6 +206,11 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
               {v.inRange ? "In range" : "Out of range"}
             </StatusChip>
           )
+        )}
+        {movable && (
+          <Button variant="outline" onClick={() => (me ? setMoving(true) : wayIn.open({ action: "move the price" }))} disabled={!online} title={online ? undefined : "Needs a connection"}>
+            <ArrowDownUpIcon data-icon="inline-start" /> Move the price
+          </Button>
         )}
         {live?.owner && !empty && (
           <Button className="bg-signal text-signal-foreground hover:bg-signal/90" onClick={() => setAdding(true)} disabled={!online} title={online ? undefined : "Needs a connection"}>
@@ -457,6 +471,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       </Tabs>
 
       {live && frame && <AddRuleDialog open={adding} onOpenChange={setAdding} live={live} frame={frame} existing={onCurrent} />}
+      {moving && live && frame && <MovePriceDialog live={live} frame={frame} rules={watchingHere} onOpenChange={setMoving} />}
     </div>
   );
 }

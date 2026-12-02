@@ -52,28 +52,28 @@ export function ConditionLine({
   const { connectOwn } = useWayIn();
   return (
     <div className={cn("flex min-w-0 flex-col gap-3 rounded-md px-3 py-2.5 text-sm", tone === "down" ? "bg-down-soft" : "bg-muted/60")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className={cn(tone === "down" && "text-down")}>
+      <div className="flex items-start justify-between gap-3">
+        <span className={cn("min-w-0 flex-1 pt-0.5", tone === "down" && "text-down")}>
           {where && <span className="font-medium">{where} · </span>}
           {c.copy}
         </span>
         {c.fix?.kind === "retry" && onRetry && (
-          <Button size="xs" variant="outline" onClick={onRetry}>
+          <Button size="xs" variant="outline" className="shrink-0" onClick={onRetry}>
             {c.fix.copy}
           </Button>
         )}
         {c.fix?.kind === "connect" && (
-          <Button size="xs" variant="outline" onClick={connectOwn}>
+          <Button size="xs" variant="outline" className="shrink-0" onClick={connectOwn}>
             {c.fix.copy}
           </Button>
         )}
         {c.fix?.kind === "place" && (
-          <Button size="xs" variant="outline" asChild>
+          <Button size="xs" variant="outline" className="shrink-0" asChild>
             <Link href={c.fix.href}>{c.fix.copy}</Link>
           </Button>
         )}
       </div>
-      {(c.faucets || c.addressQr) && <FaucetHelp address={address} faucets={c.faucets} addressQr={c.addressQr} />}
+      {(c.faucets || c.addressQr) && <FaucetHelp address={address} faucets={!!c.faucets} addressQr={!!c.addressQr} />}
     </div>
   );
 }
@@ -158,27 +158,23 @@ type ViewProps = {
 
 /** The checklist as a plain view of its state (the /dev gallery renders each state from it). */
 export function ChecklistView({ address, testWallet, chains, loaded, done, pending, secs, failure, onRequest, checkHost }: ViewProps) {
-  const anyShort = chains.some((c) => c.lines.some((l) => l.state === "short"));
+  // a short line the faucet can still fill today (not at the day's limit, not while the reserve refills)
+  const anyShort = chains.some((c) => c.lines.some((l) => l.state === "short") && !["limit", "empty"].includes(c.grant?.status ?? ""));
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-ink-2" aria-live="polite">
-          {done
-            ? "Funded on both chains."
-            : pending
-              ? `Funding${secs != null ? `… ${secs} s` : "…"}`
-              : !loaded
-                ? "Reading balances…"
-                : testWallet
-                  ? "Test funds for this wallet, on both chains."
-                  : "Test funds for your wallet, from our faucet, on both chains."}
-        </p>
-        {!testWallet && !done && !pending && loaded && anyShort && (
-          <Button size="sm" onClick={onRequest}>
-            Send me test funds
-          </Button>
-        )}
-      </div>
+      {(done || pending || !loaded || (!testWallet && anyShort)) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-sm text-ink-2" aria-live="polite">
+            {pending && <Loader2Icon className="size-3.5 animate-spin text-signal" />}
+            {done ? "Funded on both chains." : pending ? `Funding${secs != null ? `… ${secs} s` : "…"}` : !loaded ? "Reading balances…" : "From our faucet, within today's limits."}
+          </p>
+          {!testWallet && !done && !pending && loaded && anyShort && (
+            <Button size="sm" onClick={onRequest}>
+              Send me test funds
+            </Button>
+          )}
+        </div>
+      )}
       {failure && <ConditionLine id={failure} address={address} onRetry={onRequest} tone={failure === "funding-check-failed" ? "down" : "muted"} />}
       {grouped(chains, testWallet).map((g) => (
         <ConditionLine

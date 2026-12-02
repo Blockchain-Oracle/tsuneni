@@ -5,13 +5,18 @@
 // The plan and the view are plain (the /dev gallery renders every state from the same code); the dialog drives them.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightIcon, Loader2Icon } from "lucide-react";
+import { ArrowDownUpIcon, Loader2Icon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { type Address, type Hex, formatEther, formatUnits, parseEther, parseUnits } from "viem";
 import { useAccount } from "wagmi";
 import { condition } from "@/capabilities/conditions";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { WatchLine } from "@/components/marks/watch-line";
+import { Skeleton } from "@/components/ui/skeleton";
+import { failureOf } from "./funds-checklist";
+import { useTestFunds } from "./use-test-funds";
+import { useNow } from "@/hooks/use-now";
 import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -140,10 +145,12 @@ function pickPool(pools: Pool[], loads: ({ rules: number; cap: number } | null)[
 }
 
 export const presetTitle = (phase: PresetPhase) => (phase.at === "done" ? "Opened, with its rules on watch" : "Open a position with rules");
+/** Read by screen readers only: the card itself says what it opens. */
 export const presetLine = (phase: PresetPhase) =>
-  phase.at === "done"
-    ? "The Watcher on Reactive has your rules. Move the price past an edge and watch one act."
-    : "A small WETH/USDC position, centred on the price, with two rules that act on their own.";
+  phase.at === "done" ? "The Watcher on Reactive has your rules." : "A small WETH/USDC position, centred on the price, with Keep in range and an exit.";
+
+/** The way to funds when the chosen chain has none: the faucet (or the other chain, if it's funded). */
+export type PresetFunds = { pending: boolean; secs: number | null; onRequest: () => void; other: ChainConfig | null; failure: string | null };
 
 type ViewProps = {
   chain: ChainConfig;
@@ -155,16 +162,54 @@ type ViewProps = {
   full: boolean;
   phase: PresetPhase;
   testWallet: boolean;
+  funds?: PresetFunds;
   onLeave?: () => void;
 };
 
-export function PresetView({ chain, onChain, pool, load, plan, full, phase, testWallet, onLeave }: ViewProps) {
+function AtOnce() {
+  return <span className="shrink-0 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">At once</span>;
+}
+
+/** The pool card and two rule rows, as they will be: the layout is known before the pool answers. */
+function PresetSkeleton() {
+  return (
+    <>
+      <div className="flex flex-col gap-4 rounded-lg border p-4">
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-7 rounded-full" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-48" />
+          </div>
+        </div>
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-4 w-56" />
+      </div>
+      <Skeleton className="h-11 w-full rounded-lg" />
+      <Skeleton className="h-11 w-full rounded-lg" />
+    </>
+  );
+}
+
+export function PresetView({ chain, onChain, pool, load, plan, full, phase, testWallet, funds, onLeave }: ViewProps) {
   const busy = phase.at === "running";
   if (phase.at === "done")
     return (
       <div className="rounded-md bg-up-soft p-4 text-sm">
-        <p className="font-medium text-up">{phase.tokenId != null ? `Position #${phase.tokenId} is open` : "Your position is open"}</p>
-        <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="mt-1 inline-block font-mono text-xs text-signal underline-offset-2 hover:underline">
+        <p className="font-medium text-up">
+          {phase.tokenId != null ? (
+            <>
+              <Link href={`/position/${chain.key}/${phase.tokenId}`} onClick={onLeave} className="underline-offset-2 hover:underline">
+                Position #{phase.tokenId.toString()}
+              </Link>{" "}
+              is open
+            </>
+          ) : (
+            "Your position is open"
+          )}
+        </p>
+        <p className="mt-1 text-ink-2">Next: move the price past an edge and watch a rule act.</p>
+        <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-signal underline-offset-2 hover:underline">
           {shortHash(phase.hash)}
         </a>
       </div>
@@ -182,10 +227,10 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
 
       {full ? (
         <Alert>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            {poolsFull.copy}
+          <AlertDescription className="flex items-start justify-between gap-3">
+            <span className="min-w-0 flex-1">{poolsFull.copy}</span>
             {poolsFull.fix?.kind === "place" && (
-              <Button size="xs" variant="outline" asChild>
+              <Button size="xs" variant="outline" className="shrink-0 no-underline" asChild>
                 <Link href={poolsFull.fix.href} onClick={onLeave}>
                   {poolsFull.fix.copy}
                 </Link>
@@ -194,9 +239,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
           </AlertDescription>
         </Alert>
       ) : !plan || !pool ? (
-        <div className="flex h-40 items-center justify-center rounded-lg border text-sm text-ink-3">
-          <Loader2Icon className="mr-2 size-4 animate-spin" /> Reading the pool…
-        </div>
+        <PresetSkeleton />
       ) : (
         <>
           <div className="rounded-lg border p-4">
@@ -204,23 +247,22 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
               <TokenPair base={plan.frame.base} quote={plan.frame.quote} chain={chain} size={28} />
               <div className="min-w-0 flex-1">
                 <div className="font-medium">
-                  {plan.frame.base.symbol}/{plan.frame.quote.symbol} <span className="font-normal text-ink-3">{pool.label.split(" ").at(-1)}</span>
+                  {plan.frame.base.symbol}/{plan.frame.quote.symbol} <span className="font-normal text-ink-3">{pool.label.split(" ").at(-1)} · ±{PRESET.widthPct}%</span>
                 </div>
                 <div className="num text-xs text-ink-3">
-                  1 {plan.frame.base.symbol} = {fmtPrice(plan.price)} {plan.frame.quote.symbol}
+                  {fmtPrice(plan.price)} {plan.frame.quote.symbol}
                   {load && ` · ${load.rules} of ${load.cap} rules on this pool`}
                 </div>
               </div>
             </div>
+            <div className="mt-3 mb-1">
+              <WatchLine low={plan.low} high={plan.high} price={plan.price} inRange notches={[{ price: plan.exitAt, kind: "exit-falls", label: "Exit" }]} size="full" />
+            </div>
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-ink-3">Range</dt>
-              <dd className="num">
-                ±{PRESET.widthPct}% · {fmtPrice(plan.low)} – {fmtPrice(plan.high)} {plan.frame.quote.symbol}
-              </dd>
               <dt className="text-ink-3">Puts in</dt>
               <dd className="num">
                 ≈ {fmt(Number(formatEther(plan.shown.weth)), 4)} WETH + {fmt(Number(formatUnits(plan.shown.usdc, 6)), 4)} USDC
-                <span className="text-ink-3"> · the rest comes back</span>
+                <span className="text-ink-3"> · the rest stays in your wallet</span>
               </dd>
               <dt className="text-ink-3">Gas</dt>
               <dd>{plan.topUp > 0n ? `Adds ${fmt(Number(formatEther(plan.topUp)), 4)} ETH to your gas budget` : `From your gas budget on ${chain.name}`}</dd>
@@ -228,28 +270,46 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
           </div>
 
           <ul className="flex flex-col gap-2">
-            <li className="flex items-start gap-3 rounded-lg border p-3 text-sm">
-              <RuleGlyph kind="keep" className="mt-0.5" />
-              <span className="min-w-0">
-                <span className="font-medium">Keep in range</span>
-                <span className="block text-ink-2">Re-centres on the price when it leaves the range, with one swap. Acts at once.</span>
+            <li className="flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm">
+              <RuleGlyph kind="keep" />
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">Keep in range</span> <span className="text-ink-3">· re-centres with one swap</span>
               </span>
+              <AtOnce />
             </li>
-            <li className="flex items-start gap-3 rounded-lg border p-3 text-sm">
-              <RuleGlyph kind="exit-falls" className="mt-0.5" />
-              <span className="min-w-0">
-                <span className="num font-medium">
-                  Exit if {plan.frame.base.symbol} falls to {fmtPrice(plan.exitAt)} {plan.frame.quote.symbol}
-                </span>
-                <span className="block text-ink-2">Closes it into your wallet, both tokens. Acts at once.</span>
+            <li className="flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm">
+              <RuleGlyph kind="exit-falls" />
+              <span className="num min-w-0 flex-1">
+                <span className="font-medium">
+                  Exit at {fmtPrice(plan.exitAt)} {plan.frame.quote.symbol}
+                </span>{" "}
+                <span className="text-ink-3">· into your wallet</span>
               </span>
+              <AtOnce />
             </li>
           </ul>
 
-          {plan.blocked && phase.at === "idle" && <p className="rounded-md bg-muted/60 px-3 py-2 text-sm text-ink-2">{plan.blocked}</p>}
-          <p className="text-xs text-ink-3">
-            {testWallet ? "Your test wallet signs: no pop-ups. Test rules expire after 7 days without a visit." : "Your wallet asks for each signature below; the position stays in your wallet."}
-          </p>
+          {plan.blocked && phase.at === "idle" && (
+            <div className="flex items-start justify-between gap-3 rounded-md bg-muted/60 px-3 py-2.5 text-sm">
+              <span className="flex min-w-0 flex-1 items-center gap-2 pt-0.5 text-ink-2" aria-live="polite">
+                {funds?.pending && <Loader2Icon className="size-3.5 shrink-0 animate-spin text-signal" />}
+                {funds?.pending ? `Test funds on their way${funds.secs != null ? `… ${funds.secs} s` : "…"}` : funds?.failure ? condition(failureOf(funds.failure) ?? "faucet-down").copy : plan.blocked}
+              </span>
+              {funds && !funds.pending && (
+                <span className="flex shrink-0 gap-2">
+                  {funds.other && (
+                    <Button size="xs" variant="outline" onClick={() => onChain(funds.other!.key)}>
+                      Use {funds.other.name}
+                    </Button>
+                  )}
+                  <Button size="xs" variant="outline" onClick={funds.onRequest}>
+                    {funds.failure ? "Try again" : "Get test funds"}
+                  </Button>
+                </span>
+              )}
+            </div>
+          )}
+          <p className="text-xs text-ink-3">{testWallet ? "Your test wallet signs: no pop-ups. Test rules expire after 7 days without a visit." : "Your wallet asks for each signature below; the position stays in your wallet."}</p>
         </>
       )}
 
@@ -284,17 +344,22 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
   );
 }
 
-/** The dialog's one action for each state. */
+/** The dialog's actions for each state: after opening, the next step is moving the price. */
 export function PresetAction({ phase, chain, ready, testWallet, onRun, onClose }: { phase: PresetPhase; chain: ChainConfig; ready: boolean; testWallet: boolean; onRun: () => void; onClose: () => void }) {
   if (phase.at === "done")
-    return phase.tokenId != null ? (
-      <Button asChild>
-        <Link href={`/position/${chain.key}/${phase.tokenId}`} onClick={onClose}>
-          Open #{phase.tokenId.toString()} <ArrowRightIcon data-icon="inline-end" />
-        </Link>
-      </Button>
-    ) : (
-      <Button onClick={onClose}>Done</Button>
+    return (
+      <>
+        <Button variant="outline" onClick={onClose}>
+          Done
+        </Button>
+        {phase.tokenId != null && (
+          <Button asChild>
+            <Link href={`/position/${chain.key}/${phase.tokenId}?move=1`} onClick={onClose}>
+              <ArrowDownUpIcon data-icon="inline-start" /> Move the price
+            </Link>
+          </Button>
+        )}
+      </>
     );
   const busy = phase.at === "running";
   return (
@@ -331,6 +396,17 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
   const { pool, load } = pickPool(chain.tryPools, loads.data, 2);
   const slot = usePoolPrice(chain.id, pool?.id);
   const plan = pool && slot.data ? planPreset(chain, pool, slot.data.tick, bal) : null;
+  // no funds on this chain: the faucet asks (a test wallet already did, on its own), or the other chain is funded
+  const tf = useTestFunds(owner, { auto: testWallet });
+  const now = useNow();
+  const other = chainList.find((c, i) => c.id !== chain.id && balances[i]!.eth > 0n && (balances[i]!.weth > 0n || balances[i]!.usdc > 0n)) ?? null;
+  const funds: PresetFunds = {
+    pending: tf.pending,
+    secs: tf.pending && tf.requestedAt && now ? Math.max(0, Math.round((now - tf.requestedAt) / 1000)) : null,
+    onRequest: () => void tf.requestFunds(),
+    other,
+    failure: tf.failure,
+  };
 
   const run = async () => {
     if (!plan || !pool) return;
@@ -371,7 +447,7 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>{presetTitle(phase)}</DialogTitle>
-          <DialogDescription>{presetLine(phase)}</DialogDescription>
+          <DialogDescription className="sr-only">{presetLine(phase)}</DialogDescription>
         </DialogHeader>
         <PresetView
           chain={chain}
@@ -382,6 +458,7 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
           full={!!loads.data && !pool}
           phase={phase}
           testWallet={testWallet}
+          funds={funds}
           onLeave={() => onOpenChange(false)}
         />
         <DialogFooter>
