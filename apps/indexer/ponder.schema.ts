@@ -46,6 +46,10 @@ export const rule = onchainTable(
     maxFeeBps: t.integer(),
     targetBps: t.integer(),
     driftBps: t.integer(),
+    wait: t.integer(), // generation 4: seconds a crossing must hold before it acts (0 = at once)
+    maxGasPrice: t.bigint(), // generation 4: wei per gas, above it the action skips (0 = no ceiling)
+    expired: t.boolean(), // the Watcher dropped it after expiresAt (RuleExpired)
+    poolFull: t.boolean(), // the Watcher couldn't list it: its pool was at the rule cap (PoolNotListed)
     seq: t.bigint(),
     mirroredVersion: t.integer(),
     savedTx: t.hex().notNull(),
@@ -124,6 +128,7 @@ export const proof = onchainTable(
     callbackTimeMs: t.bigint(),
     latencyMs: t.bigint(), // callback time − origin time
     requestTick: t.integer(), // the tick the Watcher saw when it fired (its Requested event)
+    crossedAt: t.bigint(), // generation 4: when the trigger was first crossed (seconds); the wait before acting is apart from the loop's latency
     triggerTick: t.integer(), // the trigger pool's tick and the action pool's tick passed to execute(…)
     actionTick: t.integer(),
     precision: t.text(), // "ms" (both ends on Base) · "s" (an end on a whole-second chain)
@@ -228,4 +233,50 @@ export const poolPrice = onchainTable(
     time: t.bigint().notNull(), // seconds
   }),
   (p) => ({ poolTimeIdx: index().on(p.chainId, p.poolId, p.block) }),
+);
+
+/** Generation 4: a crossed trigger holding for its wait time (Waiting), and how it ended (cleared or sent). */
+export const ruleWait = onchainTable("rule_wait", (t) => ({
+  id: t.text().primaryKey(), // the rule's key
+  chainId: t.integer().notNull(),
+  ruleId: t.bigint().notNull(),
+  state: t.text().notNull(), // "waiting" · "cleared"
+  tick: t.integer().notNull(),
+  dueAt: t.bigint(),
+  updatedAt: t.bigint().notNull(),
+}));
+
+/** Testnet: every PriceMover swap ("Move the price" by a visitor, or the demo mover through Reactive). */
+export const priceMove = onchainTable(
+  "price_move",
+  (t) => ({
+    id: t.text().primaryKey(), // chainId-tx-logIndex
+    chainId: t.integer().notNull(),
+    poolId: t.hex().notNull(),
+    fromTick: t.integer().notNull(),
+    toTick: t.integer().notNull(),
+    targetTick: t.integer().notNull(),
+    by: t.hex().notNull(),
+    tx: t.hex().notNull(),
+    block: t.bigint().notNull(),
+    time: t.bigint().notNull(),
+  }),
+  (m) => ({ txIdx: index().on(m.tx) }),
+);
+
+/** Testnet: Try's grants (TestnetFunder.Funded), per wallet and chain. */
+export const grant = onchainTable(
+  "grant",
+  (t) => ({
+    id: t.text().primaryKey(), // chainId-tx-logIndex
+    chainId: t.integer().notNull(),
+    wallet: t.hex().notNull(),
+    eth: t.bigint().notNull(),
+    weth: t.bigint().notNull(),
+    usdc: t.bigint().notNull(),
+    budget: t.bigint().notNull(),
+    tx: t.hex().notNull(),
+    time: t.bigint().notNull(),
+  }),
+  (g) => ({ walletIdx: index().on(g.wallet) }),
 );

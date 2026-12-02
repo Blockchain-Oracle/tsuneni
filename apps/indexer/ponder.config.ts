@@ -7,9 +7,13 @@ import {
   ExecutorV1Abi,
   ExecutorV2Abi,
   ExecutorV3Abi,
+  ExecutorV4Abi,
   PoolManagerAbi,
+  PriceMoverAbi,
+  TestnetFunderAbi,
   WatcherV1Abi,
   WatcherV2Abi,
+  WatcherV3Abi,
 } from "./abis/events";
 import { BASE, LASNA, POOLS, UNI, deployments } from "./src/deployments";
 
@@ -60,6 +64,28 @@ export default createConfig({
         unichainSepolia: { address: deployments.executors.v3[UNI], startBlock: deployments.v3Start[UNI] },
       },
     },
+    ExecutorV4: {
+      abi: ExecutorV4Abi,
+      includeTransactionReceipts: true,
+      chain: {
+        baseSepolia: { address: deployments.executors.v4[BASE], startBlock: deployments.v4Start[BASE] },
+        unichainSepolia: { address: deployments.executors.v4[UNI], startBlock: deployments.v4Start[UNI] },
+      },
+    },
+    PriceMover: {
+      abi: PriceMoverAbi,
+      chain: {
+        baseSepolia: { address: deployments.priceMovers[BASE], startBlock: deployments.v4Start[BASE] },
+        unichainSepolia: { address: deployments.priceMovers[UNI], startBlock: deployments.v4Start[UNI] },
+      },
+    },
+    TestnetFunder: {
+      abi: TestnetFunderAbi,
+      chain: {
+        baseSepolia: { address: deployments.funders[BASE], startBlock: deployments.v4Start[BASE] },
+        unichainSepolia: { address: deployments.funders[UNI], startBlock: deployments.v4Start[UNI] },
+      },
+    },
     WatcherV1: {
       abi: WatcherV1Abi,
       chain: { lasna: { address: deployments.watchers.v1, startBlock: deployments.start[LASNA] } },
@@ -67,6 +93,10 @@ export default createConfig({
     WatcherV2: {
       abi: WatcherV2Abi,
       chain: { lasna: { address: deployments.watchers.v2, startBlock: deployments.v2Start[LASNA] } },
+    },
+    WatcherV3: {
+      abi: WatcherV3Abi,
+      chain: { lasna: { address: deployments.watchers.v3, startBlock: deployments.v4Start[LASNA] } },
     },
     PoolManager: {
       abi: PoolManagerAbi,

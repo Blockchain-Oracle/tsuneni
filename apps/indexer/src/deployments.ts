@@ -13,6 +13,7 @@ export const deployments = {
   start: { [BASE]: 66_232_713, [UNI]: 69_317_024, [LASNA]: 9_732_088 } as ByChain<number>,
   v2Start: { [BASE]: 66_260_736, [UNI]: 69_346_393, [LASNA]: 9_738_176 } as ByChain<number>,
   v3Start: { [BASE]: 66_393_024, [UNI]: 69_348_086, [LASNA]: 9_761_624 } as ByChain<number>,
+  v4Start: { [BASE]: 66_527_463, [UNI]: 69_375_003, [LASNA]: 9_786_392 } as ByChain<number>,
   executors: {
     /** S01: the first build (retired after its incident) and the fixed build. */
     v1: {
@@ -29,7 +30,15 @@ export const deployments = {
       [BASE]: ["0x87c4aa23e698da905d30dd1be768cdcf29390945", "0x9316d6a386d1773d3c141d27be76a153de155ee3"],
       [UNI]: ["0x681165ef2e04a969a4cb9640ca65bf4f26764672"],
     } as ByChain<Hex[]>,
+    /** S06 generation 4 (wait time, gas ceiling, renew, leave) */
+    v4: {
+      [BASE]: ["0x149f1d59df38d4e90abbfa7c3952233a0afb8258"],
+      [UNI]: ["0xa683b48fe94972467a5db215a77f1d7b49a8eff0"],
+    } as ByChain<Hex[]>,
   },
+  /** Testnet only: the price movers ("Move the price", the demo mover) and Try's funders, from generation 4. */
+  priceMovers: { [BASE]: "0x9d69777eefb0156e2cc7fa989a3e22436a879777", [UNI]: "0x7f6f3b0fb8a0f49bc33d2064f185036d1b89fe36" } as ByChain<Hex>,
+  funders: { [BASE]: "0x04c89888f628174fba6efa8cf8f95abc4998719e", [UNI]: "0x61ec4263de7a7bfed39b48f795f80322d3e205fa" } as ByChain<Hex>,
   /** The bot baseline's Executor: its actions have no reactive leg. */
   baselineExecutor: "0x9316d6a386d1773d3c141d27be76a153de155ee3" as Hex,
   watchers: {
@@ -40,6 +49,7 @@ export const deployments = {
       "0x96d1f4bd693c4f4b6861c86e5ac61d531ad674fc",
     ] as Hex[],
     v2: ["0x7350d6a5eba2a6305ca8b0fafd37f87f54fc0cb3", "0x562997f336dcb0dad8e21d43a314fca705c83ec4"] as Hex[],
+    v3: ["0xff2cf14b3837f4f7639480115e71ab746b1c343a"] as Hex[],
   },
   poolManager: {
     [BASE]: "0x05e73354cfdd6745c338b50bcfdfa3aa6fa03408",
@@ -66,6 +76,10 @@ export const servedBy: Record<string, ByChain<Hex>> = {
     [BASE]: "0x87c4aa23e698da905d30dd1be768cdcf29390945",
     [UNI]: "0x681165ef2e04a969a4cb9640ca65bf4f26764672",
   },
+  "0xff2cf14b3837f4f7639480115e71ab746b1c343a": {
+    [BASE]: "0x149f1d59df38d4e90abbfa7c3952233a0afb8258",
+    [UNI]: "0xa683b48fe94972467a5db215a77f1d7b49a8eff0",
+  },
 };
 
 /** The S01 Watchers each served one chain. */
@@ -81,6 +95,11 @@ export const POOLS: Hex[] = [
   "0xb336a66cece2b4e9427e3946a32016cc8db56a32e2f643a4456d6da1f616a0ea",
   "0x4ee8917e60950202d2786d8728efcb96fe8b2bc409079f4e43c6bf733484c8f1",
   "0xab9d806d5313d82d7b160cced684702e73e5eb7dddf0b943ae440982c1544ee0",
+  // Try's pools (generation 4): two per chain, apart from the demo pool
+  "0x033f9c6a29740ff07044ab5e63e2dff909793801a0b1e51496d9963765052937",
+  "0x60699bde534426c5070e42608cfcbf1afc6bace2a0c4d71b9b1c2c82c19685e7",
+  "0xe4e2e60fb6ea36b2e1b66f84b50ee68423eface045765eca9819e3361f138aa1",
+  "0x4a9176e4273760713e04fa1a2175a5c125b13413adfeb8d8b9fa7522d012a525",
 ];
 
 export const SYSTEM_CONTRACT = "0x8888888888888888888888888888888888888888";

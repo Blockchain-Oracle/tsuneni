@@ -4,7 +4,7 @@
 // Chains index independently ("multichain"), so either leg may come first; whichever completes the pair computes the
 // latency. Charges, payouts, swaps and lineage attach to their action by transaction hash.
 import { ponder } from "ponder:registry";
-import { action, budget, cashFlow, mirror, move, pool, poolPrice, position, proof, rule } from "ponder:schema";
+import { action, budget, cashFlow, grant, mirror, move, pool, poolPrice, position, priceMove, proof, rule, ruleWait } from "ponder:schema";
 import { amountsForDelta } from "@tsuneni/shared";
 import { type Hex, decodeAbiParameters, decodeFunctionData } from "viem";
 import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
@@ -137,6 +137,7 @@ function executeTicks(input: Hex) {
 ponder.on("ExecutorV1:Ack", ({ event, context }) => onAck(event, context));
 ponder.on("ExecutorV2:Ack", ({ event, context }) => onAck(event, context));
 ponder.on("ExecutorV3:Ack", ({ event, context }) => onAck(event, context));
+ponder.on("ExecutorV4:Ack", ({ event, context }) => onAck(event, context));
 
 // ---------------------------------------------------------------- the Watcher's request on Lasna (every build)
 
@@ -164,6 +165,7 @@ async function onRequested(
   ruleId: bigint,
   requestId: bigint,
   tick: number,
+  crossedAt?: bigint,
 ) {
   const watcher = lower(event.log.address);
   const executor = servedBy[watcher]?.[actionChainId];
@@ -182,6 +184,7 @@ async function onRequested(
   const reactive = {
     ruleId,
     requestTick: tick,
+    crossedAt: crossedAt && crossedAt > 0n ? crossedAt : undefined,
     watcher,
     reactiveTx: event.transaction.hash,
     reactiveBlock: event.block.number,
@@ -205,6 +208,9 @@ ponder.on("WatcherV1:Requested", ({ event, context }) =>
 );
 ponder.on("WatcherV2:Requested", ({ event, context }) =>
   onRequested(event, context, Number(event.args.chainId), event.args.ruleId, event.args.requestId, event.args.tick),
+);
+ponder.on("WatcherV3:Requested", ({ event, context }) =>
+  onRequested(event, context, Number(event.args.chainId), event.args.ruleId, event.args.requestId, event.args.tick, BigInt(event.args.crossedAt)),
 );
 
 // ---------------------------------------------------------------- rules and the Watcher's mirror
@@ -263,7 +269,7 @@ type View = {
   above: number; trail: number; buffer: number; maxDrift: number; tokenId: bigint; triggerChainId: bigint;
   triggerPool: Hex; actionPool: Hex; next: bigint; tokenIn: Hex; amount: bigint; limit: bigint; spent: bigint;
   minFees: bigint; destChainId?: bigint; targetPool?: Hex; moveId?: Hex; maxFeeBps?: number; targetBps?: number;
-  driftBps?: number; spent1?: bigint;
+  driftBps?: number; spent1?: bigint; wait?: number; maxGasPrice?: bigint;
 };
 
 async function onRuleSaved(
@@ -292,6 +298,7 @@ async function onRuleSaved(
     tokenIn: v.tokenIn, amount: v.amount, limit: v.limit, spent: v.spent, minFees: v.minFees,
     destChainId: v.destChainId == null ? undefined : Number(v.destChainId), targetPool: v.targetPool,
     moveId: v.moveId, maxFeeBps: v.maxFeeBps, targetBps: v.targetBps, driftBps: v.driftBps, spent1: v.spent1,
+    wait: v.wait, maxGasPrice: v.maxGasPrice,
     seq, savedTx: event.transaction.hash, updatedAt: event.block.timestamp,
     mirroredVersion: (await context.db.find(mirror, { id }))?.version ?? null,
   };
@@ -303,6 +310,7 @@ async function onRuleSaved(
 
 ponder.on("ExecutorV2:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 2));
 ponder.on("ExecutorV3:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 3));
+ponder.on("ExecutorV4:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 4));
 
 async function openPosition(
   context: Ctx, chainId: number, tokenId: bigint, owner: Hex, poolId: Hex, lowerTick: number, upperTick: number, at: bigint,
@@ -346,10 +354,81 @@ ponder.on("WatcherV2:RuleMirrored", ({ event, context }) =>
     event.args.tokenId,
   ),
 );
+ponder.on("WatcherV3:RuleMirrored", ({ event, context }) =>
+  onMirrored(
+    context, event, Number(event.args.chainId), event.args.ruleId, event.args.version, event.args.status,
+    event.args.tokenId,
+  ),
+);
+
+// ---------------------------------------------------------------- generation 4: waits, expiry, full pools
+
+/** The rule a generation-4 Watcher event names (the Executor its chain's Watcher serves). */
+function servedRule(watcherAddr: string, chainId: number, ruleId: bigint) {
+  const executor = servedBy[lower(watcherAddr)]?.[chainId];
+  return executor ? ruleKey(chainId, executor, ruleId) : null;
+}
+
+ponder.on("WatcherV3:Waiting", async ({ event, context }) => {
+  const chainId = Number(event.args.chainId);
+  const id = servedRule(event.log.address, chainId, event.args.ruleId);
+  if (!id) return;
+  const values = { state: "waiting", tick: event.args.tick, dueAt: BigInt(event.args.dueAt), updatedAt: event.block.timestamp };
+  await context.db.insert(ruleWait).values({ id, chainId, ruleId: event.args.ruleId, ...values }).onConflictDoUpdate(values);
+});
+
+ponder.on("WatcherV3:WaitCleared", async ({ event, context }) => {
+  const chainId = Number(event.args.chainId);
+  const id = servedRule(event.log.address, chainId, event.args.ruleId);
+  if (!id) return;
+  const values = { state: "cleared", tick: event.args.tick, updatedAt: event.block.timestamp };
+  await context.db.insert(ruleWait).values({ id, chainId, ruleId: event.args.ruleId, ...values }).onConflictDoUpdate(values);
+});
+
+ponder.on("WatcherV3:RuleExpired", async ({ event, context }) => {
+  const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
+  if (id && (await context.db.find(rule, { id }))) await context.db.update(rule, { id }).set({ expired: true });
+});
+
+ponder.on("WatcherV3:PoolNotListed", async ({ event, context }) => {
+  const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
+  if (id && (await context.db.find(rule, { id }))) await context.db.update(rule, { id }).set({ poolFull: true });
+});
+
+// ---------------------------------------------------------------- Testnet: price moves and Try's grants
+
+ponder.on("PriceMover:Moved", async ({ event, context }) => {
+  await context.db.insert(priceMove).values({
+    id: `${context.chain.id}-${event.transaction.hash}-${event.log.logIndex}`,
+    chainId: context.chain.id,
+    poolId: event.args.poolId,
+    fromTick: event.args.fromTick,
+    toTick: event.args.toTick,
+    targetTick: event.args.targetTick,
+    by: lower(event.args.by),
+    tx: event.transaction.hash,
+    block: event.block.number,
+    time: event.block.timestamp,
+  });
+});
+
+ponder.on("TestnetFunder:Funded", async ({ event, context }) => {
+  await context.db.insert(grant).values({
+    id: `${context.chain.id}-${event.transaction.hash}-${event.log.logIndex}`,
+    chainId: context.chain.id,
+    wallet: lower(event.args.wallet),
+    eth: event.args.eth,
+    weth: event.args.weth,
+    usdc: event.args.usdc,
+    budget: event.args.budget,
+    tx: event.transaction.hash,
+    time: event.block.timestamp,
+  });
+});
 
 // ---------------------------------------------------------------- what an action did (same transaction as its Ack)
 
-for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3"] as const) {
+for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3", "ExecutorV4"] as const) {
   ponder.on(`${c}:Lineage`, async ({ event, context }) => {
     const chainId = context.chain.id;
     await upsertAction(context, event, { fromTokenId: event.args.oldTokenId, newTokenId: event.args.newTokenId });
@@ -374,7 +453,7 @@ for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3"] as const) {
   );
 }
 
-for (const c of ["ExecutorV2", "ExecutorV3"] as const) {
+for (const c of ["ExecutorV2", "ExecutorV3", "ExecutorV4"] as const) {
   ponder.on(`${c}:Swapped`, ({ event, context }) =>
     upsertAction(context, event, {
       zeroForOne: event.args.zeroForOne,
@@ -403,7 +482,7 @@ async function setBudget(
 
 // ---------------------------------------------------------------- cross-chain Moves
 
-ponder.on("ExecutorV3:MoveRegistered", async ({ event, context }) => {
+for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:MoveRegistered`, async ({ event, context }) => {
   const values = {
     owner: lower(event.args.owner),
     toChainId: context.chain.id,
@@ -413,7 +492,7 @@ ponder.on("ExecutorV3:MoveRegistered", async ({ event, context }) => {
   await context.db.insert(move).values({ id: event.args.moveId, state: "registered", ...values }).onConflictDoUpdate(values);
 });
 
-ponder.on("ExecutorV3:BridgeSent", async ({ event, context }) => {
+for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:BridgeSent`, async ({ event, context }) => {
   const values = {
     fromChainId: context.chain.id,
     ruleId: event.args.ruleId,
@@ -431,7 +510,7 @@ ponder.on("ExecutorV3:BridgeSent", async ({ event, context }) => {
   await context.db.insert(move).values({ id: event.args.moveId, state, ...values }).onConflictDoUpdate({ ...values, state });
 });
 
-ponder.on("ExecutorV3:Arrived", async ({ event, context }) => {
+for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:Arrived`, async ({ event, context }) => {
   await upsertAction(context, event, { kind: "arrival", owner: lower(event.args.owner), newTokenId: event.args.tokenId });
   if (event.args.moveId === `0x${"0".repeat(64)}`) return; // an unreadable message: nothing to join
   const values = {

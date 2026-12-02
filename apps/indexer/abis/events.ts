@@ -42,6 +42,16 @@ export const ExecutorV3Abi = parseAbi([
   "event MoveRegistered(bytes32 indexed moveId, address indexed owner, bytes32 pool, uint256 minAmount, uint256[] rules)",
 ]);
 
+/** S06 generation 4 (wait time, gas ceiling, expiry renew, leave). `0x149f…8258` (Base) · `0xa683…eff0` (Unichain). */
+export const ExecutorV4Abi = parseAbi([
+  "struct RuleView { uint32 version; uint8 trigger; uint8 action; uint8 status; uint8 payout; uint8 options; uint16 slippageBps; uint16 maxPerDay; uint32 interval; uint48 lastAt; uint48 expiresAt; int24 lower; int24 upper; int24 below; int24 above; int24 trail; int24 buffer; int24 maxDrift; int24 ref; int24 triggerTick; int24 actionTick; int24 targetTick; uint256 tokenId; uint256 triggerChainId; bytes32 triggerPool; bytes32 actionPool; uint256 next; address tokenIn; uint128 amount; uint128 limit; uint128 spent; uint128 minFees; uint256 destChainId; bytes32 targetPool; bytes32 moveId; uint16 maxFeeBps; uint16 targetBps; uint16 driftBps; uint128 spent1; uint32 wait; uint64 maxGasPrice; }",
+  "event RuleSaved(uint256 indexed ruleId, address indexed owner, bytes32 indexed triggerPool, uint64 seq, RuleView rule)",
+  ...common,
+  "event BridgeSent(uint256 indexed ruleId, bytes32 indexed moveId, uint256 indexed depositId, address token, uint256 amount, uint256 outputAmount, uint256 destChainId, uint32 fillDeadline)",
+  "event Arrived(bytes32 indexed moveId, address indexed owner, address token, uint256 amount, uint256 tokenId, bool opened, uint8 reason)",
+  "event MoveRegistered(bytes32 indexed moveId, address indexed owner, bytes32 pool, uint256 minAmount, uint256[] rules)",
+]);
+
 /** S01 Watchers: one per action chain (the chain is implied by which Watcher it is). */
 export const WatcherV1Abi = parseAbi([
   "event RuleMirrored(uint256 indexed ruleId, uint32 version, bool active, uint256 tokenId)",
@@ -55,6 +65,22 @@ export const WatcherV2Abi = parseAbi([
   "event AckSeen(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 status, uint8 reason, bool late)",
   "event TimedOut(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 attempts)",
 ]);
+
+/** Generation-4 Watcher: a crossing can wait before it acts; expired rules leave their pool; a full pool says so. */
+export const WatcherV3Abi = parseAbi([
+  "event RuleMirrored(uint256 indexed chainId, uint256 indexed ruleId, uint32 version, uint8 status, uint256 tokenId)",
+  "event Requested(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint256 tokenId, int24 tick, uint48 crossedAt)",
+  "event AckSeen(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 status, uint8 reason, bool late)",
+  "event TimedOut(uint256 indexed chainId, uint256 indexed ruleId, uint64 indexed requestId, uint8 attempts)",
+  "event Waiting(uint256 indexed chainId, uint256 indexed ruleId, int24 tick, uint48 dueAt)",
+  "event WaitCleared(uint256 indexed chainId, uint256 indexed ruleId, int24 tick)",
+  "event RuleExpired(uint256 indexed chainId, uint256 indexed ruleId)",
+  "event PoolNotListed(uint256 indexed chainId, bytes32 indexed poolId, uint256 ruleId)",
+]);
+
+/** Testnet: "Move the price" swaps (by a visitor, or the demo mover through Reactive) and Try's grants. */
+export const PriceMoverAbi = parseAbi(["event Moved(bytes32 indexed poolId, int24 fromTick, int24 toTick, int24 targetTick, address indexed by)"]);
+export const TestnetFunderAbi = parseAbi(["event Funded(address indexed wallet, uint256 eth, uint256 weth, uint256 usdc, uint256 budget)"]);
 
 /** Uniswap v4 PoolManager `Swap` and `ModifyLiquidity` (v4-core IPoolManager). A position's salt is its token id. */
 export const PoolManagerAbi = parseAbi([
