@@ -17,7 +17,16 @@ export const TRY_LIMITS = {
   walletsPerIpPerDay: 25,
   /** grants sent in one TestnetFunder transaction */
   batch: 10,
+  /** wallets' worth of grants held back for the judge link: public Try stops at this floor (`try-reserve-empty`) */
+  reserveFloorWallets: 10n,
 } as const;
+
+/** The faucets a visitor can use themselves when ours can't send (`try-limit`, `try-reserve-empty`, `faucet-down`). */
+export const PUBLIC_FAUCETS = [
+  { label: "Base Sepolia ETH", href: "https://www.alchemy.com/faucets/base-sepolia" },
+  { label: "Unichain Sepolia ETH", href: "https://faucet.quicknode.com/unichain/sepolia" },
+  { label: "Circle USDC", href: "https://faucet.circle.com" },
+] as const;
 
 /** A test wallet's rules expire after a week without a visit (renewed on each visit, near expiry only). */
 export const TRY_RULE_TTL_S = 7 * 86_400;

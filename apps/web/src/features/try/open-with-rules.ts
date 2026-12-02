@@ -2,7 +2,7 @@
 // manager's permitForAll and a Permit2 batch signed beforehand, so a first-time wallet needs only the one-time token
 // approvals and a test wallet needs no prompt at all. Domains and types from the installed v4-periphery and Permit2.
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { type Address, type Hex, erc20Abi, maxUint256, parseAbi } from "viem";
+import { type Address, type Hex, erc20Abi, maxUint256, parseAbi, parseEventLogs, zeroAddress } from "viem";
 import { readContract, signTypedData, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { positionManagerAbi } from "@/lib/chain";
 import { wagmiConfig } from "@/lib/wagmi";
@@ -10,6 +10,7 @@ import type { ChainConfig, PoolKey } from "@/modes/testnet";
 import { emptyPermits, type RuleInputArg } from "@/features/position/add-rule/encode";
 
 const PERMIT2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+const transferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 indexed id)"]);
 const permit2Abi = parseAbi([
   "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)",
 ]);
@@ -32,8 +33,8 @@ export type OpenArgs = {
   onStep?: (step: OpenStep, hash?: Hex) => void;
 };
 
-/** Runs the whole sequence; returns the new position id's transaction hash once mined. */
-export async function openWithRules(a: OpenArgs): Promise<Hex> {
+/** Runs the whole sequence; returns the transaction and the new position's id (from its mint) once mined. */
+export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: bigint | null }> {
   const chainId = a.chain.id;
   const tokens = [
     { token: a.key.currency0, amount: a.amount0 },
@@ -121,6 +122,10 @@ export async function openWithRules(a: OpenArgs): Promise<Hex> {
     chainId,
   });
   a.onStep?.("confirming", hash);
-  await waitForTransactionReceipt(wagmiConfig, { hash, chainId });
-  return hash;
+  const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId });
+  if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing was opened.");
+  const minted = parseEventLogs({ abi: transferAbi, logs: receipt.logs, eventName: "Transfer" }).find(
+    (l) => l.address.toLowerCase() === a.chain.positionManager.toLowerCase() && l.args.from === zeroAddress && l.args.to.toLowerCase() === a.owner.toLowerCase(),
+  );
+  return { hash, tokenId: minted?.args.id ?? null };
 }

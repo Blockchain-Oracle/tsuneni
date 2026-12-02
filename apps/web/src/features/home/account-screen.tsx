@@ -1,13 +1,16 @@
 "use client";
 
 import { useQueries } from "@tanstack/react-query";
-import { CopyIcon, ExternalLinkIcon, EyeIcon } from "lucide-react";
+import { CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatEther } from "viem";
 import { useAccount } from "wagmi";
+import { FundsCard } from "@/features/try/funds-checklist";
+import { OpenPresetDialog } from "@/features/try/open-preset";
+import { isTestWallet } from "@/features/try/way-in";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
 import { ChainLogo } from "@/components/marks/token-pair";
@@ -69,7 +72,7 @@ function Lookup() {
 }
 
 export function AccountScreen({ address }: { address: string }) {
-  const { address: me } = useAccount();
+  const { address: me, connector } = useAccount();
   const mine = !!me && me.toLowerCase() === address.toLowerCase();
   const isDemo = address.toLowerCase() === testnet.demoWallet.toLowerCase();
   const idx = useAccountIndex(address);
@@ -79,6 +82,9 @@ export function AccountScreen({ address }: { address: string }) {
   const [showClosed, setShowClosed] = useState(false);
   const [chainFilter, setChainFilter] = useState<string>("all");
   const [settling, setSettling] = useState<BudgetLine | null>(null);
+  // "?open=1" opens the preset on arrival (Try's Continue)
+  const [opening, setOpening] = useState(useSearchParams().get("open") === "1");
+  const testWallet = isTestWallet(connector);
 
   // positions: what the wallet holds now (Blockscout) plus what our index knows it owns
   const keys = useMemo(() => {
@@ -197,6 +203,9 @@ export function AccountScreen({ address }: { address: string }) {
         </dl>
       </div>
 
+      {mine && <FundsCard address={me} testWallet={testWallet} />}
+      {mine && opening && <OpenPresetDialog onOpenChange={setOpening} testWallet={testWallet} />}
+
       {/* what needs the person, on top */}
       {(stopped.length > 0 || owing.length > 0 || unguarded.length > 0) && (
         <div className="flex flex-col gap-2">
@@ -295,6 +304,12 @@ export function AccountScreen({ address }: { address: string }) {
                 </TabsTrigger>
                 <TabsTrigger value="activity">Activity</TabsTrigger>
               </TabsList>
+              <div className="flex items-center gap-2">
+              {mine && open.length > 0 && (
+                <Button size="sm" variant="outline" onClick={() => setOpening(true)}>
+                  <PlusIcon data-icon="inline-start" /> New position
+                </Button>
+              )}
               <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain">
                 <ToggleGroupItem value="all" className="px-2.5 text-xs">
                   All
@@ -306,6 +321,7 @@ export function AccountScreen({ address }: { address: string }) {
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
+              </div>
             </div>
 
             <TabsContent value="positions" className="mt-4 flex flex-col gap-3">
@@ -343,8 +359,14 @@ export function AccountScreen({ address }: { address: string }) {
                     <EmptyHeader>
                       <EmptyTitle>{open.length ? "None on this chain" : mine ? "No open positions yet" : "No open v4 positions on Testnet"}</EmptyTitle>
                     </EmptyHeader>
+                    {mine && !open.length && <EmptyDescription>Open one with its rules in a single step, centred on the price.</EmptyDescription>}
                     {!isDemo && !open.length && (
-                      <EmptyContent>
+                      <EmptyContent className="flex-row flex-wrap justify-center">
+                        {mine && (
+                          <Button onClick={() => setOpening(true)}>
+                            <PlusIcon data-icon="inline-start" /> Open a position with rules
+                          </Button>
+                        )}
                         <Button variant="outline" asChild>
                           <Link href={`/account/${testnet.demoWallet}`}>View the demo wallet</Link>
                         </Button>

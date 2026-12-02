@@ -19,8 +19,9 @@ const reader = (c: ChainConfig) => createPublicClient({ chain: viemChain(c), tra
 
 export type ChainGrant = {
   chainId: number;
-  /** queued · sent · done · failed: a grant · limit: today's top-ups used · funded: nothing needed · down: no funder */
-  status: "queued" | "sent" | "done" | "failed" | "limit" | "funded" | "down";
+  /** queued · sent · done · failed: a grant · limit: today's top-ups used · funded: nothing needed ·
+   *  empty: the reserve is at the judge-link floor · down: no funder, or the chain couldn't be read */
+  status: "queued" | "sent" | "done" | "failed" | "limit" | "funded" | "empty" | "down";
   tx?: string | null;
   error?: string | null;
 };
@@ -49,6 +50,18 @@ async function needs(c: ChainConfig, wallet: Address) {
   };
 }
 
+async function reserveOf(c: ChainConfig) {
+  const [eth, weth, usdc] = await reader(c).readContract({ address: c.funder!, abi: funderAbi, functionName: "reserve" });
+  return { eth, weth, usdc };
+}
+
+/** Public Try stops while the reserve holds only the judge link's wallets (flows/first-run.md "The reserve"). */
+function aboveFloor(r: { eth: bigint; weth: bigint; usdc: bigint } | null) {
+  if (!r) return false;
+  const n = TRY_LIMITS.reserveFloorWallets;
+  return r.eth > n * (TRY_GRANT.eth.grant + TRY_GRANT.budget.grant) && r.weth > n * TRY_GRANT.weth.grant && r.usdc > n * TRY_GRANT.usdc.grant;
+}
+
 /** Reserve today's grants for a test wallet (idempotent: a grant still on its way is returned, not doubled). */
 export async function requestFunding(wallet: Address, ip: string): Promise<FundingResult> {
   const sql = await ledger();
@@ -57,8 +70,11 @@ export async function requestFunding(wallet: Address, ip: string): Promise<Fundi
   const address = wallet.toLowerCase();
   const chains = chainList.filter((c) => c.funder);
   if (!chains.length) return { ok: false, condition: "faucet-down" };
-  // balances first, outside the transaction (RPC calls don't belong inside a lock)
-  const need = await Promise.all(chains.map((c) => needs(c, wallet).catch(() => null)));
+  // balances and reserves first, outside the transaction (RPC calls don't belong inside a lock)
+  const [need, stock] = await Promise.all([
+    Promise.all(chains.map((c) => needs(c, wallet).catch(() => null))),
+    Promise.all(chains.map((c) => reserveOf(c).catch(() => null))),
+  ]);
 
   const result = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${address}))`;
@@ -88,6 +104,10 @@ export async function requestFunding(wallet: Address, ip: string): Promise<Fundi
         out.push({ chainId: c.id, status: "funded" });
         continue;
       }
+      if (!aboveFloor(stock[i])) {
+        out.push({ chainId: c.id, status: "empty" });
+        continue;
+      }
       const [{ used }] = await tx`select count(*)::int as used from try_ledger.grants
         where address = ${address} and chain_id = ${c.id} and status <> 'failed'
           and day = (now() at time zone 'utc')::date`;
@@ -106,9 +126,9 @@ export async function requestFunding(wallet: Address, ip: string): Promise<Fundi
 }
 
 /** The latest grant per chain for a wallet (the checklist polls this). */
-export async function fundingStatus(wallet: Address): Promise<ChainGrant[]> {
+export async function fundingStatus(wallet: Address): Promise<ChainGrant[] | null> {
   const sql = await ledger();
-  if (!sql) return chainList.map((c) => ({ chainId: c.id, status: "down" as const }));
+  if (!sql) return null; // not configured: the route answers faucet-down
   const rows = await sql`select distinct on (chain_id) chain_id, status, tx, error from try_ledger.grants
     where address = ${wallet.toLowerCase()} order by chain_id, id desc`;
   return rows.map((r) => ({ chainId: r.chain_id as number, status: r.status, tx: r.tx, error: r.error }));
@@ -178,9 +198,6 @@ export async function reserves() {
   return Promise.all(
     chainList
       .filter((c) => c.funder)
-      .map(async (c) => {
-        const [eth, weth, usdc] = await reader(c).readContract({ address: c.funder!, abi: funderAbi, functionName: "reserve" });
-        return { chainId: c.id, eth, weth, usdc };
-      }),
+      .map(async (c) => ({ chainId: c.id, ...(await reserveOf(c)) })),
   );
 }

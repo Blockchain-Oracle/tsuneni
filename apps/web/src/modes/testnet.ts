@@ -39,8 +39,21 @@ export type ChainConfig = {
   funder?: Address;
   blockscoutApi: string;
   tokens: Token[];
-  pools: { id: Hex; key: PoolKey; label: string }[];
+  pools: Pool[];
+  /** Try's pools (never the demo pool): a new test position opens in the least busy one */
+  tryPools: Pool[];
 };
+
+export type Pool = { id: Hex; key: PoolKey; label: string };
+
+type BookPool = PoolKey & { poolId: string };
+const pct = (fee: number) => `${(fee / 10_000).toFixed(2)}%`;
+/** Try's pools from the address book (written by the generation-4 deploy); before it, every pool but the demo one. */
+function tryPoolsOf(entry: object, fallback: Pool[]): Pool[] {
+  const list = (entry as { tryPools?: BookPool[] }).tryPools;
+  if (!list?.length) return fallback;
+  return list.map((p) => ({ id: p.poolId as Hex, key: { currency0: p.currency0, currency1: p.currency1, fee: p.fee, tickSpacing: p.tickSpacing, hooks: p.hooks }, label: `USDC/WETH ${pct(p.fee)}` }));
+}
 
 const usdcLogo = "/logos/usdc.png";
 const wethLogo = "/logos/weth.png";
@@ -82,6 +95,9 @@ export const testnet = {
         { id: book.baseSepolia.testPool.poolId as Hex, key: book.baseSepolia.testPool as unknown as PoolKey, label: "USDC/WETH 0.30%" },
         { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "USDC/WETH 0.20%" },
       ],
+      tryPools: tryPoolsOf(book.baseSepolia, [
+        { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "USDC/WETH 0.20%" },
+      ]),
     },
     unichain: {
       key: "unichain",
@@ -104,6 +120,9 @@ export const testnet = {
       pools: [
         { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "USDC/WETH 0.30%" },
       ],
+      tryPools: tryPoolsOf(book.unichainSepolia, [
+        { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "USDC/WETH 0.30%" },
+      ]),
     },
   } satisfies Record<ChainKey, ChainConfig>,
   /** Our own Testnet wallet with S01–S03 positions and live rules: "View demo wallet". */

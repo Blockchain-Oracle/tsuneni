@@ -1,7 +1,6 @@
 "use client";
 
-import { ConnectButton } from "@rainbow-me/rainbowkit";
-import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronRightIcon, FlaskConicalIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { actionTitle, swapLine } from "@/features/activity/activity-list";
 import { useAccountIndex, useLivePosition, valued } from "@/features/data/hooks";
 import { notchesFor } from "@/features/home/position-row";
+import { useWayIn } from "@/features/try/way-in";
 import { ago, price as fmtPrice } from "@/lib/format";
 import { glyphOf, shortLabel, stateOf } from "@/lib/rules";
 import { chainById, testnet } from "@/modes/testnet";
@@ -25,6 +25,7 @@ import { chainById, testnet } from "@/modes/testnet";
 export function WaysIn() {
   const { address } = useAccount();
   const router = useRouter();
+  const wayIn = useWayIn();
   useEffect(() => {
     if (address) router.replace(`/account/${address}`);
   }, [address, router]);
@@ -55,20 +56,22 @@ export function WaysIn() {
         </p>
         <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-5xl">Your rules for your Uniswap positions, always on.</h1>
         <p className="mt-4 max-w-[46ch] text-lg text-ink-2">Each rule runs on-chain in about a second. No bot, no backend, and the position stays in your wallet.</p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Button size="lg" asChild>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <Button size="lg" onClick={() => wayIn.open()}>
+            <FlaskConicalIcon data-icon="inline-start" /> Try it now
+          </Button>
+          <Button size="lg" variant="outline" asChild>
             <Link href={`/account/${testnet.demoWallet}`}>
-              Open the demo wallet <ArrowRightIcon data-icon="inline-end" />
+              Watch it live <ArrowRightIcon data-icon="inline-end" />
             </Link>
           </Button>
-          <ConnectButton.Custom>
-            {({ openConnectModal, mounted }) => (
-              <Button size="lg" variant="outline" onClick={openConnectModal} disabled={!mounted}>
-                Connect your wallet
-              </Button>
-            )}
-          </ConnectButton.Custom>
         </div>
+        <p className="mt-3 text-sm text-ink-3">
+          No wallet needed: Try makes a test wallet in this browser and funds it.{" "}
+          <button type="button" onClick={wayIn.connectOwn} className="text-signal underline-offset-2 hover:underline">
+            Connect your own
+          </button>
+        </p>
       </div>
 
       {/* the product, live: the demo wallet's watched position and its latest loops, each with its proof */}

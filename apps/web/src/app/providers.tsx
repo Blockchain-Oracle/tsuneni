@@ -8,6 +8,7 @@ import { type ReactNode, useState } from "react";
 import { WagmiProvider } from "wagmi";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { WayInProvider } from "@/features/try/way-in";
 import { wagmiConfig } from "@/lib/wagmi";
 import { useMounted } from "@/hooks/use-mounted";
 
@@ -41,7 +42,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <QueryClientProvider client={queryClient}>
           <Wallets>
             <TooltipProvider delayDuration={200}>
-              {children}
+              <WayInProvider>{children}</WayInProvider>
               <Toaster position="bottom-right" />
             </TooltipProvider>
           </Wallets>

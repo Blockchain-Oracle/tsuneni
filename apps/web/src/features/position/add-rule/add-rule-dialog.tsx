@@ -5,7 +5,6 @@ import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { ChevronDownIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, formatEther, parseEther } from "viem";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import { simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -27,6 +26,7 @@ import type { PriceFrame } from "@/lib/price";
 import { describe, type GlyphKind, shortLabel, triggerTicks, TRIGGER } from "@/lib/rules";
 import { wagmiConfig } from "@/lib/wagmi";
 import { type ChainId, testnet } from "@/modes/testnet";
+import { useWayIn } from "@/features/try/way-in";
 import { useNow } from "@/hooks/use-now";
 import { priceAt as displayPrice } from "@/lib/price";
 import { type Draft, type Kind, check, defaultDraft, emptyPermits, encode, parsePrice } from "./encode";
@@ -69,7 +69,7 @@ export function AddRuleDialog({
   existing: RuleRow[];
 }) {
   const { address, chainId } = useAccount();
-  const { openConnectModal } = useConnectModal();
+  const wayIn = useWayIn();
   const qc = useQueryClient();
   const v = valued(live);
   const [step, setStep] = useState(1);
@@ -480,7 +480,18 @@ export function AddRuleDialog({
                   Continue
                 </Button>
               ) : !address ? (
-                <Button onClick={() => openConnectModal?.()}>{owner?.toLowerCase() === testnet.demoWallet.toLowerCase() ? "Connect to use one of yours" : "Connect your wallet to sign"}</Button>
+                owner?.toLowerCase() === testnet.demoWallet.toLowerCase() ? (
+                  <Button
+                    onClick={() => {
+                      onOpenChange(false);
+                      wayIn.open({ action: "add rules to a position of your own" });
+                    }}
+                  >
+                    Try it, or connect
+                  </Button>
+                ) : (
+                  <Button onClick={wayIn.connectOwn}>Connect your wallet to sign</Button>
+                )
               ) : !isOwner ? (
                 <Button disabled>Only the owner can sign</Button>
               ) : (

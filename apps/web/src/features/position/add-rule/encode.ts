@@ -9,7 +9,7 @@ import { ACTION, OPT, TRIGGER } from "@/lib/rules";
 /** A typed price: thousands separators allowed ("3,006.7"). */
 export const parsePrice = (s: string) => Number(s.replace(/,/g, ""));
 /** A suggested price as people read it: five significant figures with separators. */
-const seedPrice = (p: number) => p.toLocaleString("en-US", { maximumSignificantDigits: 5, useGrouping: true });
+export const seedPrice = (p: number) => p.toLocaleString("en-US", { maximumSignificantDigits: 5, useGrouping: true });
 
 export type Kind = "keep" | "exit" | "trailing" | "fees";
 
@@ -57,7 +57,7 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
   };
 }
 
-const pctToTicks = (pct: number) => Math.max(1, Math.round(Math.log(1 + pct / 100) / Math.log(1.0001)));
+export const pctToTicks = (pct: number) => Math.max(1, Math.round(Math.log(1 + pct / 100) / Math.log(1.0001)));
 
 export type RuleInputArg = {
   trigger: number;
@@ -118,7 +118,8 @@ export function check(d: Draft, price: number | null): Problem[] {
   return out;
 }
 
-export function encode(d: Draft, live: LivePosition, frame: PriceFrame): RuleInputArg {
+/** `at`: the position (a live one, or `{ tokenId: 0n, poolKey }` for the one `openWithRules` mints). */
+export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame): RuleInputArg {
   const spacing = live.poolKey.tickSpacing;
   const base: RuleInputArg = {
     trigger: TRIGGER.OUT_OF_RANGE,

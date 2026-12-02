@@ -3,7 +3,7 @@
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { amountsForLiquidity, feesOwed } from "@tsuneni/shared";
 import { type Address, type Hex, createPublicClient, encodeAbiParameters, erc20Abi, http, keccak256, pad, parseAbi, toHex } from "viem";
-import { baseSepolia, unichainSepolia } from "viem/chains";
+import { baseSepolia, reactiveTestnet, unichainSepolia } from "viem/chains";
 import { type ChainConfig, chainById, testnet } from "@/modes/testnet";
 
 export const positionManagerAbi = parseAbi([
@@ -27,6 +27,19 @@ const clients = {
   [baseSepolia.id]: createPublicClient({ chain: baseSepolia, transport: http(testnet.chains.base.rpc), batch: { multicall: true } }),
   [unichainSepolia.id]: createPublicClient({ chain: unichainSepolia, transport: http(testnet.chains.unichain.rpc), batch: { multicall: true } }),
 };
+
+/** Lasna, for the Watcher's views. Its RPC has answered 403 after bursts: read on demand, never on a timer. */
+const lasna = createPublicClient({ chain: reactiveTestnet, transport: http(reactiveTestnet.rpcUrls.default.http[0]) });
+const watcherAbi = parseAbi(["function poolRules(uint256 chainId, bytes32 poolId) view returns (bytes32[])", "function MAX_RULES_PER_POOL() view returns (uint256)"]);
+
+/** How many rules the Watcher lists on a pool now, and its cap (`pool-rule-cap`). */
+export async function poolLoad(chainId: number, poolId: Hex): Promise<{ rules: number; cap: number }> {
+  const [list, cap] = await Promise.all([
+    lasna.readContract({ address: testnet.reactive.watcher, abi: watcherAbi, functionName: "poolRules", args: [BigInt(chainId), poolId] }),
+    lasna.readContract({ address: testnet.reactive.watcher, abi: watcherAbi, functionName: "MAX_RULES_PER_POOL" }).catch(() => 24n),
+  ]);
+  return { rules: list.length, cap: Number(cap) };
+}
 
 export function clientFor(chainId: number) {
   const c = clients[chainId as keyof typeof clients];

@@ -74,7 +74,7 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-[420px]">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[420px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ChainLogo chain={chain} size={16} />
