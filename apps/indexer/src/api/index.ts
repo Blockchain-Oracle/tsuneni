@@ -276,7 +276,8 @@ app.get("/flows/:chainId", async (c) => {
 let watcherCache: { at: number; body: unknown } | null = null;
 app.get("/watcher", async (c) => {
   if (watcherCache && Date.now() - watcherCache.at < 60_000) return c.body(json(watcherCache.body), 200, { "content-type": "application/json" });
-  const watcher = deployments.watchers.v2[deployments.watchers.v2.length - 1]!;
+  // the Watcher serving the current generation (the newest one)
+  const watcher = (deployments.watchers.v3.at(-1) ?? deployments.watchers.v2.at(-1))!;
   const rpc = process.env.PONDER_RPC_URL_5318007 ?? "https://lasna-rpc.rnk.dev";
   const call = async (method: string, params: unknown[]) => {
     const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
@@ -286,12 +287,13 @@ app.get("/watcher", async (c) => {
   };
   try {
     const debtData = `0x9b6c56ec${watcher.slice(2).padStart(64, "0")}`; // debt(address)
-    const [balance, debt] = await Promise.all([
+    const [balance, debt, paused] = await Promise.all([
       call("eth_getBalance", [watcher, "latest"]),
       call("eth_call", [{ to: SYSTEM_CONTRACT, data: debtData }, "latest"]),
+      call("eth_call", [{ to: watcher, data: "0x5c975abb" }, "latest"]).catch(() => 0n), // paused()
     ]);
     const last = (await db.select().from(schema.mirror).where(eq(schema.mirror.watcher, watcher)).orderBy(desc(schema.mirror.block)).limit(1))[0];
-    const body = { watcher, balance, debt, state: debt > 0n ? "in-debt" : "active", lastMirrorBlock: last?.block ?? null, readAt: Date.now() };
+    const body = { watcher, balance, debt, state: debt > 0n ? "in-debt" : paused !== 0n ? "paused" : "active", lastMirrorBlock: last?.block ?? null, readAt: Date.now() };
     watcherCache = { at: Date.now(), body };
     return c.body(json(body), 200, { "content-type": "application/json" });
   } catch {

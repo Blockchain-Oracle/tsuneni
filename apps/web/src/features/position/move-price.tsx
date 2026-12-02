@@ -327,7 +327,7 @@ export function MovePriceDialog({
   const reaches = sim.data && "reached" in sim.data && target ? fires(target.rule, sim.data.reached) : null;
   const mirroring = !!target && stateOf(target.rule) === "mirroring";
   const blocked: ConditionId | null =
-    watcher.data?.state === "in-debt" ? "watcher-unhealthy" : mirroring ? "rule-mirroring" : sim.data && "condition" in sim.data ? sim.data.condition : reaches === false ? "price-mover-refilling" : null;
+    watcher.data?.state === "in-debt" || watcher.data?.state === "paused" ? "watcher-unhealthy" : mirroring ? "rule-mirroring" : sim.data && "condition" in sim.data ? sim.data.condition : reaches === false ? "price-mover-refilling" : null;
 
   // the swap's action: the indexer joins it to its proof by the origin transaction
   const idx = usePositionIndex(live.chain.id, live.tokenId.toString(), phase.at === "watching" || mirroring);

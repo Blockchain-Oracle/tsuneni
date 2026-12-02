@@ -30,10 +30,10 @@ export function StatusBar() {
             href={`${testnet.reactive.explorer}/address/${w.watcher}`}
             target="_blank"
             rel="noreferrer"
-            className={w.state === "in-debt" ? "inline-flex items-center gap-1.5 text-down" : "inline-flex items-center gap-1.5 hover:text-foreground"}
+            className={w.state === "in-debt" || w.state === "paused" ? "inline-flex items-center gap-1.5 text-down" : "inline-flex items-center gap-1.5 hover:text-foreground"}
           >
-            <LiveDot tone={w.state === "active" ? "signal" : w.state === "in-debt" ? "down" : "muted"} />
-            Watcher {w.state === "active" ? "active" : w.state === "in-debt" ? "in debt · reactions stopped" : "status unknown"}
+            <LiveDot tone={w.state === "active" ? "signal" : w.state === "in-debt" || w.state === "paused" ? "down" : "muted"} />
+            Watcher {w.state === "active" ? "active" : w.state === "in-debt" ? "in debt · reactions stopped" : w.state === "paused" ? "paused · reactions stopped" : "status unknown"}
             {w.balance && <span className="num">· {(Number(w.balance) / 1e18).toFixed(2)} lREACT</span>}
           </a>
         )}

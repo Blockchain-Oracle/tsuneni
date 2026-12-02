@@ -173,6 +173,6 @@ export const indexer = {
   action: (id: string) => get<ActionData>(`/action/${id}`),
   prices: (chainId: number, poolId: string, since = 0) => get<PricePoint[]>(`/pool/${chainId}/${poolId}/prices?since=${since}`),
   flows: (chainId: number, ids: string[]) => get<Record<string, CashFlowRow[]>>(`/flows/${chainId}?ids=${ids.join(",")}`),
-  watcher: () => get<{ watcher: string; state: "active" | "in-debt" | "unknown"; balance?: string; debt?: string; lastMirrorBlock?: string | null }>(`/watcher`),
+  watcher: () => get<{ watcher: string; state: "active" | "in-debt" | "paused" | "unknown"; balance?: string; debt?: string; lastMirrorBlock?: string | null }>(`/watcher`),
   status: () => get<Record<string, { id: number; block: { number: number; timestamp: number } }>>(`/status`),
 };
