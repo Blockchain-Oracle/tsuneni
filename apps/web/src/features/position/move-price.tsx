@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { usePositionIndex } from "@/features/data/hooks";
 import { useNow } from "@/hooks/use-now";
+import { pushQuery } from "@/hooks/use-query-flag";
 import { type LivePosition, clientFor } from "@/lib/chain";
 import { pct, price as fmtPrice, shortHash } from "@/lib/format";
 import { indexer, type RuleRow } from "@/lib/indexer";
@@ -262,7 +263,14 @@ export function MoveAction({
   if (phase.at === "watching")
     return proofHref ? (
       <Button asChild>
-        <Link href={proofHref} onClick={onClose}>
+        <Link
+          href={proofHref}
+          onClick={(e) => {
+            // the proof sheet opens from this page's query; the Move dialog's own flag goes with it
+            e.preventDefault();
+            pushQuery(window.location.pathname, proofHref.split("?")[1] ?? "");
+          }}
+        >
           See the proof <ArrowRightIcon data-icon="inline-end" />
         </Link>
       </Button>

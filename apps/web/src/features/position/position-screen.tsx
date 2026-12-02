@@ -3,6 +3,7 @@
 import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ArrowDownUpIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useQueryFlag } from "@/hooks/use-query-flag";
 import { useState } from "react";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -70,7 +71,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   // "?add=1" opens Add rule on arrival (the replaced position's "Add it again on #N" link)
   const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
   // "?move=1" opens Move the price on arrival (Open with rules' next step)
-  const [moving, setMoving] = useState(useSearchParams().get("move") === "1");
+  const [moving, setMoving] = useQueryFlag("move");
   const wayIn = useWayIn();
 
   const mine = !!me && !!live?.owner && me.toLowerCase() === live.owner.toLowerCase();

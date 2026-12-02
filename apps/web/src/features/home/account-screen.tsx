@@ -3,7 +3,8 @@
 import { useQueries } from "@tanstack/react-query";
 import { CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useQueryFlag } from "@/hooks/use-query-flag";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatEther } from "viem";
@@ -83,7 +84,7 @@ export function AccountScreen({ address }: { address: string }) {
   const [chainFilter, setChainFilter] = useState<string>("all");
   const [settling, setSettling] = useState<BudgetLine | null>(null);
   // "?open=1" opens the preset on arrival (Try's Continue)
-  const [opening, setOpening] = useState(useSearchParams().get("open") === "1");
+  const [opening, setOpening] = useQueryFlag("open");
   const testWallet = isTestWallet(connector);
 
   // positions: what the wallet holds now (Blockscout) plus what our index knows it owns

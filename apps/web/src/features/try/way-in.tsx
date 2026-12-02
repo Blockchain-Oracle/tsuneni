@@ -12,6 +12,7 @@ import { useAccount, useConnect, useDisconnect } from "wagmi";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMounted } from "@/hooks/use-mounted";
+import { pushQuery } from "@/hooks/use-query-flag";
 import { shortHash } from "@/lib/format";
 import { testWallet, testWalletAddress } from "@/lib/test-wallet";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,8 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
     onClose();
     if (!to) return;
     if (request.then) request.then(to);
+    // already on this wallet's Home (Try redirects there): open the preset in place; otherwise go there with it open
+    else if (window.location.pathname.toLowerCase() === `/account/${to}`.toLowerCase()) pushQuery(window.location.pathname, "open=1");
     else router.push(`/account/${to}?open=1`);
   };
 
