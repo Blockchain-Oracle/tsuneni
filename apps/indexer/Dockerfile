@@ -23,6 +23,7 @@ COPY --chown=node:node apps/indexer/src ./src
 RUN chown node:node /repo/apps/indexer
 USER node
 EXPOSE 42069
-# One database schema per deployed commit (Coolify sets SOURCE_COMMIT at runtime): a restart resumes the same
-# schema; a new deploy backfills its own (from the shared RPC cache) and moves the tsuneni_testnet views to it once ready.
-CMD ["sh", "-c", "exec ./node_modules/.bin/ponder start --schema \"tsuneni_${SOURCE_COMMIT:-local}\" --views-schema tsuneni_testnet --port \"${PORT:-42069}\""]
+# One database schema per deployed commit (Coolify sets SOURCE_COMMIT at runtime; Ponder caps names at 45 characters,
+# so the first 12 of the hash): a restart resumes the same schema; a new deploy backfills its own (from the shared RPC
+# cache) and moves the tsuneni_testnet views to it once ready.
+CMD ["sh", "-c", "exec ./node_modules/.bin/ponder start --schema \"tsuneni_$(printf %.12s \"${SOURCE_COMMIT:-local}\")\" --views-schema tsuneni_testnet --port \"${PORT:-42069}\""]
