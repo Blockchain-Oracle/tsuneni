@@ -3,5 +3,6 @@ forge-std/=lib/forge-std/src/
 @uniswap/v4-periphery/=lib/v4-periphery/
 permit2/=lib/v4-periphery/lib/permit2/
 solmate/=lib/v4-periphery/lib/v4-core/lib/solmate/
-reactive-lib/=lib/reactive-lib-omni/src/
+@reactive/src/=lib/reactive-lib-omni/src/
+@system/=lib/reactive-test-lib/lib/system-smart-contracts/src/
 reactive-test-lib/=lib/reactive-test-lib/src/
