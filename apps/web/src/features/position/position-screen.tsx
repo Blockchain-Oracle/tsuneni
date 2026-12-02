@@ -89,9 +89,9 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const watchingHere = onCurrent.filter((r) => ["watching", "mirroring"].includes(stateOf(r)) && (!r.triggerPool || r.triggerPool.toLowerCase() === live?.poolId.toLowerCase()));
   const movable = !!live?.owner && !!frame && moveTargets(watchingHere, frame, live.tick).length > 0;
   // Move the price keeps its position while the screen reloads it (the rule it set off re-ranges it away)
-  const moveLive = useLastDefined(live?.owner ? live : undefined);
-  const moveFrame = useLastDefined(frame);
-  const moveRules = useLastDefined(watchingHere.length ? watchingHere : undefined);
+  const moveLive = useLastDefined(live?.owner ? live : undefined, live?.owner ? `${live.chain.id}-${live.tokenId}-${live.readAt}-${live.tick}` : undefined);
+  const moveFrame = useLastDefined(frame, frame ? `${frame.base.address}-${frame.quote.address}` : undefined);
+  const moveRules = useLastDefined(watchingHere.length ? watchingHere : undefined, watchingHere.map((r) => `${r.id}-${r.version}-${r.mirroredVersion}`).join(",") || undefined);
   const empty = !!live && live.liquidity === 0n;
 
   const now = useNow();
