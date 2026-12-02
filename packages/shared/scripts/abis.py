@@ -17,3 +17,13 @@ for lib in ("RuleBook", "ActionBook", "MoveBook"):
     "export const executorAbi = " + json.dumps(abi, indent=1) + " as const;\n"
 )
 print(len([e for e in abi if e["type"] == "event"]), "events")
+
+# The Watcher (Lasna), the Testnet PriceMover and TestnetFunder: whole ABIs, for the indexer and the app.
+for name, src, const in (("watcher", "Watcher.sol/Watcher.json", "watcherAbi"), ("priceMover", "PriceMover.sol/PriceMover.json", "priceMoverAbi"), ("testnetFunder", "TestnetFunder.sol/TestnetFunder.json", "testnetFunderAbi")):
+    a = json.loads((out / src).read_text())["abi"]
+    (root / f"packages/shared/src/abis/{name}.ts").write_text(
+        "// Generated from contracts/out (forge build). Regenerate after any contract change:\n"
+        "// python3 packages/shared/scripts/abis.py\n"
+        f"export const {const} = " + json.dumps(a, indent=1) + " as const;\n"
+    )
+    print(name, len([e for e in a if e["type"] == "event"]), "events")
