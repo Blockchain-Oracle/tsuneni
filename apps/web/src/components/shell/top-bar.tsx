@@ -91,6 +91,13 @@ export function TopBar() {
           >
             Portfolio
           </Link>
+          <Link
+            href="/status"
+            className={cn("rounded-md px-2.5 py-1.5 text-sm font-medium", pathname === "/status" ? "text-foreground" : "text-ink-2 hover:text-foreground")}
+            aria-current={pathname === "/status" ? "page" : undefined}
+          >
+            Status
+          </Link>
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <AddressLookup />

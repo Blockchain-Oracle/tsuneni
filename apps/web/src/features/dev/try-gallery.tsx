@@ -184,14 +184,23 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
               <AccountMenuView address="0x4f07a2C3d1E5b6F7a8B9c0D1e2F3a4B5c6D7e8F9" test={false} otherTest={ADDRESS} onCopy={noop} onUseOwn={noop} onUseTest={noop} onDisconnect={noop} open />
             </div>
           </Frame>
-          <Frame title="Start over with a new test wallet" line="This wallet’s rules stop and its gas budget comes back to it.">
+          <Frame
+            title="Start over with a new test wallet"
+            line="This wallet’s rules stop and its gas budget comes back to it."
+            footer={
+              <>
+                <Button variant="outline">Cancel</Button>
+                <Button variant="destructive">Try again</Button>
+              </>
+            }
+          >
             <StartOverSteps
               legs={[
                 { chainId: testnet.chains.base.id, name: testnet.chains.base.name, state: "done" },
                 { chainId: testnet.chains.unichain.id, name: testnet.chains.unichain.name, state: "failed" },
               ]}
             />
-            <p className="text-sm text-down">Unichain Sepolia: the transaction failed. Nothing else changed; try again.</p>
+            <p className="text-sm text-down">Base Sepolia: rules stopped, budget back in the wallet · Unichain Sepolia unchanged: the transaction failed. Try again.</p>
           </Frame>
         </div>
       </Section>

@@ -167,6 +167,13 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export type LatencyPath = { pair: string; samples: number; medianMs: number; p90Ms: number; minMs: number; maxMs: number; precision: string };
+export type BotRun = { samples: number; missingOrSkipped: number; medianMs: number; p90Ms: number; minMs: number; maxMs: number; medianGas?: number };
+export type LatencyData = {
+  indexed: LatencyPath[];
+  pairedWithBot: { measuredAt: string; method: string; botPollMs: number; reactive: BotRun; bot: BotRun } | null;
+};
+
 export const indexer = {
   account: (address: string) => get<AccountData>(`/account/${address}`),
   position: (chainId: number, tokenId: string) => get<PositionData>(`/position/${chainId}/${tokenId}`),
@@ -175,4 +182,5 @@ export const indexer = {
   flows: (chainId: number, ids: string[]) => get<Record<string, CashFlowRow[]>>(`/flows/${chainId}?ids=${ids.join(",")}`),
   watcher: () => get<{ watcher: string; state: "active" | "in-debt" | "paused" | "unknown"; balance?: string; debt?: string; lastMirrorBlock?: string | null }>(`/watcher`),
   status: () => get<Record<string, { id: number; block: { number: number; timestamp: number } }>>(`/status`),
+  latency: () => get<LatencyData>(`/latency`),
 };

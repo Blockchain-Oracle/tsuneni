@@ -18,7 +18,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccountIndex, useBudgets } from "@/features/data/hooks";
 import { StepDot } from "@/features/position/add-rule/sign-step";
-import { isTestWallet } from "@/features/try/way-in";
+import { isTestWallet, useWayIn } from "@/features/try/way-in";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
 import { shortHash } from "@/lib/format";
@@ -73,7 +73,7 @@ function ExportDialog({ onClose, onExported }: { onClose: () => void; onExported
   );
 }
 
-function ImportDialog({ stored, onClose, onImported }: { stored: Stored | null; onClose: () => void; onImported: () => void }) {
+function ImportDialog({ stored, onClose, onImported, onExport }: { stored: Stored | null; onClose: () => void; onImported: () => void; onExport: () => void }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const v = value.trim();
@@ -96,7 +96,12 @@ function ImportDialog({ stored, onClose, onImported }: { stored: Stored | null; 
         </Field>
         {needsExport && (
           <Alert>
-            <AlertDescription>Export this browser’s test wallet first: its positions and tokens stay on-chain, and only its key reaches them.</AlertDescription>
+            <AlertDescription className="flex items-start justify-between gap-3">
+              <span className="min-w-0 flex-1">Export this browser’s test wallet first: its positions and tokens stay on-chain, and only its key reaches them.</span>
+              <Button size="xs" variant="outline" className="shrink-0" onClick={onExport}>
+                Export key
+              </Button>
+            </AlertDescription>
           </Alert>
         )}
         {error && <p className="text-sm text-down">{error}</p>}
@@ -188,7 +193,10 @@ function StartOverDialog({
         setLegs((l) => l!.map((x, j) => (j === i ? { ...x, state: "done" } : x)));
       } catch (e) {
         setLegs((l) => l!.map((x, j) => (j === i ? { ...x, state: "failed" } : x)));
-        setError(`${c.name}: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]!.slice(0, 160)}. Nothing else changed; try again.`);
+        const done = chains.slice(0, i).map((x) => x.name);
+        setError(
+          `${done.length ? `${done.join(" and ")}: rules stopped, budget back in the wallet · ` : ""}${c.name} unchanged: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]!.slice(0, 120)}. Try again.`,
+        );
         return;
       }
     }
@@ -233,7 +241,7 @@ function StartOverDialog({
           </Button>
           <Button variant="destructive" onClick={() => (chains.length ? void run() : onDone())} disabled={!exported || busy || budgets.some((q) => q.isLoading) || (chains.length > 0 && !inUse)}>
             {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
-            {busy ? "Stopping its rules…" : "Start over"}
+            {busy ? "Stopping its rules…" : error ? "Try again" : "Start over"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -246,6 +254,7 @@ export function TestWalletSection() {
   const { connect, connectors } = useConnect();
   const { disconnect } = useDisconnect();
   const qc = useQueryClient();
+  const wayIn = useWayIn();
   // read on open and after every change here (localStorage is this section's store)
   const mounted = useMounted();
   const [version, setVersion] = useState(0);
@@ -267,7 +276,7 @@ export function TestWalletSection() {
           <h2 id="test-wallet" className="flex items-center gap-2 font-medium">
             <FlaskConicalIcon className="size-4 text-ink-3" /> Test wallet
           </h2>
-          <p className="mt-0.5 text-sm text-ink-2">Made in this browser for Try. Testnet only.</p>
+          {wallet && <p className="mt-0.5 text-sm text-ink-2">Made in this browser for Try. Testnet only.</p>}
         </div>
         {wallet && !inUse && (
           <Button size="sm" variant="outline" onClick={switchToTest}>
@@ -315,10 +324,15 @@ export function TestWalletSection() {
         </>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink-2">This browser has no test wallet. Try makes one; or bring one you exported elsewhere.</p>
-          <Button variant="outline" onClick={() => setDialog("import")}>
-            Use a test wallet from another browser
-          </Button>
+          <p className="text-sm text-ink-2">This browser has no test wallet. Try makes one here; or bring one you exported elsewhere.</p>
+          <span className="flex flex-wrap gap-2">
+            <Button onClick={() => wayIn.open()}>
+              <FlaskConicalIcon data-icon="inline-start" /> Try with a test wallet
+            </Button>
+            <Button variant="outline" onClick={() => setDialog("import")}>
+              Use a test wallet from another browser
+            </Button>
+          </span>
         </div>
       )}
 
@@ -327,6 +341,7 @@ export function TestWalletSection() {
         <ImportDialog
           stored={stored}
           onClose={() => setDialog(null)}
+          onExport={() => setDialog("export")}
           onImported={() => {
             refresh();
             setDialog(null);
