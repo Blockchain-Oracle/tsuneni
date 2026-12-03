@@ -85,6 +85,14 @@ export function WaysIn() {
           <button type="button" onClick={wayIn.connectOwn} className="text-signal underline-offset-2 hover:underline">
             Connect your own
           </button>
+          {" · "}
+          <Link href="/demo" className="text-signal underline-offset-2 hover:underline">
+            Watch the demo
+          </Link>
+          {" · "}
+          <a href={DOCS_URL} className="text-signal underline-offset-2 hover:underline">
+            Read the docs
+          </a>
         </p>
       </div>
 

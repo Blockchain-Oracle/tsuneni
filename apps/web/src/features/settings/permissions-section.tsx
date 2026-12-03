@@ -3,11 +3,11 @@
 // Leave cleanly (J9). Every Executor this wallet has dealt with, current and earlier, on both chains: whether it may
 // act on your positions (revoke it), your gas budget there (withdraw it), and one flow that undoes all of it.
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { CheckIcon, Loader2Icon, LogOutIcon, ShieldOffIcon } from "lucide-react";
 import { useState } from "react";
-import type { Address, Hex } from "viem";
+import { type Abi, type Address, type Hex, zeroAddress } from "viem";
 import { useAccount } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { NetworkLogo } from "@/components/marks/token-pair";
@@ -15,17 +15,18 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAccountIndex, useBudgets } from "@/features/data/hooks";
-import { useNetworkFee } from "@/features/data/use-network-fee";
+import { useAccountIndex, useBudgets, useOwnedIds } from "@/features/data/hooks";
+import { type FeeCall, useNetworkFee } from "@/features/data/use-network-fee";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import { isTestWallet } from "@/features/try/way-in";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
-import { type BudgetLine, type Kept, positionManagerAbi } from "@/lib/chain";
+import { type BudgetLine, clientFor, type Kept, positionManagerAbi } from "@/lib/chain";
+import { PERMIT2, permit2Abi } from "@/lib/permit2";
 import { shortHash, units } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { onChain, wagmiConfig, writeLeave } from "@/lib/wagmi";
-import { explorerTx } from "@/modes/testnet";
+import { type ChainConfig, chainList, explorerTx } from "@/modes/testnet";
 
 
 function words(e: unknown) {
@@ -53,8 +54,12 @@ function Permissions({ address }: { address: Address }) {
   const [leaving, setLeaving] = useState(false);
   const lines = budgets.flatMap((q) => q.data ?? []);
   const loading = budgets.some((q) => q.isLoading);
-  const shown = lines.filter((l) => l.current || l.approved || l.balance > 0n || l.owed > 0n || l.kept.length > 0);
-  const anything = shown.some((l) => l.approved || l.balance > 0n || l.kept.length > 0 || liveRulesOn(idx.data?.rules, l.executor) > 0);
+  const shown = lines.filter((l) => l.current || l.approved || l.balance > 0n || l.owed > 0n || l.kept.length > 0 || l.allowances.length > 0);
+  const singles = useSingleApprovals(address);
+  const anything =
+    shown.some((l) => l.approved || l.balance > 0n || l.kept.length > 0 || l.allowances.length > 0 || liveRulesOn(idx.data?.rules, l.executor) > 0) || singles.length > 0;
+  const [lockingDown, setLockingDown] = useState<BudgetLine | null>(null);
+  const [unapproving, setUnapproving] = useState<SingleApproval | null>(null);
 
   return (
     <section aria-labelledby="permissions" className="flex flex-col gap-4 rounded-xl border bg-card p-5">
@@ -90,6 +95,17 @@ function Permissions({ address }: { address: Address }) {
                       </span>
                     )}
                   </span>
+                  {l.allowances.length > 0 && (
+                    <span className="text-ink-2">
+                      May pull{" "}
+                      <span className="num">
+                        {l.allowances
+                          .map((a) => `${a.amount >= MAX_UINT160 / 2n ? "any amount of" : `up to ${units(a.amount, a.decimals, a.decimals === 6 ? 2 : 4)}`} ${a.symbol} until ${new Date(a.expiration * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`)
+                          .join(" · ")}
+                      </span>{" "}
+                      <span className="text-ink-3">(Permit2, for orders and next steps; the tokens stay in your wallet until one fills)</span>
+                    </span>
+                  )}
                   {l.kept.length > 0 && (
                     <span className="text-ink-2">
                       Held for you: <span className="num">{l.kept.map((k) => `${units(k.amount, k.decimals, 4)} ${k.symbol}`).join(" · ")}</span>{" "}
@@ -108,6 +124,11 @@ function Permissions({ address }: { address: Address }) {
                       Withdraw
                     </Button>
                   )}
+                  {l.allowances.length > 0 && (
+                    <Button variant="outline" size="sm" onClick={() => setLockingDown(l)}>
+                      Revoke allowances
+                    </Button>
+                  )}
                   {l.approved && (
                     <Button variant="outline" size="sm" onClick={() => setRevoking(l)}>
                       <ShieldOffIcon data-icon="inline-start" /> Revoke
@@ -117,6 +138,20 @@ function Permissions({ address }: { address: Address }) {
               </li>
             );
           })}
+          {/* a one-position approval (Manage gives it when a wallet allows a single position) */}
+          {singles.map((a) => (
+            <li key={`${a.chain.id}-${a.tokenId}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex items-center gap-2 font-medium">
+                  <NetworkLogo chain={a.chain} size={14} /> {a.chain.name} · <span className="font-mono">#{a.tokenId.toString()}</span>
+                </span>
+                <span className="text-ink-2">May act on this one position{a.current ? "" : " (an earlier Executor)"}</span>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => setUnapproving(a)}>
+                <ShieldOffIcon data-icon="inline-start" /> Revoke
+              </Button>
+            </li>
+          ))}
         </ul>
       )}
       {anything && (
@@ -131,13 +166,151 @@ function Permissions({ address }: { address: Address }) {
       {withdrawing && (
         <BudgetDialog open onOpenChange={(o) => !o && setWithdrawing(null)} kind="withdraw" chain={withdrawing.chain} executor={withdrawing.executor} balance={withdrawing.balance} perAction={null} />
       )}
-      {leaving && <LeaveDialog address={address} lines={shown} rules={idx.data?.rules} onClose={() => setLeaving(false)} />}
+      {leaving && <LeaveDialog address={address} lines={shown} singles={singles} rules={idx.data?.rules} onClose={() => setLeaving(false)} />}
+      {lockingDown && (
+        <SimpleTxDialog
+          title={`Revoke token allowances on ${lockingDown.chain.name}?`}
+          what={`Tsuneni's Executor will no longer be able to pull ${lockingDown.allowances.map((a) => a.symbol).join(" or ")} through Permit2. Orders and next steps that need them skip ("balance or allowance short") until you allow them again.`}
+          doneText="Allowances revoked. Your tokens never left your wallet."
+          chainId={lockingDown.chain.id}
+          call={{ address: PERMIT2, abi: permit2Abi as Abi, functionName: "lockdown", args: [lockingDown.allowances.map((a) => ({ token: a.token, spender: lockingDown.executor }))], chainId: lockingDown.chain.id }}
+          send={() =>
+            writeContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "lockdown", args: [lockingDown.allowances.map((a) => ({ token: a.token, spender: lockingDown.executor }))], chainId: lockingDown.chain.id })
+          }
+          label="Revoke"
+          onClose={() => setLockingDown(null)}
+        />
+      )}
+      {unapproving && (
+        <SimpleTxDialog
+          title={`Revoke #${unapproving.tokenId.toString()} on ${unapproving.chain.name}?`}
+          what="Tsuneni will no longer be able to act on this position. Its rules stop at their next check; the position stays in your wallet."
+          doneText="Revoked."
+          chainId={unapproving.chain.id}
+          call={{ address: unapproving.chain.positionManager, abi: positionManagerAbi as Abi, functionName: "approve", args: [zeroAddress, unapproving.tokenId], chainId: unapproving.chain.id }}
+          send={() => writeContract(wagmiConfig, { address: unapproving.chain.positionManager, abi: positionManagerAbi, functionName: "approve", args: [zeroAddress, unapproving.tokenId], chainId: unapproving.chain.id })}
+          label="Revoke"
+          onClose={() => setUnapproving(null)}
+        />
+      )}
       {claiming && <LeaveDialog only="claim" address={address} lines={[claiming]} rules={idx.data?.rules} onClose={() => setClaiming(null)} />}
     </section>
   );
 }
 
 type Phase = { at: "idle" } | { at: "signing" } | { at: "confirming"; hash: Hex } | { at: "done"; hash: Hex } | { at: "error"; text: string };
+
+const MAX_UINT160 = (1n << 160n) - 1n;
+
+type SingleApproval = { chain: ChainConfig; tokenId: bigint; executor: Address; current: boolean };
+
+/** One-position approvals to any of our Executors (current or earlier) on the positions this wallet holds. */
+function useSingleApprovals(address: Address): SingleApproval[] {
+  const owned = useOwnedIds(address);
+  const q = useQueries({
+    queries: chainList.map((c, i) => ({
+      queryKey: ["single-approvals", c.id, address.toLowerCase(), (owned[i]?.data ?? []).join(",")],
+      enabled: !!owned[i]?.data?.length,
+      queryFn: async () => {
+        const ids = owned[i]!.data!;
+        const ours = [c.executor, ...c.pastExecutors].map((e) => e.toLowerCase());
+        const got = await Promise.all(
+          ids.map((id) =>
+            clientFor(c.id)
+              .readContract({ address: c.positionManager, abi: positionManagerAbi, functionName: "getApproved", args: [id] })
+              .then((a) => ({ id, a: (a as string).toLowerCase() }))
+              .catch(() => null),
+          ),
+        );
+        return got
+          .filter((g): g is { id: bigint; a: string } => !!g && ours.includes(g.a))
+          .map((g) => ({ chain: c, tokenId: g.id, executor: g.a as Address, current: g.a === c.executor.toLowerCase() }));
+      },
+      staleTime: 30_000,
+    })),
+  });
+  return q.flatMap((x) => x.data ?? []);
+}
+
+/** One transaction with a read-back, signing, confirming and a done state (revoking an allowance or an approval). */
+function SimpleTxDialog({
+  title,
+  what,
+  doneText,
+  chainId,
+  call,
+  send,
+  label,
+  onClose,
+}: {
+  title: string;
+  what: string;
+  doneText: string;
+  chainId: number;
+  /** for the fee read-back */
+  call: FeeCall;
+  /** the same call, sent (typed at the call site) */
+  send: () => Promise<Hex>;
+  label: string;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const { address, connector } = useAccount();
+  const [phase, setPhase] = useState<Phase>({ at: "idle" });
+  const fee = useNetworkFee(phase.at === "idle" ? call : null, address);
+  const busy = phase.at === "signing" || phase.at === "confirming";
+  const chain = chainList.find((c) => c.id === chainId)!;
+  const run = async () => {
+    try {
+      await onChain(chainId);
+      setPhase({ at: "signing" });
+      const hash = await send();
+      setPhase({ at: "confirming", hash });
+      const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chainId as (typeof wagmiConfig)["chains"][number]["id"] });
+      if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing changed.");
+      void qc.invalidateQueries({ queryKey: ["budgets"] });
+      void qc.invalidateQueries({ queryKey: ["single-approvals"] });
+      setPhase({ at: "done", hash });
+    } catch (e) {
+      setPhase({ at: "error", text: words(e) });
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-[420px]">
+        <DialogHeader>
+          <DialogTitle>{phase.at === "done" ? doneText : title}</DialogTitle>
+          <DialogDescription>{phase.at === "done" ? chain.name : what}</DialogDescription>
+        </DialogHeader>
+        {phase.at === "done" ? (
+          <a href={explorerTx(chainId, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+            <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
+          </a>
+        ) : (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="text-ink-3">Network fee</dt>
+            <dd className="num">{fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH` : fee.isError ? "can't estimate right now" : "…"}</dd>
+          </dl>
+        )}
+        {phase.at === "error" && (
+          <Alert variant="destructive">
+            <AlertDescription>{phase.text}</AlertDescription>
+          </Alert>
+        )}
+        <DialogFooter>
+          {phase.at === "done" ? (
+            <Button onClick={onClose}>Done</Button>
+          ) : (
+            <Button variant="destructive" onClick={run} disabled={busy}>
+              {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
+              {phase.at === "signing" ? (isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet") : phase.at === "confirming" ? "Confirming…" : phase.at === "error" ? "Try again" : label}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function RevokeDialog({ line, rules, onClose }: { line: BudgetLine; rules: number; onClose: () => void }) {
   const qc = useQueryClient();
@@ -211,7 +384,17 @@ function RevokeDialog({ line, rules, onClose }: { line: BudgetLine; rules: numbe
 const pastTense = (label: string) =>
   label.replace(/^Stop /, "Stopped ").replace(" and return ", " and returned ").replace(/^Return /, "Returned ").replace(/^Revoke /, "Revoked ").replace(/^Claim /, "Claimed ");
 
-type Step = { key: string; line: BudgetLine; kind: "leave" | "withdraw" | "revoke" | "claim"; token?: Kept; label: string; state: "todo" | "active" | "done" | "failed"; hash?: Hex };
+
+type Step = {
+  key: string;
+  line: BudgetLine;
+  kind: "leave" | "withdraw" | "revoke" | "claim" | "lockdown" | "unapprove";
+  token?: Kept;
+  tokenId?: bigint;
+  label: string;
+  state: "todo" | "active" | "done" | "failed";
+  hash?: Hex;
+};
 
 /** A kept payout comes back with `claim(token, to)`; `leave` returns kept ETH itself on the current Executor. */
 const claimSteps = (l: BudgetLine, where: string, leaving: boolean): Step[] =>
@@ -221,7 +404,21 @@ const claimSteps = (l: BudgetLine, where: string, leaving: boolean): Step[] =>
 
 /** J9: on each Executor, stop the rules and take the budget back (`leave` on the current one, `withdraw` on an
  *  earlier one), then revoke each permission. Each finished step stays done; a failure says what's in place. */
-function LeaveDialog({ address, lines, rules, onClose, only }: { address: Address; lines: BudgetLine[]; rules: RuleRow[] | undefined; onClose: () => void; only?: "claim" }) {
+function LeaveDialog({
+  address,
+  lines,
+  rules,
+  onClose,
+  only,
+  singles = [],
+}: {
+  address: Address;
+  lines: BudgetLine[];
+  rules: RuleRow[] | undefined;
+  onClose: () => void;
+  only?: "claim";
+  singles?: SingleApproval[];
+}) {
   const qc = useQueryClient();
   const { connector } = useAccount();
   const [steps, setSteps] = useState<Step[]>(() =>
@@ -238,6 +435,13 @@ function LeaveDialog({ address, lines, rules, onClose, only }: { address: Addres
             return claimSteps(l, where, false);
           }),
           ...lines.filter((l) => l.approved).map((l): Step => ({ key: `revoke-${l.executor}`, line: l, kind: "revoke", label: `Revoke the permission on ${l.chain.name}${l.current ? "" : " (earlier Executor)"}`, state: "todo" })),
+          ...lines
+            .filter((l) => l.allowances.length > 0)
+            .map((l): Step => ({ key: `lockdown-${l.executor}`, line: l, kind: "lockdown", label: `Revoke token allowances (${l.allowances.map((a) => a.symbol).join(", ")}) on ${l.chain.name}${l.current ? "" : " (earlier Executor)"}`, state: "todo" })),
+          ...singles.flatMap((a): Step[] => {
+            const line = lines.find((l) => l.executor.toLowerCase() === a.executor.toLowerCase());
+            return line ? [{ key: `unapprove-${a.chain.id}-${a.tokenId}`, line, kind: "unapprove", tokenId: a.tokenId, label: `Revoke the approval on #${a.tokenId} (${a.chain.name})`, state: "todo" }] : [];
+          }),
         ],
   );
   const [error, setError] = useState<string | null>(null);
@@ -261,7 +465,11 @@ function LeaveDialog({ address, lines, rules, onClose, only }: { address: Addres
               ? await writeContract(wagmiConfig, { address: l.executor, abi: executorAbi, functionName: "withdraw", args: [l.balance, address], chainId: l.chain.id })
               : step.kind === "claim"
                 ? await writeContract(wagmiConfig, { address: l.executor, abi: executorAbi, functionName: "claim", args: [step.token!.address, address], chainId: l.chain.id })
-                : await writeContract(wagmiConfig, { address: l.chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [l.executor, false], chainId: l.chain.id });
+                : step.kind === "lockdown"
+                  ? await writeContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "lockdown", args: [l.allowances.map((a) => ({ token: a.token, spender: l.executor }))], chainId: l.chain.id })
+                  : step.kind === "unapprove"
+                    ? await writeContract(wagmiConfig, { address: l.chain.positionManager, abi: positionManagerAbi, functionName: "approve", args: [zeroAddress, step.tokenId!], chainId: l.chain.id })
+                    : await writeContract(wagmiConfig, { address: l.chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [l.executor, false], chainId: l.chain.id });
         const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: l.chain.id });
         if (receipt.status !== "success") throw new Error("The transaction reverted on-chain.");
         mark("done", hash);

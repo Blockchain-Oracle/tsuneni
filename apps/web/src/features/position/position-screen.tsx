@@ -175,7 +175,16 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
         <div>
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
             {frame ? `${frame.base.symbol}/${frame.quote.symbol}` : <Skeleton className="h-7 w-32" />}
-            {live && <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium text-ink-2 num">{(live.poolKey.fee / 10000).toFixed(2)}%</span>}
+            {/* the fee tier opens the pool's home: its liquidity, positions, rules and swaps */}
+            {live && (
+              <Link
+                href={`/pool/${chain.key}/${live.poolId}`}
+                title="Open this pool"
+                className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium text-ink-2 num underline-offset-2 hover:text-foreground hover:underline"
+              >
+                {(live.poolKey.fee / 10000).toFixed(2)}% pool
+              </Link>
+            )}
             <span className="inline-flex items-center gap-1 rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium text-ink-2">
               <Image src="/logos/uniswap.svg" alt="Uniswap" width={12} height={12} /> v4
             </span>

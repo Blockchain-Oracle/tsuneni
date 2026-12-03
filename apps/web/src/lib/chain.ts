@@ -1,5 +1,6 @@
 // Direct chain reads (viem): live price, position liquidity and amounts, uncollected fees, owner and approval,
 // balances and gas budgets. ABI fragments follow v4-periphery's PositionManager and lens/StateView.
+import { PERMIT2, permit2Abi } from "@/lib/permit2";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { amountsForLiquidity, feesOwed } from "@tsuneni/shared";
 import { type Address, type Hex, createPublicClient, encodeAbiParameters, erc20Abi, http, keccak256, pad, parseAbi, toHex, zeroAddress } from "viem";
@@ -174,7 +175,9 @@ export async function readWallet(chain: ChainConfig, user: Address): Promise<Wal
 
 /** A payout the wallet refused when it was sent (or a cross-chain arrival it couldn't take), kept for it at the Executor. */
 export type Kept = { address: Address; symbol: string; decimals: number; amount: bigint };
-export type BudgetLine = { chain: ChainConfig; executor: Address; current: boolean; balance: bigint; owed: bigint; approved: boolean; kept: Kept[] };
+/** A live Permit2 allowance from the user to an Executor (token orders, a next step, open with rules). */
+export type Allowance = { token: Address; symbol: string; decimals: number; amount: bigint; expiration: number };
+export type BudgetLine = { chain: ChainConfig; executor: Address; current: boolean; balance: bigint; owed: bigint; approved: boolean; kept: Kept[]; allowances: Allowance[] };
 
 /** The user's gas budget and what's owed at each Executor (current and past), plus the v4 approval per Executor. */
 export async function readBudgets(chain: ChainConfig, user: Address): Promise<BudgetLine[]> {
@@ -183,14 +186,25 @@ export async function readBudgets(chain: ChainConfig, user: Address): Promise<Bu
   return Promise.all(
     executors.map(async (executor, i) => {
       const keepable = [{ address: zeroAddress as Address, symbol: "ETH", decimals: 18 }, ...chain.tokens];
-      const [balance, owed, approved, ...held] = await Promise.all([
+      const now = Math.floor(Date.now() / 1000);
+      const [balance, owed, approved, allowed, ...held] = await Promise.all([
         c.readContract({ address: executor, abi: executorAbi, functionName: "budget", args: [user] }).catch(() => 0n),
         c.readContract({ address: executor, abi: executorAbi, functionName: "owed", args: [user] }).catch(() => 0n),
         c.readContract({ address: chain.positionManager, abi: positionManagerAbi, functionName: "isApprovedForAll", args: [user, executor] }),
+        // what this Executor may still pull through Permit2, per token (live ones only)
+        Promise.all(
+          chain.tokens.map((t) =>
+            c
+              .readContract({ address: PERMIT2, abi: permit2Abi, functionName: "allowance", args: [user, t.address, executor] })
+              .then(([amount, expiration]) => ({ token: t.address, symbol: t.symbol, decimals: t.decimals, amount, expiration: Number(expiration) }))
+              .catch(() => null),
+          ),
+        ),
         ...keepable.map((t) => c.readContract({ address: executor, abi: executorAbi, functionName: "claimable", args: [user, t.address] }).catch(() => 0n)),
       ]);
       const kept = keepable.map((t, j) => ({ address: t.address, symbol: t.symbol, decimals: t.decimals, amount: held[j] as bigint })).filter((k) => k.amount > 0n);
-      return { chain, executor, current: i === 0, balance: balance as bigint, owed: owed as bigint, approved: approved as boolean, kept };
+      const allowances = (allowed as (Allowance | null)[]).filter((a): a is Allowance => !!a && a.amount > 0n && a.expiration > now);
+      return { chain, executor, current: i === 0, balance: balance as bigint, owed: owed as bigint, approved: approved as boolean, kept, allowances };
     }),
   );
 }

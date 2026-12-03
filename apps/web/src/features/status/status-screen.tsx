@@ -18,7 +18,7 @@ import { useNow } from "@/hooks/use-now";
 import { latency, shortHash, units } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
-import { chainById, chainList, explorerAddress, testnet } from "@/modes/testnet";
+import { chainById, chainList, explorerAddress, testnet, WATCHER_LOW } from "@/modes/testnet";
 import book from "@tsuneni/shared/addresses/testnet.json";
 
 type Reserve = { chainId: number; eth: string; weth: string; usdc: string; operatorEth: string | null; wallets: number; openWallets: number; limitedBy: "eth" | "weth" | "usdc" };
@@ -66,12 +66,15 @@ function Watcher() {
           {d.balance != null && (
             <div>
               <div className="label-micro">Fuel</div>
-              <div className="flex items-baseline gap-1.5">
+              <div className={cn("flex items-baseline gap-1.5", BigInt(d.balance) < WATCHER_LOW && "text-wait")}>
                 <span className="num-display text-xl font-medium">{units(d.balance, 18, 3)}</span>
                 <span className="text-sm text-ink-3">
                   <LReact />
                 </span>
+                {/* ≈ 0.05 per reaction on Lasna */}
+                <span className="text-xs text-ink-3">≈ {Math.floor(Number(d.balance) / 5e16)} reactions</span>
               </div>
+              {BigInt(d.balance) < WATCHER_LOW && <p className="text-xs text-wait">Low: reactions stop for everyone at zero. The team tops it up.</p>}
             </div>
           )}
           {d.debt != null && d.debt !== "0" && (

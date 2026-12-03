@@ -8,13 +8,15 @@ import Image from "next/image";
 import { LiveDot } from "@/components/marks/status-chip";
 import { ChainLogo } from "@/components/marks/token-pair";
 import { indexer } from "@/lib/indexer";
-import { chainById, testnet } from "@/modes/testnet";
+import { chainById, DOCS_URL, testnet, WATCHER_LOW } from "@/modes/testnet";
 
 /** Footer: the latest indexed block per chain and whether the index is keeping up (one call, every 10 s). */
 export function StatusBar() {
   const { data, isError, dataUpdatedAt } = useQuery({ queryKey: ["indexer-status"], queryFn: indexer.status, refetchInterval: 10_000 });
   const watcher = useQuery({ queryKey: ["watcher"], queryFn: indexer.watcher, refetchInterval: 60_000 });
   const w = watcher.data;
+  // about six reactions left: say so before it runs out (WATCHER_LOW in Status too)
+  const low = !!w?.balance && BigInt(w.balance) < WATCHER_LOW;
   const now = useNow();
   const rows = data
     ? Object.values(data).map((c) => ({ id: c.id, block: c.block.number, lagS: now ? Math.max(0, Math.round(now / 1000 - c.block.timestamp)) : 0 }))
@@ -32,10 +34,11 @@ export function StatusBar() {
             href={`${testnet.reactive.explorer}/address/${w.watcher}`}
             target="_blank"
             rel="noreferrer"
-            className={w.state === "in-debt" || w.state === "paused" ? "inline-flex items-center gap-1.5 text-down" : "inline-flex items-center gap-1.5 hover:text-foreground"}
+            className={w.state === "in-debt" || w.state === "paused" ? "inline-flex items-center gap-1.5 text-down" : low ? "inline-flex items-center gap-1.5 text-wait" : "inline-flex items-center gap-1.5 hover:text-foreground"}
+            title={low ? "The Watcher's fuel is low: each reaction costs about 0.05 lREACT" : undefined}
           >
-            <LiveDot tone={w.state === "active" ? "signal" : w.state === "in-debt" || w.state === "paused" ? "down" : "muted"} />
-            Watcher {w.state === "active" ? "active" : w.state === "in-debt" ? "in debt · reactions stopped" : w.state === "paused" ? "paused · reactions stopped" : "status unknown"}
+            <LiveDot tone={w.state === "active" ? (low ? "wait" : "signal") : w.state === "in-debt" || w.state === "paused" ? "down" : "muted"} />
+            Watcher {w.state === "active" ? (low ? "active · fuel low" : "active") : w.state === "in-debt" ? "in debt · reactions stopped" : w.state === "paused" ? "paused · reactions stopped" : "status unknown"}
             {w.balance && (
               <span className="num">
                 · {(Number(w.balance) / 1e18).toFixed(2)} <LReact />
@@ -57,6 +60,15 @@ export function StatusBar() {
           );
         })}
         <span className="ml-auto">{dataUpdatedAt && now ? `Read ${Math.max(0, Math.round((now - dataUpdatedAt) / 1000))} s ago` : ""}</span>
+        <Link href="/demo" className="hover:text-foreground">
+          Demo
+        </Link>
+        <a href={DOCS_URL} className="hover:text-foreground">
+          Docs
+        </a>
+        <Link href="/settings" className="hover:text-foreground">
+          Settings
+        </Link>
         <Link href="/terms" className="hover:text-foreground">
           Terms
         </Link>

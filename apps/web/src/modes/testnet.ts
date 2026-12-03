@@ -154,3 +154,7 @@ export const explorerAddress = (chainId: number, address: string) =>
   chainId === testnet.reactive.id
     ? `${testnet.reactive.explorer}/address/${address}`
     : `${chainById(chainId)?.explorer}/address/${address}`;
+
+/** Below this the Watcher has about six reactions of fuel left (≈ 0.05 lREACT each on Lasna): the footer and Status
+ * say "fuel low" before it runs out and reactions stop for everyone. */
+export const WATCHER_LOW = 300_000_000_000_000_000n; // 0.3 lREACT

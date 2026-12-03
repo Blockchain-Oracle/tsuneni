@@ -9,8 +9,9 @@ import type { ChainId } from "@/modes/testnet";
 
 export const PERMIT2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 
-const permit2Abi = parseAbi([
+export const permit2Abi = parseAbi([
   "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)",
+  "function lockdown((address token, address spender)[] approvals)",
 ]);
 
 export type PermitDetail = { token: Address; amount: bigint; expiration: number; nonce: number };
