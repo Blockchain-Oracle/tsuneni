@@ -7,7 +7,7 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { CheckIcon, InfoIcon, Loader2Icon, LogOutIcon, ShieldOffIcon } from "lucide-react";
 import { useState } from "react";
-import { type Abi, type Address, type Hex, zeroAddress } from "viem";
+import { type Abi, type Address, type Hex, erc20Abi, zeroAddress } from "viem";
 import { useAccount } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { NetworkLogo } from "@/components/marks/token-pair";
@@ -70,6 +70,8 @@ function Permissions({ address }: { address: Address }) {
   const loading = budgets.some((q) => q.isLoading);
   const shown = lines.filter((l) => l.current || l.approved || l.balance > 0n || l.owed > 0n || l.kept.length > 0 || l.allowances.length > 0);
   const singles = useSingleApprovals(address);
+  const toPermit2 = usePermit2Approvals(address);
+  const [unapprovingToken, setUnapprovingToken] = useState<(typeof toPermit2)[number] | null>(null);
   const anything =
     shown.some((l) => l.approved || l.balance > 0n || l.kept.length > 0 || l.allowances.length > 0 || liveRulesOn(idx.data?.rules, l.executor) > 0) || singles.length > 0;
   const [lockingDown, setLockingDown] = useState<BudgetLine | null>(null);
@@ -157,6 +159,27 @@ function Permissions({ address }: { address: Address }) {
               </li>
             );
           })}
+          {/* a token's one-time approval to Permit2 (orders, Add liquidity, Open with rules use it) */}
+          {toPermit2.length > 0 && (
+            <li className="flex flex-col py-3">
+              <span className="flex items-center gap-1.5 pb-1 font-medium">
+                Approved to Permit2
+                <Tooltip>
+                  <TooltipTrigger aria-label="What this approval is">
+                    <InfoIcon className="size-3.5 text-ink-3" />
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-64">A one-time approval shared by every app that uses Permit2. Revoking it stops them all from pulling this token, not only Tsuneni.</TooltipContent>
+                </Tooltip>
+              </span>
+              {toPermit2.map((a) => (
+                <Row key={`${a.chain.id}-${a.token.address}`} label={`${a.token.symbol} · ${a.chain.name}`} value={a.amount > 1n << 200n ? "any amount" : units(a.amount, a.token.decimals, 4)}>
+                  <Button variant="outline" size="sm" onClick={() => setUnapprovingToken(a)}>
+                    Revoke
+                  </Button>
+                </Row>
+              ))}
+            </li>
+          )}
           {/* a one-position approval (Manage gives it when a wallet allows a single position) */}
           {singles.map((a) => (
             <li key={`${a.chain.id}-${a.tokenId}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
@@ -203,6 +226,18 @@ function Permissions({ address }: { address: Address }) {
           onClose={() => setLockingDown(null)}
         />
       )}
+      {unapprovingToken && (
+        <SimpleTxDialog
+          title={`Revoke ${unapprovingToken.token.symbol}'s Permit2 approval on ${unapprovingToken.chain.name}?`}
+          what={`No app can pull ${unapprovingToken.token.symbol} through Permit2 any more, Tsuneni included: orders on it stop filling until you approve it again (the next order asks).`}
+          doneText="Approval revoked."
+          chainId={unapprovingToken.chain.id}
+          call={{ address: unapprovingToken.token.address, abi: erc20Abi as Abi, functionName: "approve", args: [PERMIT2, 0n], chainId: unapprovingToken.chain.id }}
+          send={() => writeContract(wagmiConfig, { address: unapprovingToken.token.address, abi: erc20Abi, functionName: "approve", args: [PERMIT2, 0n], chainId: unapprovingToken.chain.id })}
+          label="Revoke"
+          onClose={() => setUnapprovingToken(null)}
+        />
+      )}
       {unapproving && (
         <SimpleTxDialog
           title={`Revoke #${unapproving.tokenId.toString()} on ${unapproving.chain.name}?`}
@@ -227,6 +262,27 @@ const MAX_UINT160 = (1n << 160n) - 1n;
 type SingleApproval = { chain: ChainConfig; tokenId: bigint; executor: Address; current: boolean };
 
 /** One-position approvals to any of our Executors (current or earlier) on the positions this wallet holds. */
+/** Each token's one-time approval to Permit2 (shared by every app that uses Permit2), on each chain. */
+function usePermit2Approvals(address: Address) {
+  const q = useQueries({
+    queries: chainList.map((c) => ({
+      queryKey: ["permit2-approvals", c.id, address.toLowerCase()],
+      queryFn: async () =>
+        (
+          await Promise.all(
+            c.tokens.map(async (t) => ({
+              chain: c,
+              token: t,
+              amount: (await clientFor(c.id).readContract({ address: t.address, abi: erc20Abi, functionName: "allowance", args: [address, PERMIT2] }).catch(() => 0n)) as bigint,
+            })),
+          )
+        ).filter((x) => x.amount > 0n),
+      staleTime: 30_000,
+    })),
+  });
+  return q.flatMap((x) => x.data ?? []);
+}
+
 function useSingleApprovals(address: Address): SingleApproval[] {
   const owned = useOwnedIds(address);
   const q = useQueries({
@@ -292,6 +348,7 @@ function SimpleTxDialog({
       if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing changed.");
       void qc.invalidateQueries({ queryKey: ["budgets"] });
       void qc.invalidateQueries({ queryKey: ["single-approvals"] });
+      void qc.invalidateQueries({ queryKey: ["permit2-approvals"] });
       setPhase({ at: "done", hash });
     } catch (e) {
       setPhase({ at: "error", text: words(e) });

@@ -4,7 +4,7 @@
 // and tokens, so both Import and Start over ask for the current key's export first.
 
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FlaskConicalIcon, Loader2Icon } from "lucide-react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FlaskConicalIcon, Loader2Icon, QrCodeIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
 import { type Address, type Hex, isHex } from "viem";
@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { useAccountIndex, useBudgets } from "@/features/data/hooks";
 import { StepDot } from "@/features/position/add-rule/sign-step";
 import { KeepItDialog } from "@/features/try/keep-it";
+import { QrCode } from "@/features/try/faucet-help";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isTestWallet, useWayIn } from "@/features/try/way-in";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
@@ -293,6 +295,17 @@ export function TestWalletSection() {
             <Button variant="ghost" size="icon-sm" aria-label="Copy address" onClick={() => navigator.clipboard.writeText(wallet).then(() => toast.success("Address copied"))}>
               <CopyIcon />
             </Button>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Show the address as a QR code">
+                  <QrCodeIcon />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="flex w-auto flex-col items-center gap-2 p-4">
+                <QrCode value={wallet} size={160} label="QR code of the test wallet's address" />
+                <span className="text-xs text-ink-3">Testnet funds only</span>
+              </PopoverContent>
+            </Popover>
             <span className="flex items-center gap-3">
               {chainList.map((c) => (
                 <a key={c.id} href={explorerAddress(c.id, wallet)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
