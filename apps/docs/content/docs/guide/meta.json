@@ -3,5 +3,5 @@
   "description": "Every screen, in the order you'd use them",
   "icon": "Compass",
   "root": true,
-  "pages": ["index", "try", "---Rules---", "rules", "price-triggers", "orders", "move", "---Your positions---", "portfolio", "manage", "proof", "status", "settings"]
+  "pages": ["index", "try", "---Rules---", "rules", "price-triggers", "orders", "move", "---Your positions---", "portfolio", "pools", "manage", "proof", "status", "settings"]
 }

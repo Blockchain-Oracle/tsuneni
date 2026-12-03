@@ -1,0 +1,36 @@
+---
+title: Pools
+description: "Every pool Tsuneni watches, with its price, TVL, volume, fees and fee APR, and a way to open a position in it with rules."
+icon: Layers
+---
+
+<Shot src="/shots/wide/pools.webp" alt="Pools: seven WETH/USDC Testnet pools on Base Sepolia and Unichain Sepolia, each with its price, TVL, volume and fees for 7 days, fee APR, the rules watching it and Open a position" caption="Pools, on Testnet: ours, on both chains." />
+
+| Column | What it is |
+|---|---|
+| **Price** | WETH in USDC, read live from the pool (Uniswap's StateView), so it shows even while the index catches up |
+| **TVL** | What every position in the pool holds at today's price: each range's net liquidity (deposits minus withdrawals) valued in USDC |
+| **Volume · Fees** | Each swap counted once, by what went in, valued at today's price; fees at the swap's own fee rate. Windows: 24 h, 7 days, 30 days |
+| **Fee APR** | An estimate: the window's fees against today's TVL, annualised over the history actually indexed. Hover it for how much history that is; under a day it shows — |
+| **Rules** | The live rules that watch the pool or act in it: each swap here is a reaction the Watcher checks them against |
+
+Filters, the window and the search stay in the page's link, so a view can be shared.
+
+## The pool home
+
+<Shot src="/shots/wide/pool-home.webp" alt="A pool's home: its price, TVL, volume, fees, fee APR and rules watching; its price chart; liquidity by price around today's price; the open positions with their ranges; the rules watching it by type; recent swaps with their transactions" caption="A pool's home." />
+
+The price over time, **liquidity by price** (every position's range summed, so you can see where the pool is deep and where it's thin), the positions open in it (yours first), the rules watching it, and its recent swaps with their transactions.
+
+## Open a position
+
+<Shot src="/shots/wide/create-position.webp" alt="Open a position: a range of ±5% drawn on the pool's liquidity, a deposit in both tokens at the range's ratio, the backtest condition, Keep in range and an Exit, and the summary" caption="Open a position, from a pool." />
+
+| Step | What you choose |
+|---|---|
+| **Range** | ±1 %, ±5 %, ±10 %, ±20 % or the full range, then nudge either edge by 1 %; the range is drawn on the pool's liquidity |
+| **Deposit** | Both tokens (type one; the other follows the range's ratio at today's price) or only one: the Executor swaps the right share first, within 1 % slippage, after checking the price hasn't moved more than 1 % since you reviewed it |
+| **Backtest** | Testnet pools are days old, so it says so ("Not enough pool history") instead of inventing a result |
+| **Rules** | Keep in range (waits 60 s past an edge) and an Exit below a price, both on by default; turn either off |
+
+One transaction opens it, minted to your wallet, and saves its rules, after the approvals and signatures it needs (a test wallet signs in the page). What doesn't fit the range at the moment it opens stays in your wallet.

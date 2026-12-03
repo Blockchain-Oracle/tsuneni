@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
 import { useMemo, useState } from "react";
+import { isNotable, useSeen } from "@/features/notifications/seen";
 import { toast } from "sonner";
 import { type Address, formatEther } from "viem";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
@@ -32,7 +33,7 @@ import { BudgetDialog } from "@/features/money/budget-dialog";
 import { PositionRow, PositionRowSkeleton, ROW_GRID, ReplacedRow } from "@/features/home/position-row";
 import { pnlOf } from "@/features/position/pnl";
 import type { BudgetLine } from "@/lib/chain";
-import { amount as fmt, quoteValue, shortHash } from "@/lib/format";
+import { amount as fmt, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import { indexer, type RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
 import { describe, glyphOf, stateLabel, stateOf, stateRank, stateTone } from "@/lib/rules";
@@ -88,8 +89,13 @@ export function AccountScreen({ address }: { address: string }) {
   const [settling, setSettling] = useState<BudgetLine | null>(null);
   // "?open=1" opens the preset on arrival (Try's Continue)
   const [opening, setOpening] = useQueryFlag("open");
-  // ?tab=rules|activity opens that tab (the bell's "All activity" lands here)
+  // ?tab=rules|activity opens that tab (the bell's "All activity" lands here); the "away" line switches it too
   const tabParam = useSearchParams().get("tab");
+  const [tab, setTab] = useState(["rules", "activity"].includes(tabParam ?? "") ? tabParam! : "positions");
+  // what your rules did since you last looked (the bell's mark): on top, for a returning visitor (J7)
+  const [seen, markSeen] = useSeen(address);
+  const notable = (idx.data?.actions ?? []).filter(isNotable);
+  const away = mine ? notable.filter((a) => Number(a.callbackTimeMs ?? 0) > seen) : [];
   const testWallet = isTestWallet(connector);
   const [ordering, setOrdering] = useState(false);
   // a token order's Pause / Resume / Delete, kept with the page so its done state outlives the row
@@ -139,6 +145,10 @@ export function AccountScreen({ address }: { address: string }) {
     const f = flows[i]?.data?.[v.live.tokenId.toString()];
     return f && v.frame && v.value != null && v.fees != null ? pnlOf(f, v.frame, v.value, v.fees) : null;
   };
+  // the strip's totals: PnL across open positions (each over its lineage), and what rules' actions have cost
+  const pnls = open.map((v) => pnlFor(v));
+  const totalPnl = pnls.length && pnls.every((x) => x) ? pnls.reduce((sum, x) => sum + x!.pnl, 0) : null;
+  const gasSpent = (idx.data?.actions ?? []).reduce((sum, a) => sum + (a.charged ? BigInt(a.charged) : 0n), 0n);
 
   // the index down with nothing cached: rules, activity and PnL are unknown, never "none"
   const indexDown = !idx.data && (idx.isError || idx.failureCount > 0);
@@ -217,6 +227,20 @@ export function AccountScreen({ address }: { address: string }) {
             </dd>
           </div>
           <div>
+            <dt className="label-micro">PnL</dt>
+            <dd className={cn("num-display text-xl font-medium md:text-2xl", totalPnl != null && totalPnl > 0.005 ? "text-up" : totalPnl != null && totalPnl < -0.005 ? "text-down" : "")}>
+              {totalPnl == null ? <span className="text-ink-3">—</span> : Math.abs(totalPnl) < 0.005 ? "0.00" : signedQuote(totalPnl)}
+              <span className="ml-1 text-sm font-normal text-ink-3">USDC</span>
+            </dd>
+          </div>
+          <div>
+            <dt className="label-micro">Gas spent</dt>
+            <dd className="num-display text-xl font-medium md:text-2xl" title="What your rules' actions have cost, from your gas budgets">
+              {indexDown ? <span className="text-ink-3">—</span> : fmt(Number(formatEther(gasSpent)), 3)}
+              <span className="ml-1 text-sm font-normal text-ink-3">ETH</span>
+            </dd>
+          </div>
+          <div>
             <dt className="label-micro">Rules on watch</dt>
             <dd className="flex items-center gap-2 num-display text-xl font-medium md:text-2xl">
               {indexDown ? <span className="text-ink-3">—</span> : onWatch.length}
@@ -233,6 +257,37 @@ export function AccountScreen({ address }: { address: string }) {
         <RuleTxDialog key={`${ruleTx.r.id}-${ruleTx.call}`} call={ruleTx.call} r={ruleTx.r} tick={0} name={ruleTx.name} onSwitch={(call) => setRuleTx({ ...ruleTx, call })} onClose={() => setRuleTx(null)} />
       )}
 
+      {/* what your rules did while you were away, then what needs the person, on top */}
+      {away.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-signal/30 bg-signal-soft px-4 py-3 text-sm">
+          <span>
+            <span className="font-medium">
+              {away.length} thing{away.length === 1 ? "" : "s"} your rules did while you were away
+            </span>
+            <span className="text-ink-2">
+              {" · "}
+              {[
+                [away.filter((a) => a.status === 0).length, "acted"],
+                [away.filter((a) => a.status === 1).length, "skipped"],
+                [away.filter((a) => a.status === 2).length, "failed"],
+              ]
+                .filter(([n]) => (n as number) > 0)
+                .map(([n, w]) => `${n} ${w}`)
+                .join(", ")}
+            </span>
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setTab("activity");
+              markSeen(Math.max(...away.map((a) => Number(a.callbackTimeMs ?? 0))));
+            }}
+          >
+            See them
+          </Button>
+        </div>
+      )}
       {/* what needs the person, on top */}
       {(stoppedNeedingYou.length > 0 || owing.length > 0 || unguarded.length > 0) && (
         <div className="flex flex-col gap-2">
@@ -319,7 +374,7 @@ export function AccountScreen({ address }: { address: string }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <Tabs defaultValue={["rules", "activity"].includes(tabParam ?? "") ? tabParam! : "positions"}>
+          <Tabs value={tab} onValueChange={setTab}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <TabsList>
                 <TabsTrigger value="positions">

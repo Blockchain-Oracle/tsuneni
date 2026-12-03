@@ -5,7 +5,8 @@
 
 import { BellIcon } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
+import { isNotable, useSeen } from "./seen";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,33 +17,7 @@ import type { ActionRow, RuleRow } from "@/lib/indexer";
 import { glyphOf, OUTCOME, reasonText, ruleName } from "@/lib/rules";
 import { chainById } from "@/modes/testnet";
 
-const SEEN = (address: string) => `tsuneni.seen.${address.toLowerCase()}`;
 const SHOWN = 8;
-
-// "Last looked" lives in this browser's storage, read through useSyncExternalStore so the server render (and the
-// first client one) shows no count rather than a wrong one.
-const seenListeners = new Set<() => void>();
-function subscribeSeen(cb: () => void) {
-  seenListeners.add(cb);
-  window.addEventListener("storage", cb);
-  return () => {
-    seenListeners.delete(cb);
-    window.removeEventListener("storage", cb);
-  };
-}
-function useSeen(address: string): [number, (t: number) => void] {
-  const key = SEEN(address);
-  const seen = useSyncExternalStore(
-    subscribeSeen,
-    () => Number(localStorage.getItem(key) ?? 0),
-    () => Number.MAX_SAFE_INTEGER,
-  );
-  const mark = (t: number) => {
-    localStorage.setItem(key, String(t));
-    seenListeners.forEach((l) => l());
-  };
-  return [seen, mark];
-}
 
 function line(a: ActionRow, r: RuleRow | undefined) {
   // an owner-run action with a rule is Act now; without one it's Manage (re-centre or close by hand)
@@ -64,7 +39,7 @@ export function NotificationBell({ address }: { address: string }) {
   const [lookedBefore, setLookedBefore] = useState<number | null>(null);
   const rules = new Map((idx.data?.rules ?? []).map((r) => [r.id, r]));
   const actions = (idx.data?.actions ?? [])
-    .filter((a) => a.kind === "reactive" || a.kind === "owner-run" || a.kind === "arrival")
+    .filter(isNotable)
     .sort((x, y) => Number(y.callbackTimeMs ?? 0) - Number(x.callbackTimeMs ?? 0));
   const unread = actions.filter((a) => Number(a.callbackTimeMs ?? 0) > seen).length;
 
