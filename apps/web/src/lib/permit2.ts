@@ -2,17 +2,14 @@
 // ERC-20 approval to Permit2, then a signed PermitBatch naming the Executor as spender, which the Executor consumes
 // inside the same call that saves the rule. Domain and types from the installed Permit2 (AllowanceTransfer).
 
-import { type Address, type Hex, erc20Abi, maxUint256, parseAbi } from "viem";
+import { type Address, type Hex, erc20Abi, maxUint256 } from "viem";
 import { readContract, signTypedData, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { wagmiConfig } from "@/lib/wagmi";
 import type { ChainId } from "@/modes/testnet";
 
-export const PERMIT2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+import { PERMIT2, permit2Abi } from "@/lib/permit2-abi";
 
-export const permit2Abi = parseAbi([
-  "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)",
-  "function lockdown((address token, address spender)[] approvals)",
-]);
+export { PERMIT2, permit2Abi };
 
 export type PermitDetail = { token: Address; amount: bigint; expiration: number; nonce: number };
 export type PermitBatch = { details: PermitDetail[]; spender: Address; sigDeadline: bigint };

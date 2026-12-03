@@ -70,6 +70,9 @@ export function StatusBar() {
         <a href={DOCS_URL} className="hover:text-foreground">
           Docs
         </a>
+        <Link href="/ai" className="hover:text-foreground">
+          AI apps
+        </Link>
         <Link href="/settings" className="hover:text-foreground">
           Settings
         </Link>

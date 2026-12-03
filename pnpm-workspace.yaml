@@ -5,6 +5,8 @@ packages:
 # Native speed-ups with pure-JS fallbacks; their install scripts stay blocked.
 # In pnpm 11, `false` records the decision (don't build), so installs don't fail on undecided builds.
 allowBuilds:
+  # @tailwindcss/cli (the MCP card's CSS): its binary comes from @parcel/watcher-<platform>
+  '@parcel/watcher': false
   bufferutil: false
   # apps/docs (fumadocs-mdx): the binary comes from its @esbuild/<platform> package; the install script only checks it
   esbuild: false

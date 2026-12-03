@@ -15,6 +15,7 @@ import { cookieStorage, createConfig, createStorage, http } from "wagmi";
 import { base as baseMainnet, baseSepolia, unichain as unichainMainnet, unichainSepolia } from "wagmi/chains";
 import { testWallet } from "@/lib/test-wallet";
 import { IS_TESTNET, testnet } from "@/modes/testnet";
+import { EXECUTOR_HEADROOM } from "@/lib/executor-gas";
 
 const projectId = process.env.NEXT_PUBLIC_WC_PROJECT_ID ?? "";
 export const walletConnectReady = projectId.length > 0;
@@ -71,7 +72,7 @@ export async function onChain(chainId: number) {
  * swap, Act now's action). An estimate is the least gas at which the outer call doesn't revert, so a caught call can
  * run out of gas without anything failing: on 3 Dec every Try position lost its subscription this way.
  */
-export const EXECUTOR_HEADROOM = 250_000n;
+export { EXECUTOR_HEADROOM };
 
 type ExecutorCall = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; value?: bigint; chainId: number };
 

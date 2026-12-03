@@ -1,0 +1,27 @@
+/*
+ * The chat card's styles: Tsuneni's own theme (src/app/theme.css) and Tailwind, compiled for exactly the files the card
+ * draws (its view and the app components it reuses). Built by scripts/build-card.mjs into the card's page.
+ */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../../app/theme.css";
+
+@source "./card.tsx";
+@source "./card.html";
+@source "../../components/brand/seal.tsx";
+@source "../../components/marks/status-chip.tsx";
+@source "../../components/ui/button.tsx";
+@source "../../components/ui/skeleton.tsx";
+
+/* The app loads these through next/font; the card loads the same families from Google Fonts (card.html). */
+:root {
+  --font-instrument: "Instrument Sans";
+  --font-jetbrains: "JetBrains Mono";
+}
+
+/* The chat app draws the page behind the card. */
+html,
+body {
+  background: transparent;
+}

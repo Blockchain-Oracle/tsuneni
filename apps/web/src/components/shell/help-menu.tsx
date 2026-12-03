@@ -2,7 +2,7 @@
 // The help menu and the tour (the first-run flow "First visit" 2): a one-time, skippable tour in three steps
 // (position → rule → proof), shown once on your first visit to your own Portfolio and replayable from here anytime.
 
-import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, BugIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, PresentationIcon, StethoscopeIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, BugIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, PresentationIcon, SparklesIcon, StethoscopeIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -106,6 +106,11 @@ export function HelpMenu() {
             <DropdownMenuItem asChild>
               <Link href="/status">
                 <StethoscopeIcon /> Status
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/ai">
+                <SparklesIcon /> Use in your AI app
               </Link>
             </DropdownMenuItem>
             {/* the beta's bug report: a GitHub issue that already says where, in which mode and on which build */}

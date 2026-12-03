@@ -21,6 +21,7 @@ import { ActivityList } from "@/features/activity/activity-list";
 import { useAccountIndex, useLivePosition, usePoolPrice, usePositionIndex, usePrices, valued } from "@/features/data/hooks";
 import { notchesFor } from "@/features/home/position-row";
 import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
+import { seedFromParams } from "@/features/position/add-rule/seed";
 import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
 import { type ManageKind, ManageDialog, PositionActions } from "@/features/position/position-actions";
 import { MoveRuleDialog } from "@/features/position/move-rule-dialog";
@@ -79,8 +80,11 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const stepAfter = (r: RuleRow) =>
     r.next ? ownerIdx.data?.rules.find((x) => x.chainId === r.chainId && x.executor.toLowerCase() === r.executor.toLowerCase() && x.ruleId === r.next) : undefined;
   const [interval, setInterval] = useState<keyof typeof INTERVALS>("1W");
-  // "?add=1" opens Add rule on arrival (the replaced position's "Add it again on #N" link)
-  const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
+  // "?add=1" opens Add rule on arrival (the replaced position's "Add it again on #N" link); "?add=exit&falls=…" opens it
+  // filled in (add-rule/seed.ts: the AI connector's "Open in Tsuneni")
+  const search = useSearchParams();
+  const [seed, setSeed] = useState(() => seedFromParams(search));
+  const [adding, setAdding] = useState(search.get("add") === "1" || !!seed);
   // "?move=1" opens Move the price on arrival (Open with rules' next step)
   const [moving, setMoving] = useQueryFlag("move");
   // the dialog keeps the position as it opened, so its done state survives the position being burned
@@ -570,6 +574,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           onOpenChange={(o) => {
             if (o) return;
             setAdding(false);
+            setSeed(null);
             setEditingRule(null);
             setSettingUp(null);
             setAddingNext(null);
@@ -580,6 +585,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           existing={onCurrent.filter((r) => r.id !== editingRule?.id && r.id !== addingNext?.id)}
           editing={editingRule}
           prefill={settingUp}
+          seed={adding ? seed : null}
           replaces={addingNext}
           onSaved={() => {
             if (!settingUp) return;

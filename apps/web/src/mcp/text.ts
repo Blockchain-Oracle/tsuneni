@@ -1,0 +1,95 @@
+// Each card's answer as plain lines: what the model reads, and all that text-only clients (Claude Code, Codex, Gemini
+// CLI) show. Same facts as the card, every link absolute.
+import { price as fmtPrice, quoteValue } from "@/lib/format";
+import type { ActionV, Hash, LoopData, PositionData, PositionV, PositionsData, RuleData, WhyData } from "./views";
+
+const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+const hashLine = (h: Hash | null) => (h ? `${h.label} on ${h.chain}: ${h.url}` : null);
+
+function positionLines(p: PositionV): string[] {
+  const range = p.low != null && p.high != null ? `${fmtPrice(p.low)}–${fmtPrice(p.high)} ${p.quoteSymbol}` : "range unknown";
+  const value = p.value != null ? `, worth ${quoteValue(p.value)} ${p.quoteSymbol}${p.fees ? ` (+${quoteValue(p.fees)} in fees)` : ""}` : "";
+  const out = [
+    `#${p.tokenId} · ${p.pair} ${p.feeTier} on ${p.chainName}: ${p.closed ? "closed" : p.inRange ? "in range" : "OUT OF RANGE"}, price ${p.price != null ? fmtPrice(p.price) : "?"} in ${range}${value}. ${p.url}`,
+  ];
+  if (!p.rules.length) out.push("  No rules: nothing acts on it.");
+  for (const r of p.rules) out.push(`  - ${r.name} (${r.state}): ${r.words}${r.next ? `; next trigger ${r.next}` : ""}${r.needsYou ? `. Needs you: ${r.needsYou}` : ""}`);
+  return out;
+}
+
+function actionLines(a: ActionV): string[] {
+  const head = `${a.title} · ${a.detail}${a.latencyMs != null ? ` · ${secs(a.latencyMs)} from the swap to the callback` : ""}`;
+  return [head, ...[a.swap, a.reaction, a.callback].map(hashLine).filter((x): x is string => !!x).map((l) => `  ${l}`), `  Proof in Tsuneni: ${a.proofUrl}`];
+}
+
+export function positionsText(d: PositionsData): string {
+  const who = d.demo ? `Tsuneni's demo wallet ${d.address} (not yours: pass your address to see your own)` : d.address;
+  const lines = [`${d.frame.modeName} · ${who}: ${d.positions.length ? `${d.positions.length} open position${d.positions.length === 1 ? "" : "s"}` : "no open positions"}.`];
+  for (const p of d.positions) lines.push(...positionLines(p));
+  if (d.more) lines.push(`…and ${d.more} more in the app: ${d.accountUrl}`);
+  if (d.partial) lines.push(`Partial: ${d.partial}`);
+  if (!d.positions.length) lines.push(`Open one with rules, no wallet needed, in Try on Testnet: ${d.tryUrl}`);
+  return lines.join("\n");
+}
+
+export function positionText(d: PositionData): string {
+  const lines = [`${d.frame.modeName}`, ...positionLines(d.position)];
+  if (d.partial) lines.push(d.partial);
+  if (!d.position.approved && d.position.rules.length) lines.push("Tsuneni isn't allowed on this position, so its rules skip until the owner allows it again.");
+  lines.push(d.actions.length ? "Latest actions (swap → Reactive reaction → callback):" : "No actions yet.");
+  for (const a of d.actions) lines.push(...actionLines(a));
+  lines.push(`Add a rule in the app: ${d.addRuleUrl}`);
+  return lines.join("\n");
+}
+
+export function loopText(d: LoopData): string {
+  const st: Record<LoopData["state"], string> = {
+    ready: "ready: press Run it now on the card (or on the landing page)",
+    busy: "a press is on its way now",
+    cooldown: "cooling down between presses",
+    capped: "today's presses are used; it opens again tomorrow (UTC)",
+    "low-fuel": "paused: the Watcher keeps its fuel for everyone's rules",
+    off: "off on this deployment",
+  };
+  const lines = [
+    `The live loop on ${d.frame.modeName}: one press moves a Base Sepolia pool's price out of a demo position's range; Reactive's Watcher sees the swap and calls back the Executor, which re-ranges the position. No bot and no server in between.`,
+    `Now: ${st[d.state]} (${d.usedToday} of ${d.cap} today).`,
+  ];
+  if (d.median) lines.push(`Measured swap → callback on Base Sepolia: median ${secs(d.median.ms)}, p90 ${secs(d.median.p90)}, over ${d.median.samples} loops.`);
+  if (d.last) {
+    lines.push(`Latest press: ${d.last.status}${d.last.latencyMs != null ? `, ${secs(d.last.latencyMs)} from the swap to the callback` : ""}.`);
+    for (const h of [d.last.swap, d.last.reaction, d.last.callback]) if (h) lines.push(`  ${hashLine(h)}`);
+  }
+  lines.push(`Watch it in the demo wallet: ${d.positionUrl}`);
+  return lines.join("\n");
+}
+
+export function ruleText(d: RuleData): string {
+  const p = d.position;
+  const lines = [`${d.draft.name} for #${p.tokenId} (${p.pair} on ${p.chainName}, price ${p.price != null ? fmtPrice(p.price) : "?"} ${p.quoteSymbol}): ${d.draft.words}.`];
+  if (d.draft.problems.length) lines.push(`Can't be saved as is: ${d.draft.problems.join("; ")}.`);
+  lines.push(`Open it in Tsuneni, filled in, to review and sign with your wallet: ${d.openUrl}`);
+  if (d.blocked) lines.push(`No transactions: ${d.blocked}`);
+  if (d.steps?.length) {
+    lines.push(`Unsigned steps for ${d.owner}, in order (send each from that wallet, keep the gas limit):`);
+    d.steps.forEach((s, i) => lines.push(`${i + 1}. ${s.title}: ${s.why}`, `   ${JSON.stringify(s.tx)}`));
+    // the approval comes alone: the save can only be checked against the contract once the approval is on-chain
+    if (d.steps[0]!.title.startsWith("Allow")) lines.push("Once it's confirmed, ask again for the save step: it can only be checked against the contract after the approval.");
+  }
+  lines.push("Nothing moves until the owner's wallet signs. Never share a seed phrase or private key.");
+  return lines.join("\n");
+}
+
+export function whyText(d: WhyData): string {
+  const lines = [
+    "Why a stop-loss needs Reactive Omni: the rule runs on-chain, about a second after the swap, with no bot or backend.",
+  ];
+  if (d.median) lines.push(`Measured on ${d.frame.modeName}: swap → Reactive reaction → callback, median ${secs(d.median.ms)}, p90 ${secs(d.median.p90)} over ${d.median.samples} loops.`);
+  if (d.bot) lines.push(`A polling bot (every ${secs(d.bot.pollMs)}) on the same swaps: median ${secs(d.bot.medianMs)}, p90 ${secs(d.bot.p90Ms)} over ${d.bot.samples}.`);
+  if (d.replay) {
+    lines.push(`What a wait costs, from ${d.replay.days} days of ETH's 1-second prices (fast drops, how much lower a stop sells per wait; p90 / p99 in basis points):`);
+    for (const r of d.replay.rows) lines.push(`  ${r.label}: ${r.p90Bp} / ${r.p99Bp} bp`);
+  }
+  lines.push(`Live numbers: ${d.url}`);
+  return lines.join("\n");
+}

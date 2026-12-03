@@ -1,6 +1,6 @@
 // Direct chain reads (viem): live price, position liquidity and amounts, uncollected fees, owner and approval,
 // balances and gas budgets. ABI fragments follow v4-periphery's PositionManager and lens/StateView.
-import { PERMIT2, permit2Abi } from "@/lib/permit2";
+import { PERMIT2, permit2Abi } from "@/lib/permit2-abi";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { amountsForLiquidity, feesOwed } from "@tsuneni/shared";
 import { type Address, type Hex, createPublicClient, encodeAbiParameters, erc20Abi, http, keccak256, pad, parseAbi, toHex, zeroAddress } from "viem";

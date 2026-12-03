@@ -30,6 +30,7 @@ import { useWayIn } from "@/features/try/way-in";
 import { useNow } from "@/hooks/use-now";
 import { priceAt as displayPrice } from "@/lib/price";
 import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, draftFrom, emptyPermits, encode, encodeThen, exitLevel, minFeesQuote, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
+import type { Seed } from "./seed";
 import { isTestWallet } from "@/features/try/way-in";
 import { useNetworkFee } from "@/features/data/use-network-fee";
 import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
@@ -77,6 +78,7 @@ export function AddRuleDialog({
   onMove,
   editing = null,
   prefill = null,
+  seed = null,
   replaces = null,
   onSaved,
 }: {
@@ -91,6 +93,8 @@ export function AddRuleDialog({
   editing?: RuleRow | null;
   /** Set up again: a new rule drafted from one this position had in a test wallet (Keep it), saved with createRules */
   prefill?: RuleRow | null;
+  /** A link's pre-filled settings (`?add=exit&falls=2900`, add-rule/seed.ts): opens on step 2 with them */
+  seed?: Seed | null;
   /** Add a next step: an exit with none, saved again with one (createRules, one transaction), then deleted (a next step
    *  can only be linked when its exit is saved) */
   replaces?: RuleRow | null;
@@ -137,6 +141,11 @@ export function AddRuleDialog({
       setStep(2);
       setAdvanced(true);
     }
+  }
+  if (open && !source && seed && editingFor !== "seed") {
+    setEditingFor("seed");
+    setDraft({ ...defaultDraft(seed.kind ?? "keep", v.price), ...seed });
+    setStep(2);
   }
   if (!open && editingFor) setEditingFor(null);
   const watched = (draft.kind === "exit" || draft.kind === "trailing") && draft.watch ? others.find((o) => o.value === draft.watch) : undefined;

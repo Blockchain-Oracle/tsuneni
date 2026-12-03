@@ -3,10 +3,8 @@
 // balances, budgets) from the chains. Each query's refresh matches how fast it changes (PLAN §2 "Web app").
 import { useQueries, useQuery } from "@tanstack/react-query";
 import type { Address } from "viem";
-import { type LivePosition, ownedPositionIds, readBudgets, readPosition, readSlot0, readWallet } from "@/lib/chain";
-import { toNumber } from "@/lib/format";
+import { ownedPositionIds, readBudgets, readPosition, readSlot0, readWallet } from "@/lib/chain";
 import { indexer } from "@/lib/indexer";
-import { type PriceFrame, frameFor, priceAt } from "@/lib/price";
 import { type ChainConfig, chainById, chainList } from "@/modes/testnet";
 
 export function useAccountIndex(address: string) {
@@ -112,43 +110,7 @@ export function useAction(id: string | null) {
 }
 
 /** A live position seen through the price people read: frame, displayed price, range and value in the quote token. */
-export type Valued = {
-  live: LivePosition;
-  frame: PriceFrame | undefined;
-  price: number | null;
-  low: number | null;
-  high: number | null;
-  inRange: boolean;
-  value: number | null;
-  fees: number | null;
-  base: { amount: number; fees: number } | null;
-  quote: { amount: number; fees: number } | null;
-};
-
-export function valued(live: LivePosition): Valued {
-  const frame = frameFor(live.chain, live.poolKey.currency0, live.poolKey.currency1);
-  const inRange = live.tick >= live.tickLower && live.tick < live.tickUpper;
-  if (!frame) return { live, frame, price: null, low: null, high: null, inRange, value: null, fees: null, base: null, quote: null };
-  const price = priceAt(frame, live.tick);
-  const [a, b] = [priceAt(frame, live.tickLower), priceAt(frame, live.tickUpper)];
-  const a0 = toNumber(live.amount0, frame.dec0);
-  const a1 = toNumber(live.amount1, frame.dec1);
-  const f0 = toNumber(live.fees0, frame.dec0);
-  const f1 = toNumber(live.fees1, frame.dec1);
-  const [baseAmt, quoteAmt, baseFees, quoteFees] = frame.inverted ? [a1, a0, f1, f0] : [a0, a1, f0, f1];
-  return {
-    live,
-    frame,
-    price,
-    low: Math.min(a, b),
-    high: Math.max(a, b),
-    inRange,
-    value: quoteAmt + baseAmt * price,
-    fees: quoteFees + baseFees * price,
-    base: { amount: baseAmt, fees: baseFees },
-    quote: { amount: quoteAmt, fees: quoteFees },
-  };
-}
+export { type Valued, valued } from "@/lib/valued";
 
 export const chainKeyOf = (chainId: number) => chainById(chainId)?.key ?? "base";
 export const chainFromKey = (key: string): ChainConfig | undefined => chainList.find((c) => c.key === key);
