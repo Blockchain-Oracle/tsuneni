@@ -110,7 +110,7 @@ export async function tap(ctx: Context, work: () => Promise<string | void>) {
     const toast = await work();
     await answer(toast || undefined);
   } catch (e) {
-    await answer(`Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 150)}`, true);
+    await answer("Couldn't show that right now. Try again in a moment, or tap Refresh.", true);
     throw e;
   } finally {
     clearTimeout(slow);
