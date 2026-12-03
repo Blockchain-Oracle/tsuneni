@@ -1,6 +1,7 @@
 "use client";
 
 import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { HelpMenu } from "@/components/shell/help-menu";
 import { usePathname } from "next/navigation";
@@ -67,6 +68,32 @@ export function TopBar() {
   const pathname = usePathname();
   const home = address ? `/account/${address}` : "/";
   const onHome = pathname === "/" || pathname.startsWith("/account");
+  // the pitch reads as a deck: the mark, what it's built on, one way into the app
+  if (pathname === "/pitch")
+    return (
+      <header className="border-b bg-background">
+        <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-3 px-4 md:px-6">
+          <Link href="/" className="flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-ring" aria-label="Tsuneni home">
+            <Seal size={22} />
+            <span className="text-[17px] font-semibold tracking-tight">Tsuneni</span>
+          </Link>
+          <span className="ml-3 hidden items-center gap-3 text-xs text-ink-3 md:inline-flex">
+            <span className="inline-flex items-center gap-1.5">
+              <Image src="/logos/reactive-mark.svg" alt="" width={14} height={14} /> Reactive Network
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Image src="/logos/uniswap.svg" alt="" width={14} height={14} /> Uniswap v4
+            </span>
+          </span>
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+            <Button asChild size="sm">
+              <Link href={home}>Open the app</Link>
+            </Button>
+          </div>
+        </div>
+      </header>
+    );
   return (
     <header className="border-b bg-background">
       <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-3 px-4 md:px-6">

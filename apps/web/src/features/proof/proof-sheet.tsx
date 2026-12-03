@@ -190,7 +190,7 @@ function Body({ data }: { data: ActionData }) {
 
       {reactiveLoop ? (
         <Timeline value={step}>
-          <Leg step={1} title={p?.originKind === "rule-saved" ? "Rule saved past its trigger" : p?.originKind === "cron" ? "Scheduled check" : "Swap crossed the trigger"} chainId={p?.originChainId ?? null} hash={p?.originTx ?? null} at={p?.originTimeMs ? dateTime(Number(p.originTimeMs)) : null}>
+          <Leg step={1} title={p?.originKind === "rule-saved" ? "Rule saved with the price already past it" : p?.originKind === "cron" ? "Scheduled check" : "Swap crossed the trigger"} chainId={p?.originChainId ?? null} hash={p?.originTx ?? null} at={p?.originTimeMs ? dateTime(Number(p.originTimeMs)) : null}>
             {frame && trigger != null && (
               <span className="text-xs text-ink-2 num">
                 {frame.base.symbol} at {fmtPrice(priceAt(frame, trigger))} {frame.quote.symbol} · <span className="font-mono">tick {trigger.toLocaleString("en-US")}</span>

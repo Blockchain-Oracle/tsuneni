@@ -90,12 +90,12 @@ export function LandingSections() {
           <div className="grid gap-3 md:grid-cols-3">
             <div className="rounded-xl border bg-card p-5">
               <p className="label-micro">Reactive · median</p>
-              <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} size="lg" />
+              <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} names={["swap", "Reactive", "callback"]} size="lg" />
               <p className="mt-2 text-sm text-ink-2 num">p90 {latency(paired.reactive.p90Ms, "ms")}</p>
             </div>
             <div className="rounded-xl border bg-card p-5">
               <p className="label-micro">A bot polling every {paired.botPollMs / 1000} s · median</p>
-              <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["origin", "bot", "action"]} size="lg" />
+              <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["swap", "bot", "action"]} size="lg" />
               <p className="mt-2 text-sm text-ink-2 num">p90 {latency(paired.bot.p90Ms, "ms")}</p>
             </div>
             <div className="rounded-xl border bg-card p-5 text-sm text-ink-2">

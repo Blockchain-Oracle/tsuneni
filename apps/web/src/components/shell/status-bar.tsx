@@ -1,6 +1,7 @@
 "use client";
 import { LReact } from "@/components/marks/lreact";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNow } from "@/hooks/use-now";
@@ -12,6 +13,7 @@ import { chainById, DOCS_URL, testnet, WATCHER_LOW } from "@/modes/testnet";
 
 /** Footer: the latest indexed block per chain and whether the index is keeping up (one call, every 10 s). */
 export function StatusBar() {
+  const deck = usePathname() === "/pitch";
   const { data, isError, dataUpdatedAt } = useQuery({ queryKey: ["indexer-status"], queryFn: indexer.status, refetchInterval: 10_000 });
   const watcher = useQuery({ queryKey: ["watcher"], queryFn: indexer.watcher, refetchInterval: 60_000 });
   const w = watcher.data;
@@ -22,6 +24,8 @@ export function StatusBar() {
     ? Object.values(data).map((c) => ({ id: c.id, block: c.block.number, lagS: now ? Math.max(0, Math.round(now / 1000 - c.block.timestamp)) : 0 }))
     : [];
   const behind = rows.some((r) => r.lagS > 120);
+  // the pitch is a deck: no footer under it
+  if (deck) return null;
   return (
     <footer className="mt-auto border-t pb-14 sm:pb-0">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5 text-xs text-ink-3 md:px-6">

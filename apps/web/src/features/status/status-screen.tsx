@@ -128,7 +128,7 @@ function Watcher() {
             </div>
           </div>
           <div>
-            <div className="label-micro" title="Pays callbacks no user can be charged for; it must never run dry">House float</div>
+            <div className="label-micro">House float</div>
             <div className="flex flex-wrap items-baseline gap-x-3 text-sm num">
               {chainList.map((c, i) => (
                 <span key={c.id} className={`inline-flex items-center gap-1 ${floats[i]?.data === 0n || (debts[i]?.data ?? 0n) > 0n ? "text-down" : ""}`}>
@@ -137,6 +137,7 @@ function Watcher() {
                 </span>
               ))}
             </div>
+            <div className="mt-0.5 text-xs text-ink-3">Our ETH that pays for callbacks no user can be charged for</div>
           </div>
           <a href={`${testnet.reactive.explorer}/address/${d.watcher}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-signal hover:underline">
             <NetworkLogo size={14} />
@@ -246,7 +247,7 @@ function Latency() {
             <div className="mt-2 flex items-end gap-6">
               <div>
                 <div className="text-xs text-ink-3">median</div>
-                <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} size="lg" />
+                <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} names={["swap", "Reactive", "callback"]} size="lg" />
               </div>
               <div>
                 <div className="text-xs text-ink-3">p90</div>
@@ -259,7 +260,7 @@ function Latency() {
             <div className="mt-2 flex items-end gap-6">
               <div>
                 <div className="text-xs text-ink-3">median</div>
-                <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["origin", "bot", "action"]} size="lg" />
+                <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["swap", "bot", "action"]} size="lg" />
               </div>
               <div>
                 <div className="text-xs text-ink-3">p90</div>
@@ -518,7 +519,7 @@ function MoverReserve() {
 
 export function StatusScreen() {
   return (
-    <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4">
+    <div className="flex w-full max-w-[900px] flex-col gap-4">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Status</h1>
         <p className="mt-1 text-sm text-ink-2">Everything that runs your rules on Testnet, as our indexer reads it from the chains.</p>

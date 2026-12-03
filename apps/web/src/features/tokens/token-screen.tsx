@@ -83,9 +83,10 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           .flatMap((r) =>
             triggerTicks(r).map((tick) => ({
               price: priceAt(frame, tick),
-              tone: "signal" as const,
+              // a next step still waiting for its exit is drawn in the wait colour (look.md: amber means waiting)
+              tone: stateOf(r) === "watching" ? ("signal" as const) : ("wait" as const),
               dashed: stateOf(r) !== "watching",
-              title: `${r.tokenIn?.toLowerCase() === frame.base.address.toLowerCase() ? "Sell" : "Buy"} ${fmtPrice(priceAt(frame, tick))}`,
+              title: `${stateOf(r) === "waiting" ? "Next step · " : ""}${r.tokenIn?.toLowerCase() === frame.base.address.toLowerCase() ? "Sell" : "Buy"} ${fmtPrice(priceAt(frame, tick))}`,
             })),
           )
       : [];
@@ -105,11 +106,11 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
     const lvl = parent && pFrame ? triggerTicks(parent)[0] : undefined;
     return parent ? (
       <>
-        Waits for the exit on{" "}
+        After{" "}
         <Link href={`/position/${chain.key}/${parent.tokenId}`} className="text-signal hover:underline">
           #{parent.tokenId}
-        </Link>
-        {lvl != null && pFrame ? ` at ${fmtPrice(priceAt(pFrame, lvl))}` : ""} · then {said.charAt(0).toLowerCase() + said.slice(1)}
+        </Link>{" "}
+        exits{lvl != null && pFrame ? ` at ${fmtPrice(priceAt(pFrame, lvl))}` : ""} → {said.charAt(0).toLowerCase() + said.slice(1)}
       </>
     ) : (
       said
@@ -208,8 +209,9 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
               </div>
             ) : (
               <>
-                <div className="num-display text-2xl font-medium">{balance == null ? <Skeleton className="h-8 w-28" /> : `${units(balance, token.decimals, token.stable ? 4 : 5)} ${token.symbol}`}</div>
-                <div className="text-xs text-ink-3">{token.stable || worth == null ? "your balance" : `your balance · ≈ ${fmt(worth, 4)} USDC`}</div>
+                <div className="label-micro">Your balance</div>
+                <div className="num-display mt-1 text-2xl font-medium">{balance == null ? <Skeleton className="h-8 w-28" /> : `${units(balance, token.decimals, token.stable ? 4 : 5)} ${token.symbol}`}</div>
+                {!token.stable && worth != null && <div className="num text-xs text-ink-3">≈ {fmt(worth, 4)} USDC</div>}
               </>
             )}
           </section>

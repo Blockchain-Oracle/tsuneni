@@ -5,7 +5,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 import { price as fmtPrice } from "@/lib/format";
 
-export type ChartLine = { price: number; tone: "signal" | "up" | "down" | "muted"; title: string; dashed?: boolean };
+export type ChartLine = { price: number; tone: "signal" | "wait" | "up" | "down" | "muted"; title: string; dashed?: boolean };
 
 type Props = {
   points: { time: number; price: number }[]; // seconds, displayed price
@@ -116,8 +116,8 @@ export function PriceChart({ points, live, lines, height = 300 }: Props) {
     const made = lines.map((l) =>
       s.createPriceLine({
         price: l.price,
-        color: css(l.tone === "signal" ? "--signal" : l.tone === "up" ? "--up" : l.tone === "down" ? "--down" : "--ink-3"),
-        lineWidth: l.tone === "signal" ? 2 : 1,
+        color: css(l.tone === "signal" ? "--signal" : l.tone === "wait" ? "--wait" : l.tone === "up" ? "--up" : l.tone === "down" ? "--down" : "--ink-3"),
+        lineWidth: l.tone === "signal" || l.tone === "wait" ? 2 : 1,
         lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
         // muted lines (other rules, for context) keep their title on the line but no chip on the axis: the chips are
         // for what you're looking at, or they stack up at the edge

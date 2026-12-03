@@ -4,7 +4,7 @@
 // and tokens, so both Import and Start over ask for the current key's export first.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FlaskConicalIcon, Loader2Icon, QrCodeIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FlaskConicalIcon, Loader2Icon, QrCodeIcon, SendIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
 import { type Address, type Hex, isHex } from "viem";
@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { useAccountIndex, useBudgets } from "@/features/data/hooks";
 import { StepDot } from "@/features/position/add-rule/sign-step";
 import { KeepItDialog } from "@/features/try/keep-it";
+import { SendDialog } from "@/features/try/send-dialog";
 import { TRY_LIMITS } from "@/modes/try";
 import type { ChainGrant } from "@/server/try/funding";
 import { QrCode } from "@/features/try/faucet-help";
@@ -266,7 +267,7 @@ export function TestWalletSection() {
   // localStorage is this section's store: read after mount (server and client render the same), again after changes
   const stored = mounted ? readTestWallet() : null;
   const refresh = () => setVersion((n) => n + 1);
-  const [dialog, setDialog] = useState<"export" | "import" | "start-over" | "keep" | null>(null);
+  const [dialog, setDialog] = useState<"export" | "import" | "start-over" | "keep" | "send" | null>(null);
   const wallet = stored ? privateKeyToAccount(stored.key).address : null;
   const inUse = !!wallet && isTestWallet(connector) && address?.toLowerCase() === wallet.toLowerCase();
   const switchToTest = () => {
@@ -352,7 +353,7 @@ export function TestWalletSection() {
             <span className="min-w-0 flex-1 text-pretty">
               {stored?.keptAt
                 ? `Kept ${new Date(stored.keptAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · anything that lands here later can be moved again.`
-                : "Keep it: positions, tokens and gas budget → your wallet, rules ready to sign there."}
+                : "Keep it: its positions, tokens and gas budget move to your own wallet, with their rules ready to sign."}
             </span>
             {address && !inUse ? (
               <Button size="sm" onClick={() => setDialog("keep")}>
@@ -365,6 +366,9 @@ export function TestWalletSection() {
             )}
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setDialog("send")}>
+              <SendIcon data-icon="inline-start" /> Send
+            </Button>
             {stored?.exportedAt && (
               <Button variant="outline" onClick={() => setDialog("export")}>
                 Export key
@@ -393,6 +397,7 @@ export function TestWalletSection() {
       )}
 
       {dialog === "export" && <ExportDialog onClose={() => setDialog(null)} onExported={refresh} />}
+      {dialog === "send" && <SendDialog onClose={() => setDialog(null)} />}
       {dialog === "import" && (
         <ImportDialog
           stored={stored}

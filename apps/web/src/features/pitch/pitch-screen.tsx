@@ -61,7 +61,7 @@ export function PitchScreen() {
   return (
     <div ref={box} className="mx-auto max-w-[1000px]">
       {/* touch has no keys: a quiet control to the next section */}
-      <Button variant="outline" size="sm" className="fixed right-4 bottom-20 z-30 shadow-sm sm:bottom-6" onClick={next} aria-label="Next section">
+      <Button variant="outline" size="sm" className="fixed right-4 bottom-6 z-30 shadow-sm" onClick={next} aria-label="Next section">
         Next <ArrowDownIcon data-icon="inline-end" />
       </Button>
       <section data-slide className="grid min-h-[calc(100dvh-7rem)] snap-start items-center gap-10 border-b py-14 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -138,7 +138,7 @@ export function PitchScreen() {
               <div className="mt-2 flex items-end gap-8">
                 <div>
                   <div className="text-xs text-ink-3">median</div>
-                  <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} size="lg" />
+                  <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} names={["swap", "Reactive", "callback"]} size="lg" />
                 </div>
                 <div>
                   <div className="text-xs text-ink-3">p90</div>
@@ -151,7 +151,7 @@ export function PitchScreen() {
               <div className="mt-2 flex items-end gap-8">
                 <div>
                   <div className="text-xs text-ink-3">median</div>
-                  <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["origin", "bot", "action"]} size="lg" />
+                  <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["swap", "bot", "action"]} size="lg" />
                 </div>
                 <div>
                   <div className="text-xs text-ink-3">p90</div>

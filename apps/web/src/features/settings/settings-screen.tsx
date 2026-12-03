@@ -89,7 +89,7 @@ function AboutData() {
 
 export function SettingsScreen() {
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
+    <div className="flex w-full max-w-[900px] flex-col gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       <TestWalletSection />
       <PermissionsSection />

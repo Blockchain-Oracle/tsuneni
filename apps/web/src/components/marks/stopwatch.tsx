@@ -7,7 +7,7 @@ type Props = {
   ms: number | null;
   precision?: string | null;
   legs: boolean[];
-  /** the legs' names for screen readers; a reactive loop's by default */
+  /** the legs' names (shown beside the dots when large, read out when small); a reactive loop's by default */
   names?: string[];
   size?: "sm" | "lg";
   className?: string;
@@ -19,11 +19,23 @@ export function Stopwatch({ ms, precision, legs, names = ["origin", "Reactive", 
       <span className={cn("num-display font-medium leading-none whitespace-nowrap", size === "lg" ? "text-display" : "text-base")}>
         {ms != null ? latency(ms, precision) : "—"}
       </span>
-      <span className="flex items-center gap-1" aria-label={`legs known: ${names.filter((_, i) => legs[i]).join(", ") || "none"}`}>
-        {legs.map((on, i) => (
-          <span key={i} className={cn("rounded-full", size === "lg" ? "size-2" : "size-1.5", on ? "bg-signal" : "border border-line-strong")} />
-        ))}
-      </span>
+      {size === "lg" ? (
+        // large: each dot named, so the dots carry their own key (a hollow one is a leg with no transaction)
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-ink-3" aria-label={`legs known: ${names.filter((_, i) => legs[i]).join(", ") || "none"}`}>
+          {legs.map((on, i) => (
+            <span key={i} className="inline-flex items-center gap-1" aria-hidden>
+              <span className={cn("size-2 rounded-full", on ? "bg-signal" : "border border-line-strong")} />
+              {names[i]}
+            </span>
+          ))}
+        </span>
+      ) : (
+        <span className="flex items-center gap-1" aria-label={`legs known: ${names.filter((_, i) => legs[i]).join(", ") || "none"}`}>
+          {legs.map((on, i) => (
+            <span key={i} className={cn("size-1.5 rounded-full", on ? "bg-signal" : "border border-line-strong")} />
+          ))}
+        </span>
+      )}
     </div>
   );
 }
