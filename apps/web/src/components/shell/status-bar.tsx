@@ -9,7 +9,7 @@ import Image from "next/image";
 import { LiveDot } from "@/components/marks/status-chip";
 import { ChainLogo } from "@/components/marks/token-pair";
 import { indexer } from "@/lib/indexer";
-import { chainById, DOCS_URL, testnet, WATCHER_LOW } from "@/modes/testnet";
+import { chainById, DOCS_URL, FUEL, testnet, WATCHER_LOW } from "@/modes/testnet";
 
 /** Footer: the latest indexed block per chain and whether the index is keeping up (one call, every 10 s). */
 export function StatusBar() {
@@ -39,7 +39,7 @@ export function StatusBar() {
             target="_blank"
             rel="noreferrer"
             className={w.state === "in-debt" || w.state === "paused" ? "inline-flex items-center gap-1.5 text-down" : low ? "inline-flex items-center gap-1.5 text-wait" : "inline-flex items-center gap-1.5 hover:text-foreground"}
-            title={low ? "The Watcher's fuel is low: each reaction costs about 0.05 lREACT" : undefined}
+            title={low ? `The Watcher's fuel is low: each reaction costs about 0.05 ${FUEL}` : undefined}
           >
             <LiveDot tone={w.state === "active" ? (low ? "wait" : "signal") : w.state === "in-debt" || w.state === "paused" ? "down" : "muted"} />
             Watcher {w.state === "active" ? (low ? "active · fuel low" : "active") : w.state === "in-debt" ? "in debt · reactions stopped" : w.state === "paused" ? "paused · reactions stopped" : "status unknown"}

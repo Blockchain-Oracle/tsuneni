@@ -1,14 +1,20 @@
 // Every Testnet contract generation, with the block it was deployed in (from Foundry's broadcast receipts), and
 // which Watcher served which Executor. A new build is added here; older builds stay, because their loops are proof.
 import type { Hex } from "viem";
+import mainBook from "@tsuneni/shared/addresses/mainnet.json";
 
-export const BASE = 84532;
-export const UNI = 1301;
-export const LASNA = 5318007;
+/** Which world this indexer serves (PONDER_MODE): Testnet unless it says "mainnet". Reactive forbids mixing them, so
+ *  each runs as its own deployment with its own database schema. */
+export const MAINNET = process.env.PONDER_MODE === "mainnet";
+
+/** Base, Unichain and Reactive: Sepolia and Lasna on Testnet, mainnet on Mainnet. */
+export const BASE = MAINNET ? 8453 : 84532;
+export const UNI = MAINNET ? 130 : 1301;
+export const LASNA = MAINNET ? 1597 : 5318007;
 
 type ByChain<T> = Record<number, T>;
 
-export const deployments = {
+const testnetDeployments = {
   /** The first block worth reading on each chain (the first build). */
   start: { [BASE]: 66_232_713, [UNI]: 69_317_024, [LASNA]: 9_732_088 } as ByChain<number>,
   v2Start: { [BASE]: 66_260_736, [UNI]: 69_346_393, [LASNA]: 9_738_176 } as ByChain<number>,
@@ -68,7 +74,7 @@ export const deployments = {
 };
 
 /** Which Executor each Watcher calls back, per action chain. */
-export const servedBy: Record<string, ByChain<Hex>> = {
+const testnetServedBy: Record<string, ByChain<Hex>> = {
   "0xb31967a765b9675602187eaa5c60e1dfdd05840c": { [BASE]: "0xb31967a765b9675602187eaa5c60e1dfdd05840c" },
   "0x200e3e3a5e15498cdc2b2c31a33e7784db2a2095": { [UNI]: "0xb31967a765b9675602187eaa5c60e1dfdd05840c" },
   "0x077b4577bde6fa8472492a383b320f156ee486c8": { [BASE]: "0xc5ec758a6983ab8d1647013f149b108a795a43b6" },
@@ -88,7 +94,7 @@ export const servedBy: Record<string, ByChain<Hex>> = {
 };
 
 /** The S01 Watchers each served one chain. */
-export const v1WatcherChain: Record<string, number> = {
+const testnetV1WatcherChain: Record<string, number> = {
   "0xb31967a765b9675602187eaa5c60e1dfdd05840c": BASE,
   "0x200e3e3a5e15498cdc2b2c31a33e7784db2a2095": UNI,
   "0x077b4577bde6fa8472492a383b320f156ee486c8": BASE,
@@ -96,7 +102,7 @@ export const v1WatcherChain: Record<string, number> = {
 };
 
 /** Our Testnet pools: Base USDC/WETH 0.30%, Base USDC/WETH 0.20% (trigger and Move target), Unichain USDC/WETH. */
-export const POOLS: Hex[] = [
+const testnetPools: Hex[] = [
   "0xb336a66cece2b4e9427e3946a32016cc8db56a32e2f643a4456d6da1f616a0ea",
   "0x4ee8917e60950202d2786d8728efcb96fe8b2bc409079f4e43c6bf733484c8f1",
   "0xab9d806d5313d82d7b160cced684702e73e5eb7dddf0b943ae440982c1544ee0",
@@ -110,8 +116,50 @@ export const POOLS: Hex[] = [
 export const SYSTEM_CONTRACT = "0x8888888888888888888888888888888888888888";
 export const CRON_EMITTER = "0x0000000000000000000000000000000000ffffff";
 
-export const explorers: ByChain<string> = {
+const testnetExplorers: ByChain<string> = {
   [BASE]: "https://base-sepolia.blockscout.com/tx/",
   [UNI]: "https://unichain-sepolia.blockscout.com/tx/",
   [LASNA]: "https://lasna.reactscan.net/tx/",
 };
+
+// ---------------------------------------------------------------- Mainnet (live beta)
+
+/** A contract name the handlers know but Mainnet never deployed (earlier Testnet generations, the price movers, Try's
+ *  funders): pointed here over a one-block range, so it indexes nothing. */
+export const DEAD = "0x000000000000000000000000000000000000dead" as Hex;
+type BookChain = { executor: string; poolManager: string; positionManager: string; stateView: string; pools: { poolId: string }[]; startBlock?: number };
+const mb = mainBook as unknown as { reactive: { watcher: string; startBlock?: number }; base: BookChain; unichain: BookChain };
+const lc = (a: string) => (a || DEAD).toLowerCase() as Hex;
+// the first block worth reading: each chain's deploy block (written at the deploy)
+const mStart: ByChain<number> = { [8453]: mb.base.startBlock ?? 0, [130]: mb.unichain.startBlock ?? 0, [1597]: mb.reactive.startBlock ?? 0 };
+
+const mainnetDeployments: typeof testnetDeployments = {
+  start: mStart,
+  v2Start: mStart,
+  v3Start: mStart,
+  v4Start: mStart,
+  executors: {
+    v1: { [8453]: [DEAD], [130]: [DEAD] },
+    v2: { [8453]: [DEAD], [130]: [DEAD] },
+    v3: { [8453]: [DEAD], [130]: [DEAD] },
+    v4: { [8453]: [lc(mb.base.executor)], [130]: [lc(mb.unichain.executor)] },
+  },
+  priceMovers: { [8453]: DEAD, [130]: DEAD },
+  funders: { [8453]: DEAD, [130]: DEAD },
+  baselineExecutor: DEAD,
+  watchers: { v1: [DEAD], v2: [DEAD], v3: [lc(mb.reactive.watcher)] },
+  positionManager: { [8453]: lc(mb.base.positionManager), [130]: lc(mb.unichain.positionManager) },
+  poolManager: { [8453]: lc(mb.base.poolManager), [130]: lc(mb.unichain.poolManager) },
+  stateView: { [8453]: lc(mb.base.stateView), [130]: lc(mb.unichain.stateView) },
+};
+
+export const deployments = MAINNET ? mainnetDeployments : testnetDeployments;
+export const servedBy: Record<string, ByChain<Hex>> = MAINNET
+  ? { [lc(mb.reactive.watcher)]: { [8453]: lc(mb.base.executor), [130]: lc(mb.unichain.executor) } }
+  : testnetServedBy;
+export const v1WatcherChain: Record<string, number> = MAINNET ? {} : testnetV1WatcherChain;
+/** The pools we index (Testnet: ours; Mainnet: the Watcher's allowlist). */
+export const POOLS: Hex[] = MAINNET ? [...mb.base.pools, ...mb.unichain.pools].map((p) => p.poolId.toLowerCase() as Hex) : testnetPools;
+export const explorers: ByChain<string> = MAINNET
+  ? { [8453]: "https://base.blockscout.com/tx/", [130]: "https://unichain.blockscout.com/tx/", [1597]: "https://reactscan.net/tx/" }
+  : testnetExplorers;

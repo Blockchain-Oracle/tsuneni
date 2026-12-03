@@ -4,7 +4,7 @@ import { db } from "ponder:api";
 import schema from "ponder:schema";
 import { Hono } from "hono";
 import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, or, sum } from "ponder";
-import { SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
+import { LASNA, MAINNET, SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
 
 const app = new Hono();
@@ -76,7 +76,7 @@ app.get("/proof/:chainId/:requestId", async (c) => {
       ...p,
       links: {
         origin: p.originTx && p.originChainId ? `${explorers[p.originChainId]}${p.originTx}` : null,
-        reactive: p.reactiveTx ? `${explorers[5318007]}${p.reactiveTx}` : null,
+        reactive: p.reactiveTx ? `${explorers[LASNA]}${p.reactiveTx}` : null,
         callback: p.callbackTx ? `${explorers[p.chainId]}${p.callbackTx}` : null,
       },
     }));
@@ -299,7 +299,7 @@ app.get("/watcher", async (c) => {
   if (watcherCache && Date.now() - watcherCache.at < 60_000) return c.body(json(watcherCache.body), 200, { "content-type": "application/json" });
   // the Watcher serving the current generation (the newest one)
   const watcher = (deployments.watchers.v3.at(-1) ?? deployments.watchers.v2.at(-1))!;
-  const rpc = process.env.PONDER_RPC_URL_5318007 ?? "https://lasna-rpc.rnk.dev";
+  const rpc = process.env[`PONDER_RPC_URL_${LASNA}`] ?? (MAINNET ? "https://mainnet-rpc.rnk.dev" : "https://lasna-rpc.rnk.dev");
   const call = async (method: string, params: unknown[]) => {
     const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
     const j = (await r.json()) as { result?: string; error?: unknown };

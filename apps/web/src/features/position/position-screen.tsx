@@ -36,7 +36,7 @@ import { describe, glyphOf, isRecurring, nextTrigger, ruleName, stateLabel, stat
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { wagmiConfig } from "@/lib/wagmi";
 import { switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { chainById, chainList, poolOn, testnet } from "@/modes/testnet";
+import { chainById, chainList, POOL_TAG, poolOn, testnet } from "@/modes/testnet";
 import { useNow } from "@/hooks/use-now";
 import { useMounted } from "@/hooks/use-mounted";
 import { forgetKept, keptFor } from "@/lib/kept";
@@ -112,7 +112,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   // Move the price (Testnet): watching rules whose trigger is this position's own pool, with a trigger to cross
   // (a rule still reaching the Watcher counts: the dialog waits for it before the swap)
   const watchingHere = onCurrent.filter((r) => ["watching", "mirroring"].includes(stateOf(r)) && (!r.triggerPool || r.triggerPool.toLowerCase() === live?.poolId.toLowerCase()));
-  const movable = !!live?.owner && !!frame && moveTargets(watchingHere, frame, live.tick).length > 0;
+  // Move the price is a Testnet tool (its chain has a price mover): Mainnet prices move on their own
+  const movable = !!live?.owner && !!frame && !!live.chain.priceMover && moveTargets(watchingHere, frame, live.tick).length > 0;
   // Move the price keeps its position while the screen reloads it (the rule it set off re-ranges it away)
   const moveLive = useLastDefined(live?.owner ? live : undefined, live?.owner ? `${live.chain.id}-${live.tokenId}-${live.readAt}-${live.tick}` : undefined);
   const moveFrame = useLastDefined(frame, frame ? `${frame.base.address}-${frame.quote.address}` : undefined);
@@ -358,7 +359,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       <div className="flex items-center justify-between gap-3 px-5 pt-4">
         <div>
           <div className="label-micro">
-            {frame ? `${frame.base.symbol} in ${frame.quote.symbol}` : "Price"} · Testnet pool
+            {frame ? `${frame.base.symbol} in ${frame.quote.symbol}` : "Price"} · {POOL_TAG}
           </div>
           <div className="num-display text-2xl font-medium">{v?.price != null ? fmtPrice(v.price) : "…"}</div>
         </div>

@@ -1,5 +1,5 @@
 // Shared across the web app, indexer and scripts: chains per mode, address books, constants.
 // Address books are written by the Foundry deploy scripts (packages/shared/addresses/<mode>.json).
-export { chains, type Mode } from "./chains";
+export { chains, reactiveMainnet, type Mode } from "./chains";
 export { indexers } from "./indexers";
 export * from "./v4math";

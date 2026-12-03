@@ -22,7 +22,7 @@ import { ago, amount as fmtAmount, pct, price as fmtPrice, quoteValue, shortHash
 import { indexer, type PoolWindowKey } from "@/lib/indexer";
 import { priceAt, rangeAt } from "@/lib/price";
 import { glyphOf, ruleName } from "@/lib/rules";
-import { type ChainConfig, type Pool, explorerTx } from "@/modes/testnet";
+import { type ChainConfig, explorerTx, type Pool, POOL_TAG } from "@/modes/testnet";
 import { CreatePositionDialog } from "./create-position";
 import { LiquidityBars } from "./liquidity-bars";
 import { poolView, span, WINDOW_LABEL } from "./pool-stats";
@@ -77,7 +77,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
               {frame.base.symbol}/{frame.quote.symbol} <span className="font-normal text-ink-3 num">{v.fee}</span>
             </h1>
             <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-ink-2">
-              <ChainLogo chain={chain} size={13} /> {chain.name} · Testnet pool · Uniswap v4
+              <ChainLogo chain={chain} size={13} /> {chain.name} · {POOL_TAG} · Uniswap v4
               <button
                 type="button"
                 className="inline-flex items-center gap-1 font-mono text-xs text-ink-3 hover:text-foreground"

@@ -12,9 +12,9 @@ import {
 } from "@rainbow-me/rainbowkit/wallets";
 import type { Abi, Address } from "viem";
 import { cookieStorage, createConfig, createStorage, http } from "wagmi";
-import { baseSepolia, unichainSepolia } from "wagmi/chains";
+import { base as baseMainnet, baseSepolia, unichain as unichainMainnet, unichainSepolia } from "wagmi/chains";
 import { testWallet } from "@/lib/test-wallet";
-import { testnet } from "@/modes/testnet";
+import { IS_TESTNET, testnet } from "@/modes/testnet";
 
 const projectId = process.env.NEXT_PUBLIC_WC_PROJECT_ID ?? "";
 export const walletConnectReady = projectId.length > 0;
@@ -32,15 +32,22 @@ const connectors = connectorsForWallets(
 const rpcFor = (chainId: number) => (chainId === unichainSepolia.id ? testnet.chains.unichain.rpc : testnet.chains.base.rpc);
 
 // RainbowKit draws each chain's icon: ours, so a chain looks the same in the wallet button and on the page
-const base = { ...baseSepolia, iconUrl: "/logos/base.svg", iconBackground: "transparent" };
-const unichain = { ...unichainSepolia, iconUrl: "/logos/unichain.svg", iconBackground: "transparent" };
+const icon = (logo: string) => ({ iconUrl: logo, iconBackground: "transparent" });
+const testChains = [{ ...baseSepolia, ...icon("/logos/base.svg") }, { ...unichainSepolia, ...icon("/logos/unichain.svg") }] as const;
+const mainChains = [{ ...baseMainnet, ...icon("/logos/base.svg") }, { ...unichainMainnet, ...icon("/logos/unichain.svg") }] as const;
+// one build serves one mode (Reactive forbids mixing): the wallet sees that mode's two chains. Typed as all four, so
+// code reading a ChainId compiles for either build.
+const modeChains = (IS_TESTNET ? testChains : mainChains) as unknown as readonly [(typeof testChains)[0], (typeof testChains)[1], (typeof mainChains)[0], (typeof mainChains)[1]];
 
 export const wagmiConfig = createConfig({
-  chains: [base, unichain],
-  connectors: [...connectors, testWallet(rpcFor)],
+  chains: modeChains,
+  // the test wallet is Testnet only (Try): Mainnet is your own wallet
+  connectors: IS_TESTNET ? [...connectors, testWallet(rpcFor)] : connectors,
   transports: {
-    [baseSepolia.id]: http(testnet.chains.base.rpc),
-    [unichainSepolia.id]: http(testnet.chains.unichain.rpc),
+    [baseSepolia.id]: http(IS_TESTNET ? testnet.chains.base.rpc : undefined),
+    [unichainSepolia.id]: http(IS_TESTNET ? testnet.chains.unichain.rpc : undefined),
+    [baseMainnet.id]: http(IS_TESTNET ? undefined : testnet.chains.base.rpc),
+    [unichainMainnet.id]: http(IS_TESTNET ? undefined : testnet.chains.unichain.rpc),
   },
   ssr: true,
   storage: createStorage({ storage: cookieStorage }),

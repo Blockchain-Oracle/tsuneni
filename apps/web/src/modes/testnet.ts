@@ -3,48 +3,23 @@
 import book from "@tsuneni/shared/addresses/testnet.json";
 import { indexers } from "@tsuneni/shared";
 import type { Address, Hex } from "viem";
-import { baseSepolia, unichainSepolia } from "viem/chains";
+import { mainnetConfig } from "./mainnet";
+import type { ChainConfig, ModeConfig, Pool, PoolKey, Token } from "./types";
+import { base, baseSepolia, unichain, unichainSepolia } from "viem/chains";
 
-export type ChainKey = "base" | "unichain";
+export type { ChainConfig, ChainId, ChainKey, ModeConfig, Pool, PoolKey, Token } from "./types";
 
-export type Token = {
-  address: Address;
-  symbol: string;
-  name: string;
-  decimals: number;
-  logo: string;
-  /** a stable quote: priced at 1 in "Testnet pool price" terms */
-  stable?: boolean;
-};
-
-export type PoolKey = { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
-
-export type ChainId = typeof baseSepolia.id | typeof unichainSepolia.id;
-
-export type ChainConfig = {
-  key: ChainKey;
-  id: ChainId;
-  name: string;
-  logo: string;
-  rpc: string;
-  explorer: string;
-  executor: Address;
-  /** older Executors: budgets and rules there still show (with their way out) */
-  pastExecutors: Address[];
-  baselineExecutor?: Address;
-  positionManager: Address;
-  stateView: Address;
-  priceMover: Address;
-  /** Try's funder (TestnetFunder), once deployed: grants test wallets their starting funds */
-  funder?: Address;
-  blockscoutApi: string;
-  tokens: Token[];
-  pools: Pool[];
-  /** Try's pools (never the demo pool): a new test position opens in the least busy one */
-  tryPools: Pool[];
-};
-
-export type Pool = { id: Hex; key: PoolKey; label: string };
+/** Which world this build serves (NEXT_PUBLIC_MODE, read at build time): Testnet unless it says "mainnet". Reactive
+ *  forbids mixing the two, so each is its own build; the mode pill links to the other. */
+export const MODE: "testnet" | "mainnet" = process.env.NEXT_PUBLIC_MODE === "mainnet" ? "mainnet" : "testnet";
+export const IS_TESTNET = MODE === "testnet";
+/** the mode as people read it, and the Watcher's fuel */
+export const MODE_NAME = IS_TESTNET ? "Testnet" : "Mainnet beta";
+export const FUEL = IS_TESTNET ? "lREACT" : "REACT";
+/** where prices come from, as the UI names it */
+export const POOL_TAG = IS_TESTNET ? "Testnet pool" : "Mainnet pool";
+/** the other mode's app (the pill's link), when deployed */
+export const OTHER_MODE_URL = process.env.NEXT_PUBLIC_OTHER_MODE_URL ?? "";
 
 type BookPool = PoolKey & { poolId: string };
 const pct = (fee: number) => `${(fee / 10_000).toFixed(2)}%`;
@@ -58,7 +33,7 @@ function tryPoolsOf(entry: object, fallback: Pool[]): Pool[] {
 const usdcLogo = "/logos/usdc.png";
 const wethLogo = "/logos/weth.png";
 
-export const testnet = {
+const testnetConfig = {
   mode: "testnet" as const,
   indexer: process.env.NEXT_PUBLIC_INDEXER_URL ?? indexers.testnet!,
   reactive: {
@@ -125,10 +100,13 @@ export const testnet = {
         { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "WETH/USDC 0.30%" },
       ]),
     },
-  } satisfies Record<ChainKey, ChainConfig>,
+  } satisfies ModeConfig["chains"],
   /** Our own Testnet wallet with S01–S03 positions and live rules: "View demo wallet". */
   demoWallet: "0xeB56Cd93bBFe22bD410D638bF37bBee915cC3664" as Address,
-};
+} satisfies ModeConfig;
+
+/** The active mode's config (the name stays `testnet`, as every import has it). */
+export const testnet: ModeConfig = IS_TESTNET ? testnetConfig : mainnetConfig;
 
 export const chainList: ChainConfig[] = [testnet.chains.base, testnet.chains.unichain];
 
@@ -156,5 +134,8 @@ export const explorerAddress = (chainId: number, address: string) =>
     : `${chainById(chainId)?.explorer}/address/${address}`;
 
 /** Below this the Watcher has about six reactions of fuel left (≈ 0.05 lREACT each on Lasna): the footer and Status
- * say "fuel low" before it runs out and reactions stop for everyone. */
-export const WATCHER_LOW = 300_000_000_000_000_000n; // 0.3 lREACT
+ * say "fuel low" before it runs out and reactions stop for everyone. (The same on Mainnet: REACT, same gas price.) */
+export const WATCHER_LOW = 300_000_000_000_000_000n; // 0.3 lREACT / REACT
+
+/** viem's chain object for one of this mode's chains (clients, wallet clients) */
+export const viemChain = (id: number) => (id === unichainSepolia.id ? unichainSepolia : id === baseSepolia.id ? baseSepolia : id === unichain.id ? unichain : base);

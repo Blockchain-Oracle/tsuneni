@@ -88,7 +88,7 @@ type Sim = { reached: number } | { condition: ConditionId };
 
 async function dryRun(live: LivePosition, target: number, from: Address): Promise<Sim> {
   try {
-    const { result } = await clientFor(live.chain.id).simulateContract({ address: live.chain.priceMover, abi: moverAbi, functionName: "moveTo", args: [live.poolKey, target], account: from });
+    const { result } = await clientFor(live.chain.id).simulateContract({ address: live.chain.priceMover!, abi: moverAbi, functionName: "moveTo", args: [live.poolKey, target], account: from });
     return { reached: result };
   } catch (e) {
     const revert = e instanceof BaseError ? e.walk((x) => x instanceof ContractFunctionRevertedError) : null;
@@ -393,7 +393,7 @@ export function MovePriceDialog({
     setPhase({ at: "sending" });
     try {
       await onChain(live.chain.id);
-      const h = await writeContract(wagmiConfig, { address: live.chain.priceMover, abi: moverAbi, functionName: "moveTo", args: [live.poolKey, target.tick], chainId: live.chain.id });
+      const h = await writeContract(wagmiConfig, { address: live.chain.priceMover!, abi: moverAbi, functionName: "moveTo", args: [live.poolKey, target.tick], chainId: live.chain.id });
       setPhase({ at: "confirming", hash: h });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: live.chain.id });
       if (receipt.status !== "success") throw new Error("The swap reverted on-chain. The price didn't move.");

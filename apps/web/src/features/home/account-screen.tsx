@@ -46,7 +46,7 @@ import { type ActionRow, indexer, type RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
 import { describe, glyphOf, NEEDS_YOU, outcome, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
 import { cn } from "@/lib/utils";
-import { chainById, chainList, explorerAddress, testnet, poolOn } from "@/modes/testnet";
+import { chainById, chainList, explorerAddress, POOL_TAG, poolOn, testnet } from "@/modes/testnet";
 
 /** "Not seeing a position?": open any position by its id on either chain. */
 function Lookup() {
@@ -280,7 +280,7 @@ export function AccountScreen({ address }: { address: string }) {
               {figure(value)}
               <span className="ml-1 text-sm font-normal text-ink-3">USDC</span>
             </dd>
-            {unpriced > 0 && <dd className="text-[11px] text-ink-3">{unpriced} without a Testnet price</dd>}
+            {unpriced > 0 && <dd className="text-[11px] text-ink-3">{unpriced} without a {POOL_TAG} price</dd>}
           </div>
           <div>
             <dt className="label-micro">

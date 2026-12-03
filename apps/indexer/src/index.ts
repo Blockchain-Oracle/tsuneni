@@ -11,6 +11,7 @@ import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/eve
 import { blockTimeMs } from "./blocks";
 import {
   BASE,
+  MAINNET,
   CRON_EMITTER,
   SYSTEM_CONTRACT,
   deployments,
@@ -38,7 +39,8 @@ async function complete(context: Ctx, id: string) {
   if (!p || p.callbackTimeMs == null || p.originTimeMs == null || p.originKind === "cron") return;
   await context.db.update(proof, { id }).set({
     latencyMs: p.callbackTimeMs - p.originTimeMs,
-    precision: p.chainId === BASE && p.originChainId === BASE ? "ms" : "s",
+    // Base Sepolia stamps blocks in milliseconds (timestampMs); elsewhere whole seconds
+    precision: !MAINNET && p.chainId === BASE && p.originChainId === BASE ? "ms" : "s",
   });
 }
 

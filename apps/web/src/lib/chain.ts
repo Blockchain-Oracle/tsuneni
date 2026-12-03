@@ -4,8 +4,9 @@ import { PERMIT2, permit2Abi } from "@/lib/permit2";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { amountsForLiquidity, feesOwed } from "@tsuneni/shared";
 import { type Address, type Hex, createPublicClient, encodeAbiParameters, erc20Abi, http, keccak256, pad, parseAbi, toHex, zeroAddress } from "viem";
-import { baseSepolia, reactiveTestnet, unichainSepolia } from "viem/chains";
-import { type ChainConfig, chainById, testnet } from "@/modes/testnet";
+import { reactiveTestnet } from "viem/chains";
+import { reactiveMainnet } from "@tsuneni/shared";
+import { type ChainConfig, chainById, chainList, IS_TESTNET, testnet, viemChain } from "@/modes/testnet";
 
 export const positionManagerAbi = parseAbi([
   "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
@@ -25,13 +26,15 @@ export const stateViewAbi = parseAbi([
   "function getLiquidity(bytes32 poolId) view returns (uint128)",
 ]);
 
-const clients = {
-  [baseSepolia.id]: createPublicClient({ chain: baseSepolia, transport: http(testnet.chains.base.rpc), batch: { multicall: true } }),
-  [unichainSepolia.id]: createPublicClient({ chain: unichainSepolia, transport: http(testnet.chains.unichain.rpc), batch: { multicall: true } }),
-};
+// this mode's two chains (Testnet or Mainnet), by id
+const clients = Object.fromEntries(
+  chainList.map((c) => [c.id, createPublicClient({ chain: viemChain(c.id), transport: http(c.rpc), batch: { multicall: true } })]),
+) as Record<number, ReturnType<typeof createPublicClient>>;
 
-/** Lasna, for the Watcher's views. Its RPC has answered 403 after bursts: read on demand, never on a timer. */
-const lasna = createPublicClient({ chain: reactiveTestnet, transport: http(reactiveTestnet.rpcUrls.default.http[0]) });
+/** The Reactive chain, for the Watcher's views (Lasna on Testnet, Reactive mainnet on Mainnet). Its RPC has answered
+ *  403 after bursts: read on demand, never on a timer. */
+const reactiveChain = IS_TESTNET ? reactiveTestnet : reactiveMainnet;
+const lasna = createPublicClient({ chain: reactiveChain, transport: http(reactiveChain.rpcUrls.default.http[0]) });
 const watcherAbi = parseAbi(["function poolRules(uint256 chainId, bytes32 poolId) view returns (bytes32[])", "function MAX_RULES_PER_POOL() view returns (uint256)"]);
 
 /** How many rules the Watcher lists on a pool now, and its cap (`pool-rule-cap`). */

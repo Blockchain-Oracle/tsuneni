@@ -29,7 +29,7 @@ import type { RuleRow } from "@/lib/indexer";
 import { PERMIT2 } from "@/lib/permit2";
 import { frameFor, priceAt } from "@/lib/price";
 import { describe, glyphOf, nextTrigger, OUTCOME, reasonText, stateLabel, stateOf, stateTone, triggerTicks } from "@/lib/rules";
-import { type ChainConfig, poolOn, tokenOn } from "@/modes/testnet";
+import { type ChainConfig, POOL_TAG, poolOn, tokenOn } from "@/modes/testnet";
 import { type ChainToken, ordersFor, orderSide, pricePool, tokenHref, tokensOf, valueOf, weth } from "./tokens";
 import { WrapDialog } from "./wrap-dialog";
 
@@ -169,7 +169,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
             <div>
               <div className="num-display text-2xl font-medium">{wethPrice == null ? <Skeleton className="h-8 w-32" /> : `${fmtPrice(wethPrice)} USDC`}</div>
               <div className="text-xs text-ink-3">
-                WETH · Testnet pool price
+                WETH · {POOL_TAG} price
                 {chartPool && (
                   <>
                     {" · "}

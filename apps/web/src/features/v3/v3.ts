@@ -7,6 +7,7 @@ import { type Address, parseAbi, zeroAddress } from "viem";
 import { clientFor } from "@/lib/chain";
 import { type ChainConfig, tokenOn } from "@/modes/testnet";
 import book from "@tsuneni/shared/addresses/testnet.json";
+import mainBook from "@tsuneni/shared/addresses/mainnet.json";
 
 export const v3NpmAbi = parseAbi([
   "function balanceOf(address owner) view returns (uint256)",
@@ -22,6 +23,9 @@ const poolAbi = parseAbi(["function slot0() view returns (uint160 sqrtPriceX96, 
 const V3: Record<number, { npm: Address; factory: Address }> = {
   84532: { npm: book.baseSepolia.v3PositionManager as Address, factory: "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24" },
   1301: { npm: book.unichainSepolia.v3PositionManager as Address, factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984" },
+  // Mainnet (each NPM's factory(), checked 2026-12-03)
+  8453: { npm: mainBook.base.v3PositionManager as Address, factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD" },
+  130: { npm: mainBook.unichain.v3PositionManager as Address, factory: "0x1F98400000000000000000000000000000000003" },
 };
 
 export const v3On = (chainId: number) => V3[chainId];

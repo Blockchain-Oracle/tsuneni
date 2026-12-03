@@ -11,7 +11,8 @@ import { Seal } from "@/components/brand/seal";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { testnet, DOCS_URL } from "@/modes/testnet";
+import { DOCS_URL, IS_TESTNET, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
+import { mainnetLive } from "@/modes/mainnet";
 import { cn } from "@/lib/utils";
 import { useMounted } from "@/hooks/use-mounted";
 import { usePalette } from "@/features/palette/command-palette";
@@ -19,12 +20,25 @@ import { NotificationBell } from "@/features/notifications/bell";
 
 /** The Testnet strip: always on top in Testnet, in its reserved colour (modes.md). */
 export function TestnetStrip() {
+  // the mode stays in view: Testnet's test funds, or Mainnet's real money on unaudited contracts
   return (
     <div className="bg-testnet text-[#16140f] h-7 flex items-center justify-center gap-2 text-xs font-medium">
-      <span className="uppercase tracking-wide">Testnet</span>
+      <span className="uppercase tracking-wide">{MODE_NAME}</span>
       <span aria-hidden>·</span>
-      <span className="sm:hidden">test funds only</span>
-      <span className="hidden sm:inline">test funds only, nothing here is real money</span>
+      {IS_TESTNET ? (
+        <>
+          <span className="sm:hidden">test funds only</span>
+          <span className="hidden sm:inline">test funds only, nothing here is real money</span>
+        </>
+      ) : !mainnetLive ? (
+        // before the deploy: prices and positions read live, rules wait for the contracts
+        <span>not deployed yet: prices and positions are live, rules open with the contracts</span>
+      ) : (
+        <>
+          <span className="sm:hidden">real funds · unaudited</span>
+          <span className="hidden sm:inline">real funds on unaudited contracts: use small amounts</span>
+        </>
+      )}
     </div>
   );
 }
@@ -129,10 +143,22 @@ export function TopBar() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <PaletteTrigger />
-          <span className="hidden h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium sm:inline-flex" title="Mode: Testnet">
-            <span className="size-1.5 rounded-full bg-testnet" aria-hidden />
-            Testnet
-          </span>
+          {/* the mode pill: a link to the other mode's app once both are deployed */}
+          {OTHER_MODE_URL ? (
+            <a
+              href={OTHER_MODE_URL}
+              className="hidden h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium hover:bg-testnet/25 sm:inline-flex"
+              title={IS_TESTNET ? "Mode: Testnet · open the Mainnet beta" : "Mode: Mainnet beta · open Testnet"}
+            >
+              <span className="size-1.5 rounded-full bg-testnet" aria-hidden />
+              {MODE_NAME}
+            </a>
+          ) : (
+            <span className="hidden h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium sm:inline-flex" title={`Mode: ${MODE_NAME}`}>
+              <span className="size-1.5 rounded-full bg-testnet" aria-hidden />
+              {MODE_NAME}
+            </span>
+          )}
           <ThemeToggle />
           <HelpMenu />
           {address && <NotificationBell address={address} />}

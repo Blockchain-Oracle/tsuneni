@@ -22,8 +22,9 @@ import { glyphOf } from "@/lib/rules";
 import { actionTitle, backLine, swapLine } from "@/features/activity/activity-list";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { cn } from "@/lib/utils";
-import { chainById, chainList, DOCS_URL, explorerAddress, poolOn, testnet, WATCHER_LOW } from "@/modes/testnet";
+import { chainById, chainList, DOCS_URL, explorerAddress, IS_TESTNET, MODE_NAME, poolOn, testnet, WATCHER_LOW } from "@/modes/testnet";
 import book from "@tsuneni/shared/addresses/testnet.json";
+import mainBook from "@tsuneni/shared/addresses/mainnet.json";
 
 type Reserve = { chainId: number; eth: string; weth: string; usdc: string; operatorEth: string | null; wallets: number; openWallets: number; perDay: number; limitedBy: "eth" | "weth" | "usdc" };
 
@@ -42,7 +43,12 @@ function Card({ title, line, children }: { title: string; line?: React.ReactNode
 /** Each Executor's house float: the ETH beyond users' budgets that pays callbacks no user can be charged for. If it
  *  and a user's budget were both empty, the Executor would fall into debt at Reactive's proxy and stop. */
 const debtAbi = parseAbi(["function debt(address) view returns (uint256)"]);
-const PROXY: Record<number, Address> = { [book.baseSepolia.chainId ?? 84532]: book.baseSepolia.callbackProxy as Address, [book.unichainSepolia.chainId ?? 1301]: book.unichainSepolia.callbackProxy as Address };
+const PROXY: Record<number, Address> = {
+  [book.baseSepolia.chainId ?? 84532]: book.baseSepolia.callbackProxy as Address,
+  [book.unichainSepolia.chainId ?? 1301]: book.unichainSepolia.callbackProxy as Address,
+  [mainBook.base.chainId]: mainBook.base.callbackProxy as Address,
+  [mainBook.unichain.chainId]: mainBook.unichain.callbackProxy as Address,
+};
 
 /** What each Executor owes Reactive's callback proxy: any debt stops its callbacks. */
 function useExecutorDebts() {
@@ -319,7 +325,7 @@ function Latency() {
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-ink-3">Unichain and Lasna stamp whole seconds (≈). Each bar is half a second of loops; the last is 5 s or slower.</p>
+          <p className="mt-2 text-xs text-ink-3">Unichain and {IS_TESTNET ? "Lasna" : "Reactive"} stamp whole seconds (≈). Each bar is half a second of loops; the last is 5 s or slower.</p>
         </div>
       )}
     </Card>
@@ -388,7 +394,7 @@ function Contracts() {
   const rows: { chainId: number; name: string; address: string }[] = [
     ...chainList.flatMap((c) => [
       { chainId: c.id, name: "Executor", address: c.executor },
-      { chainId: c.id, name: "Price mover", address: c.priceMover },
+      ...(c.priceMover ? [{ chainId: c.id, name: "Price mover", address: c.priceMover }] : []),
       ...(c.funder ? [{ chainId: c.id, name: "Test-wallet funder", address: c.funder }] : []),
     ]),
     { chainId: testnet.reactive.id, name: "Watcher", address: testnet.reactive.watcher },
@@ -475,7 +481,7 @@ function MoverReserve() {
       queryKey: ["mover-reserve", c.id],
       queryFn: async () => {
         const client = clientFor(c.id);
-        const bal = (t: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [c.priceMover] }) as Promise<bigint>;
+        const bal = (t: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [c.priceMover!] }) as Promise<bigint>;
         return Promise.all(c.tokens.map(async (t) => ({ token: t, amount: await bal(t.address) })));
       },
       refetchInterval: 60_000,
@@ -505,8 +511,8 @@ function MoverReserve() {
                 ) : (
                   <Skeleton className="mt-2 h-10 w-full" />
                 )}
-                <a href={explorerAddress(c.id, c.priceMover)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-signal hover:underline">
-                  {shortHash(c.priceMover)}
+                <a href={explorerAddress(c.id, c.priceMover!)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-signal hover:underline">
+                  {shortHash(c.priceMover!)}
                 </a>
               </div>
             );
@@ -522,14 +528,15 @@ export function StatusScreen() {
     <div className="flex w-full max-w-[900px] flex-col gap-4">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Status</h1>
-        <p className="mt-1 text-sm text-ink-2">Everything that runs your rules on Testnet, as our indexer reads it from the chains.</p>
+        <p className="mt-1 text-sm text-ink-2">Everything that runs your rules on {MODE_NAME}, as our indexer reads it from the chains.</p>
       </div>
       <Watcher />
       <Watched />
       <Latency />
       <Recent />
-      <TryReserve />
-      <MoverReserve />
+      {/* Try's faucet and the price mover are Testnet tools */}
+      {IS_TESTNET && <TryReserve />}
+      {IS_TESTNET && <MoverReserve />}
       <section id="contracts" className="scroll-mt-24">
         <Contracts />
       </section>

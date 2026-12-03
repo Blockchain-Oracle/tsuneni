@@ -7,7 +7,7 @@ import { ArrowRightIcon, FlaskConicalIcon } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useWayIn } from "@/features/try/way-in";
-import { DOCS_URL, testnet } from "@/modes/testnet";
+import { DOCS_URL, IS_TESTNET, OTHER_MODE_URL, testnet } from "@/modes/testnet";
 
 /** A YouTube watch/share URL or a bare id → the id. */
 function youtubeId(v: string) {
@@ -64,9 +64,18 @@ export function DemoScreen() {
         ))}
       </ol>
       <div className="flex flex-wrap gap-3">
-        <Button onClick={() => wayIn.open()}>
-          <FlaskConicalIcon data-icon="inline-start" /> Try it now
-        </Button>
+        {/* the walk-through and these steps are Testnet's: on Mainnet, try them there */}
+        {IS_TESTNET ? (
+          <Button onClick={() => wayIn.open()}>
+            <FlaskConicalIcon data-icon="inline-start" /> Try it now
+          </Button>
+        ) : OTHER_MODE_URL ? (
+          <Button asChild>
+            <a href={`${OTHER_MODE_URL}/demo`}>
+              <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
+            </a>
+          </Button>
+        ) : null}
         <Button variant="outline" asChild>
           <Link href={`/account/${testnet.demoWallet}`}>
             Watch the demo wallet <ArrowRightIcon data-icon="inline-end" />

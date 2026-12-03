@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightIcon, ChevronRightIcon, FlaskConicalIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronRightIcon, FlaskConicalIcon, WalletIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,7 +19,7 @@ import { notchesFor } from "@/features/home/position-row";
 import { useWayIn } from "@/features/try/way-in";
 import { ago, price as fmtPrice } from "@/lib/format";
 import { glyphOf, shortLabel, stateOf } from "@/lib/rules";
-import { chainById, DOCS_URL, testnet } from "@/modes/testnet";
+import { chainById, DOCS_URL, IS_TESTNET, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
 
 /** No wallet yet: the demo wallet's rules running live, and the ways in. A connected wallet goes to its portfolio. */
 export function WaysIn() {
@@ -71,9 +71,15 @@ export function WaysIn() {
         <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-5xl">Your own rules for your Uniswap positions, run <span className="whitespace-nowrap">on-chain</span> in about a second.</h1>
         <p className="mt-4 max-w-[48ch] text-lg text-ink-2">Re-range, exit or trade at a price, even on another chain&apos;s price. Reactive acts on the swap itself: no bot, no backend, and the position stays in your wallet.</p>
         <div className="mt-8 flex flex-wrap items-center gap-3">
-          <Button size="lg" onClick={() => wayIn.open()}>
-            <FlaskConicalIcon data-icon="inline-start" /> Try it now
-          </Button>
+          {IS_TESTNET ? (
+            <Button size="lg" onClick={() => wayIn.open()}>
+              <FlaskConicalIcon data-icon="inline-start" /> Try it now
+            </Button>
+          ) : (
+            <Button size="lg" onClick={wayIn.connectOwn}>
+              <WalletIcon data-icon="inline-start" /> Connect your wallet
+            </Button>
+          )}
           <Button size="lg" variant="outline" asChild>
             <Link href={`/account/${testnet.demoWallet}`}>
               Watch it live <ArrowRightIcon data-icon="inline-end" />
@@ -81,10 +87,26 @@ export function WaysIn() {
           </Button>
         </div>
         <p className="mt-3 text-sm text-ink-3">
-          No wallet needed: Try makes a test wallet in this browser and funds it.{" "}
-          <button type="button" onClick={wayIn.connectOwn} className="text-signal underline-offset-2 hover:underline">
-            Connect your own
-          </button>
+          {IS_TESTNET ? (
+            <>
+              No wallet needed: Try makes a test wallet in this browser and funds it.{" "}
+              <button type="button" onClick={wayIn.connectOwn} className="text-signal underline-offset-2 hover:underline">
+                Connect your own
+              </button>
+            </>
+          ) : (
+            <>
+              Mainnet beta: your own wallet and real funds, on unaudited contracts, so use small amounts.
+              {OTHER_MODE_URL && (
+                <>
+                  {" "}
+                  <a href={OTHER_MODE_URL} className="text-signal underline-offset-2 hover:underline">
+                    Try it on Testnet first
+                  </a>
+                </>
+              )}
+            </>
+          )}
           {" · "}
           <Link href="/demo" className="text-signal underline-offset-2 hover:underline">
             Watch the demo
@@ -97,11 +119,11 @@ export function WaysIn() {
       </div>
 
       {/* the product, live: the demo wallet's watched position and its latest loops, each with its proof */}
-      <section aria-label="Live on Testnet" className="flex flex-col gap-3">
+      <section aria-label={`Live on ${MODE_NAME}`} className="flex flex-col gap-3">
         <div className="rounded-xl border bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="label-micro flex items-center gap-2">
-              <LiveDot /> Live on Testnet · demo wallet
+              <LiveDot /> Live on {MODE_NAME} · demo wallet
             </span>
             {watched && (
               <Link href={`/position/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
@@ -151,7 +173,7 @@ export function WaysIn() {
               <Link href={`/account/${testnet.demoWallet}`} className="text-signal hover:underline">
                 See the demo wallet
               </Link>{" "}
-              or press Try it now to watch your own.
+              {IS_TESTNET ? "or press Try it now to watch your own." : "or connect your wallet to add rules to yours."}
             </p>
           ) : (
             <Skeleton className="mt-4 h-40 w-full" />

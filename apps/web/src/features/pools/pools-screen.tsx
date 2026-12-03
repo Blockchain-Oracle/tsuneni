@@ -20,7 +20,7 @@ import { usePoolPrice } from "@/features/data/hooks";
 import { pct, price as fmtPrice, quoteValue } from "@/lib/format";
 import { indexer, type PoolStats, type PoolWindowKey } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
-import { type ChainConfig, type Pool, chainList } from "@/modes/testnet";
+import { type ChainConfig, chainList, MODE_NAME, type Pool, POOL_TAG } from "@/modes/testnet";
 import { knownPools, poolView, span, WINDOW_LABEL } from "./pool-stats";
 
 // one fixed template for the header and every row (each is its own grid): no `auto` column, or they drift apart
@@ -57,7 +57,7 @@ export function PoolsScreen() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Pools</h1>
-          <p className="mt-1 text-sm text-ink-2">Every pool Tsuneni watches on Testnet. Open a position in one and give it rules.</p>
+          <p className="mt-1 text-sm text-ink-2">Every pool Tsuneni watches on {MODE_NAME}. Open a position in one and give it rules.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
@@ -142,7 +142,7 @@ function PoolRow({ chain, pool, stats, loading, window, now }: { chain: ChainCon
             {v.frame.base.symbol}/{v.frame.quote.symbol} <span className="font-normal text-ink-3 num">{v.fee}</span>
           </span>
           <span className="block text-xs text-ink-3">
-            {chain.name} · Testnet pool
+            {chain.name} · {POOL_TAG}
           </span>
         </span>
       </Link>

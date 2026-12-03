@@ -10,7 +10,7 @@ import { Stopwatch } from "@/components/marks/stopwatch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { indexer } from "@/lib/indexer";
 import { latency, versusBot } from "@/lib/format";
-import { DOCS_URL } from "@/modes/testnet";
+import { DOCS_URL, testnet } from "@/modes/testnet";
 
 const STEPS = [
   {
@@ -65,13 +65,13 @@ export function LandingSections() {
           ))}
         </ol>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3">
-          <Image src="/logos/reactive-mark.svg" alt="" width={14} height={14} /> Reactive Network · Lasna
+          <Image src="/logos/reactive-mark.svg" alt="" width={14} height={14} /> {testnet.reactive.name}
           <span aria-hidden>·</span>
           <Image src="/logos/uniswap.svg" alt="" width={14} height={14} /> Uniswap v4
           <span aria-hidden>·</span>
-          <Image src="/logos/base.svg" alt="" width={14} height={14} /> Base Sepolia
+          <Image src="/logos/base.svg" alt="" width={14} height={14} /> {testnet.chains.base.name}
           <span aria-hidden>·</span>
-          <Image src="/logos/unichain.svg" alt="" width={14} height={14} /> Unichain Sepolia
+          <Image src="/logos/unichain.svg" alt="" width={14} height={14} /> {testnet.chains.unichain.name}
         </p>
       </section>
 

@@ -8,6 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMounted } from "@/hooks/use-mounted";
 import { PermissionsSection } from "./permissions-section";
 import { TestWalletSection } from "./test-wallet-section";
+import { IS_TESTNET, MODE_NAME, OTHER_MODE_URL } from "@/modes/testnet";
 
 function Appearance() {
   const { theme, setTheme } = useTheme();
@@ -42,10 +43,24 @@ function Mode() {
         <h2 id="mode" className="font-medium">
           Mode
         </h2>
-        <p className="mt-0.5 text-sm text-ink-2">Testnet: Base Sepolia, Unichain Sepolia and Reactive Lasna, with test funds. Mainnet opens with its beta.</p>
+        <p className="mt-0.5 text-sm text-ink-2">
+          {IS_TESTNET
+            ? "Testnet: Base Sepolia, Unichain Sepolia and Reactive Lasna, with test funds."
+            : "Mainnet beta: Base, Unichain and Reactive Network, with real funds. The contracts are unaudited: use small amounts."}
+          {OTHER_MODE_URL ? (
+            <>
+              {" "}
+              <a href={OTHER_MODE_URL} className="text-signal hover:underline">
+                {IS_TESTNET ? "Open the Mainnet beta" : "Open Testnet"}
+              </a>
+            </>
+          ) : IS_TESTNET ? (
+            " Mainnet opens with its beta."
+          ) : null}
+        </p>
       </div>
       <span className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium">
-        <span className="size-1.5 rounded-full bg-testnet" aria-hidden /> Testnet
+        <span className="size-1.5 rounded-full bg-testnet" aria-hidden /> {MODE_NAME}
       </span>
     </section>
   );
@@ -91,7 +106,7 @@ export function SettingsScreen() {
   return (
     <div className="flex w-full max-w-[900px] flex-col gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-      <TestWalletSection />
+      {IS_TESTNET && <TestWalletSection />}
       <PermissionsSection />
       <Appearance />
       <Mode />

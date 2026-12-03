@@ -18,7 +18,7 @@ import { useAccountIndex } from "@/features/data/hooks";
 import { useWayIn } from "@/features/try/way-in";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { asAddress } from "@/lib/address";
-import { chainById, chainList, DOCS_URL, poolOn, testnet } from "@/modes/testnet";
+import { chainById, chainList, DOCS_URL, IS_TESTNET, poolOn, testnet } from "@/modes/testnet";
 
 type Palette = { open: () => void };
 const PaletteContext = createContext<Palette>({ open: () => {} });
@@ -135,7 +135,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
                 wayIn.open();
               }}
             >
-              <FlaskConicalIcon /> Try it now, or connect a wallet
+              <FlaskConicalIcon /> {IS_TESTNET ? "Try it now, or connect a wallet" : "Connect a wallet"}
             </CommandItem>
           )}
           <CommandItem

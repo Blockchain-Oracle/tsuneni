@@ -2,12 +2,12 @@
 // whole seconds. Ponder's `event.block.timestamp` is seconds, so latencies read the raw block. Each block is fetched
 // once per process (and concurrent requests share one call).
 import { type Hex, createPublicClient, http, toHex } from "viem";
-import { BASE, LASNA, UNI } from "./deployments";
+import { BASE, LASNA, MAINNET, UNI } from "./deployments";
 
 const rpc: Record<number, string> = {
-  [BASE]: process.env.PONDER_RPC_URL_84532 ?? "https://base-sepolia-rpc.publicnode.com",
-  [UNI]: process.env.PONDER_RPC_URL_1301 ?? "https://sepolia.unichain.org",
-  [LASNA]: process.env.PONDER_RPC_URL_5318007 ?? "https://lasna-rpc.rnk.dev",
+  [BASE]: process.env[`PONDER_RPC_URL_${BASE}`] ?? (MAINNET ? "https://base-rpc.publicnode.com" : "https://base-sepolia-rpc.publicnode.com"),
+  [UNI]: process.env[`PONDER_RPC_URL_${UNI}`] ?? (MAINNET ? "https://unichain-rpc.publicnode.com" : "https://sepolia.unichain.org"),
+  [LASNA]: process.env[`PONDER_RPC_URL_${LASNA}`] ?? (MAINNET ? "https://mainnet-rpc.rnk.dev" : "https://lasna-rpc.rnk.dev"),
 };
 const clients = new Map<number, ReturnType<typeof createPublicClient>>();
 const cache = new Map<string, Promise<bigint | undefined>>();

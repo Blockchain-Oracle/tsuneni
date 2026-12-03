@@ -17,7 +17,7 @@ import { shortHash } from "@/lib/format";
 import { testWallet, testWalletAddress } from "@/lib/test-wallet";
 import { cn } from "@/lib/utils";
 import { ChainLogo, TokenLogo } from "@/components/marks/token-pair";
-import { chainList, testnet } from "@/modes/testnet";
+import { chainList, IS_TESTNET, testnet } from "@/modes/testnet";
 import { FundsChecklist } from "./funds-checklist";
 
 export type WayInRequest = {
@@ -153,10 +153,16 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
             <DialogHeader>
               <DialogTitle>Try it, or use your wallet</DialogTitle>
               <DialogDescription>
-                {request.action ? `To ${request.action}, use a wallet on Testnet.` : "Everything here runs on Testnet, with test funds."}
+                {IS_TESTNET
+                  ? request.action
+                    ? `To ${request.action}, use a wallet on Testnet.`
+                    : "Everything here runs on Testnet, with test funds."
+                  : `${request.action ? `To ${request.action}, connect your wallet. ` : ""}Mainnet beta: real funds, unaudited contracts, so use small amounts.`}
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-2.5">
+              {/* test wallets are Testnet only (try-mainnet): Mainnet is your own wallet */}
+              {IS_TESTNET && (
               <Choice
                 primary
                 icon={<FlaskConicalIcon className="size-4" />}
@@ -166,10 +172,11 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
                 onClick={tryIt}
                 busy={busy}
               />
-              <Choice icon={<WalletIcon className="size-4" />} title="Connect your wallet" body="MetaMask, Rabby, Coinbase Wallet or any browser wallet." onClick={onConnectOwn} />
+              )}
+              <Choice primary={!IS_TESTNET} icon={<WalletIcon className="size-4" />} title="Connect your wallet" body="MetaMask, Rabby, Coinbase Wallet or any browser wallet." onClick={onConnectOwn} />
             </div>
             {error && <p className="text-sm text-down">{error}</p>}
-            <p className="text-xs text-ink-3">Testnet only. Export its key from Settings to use it in another browser.</p>
+            {IS_TESTNET && <p className="text-xs text-ink-3">Testnet only. Export its key from Settings to use it in another browser.</p>}
           </>
         )}
       </DialogContent>

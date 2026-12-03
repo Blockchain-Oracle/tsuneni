@@ -1,4 +1,5 @@
-// Tsuneni's indexer (Testnet). Read-only: it never sends anything, so "no backend in the loop" stays true.
+// Tsuneni's indexer, one deployment per mode (PONDER_MODE: Testnet unless "mainnet"). Read-only: it never sends
+// anything, so "no backend in the loop" stays true.
 // RPCs: PublicNode HTTPS + WebSocket on Base
 // Sepolia; Unichain Sepolia's official RPC for history (PublicNode keeps too little) + PublicNode WebSocket for new
 // blocks; Lasna has no WebSocket and has blocked bursts, so it's polled slowly.
@@ -16,26 +17,37 @@ import {
   WatcherV2Abi,
   WatcherV3Abi,
 } from "./abis/events";
-import { BASE, LASNA, POOLS, UNI, deployments } from "./src/deployments";
+import { BASE, DEAD, LASNA, MAINNET, POOLS, UNI, deployments } from "./src/deployments";
+
+// the chains by name (Reactive forbids mixing the two worlds, so each mode is its own deployment)
+const B = MAINNET ? "base" : "baseSepolia";
+const U = MAINNET ? "unichain" : "unichainSepolia";
+const R = MAINNET ? "reactive" : "lasna";
+const rpc = (id: number, fallback: string) => process.env[`PONDER_RPC_URL_${id}`] ?? fallback;
+const ws = (id: number, fallback: string) => process.env[`PONDER_WS_URL_${id}`] ?? fallback;
+/** A contract name only Testnet deployed (earlier generations, the price movers, Try's funders): on Mainnet it points at
+ *  a dead address for one block, so it indexes nothing and costs no log requests. */
+const only = (address: unknown, startBlock: number | undefined) =>
+  MAINNET ? { address: DEAD, startBlock, endBlock: startBlock } : { address: address as `0x${string}` | `0x${string}`[], startBlock };
 
 export default createConfig({
   ordering: "multichain",
   chains: {
-    baseSepolia: {
+    [B]: {
       id: BASE,
-      rpc: process.env.PONDER_RPC_URL_84532 ?? "https://base-sepolia-rpc.publicnode.com",
-      ws: process.env.PONDER_WS_URL_84532 ?? "wss://base-sepolia-rpc.publicnode.com",
+      rpc: rpc(BASE, MAINNET ? "https://base-rpc.publicnode.com" : "https://base-sepolia-rpc.publicnode.com"),
+      ws: ws(BASE, MAINNET ? "wss://base-rpc.publicnode.com" : "wss://base-sepolia-rpc.publicnode.com"),
       ethGetLogsBlockRange: 10_000,
     },
-    unichainSepolia: {
+    [U]: {
       id: UNI,
-      rpc: process.env.PONDER_RPC_URL_1301 ?? "https://sepolia.unichain.org",
-      ws: process.env.PONDER_WS_URL_1301 ?? "wss://unichain-sepolia-rpc.publicnode.com",
+      rpc: rpc(UNI, MAINNET ? "https://unichain-rpc.publicnode.com" : "https://sepolia.unichain.org"),
+      ws: ws(UNI, MAINNET ? "wss://unichain-rpc.publicnode.com" : "wss://unichain-sepolia-rpc.publicnode.com"),
       ethGetLogsBlockRange: 1_000,
     },
-    lasna: {
+    [R]: {
       id: LASNA,
-      rpc: process.env.PONDER_RPC_URL_5318007 ?? "https://lasna-rpc.rnk.dev",
+      rpc: rpc(LASNA, MAINNET ? "https://mainnet-rpc.rnk.dev" : "https://lasna-rpc.rnk.dev"),
       pollingInterval: 5_000,
       ethGetLogsBlockRange: 5_000,
     },
@@ -45,65 +57,65 @@ export default createConfig({
       abi: ExecutorV1Abi,
       includeTransactionReceipts: true,
       chain: {
-        baseSepolia: { address: deployments.executors.v1[BASE], startBlock: deployments.start[BASE] },
-        unichainSepolia: { address: deployments.executors.v1[UNI], startBlock: deployments.start[UNI] },
+        [B]: only(deployments.executors.v1[BASE], deployments.start[BASE]),
+        [U]: only(deployments.executors.v1[UNI], deployments.start[UNI]),
       },
     },
     ExecutorV2: {
       abi: ExecutorV2Abi,
       includeTransactionReceipts: true,
       chain: {
-        baseSepolia: { address: deployments.executors.v2[BASE], startBlock: deployments.v2Start[BASE] },
-        unichainSepolia: { address: deployments.executors.v2[UNI], startBlock: deployments.v2Start[UNI] },
+        [B]: only(deployments.executors.v2[BASE], deployments.v2Start[BASE]),
+        [U]: only(deployments.executors.v2[UNI], deployments.v2Start[UNI]),
       },
     },
     ExecutorV3: {
       abi: ExecutorV3Abi,
       includeTransactionReceipts: true,
       chain: {
-        baseSepolia: { address: deployments.executors.v3[BASE], startBlock: deployments.v3Start[BASE] },
-        unichainSepolia: { address: deployments.executors.v3[UNI], startBlock: deployments.v3Start[UNI] },
+        [B]: only(deployments.executors.v3[BASE], deployments.v3Start[BASE]),
+        [U]: only(deployments.executors.v3[UNI], deployments.v3Start[UNI]),
       },
     },
     ExecutorV4: {
       abi: ExecutorV4Abi,
       includeTransactionReceipts: true,
       chain: {
-        baseSepolia: { address: deployments.executors.v4[BASE], startBlock: deployments.v4Start[BASE] },
-        unichainSepolia: { address: deployments.executors.v4[UNI], startBlock: deployments.v4Start[UNI] },
+        [B]: { address: deployments.executors.v4[BASE], startBlock: deployments.v4Start[BASE] },
+        [U]: { address: deployments.executors.v4[UNI], startBlock: deployments.v4Start[UNI] },
       },
     },
     PriceMover: {
       abi: PriceMoverAbi,
       chain: {
-        baseSepolia: { address: deployments.priceMovers[BASE], startBlock: deployments.v4Start[BASE] },
-        unichainSepolia: { address: deployments.priceMovers[UNI], startBlock: deployments.v4Start[UNI] },
+        [B]: only(deployments.priceMovers[BASE], deployments.v4Start[BASE]),
+        [U]: only(deployments.priceMovers[UNI], deployments.v4Start[UNI]),
       },
     },
     TestnetFunder: {
       abi: TestnetFunderAbi,
       chain: {
-        baseSepolia: { address: deployments.funders[BASE], startBlock: deployments.v4Start[BASE] },
-        unichainSepolia: { address: deployments.funders[UNI], startBlock: deployments.v4Start[UNI] },
+        [B]: only(deployments.funders[BASE], deployments.v4Start[BASE]),
+        [U]: only(deployments.funders[UNI], deployments.v4Start[UNI]),
       },
     },
     WatcherV1: {
       abi: WatcherV1Abi,
-      chain: { lasna: { address: deployments.watchers.v1, startBlock: deployments.start[LASNA] } },
+      chain: { [R]: only(deployments.watchers.v1, deployments.start[LASNA]) },
     },
     WatcherV2: {
       abi: WatcherV2Abi,
-      chain: { lasna: { address: deployments.watchers.v2, startBlock: deployments.v2Start[LASNA] } },
+      chain: { [R]: only(deployments.watchers.v2, deployments.v2Start[LASNA]) },
     },
     WatcherV3: {
       abi: WatcherV3Abi,
-      chain: { lasna: { address: deployments.watchers.v3, startBlock: deployments.v4Start[LASNA] } },
+      chain: { [R]: { address: deployments.watchers.v3, startBlock: deployments.v4Start[LASNA] } },
     },
     PoolManager: {
       abi: PoolManagerAbi,
       chain: {
-        baseSepolia: { address: deployments.poolManager[BASE], startBlock: deployments.start[BASE] },
-        unichainSepolia: { address: deployments.poolManager[UNI], startBlock: deployments.start[UNI] },
+        [B]: { address: deployments.poolManager[BASE], startBlock: deployments.start[BASE] },
+        [U]: { address: deployments.poolManager[UNI], startBlock: deployments.start[UNI] },
       },
       filter: [
         { event: "Swap", args: { id: POOLS } },
@@ -114,8 +126,8 @@ export default createConfig({
     PositionManager: {
       abi: PositionManagerAbi,
       chain: {
-        baseSepolia: { address: deployments.positionManager[BASE], startBlock: deployments.start[BASE] },
-        unichainSepolia: { address: deployments.positionManager[UNI], startBlock: deployments.start[UNI] },
+        [B]: { address: deployments.positionManager[BASE], startBlock: deployments.start[BASE] },
+        [U]: { address: deployments.positionManager[UNI], startBlock: deployments.start[UNI] },
       },
       filter: { event: "Transfer", args: { to: "0x0000000000000000000000000000000000000000" } },
     },

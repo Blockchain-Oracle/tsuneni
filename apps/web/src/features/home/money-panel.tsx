@@ -12,7 +12,7 @@ import { BudgetDialog } from "@/features/money/budget-dialog";
 import type { BudgetLine, WalletLine } from "@/lib/chain";
 import { amount as fmt, quoteValue, shortHash, units } from "@/lib/format";
 import type { MoveRow } from "@/lib/indexer";
-import { type ChainConfig, chainList, explorerAddress, tokenOn } from "@/modes/testnet";
+import { type ChainConfig, chainList, explorerAddress, POOL_TAG, tokenOn } from "@/modes/testnet";
 
 type Props = {
   mine: boolean;
@@ -134,7 +134,7 @@ export function MoneyPanel(p: Props) {
         <h2 id="money" className="text-base font-semibold">
           Where the money is
         </h2>
-        <p className="text-xs text-ink-3">USDC at the Testnet pool price</p>
+        <p className="text-xs text-ink-3">USDC at the {POOL_TAG} price</p>
       </header>
       <div className="divide-y px-5">
         <Line
