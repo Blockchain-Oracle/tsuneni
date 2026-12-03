@@ -46,6 +46,9 @@ export type Draft = {
   minFeesQuote: string;
   /** fees: a saved rule's minimum as the contract holds it (currency1), kept while the field above is untouched */
   minFeesKeep: bigint;
+  /** keep: also save a stop-loss with it (one transaction, two rules) */
+  alsoExit: boolean;
+  alsoExitAt: string;
 };
 
 /** A price trigger on another pool: its chain, id, and the frame and tick spacing its levels are read in. */
@@ -78,6 +81,8 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     endsDays: 0,
     minFeesQuote: "",
     minFeesKeep: 0n,
+    alsoExit: false,
+    alsoExitAt: p ? seedPrice(p * 0.9) : "",
   };
 }
 
@@ -243,8 +248,16 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
     case "trailing": {
       // "exits if the price falls X% from its best": in an inverted frame a falling price is a rising tick, so the
       // contract tracks the lowest tick and fires above it (trail < 0); otherwise the highest tick and below (trail > 0)
+      // on another pool, its best is tracked in that pool's ticks and frame
       const ticks = pctFallToTicks(Number(d.trailPct));
-      return { ...base, trigger: TRIGGER.TRAILING, action: ACTION.EXIT, trail: frame.inverted ? -ticks : ticks };
+      const tf = trigger?.frame ?? frame;
+      return {
+        ...base,
+        trigger: TRIGGER.TRAILING,
+        action: ACTION.EXIT,
+        trail: tf.inverted ? -ticks : ticks,
+        ...(trigger && { triggerChainId: BigInt(trigger.chainId), triggerPool: trigger.poolId }),
+      };
     }
     case "fees":
       return {
@@ -354,7 +367,7 @@ export function draftFrom(r: RuleRow, frame: PriceFrame, tf: PriceFrame = frame,
         break;
       }
     }
-    return { ...common, kind: "trailing", payout, trailPct };
+    return { ...common, kind: "trailing", payout, trailPct, watch };
   }
   // a falling tick is a falling price unless the frame is inverted
   const belowIsFall = !tf.inverted;

@@ -6,7 +6,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { ArrowRightIcon, ChevronDownIcon, CrosshairIcon, HandCoinsIcon, Loader2Icon, XCircleIcon, PlusCircleIcon, MinusCircleIcon, RefreshCcwIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, CrosshairIcon, HandCoinsIcon, Loader2Icon, XCircleIcon, PlusCircleIcon, MinusCircleIcon, MoveHorizontalIcon, RefreshCcwIcon } from "lucide-react";
 import { liquidityForAmounts } from "@tsuneni/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,12 +27,15 @@ import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { isTestWallet } from "@/features/try/way-in";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { amount, price as fmtPrice, quoteValue, shortHash, toNumber, units } from "@/lib/format";
-import { type PriceFrame, priceAt, rangeAt } from "@/lib/price";
+import { type PriceFrame, priceAt, rangeAt, tickAt } from "@/lib/price";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { parsePrice, seedPrice } from "@/features/position/add-rule/encode";
 import { ACTION, ACTION_GAS, OWNER_CALL_OVERHEAD } from "@/lib/rules";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { explorerTx } from "@/modes/testnet";
 
-export type ManageKind = "collect" | "compound" | "recenter" | "close";
+export type ManageKind = "collect" | "compound" | "recenter" | "range" | "close";
 
 const posmWriteAbi = parseAbi(["function modifyLiquidities(bytes unlockData, uint256 deadline) payable"]);
 const transferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 indexed id)"]);
@@ -88,8 +91,8 @@ type Phase =
 
 type Snap = { live: LivePosition; frame: PriceFrame };
 
-const titles: Record<ManageKind, string> = { collect: "Collect fees", compound: "Compound fees", recenter: "Re-centre the range", close: "Close the position" };
-const doneTitles: Record<ManageKind, string> = { collect: "Fees collected", compound: "Fees compounded", recenter: "Range re-centred", close: "Position closed" };
+const titles: Record<ManageKind, string> = { collect: "Collect fees", compound: "Compound fees", recenter: "Re-centre the range", range: "Move the range", close: "Close the position" };
+const doneTitles: Record<ManageKind, string> = { collect: "Fees collected", compound: "Fees compounded", recenter: "Range re-centred", range: "Range moved", close: "Position closed" };
 const SLIPPAGES = [50, 100, 200]; // bps; 0.5 % by default (the position flow)
 const FAR_DEADLINE = 0xffffffffffn; // only for estimating Collect's fee; the real call sets ten minutes
 
@@ -136,7 +139,26 @@ export function ManageDialog({
 
   const dec = [frame.dec0, frame.dec1];
   const sym = live.symbols;
-  const next = centred(live);
+  // Move the range: the range you type, snapped outward to the pool's spacing; Re-centre: the same width on the price
+  const [nowLow0, nowHigh0] = rangeAt(frame, live.tickLower, live.tickUpper);
+  const [lowStr, setLowStr] = useState(() => seedPrice(nowLow0));
+  const [highStr, setHighStr] = useState(() => seedPrice(nowHigh0));
+  const custom = (() => {
+    const a = parsePrice(lowStr);
+    const b = parsePrice(highStr);
+    if (!(a > 0) || !(b > 0)) return { error: "Enter both prices" } as const;
+    if (b <= a) return { error: "The high must be above the low" } as const;
+    const sp = live.poolKey.tickSpacing;
+    const [t1, t2] = [tickAt(frame, a), tickAt(frame, b)].sort((x, y) => x - y) as [number, number];
+    const lower = Math.floor(t1 / sp) * sp;
+    const upper = Math.ceil(t2 / sp) * sp;
+    if (upper - lower < sp) return { error: "That range is narrower than the pool allows" } as const;
+    return { lower, upper, already: lower === live.tickLower && upper === live.tickUpper } as const;
+  })();
+  const rangeError = kind === "range" && "error" in custom ? custom.error : null;
+  const next = kind === "range" && !("error" in custom) ? custom : kind === "range" ? { lower: live.tickLower, upper: live.tickUpper, already: true } : centred(live);
+  // Re-centre and Move range are one Executor call (moveRange), its rules carried to the new position
+  const moving = kind === "recenter" || kind === "range";
   const [low, high] = rangeAt(frame, next.lower, next.upper);
   const [nowLow, nowHigh] = rangeAt(frame, live.tickLower, live.tickUpper);
   const px = priceAt(frame, live.tick);
@@ -172,7 +194,7 @@ export function ManageDialog({
 
   const recenterCall = { address: live.chain.executor, abi: executorAbi, functionName: "moveRange", args: [live.tokenId, next.lower, next.upper, true, slip, live.tick, MAX_DRIFT], chainId: live.chain.id } as const;
   const closeCall = { address: live.chain.executor, abi: executorAbi, functionName: "closePosition", args: [live.tokenId, payoutCode, slip, live.tick, MAX_DRIFT], chainId: live.chain.id } as const;
-  const executorCall = kind === "recenter" ? recenterCall : closeCall;
+  const executorCall = moving ? recenterCall : closeCall;
   const collect = (to: Hex, deadline: bigint) =>
     ({
       address: live.chain.positionManager,
@@ -182,7 +204,7 @@ export function ManageDialog({
       chainId: live.chain.id,
     }) as const;
   const fee = useNetworkFee(
-    phase.at !== "idle" && phase.at !== "error" ? null : feesOnly ? (address && !noFees ? collect(address, FAR_DEADLINE) : null) : needsAllow || (kind === "recenter" && next.already) ? null : executorCall,
+    phase.at !== "idle" && phase.at !== "error" ? null : feesOnly ? (address && !noFees ? collect(address, FAR_DEADLINE) : null) : needsAllow || (moving && next.already) ? null : executorCall,
     address,
   );
 
@@ -206,7 +228,7 @@ export function ManageDialog({
           ? await writeContract(wagmiConfig, collect(address, BigInt(Math.floor(Date.now() / 1000) + 600)))
           : // the Executor catches some calls (the new position's subscription, a payout's swap): headroom, and never
             // less than an exit's gas for a one-token close
-            kind === "recenter"
+            moving
             ? await writeContract(wagmiConfig, { ...recenterCall, gas: await executorGas(recenterCall) })
             : await writeContract(wagmiConfig, { ...closeCall, gas: await executorGas(closeCall, payoutCode !== 0 ? ACTION_GAS[ACTION.EXIT]! + OWNER_CALL_OVERHEAD : 0n) });
       setPhase({ at: "confirming", hash });
@@ -229,7 +251,7 @@ export function ManageDialog({
   };
 
   const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
-  const action = kind === "collect" ? "Collect" : kind === "compound" ? "Compound" : kind === "recenter" ? "Re-centre" : "Close position";
+  const action = kind === "collect" ? "Collect" : kind === "compound" ? "Compound" : kind === "recenter" ? "Re-centre" : kind === "range" ? "Move the range" : "Close position";
   const done = phase.at === "done";
   const rulesLine = rulesAtOpen.length ? `${rulesAtOpen.length === 1 ? "Its rule" : `Its ${rulesAtOpen.length} rules`} (${rulesAtOpen.join(", ")})` : null;
   const one = rulesAtOpen.length === 1; // verb agreement: "its rule stops", "its 2 rules stop"
@@ -253,25 +275,29 @@ export function ManageDialog({
                   ? "The fees are back in the position, earning in the same range."
                   : kind === "recenter"
                   ? "A new position, the same width, centred on the price."
-                  : "Everything came out to your wallet, fees included."
+                  : kind === "range"
+                    ? "A new position in the range you set."
+                    : "Everything came out to your wallet, fees included."
               : kind === "collect"
                 ? "The fees it has earned go to your wallet. The position stays as it is."
                 : kind === "compound"
                   ? "The fees it has earned go back into the position, in the same range. What doesn't fit at today's price comes to your wallet."
                   : kind === "recenter"
                   ? "A new position the same width, centred on the price, with one swap."
-                  : "Everything comes out to your wallet, fees included."}
+                  : kind === "range"
+                    ? "A new position in the range you set, rebalanced with one swap. Its rules move with it."
+                    : "Everything comes out to your wallet, fees included."}
           </DialogDescription>
         </DialogHeader>
 
         {phase.at === "done" ? (
           <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
             <p className="font-medium text-up">
-              {kind === "collect" ? "In your wallet" : kind === "compound" ? `Added to #${live.tokenId}` : kind === "recenter" && phase.newId != null ? `Now #${phase.newId}` : "Paid out to your wallet"}
+              {kind === "collect" ? "In your wallet" : kind === "compound" ? `Added to #${live.tokenId}` : moving && phase.newId != null ? `Now #${phase.newId}` : "Paid out to your wallet"}
             </p>
             {(phase.back[0] > 0n || phase.back[1] > 0n) && (
               <ul className="flex flex-col gap-1">
-                {kind === "recenter" && <li className="text-xs text-ink-2">Back in your wallet: what the swap couldn&apos;t fit in the new range</li>}
+                {moving && <li className="text-xs text-ink-2">Back in your wallet: what the swap couldn&apos;t fit in the new range</li>}
                 {kind === "compound" && (
                   <li className="text-xs text-ink-2 num">
                     Added ≈ {units(live.fees0 > phase.back[0] ? live.fees0 - phase.back[0] : 0n, dec[0]!, 4)} {sym[0]} + {units(live.fees1 > phase.back[1] ? live.fees1 - phase.back[1] : 0n, dec[1]!, 4)} {sym[1]}. Back in your wallet: what didn&apos;t fit the range at today&apos;s price
@@ -320,10 +346,25 @@ export function ManageDialog({
                 ))}
               </ul>
             )}
-            {kind === "recenter" && (
+            {kind === "range" && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field data-invalid={!!rangeError}>
+                  <FieldLabel htmlFor="range-low">Low ({frame.quote.symbol})</FieldLabel>
+                  <Input id="range-low" inputMode="decimal" value={lowStr} onChange={(e) => setLowStr(e.target.value)} disabled={busy} className="num" />
+                </Field>
+                <Field data-invalid={!!rangeError}>
+                  <FieldLabel htmlFor="range-high">High ({frame.quote.symbol})</FieldLabel>
+                  <Input id="range-high" inputMode="decimal" value={highStr} onChange={(e) => setHighStr(e.target.value)} disabled={busy} className="num" />
+                </Field>
+                <p className={`col-span-2 text-xs ${rangeError ? "text-down" : "text-ink-3"}`}>
+                  {rangeError ?? `${frame.base.symbol} is ${fmtPrice(px)} now. The ends snap to the pool's spacing.`}
+                </p>
+              </div>
+            )}
+            {moving && !rangeError && (
               <div className="flex flex-col gap-4 rounded-lg border p-4">
                 {next.already ? (
-                  <p className="text-sm text-ink-2">Already centred on the price · nothing to move.</p>
+                  <p className="text-sm text-ink-2">{kind === "range" ? "That's the range it has now · nothing to move." : "Already centred on the price · nothing to move."}</p>
                 ) : (
                   <>
                     <WatchLine
@@ -397,7 +438,7 @@ export function ManageDialog({
               <dd className="num">
                 #{live.tokenId.toString()} · {live.chain.name}
               </dd>
-              {!(kind === "recenter" && next.already) && (
+              {!(moving && next.already) && (
                 <>
                   <dt className="text-ink-3">{feesOnly ? "Worth" : "Value"}</dt>
                   <dd className="num">
@@ -412,7 +453,7 @@ export function ManageDialog({
                   <dd>{kind === "close" ? `${rulesLine} ${one ? "stops" : "stop"}` : `${rulesLine} ${one ? "moves" : "move"} to the new position`}</dd>
                 </>
               )}
-              {(kind === "recenter" ? !next.already : kind === "close" && payout !== "both") && (
+              {(moving ? !next.already : kind === "close" && payout !== "both") && (
                 <>
                   <dt className="self-center text-ink-3">Slippage</dt>
                   <dd>
@@ -426,7 +467,7 @@ export function ManageDialog({
                   </dd>
                 </>
               )}
-              {!noFees && !(kind === "recenter" && next.already) && (
+              {!noFees && !(moving && next.already) && (
                 <>
                   <dt className="text-ink-3">Network fee</dt>
                   <dd className="num">
@@ -472,7 +513,7 @@ export function ManageDialog({
 
         <DialogFooter>
           {phase.at === "done" ? (
-            kind === "recenter" && phase.newId != null ? (
+            moving && phase.newId != null ? (
               <Button asChild>
                 <Link
                   href={`/position/${live.chain.key}/${phase.newId}`}
@@ -512,7 +553,7 @@ export function ManageDialog({
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Back
             </Button>
-            <Button onClick={run} disabled={busy || noFees || (kind === "recenter" && next.already)} variant={kind === "close" ? "destructive" : "default"}>
+            <Button onClick={run} disabled={busy || noFees || (moving && next.already) || !!rangeError} variant={kind === "close" ? "destructive" : "default"}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
               {phase.at === "allowing" ? "Allowing…" : phase.at === "signing" ? signing : phase.at === "confirming" ? "Confirming…" : phase.at === "error" ? "Try again" : needsAllow ? `Allow, then ${action.toLowerCase()}` : action}
             </Button>
@@ -549,6 +590,9 @@ export function PositionActions({ onPick, onLiquidity }: { onPick: (k: ManageKin
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onPick("recenter")}>
             <CrosshairIcon /> Re-centre the range
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onPick("range")}>
+            <MoveHorizontalIcon /> Move the range
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

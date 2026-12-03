@@ -139,7 +139,7 @@ export function AddRuleDialog({
     }
   }
   if (!open && editingFor) setEditingFor(null);
-  const watched = draft.kind === "exit" && draft.watch ? others.find((o) => o.value === draft.watch) : undefined;
+  const watched = (draft.kind === "exit" || draft.kind === "trailing") && draft.watch ? others.find((o) => o.value === draft.watch) : undefined;
   const watchedSlot = usePoolPrice(watched?.chain.id ?? chain.id, open ? watched?.pool.id : undefined);
   const watchedFrame = watched ? frameFor(watched.chain, watched.pool.key.currency0, watched.pool.key.currency1) : undefined;
   const watchedPrice = watched && watchedFrame && watchedSlot.data ? priceAt(watchedFrame, watchedSlot.data.tick) : null;
@@ -159,6 +159,17 @@ export function AddRuleDialog({
   // the levels as the contract will see them, snapped to the watched pool's spacing: one that lands on (or past) the
   // live tick fires at once, and "whichever first" needs two distinct ticks (check() reads only the typed prices)
   const encoded = typedProblems.length || (watched && !trigger) ? null : encode(draft, live, frame, trigger, 0, v.price);
+  // Keep in range with a stop-loss saved beside it (a create only): the exit's level as the pool can trigger on it
+  const alsoExitOn = !editing && !replaces && draft.kind === "keep" && draft.alsoExit;
+  const alsoExitDraft: Draft = { ...draft, kind: "exit", exitMode: "falls", fallsTo: draft.alsoExitAt, payout: "quote", waitS: 0, then: false };
+  const alsoExitFires = alsoExitOn && parsePrice(draft.alsoExitAt) > 0 ? priceAt(frame, tickCondition(frame, "falls", parsePrice(draft.alsoExitAt), live.poolKey.tickSpacing).tick) : null;
+  const alsoExitError = !alsoExitOn
+    ? null
+    : !(parsePrice(draft.alsoExitAt) > 0)
+      ? "Enter a price"
+      : v.price != null && alsoExitFires != null && alsoExitFires >= v.price
+        ? "That's at or above the price now: it would close the position at once"
+        : null;
   const liveTick = watched ? watchedSlot.data?.tick : live.tick;
   const snapProblems: { field: keyof Draft; text: string }[] = [];
   if (encoded && liveTick != null && draft.kind === "exit") {
@@ -252,6 +263,10 @@ export function AddRuleDialog({
         : draft.waitS > 0
           ? `Acts after its ${draft.waitS} s wait: the price is already outside the range.`
           : "Acts at once: the price is already outside the range.";
+      if (alsoExitOn && alsoExitFires != null && !alsoExitError) {
+        now += ` With it, a stop-loss closes the position at ${fmtPrice(alsoExitFires)} and pays out ${frame.quote.symbol}.`;
+        lines.push({ price: alsoExitFires, tone: "signal", title: "exit" });
+      }
     } else if (draft.kind === "exit") {
       // the levels the pool can actually trigger on (snapped to its tick spacing), as the read-back says them
       const at = (dir: "falls" | "rises", p: string) => priceAt(tf, tickCondition(tf, dir, parsePrice(p), ts).tick);
@@ -334,7 +349,9 @@ export function AddRuleDialog({
       // with a next step ends with that step's token allowance (90 days), so it never starts an order that can't fill
       if (replaceBroken) return;
       const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : thenOn ? thenUntil() : draft.endsDays ? nowS() + draft.endsDays * 86_400 : 0;
+      if (alsoExitError) return;
       const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl, v.price), nextIndex: thenOn ? 2 : 0 }];
+      if (alsoExitOn) inputs.push({ ...encode(alsoExitDraft, live, frame, null, ttl, v.price), nextIndex: 0 });
       let permits = emptyPermits;
       if (thenOn && tt) {
         setPhase({ at: "signing" });
@@ -403,6 +420,42 @@ export function AddRuleDialog({
 
   const busy = phase.at === "switching" || phase.at === "allowing" || phase.at === "approving" || phase.at === "signing" || phase.at === "saving";
   const saved = phase.at === "saved";
+
+  // a price trigger's pool picker: an exit or a trailing exit can watch any pool we index, on either chain
+  const watchField = (
+                <Field>
+      <FieldLabel>Watch the price on</FieldLabel>
+      <Select value={draft.watch || "this"} onValueChange={(x) => set("watch", x === "this" ? "" : x)} disabled={!!editing}>
+        <SelectTrigger className="w-full" aria-label="Watch the price on">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            <SelectItem value="this">This position&apos;s pool</SelectItem>
+          </SelectGroup>
+          {chainList.map((c) => (
+            <SelectGroup key={c.id}>
+              <SelectLabel>{c.name}</SelectLabel>
+              {others
+                .filter((o) => o.chain.id === c.id)
+                .map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    <NetworkLogo chain={o.chain} size={12} /> {o.pool.label}
+                  </SelectItem>
+                ))}
+            </SelectGroup>
+          ))}
+        </SelectContent>
+      </Select>
+      <FieldDescription className="num">
+        {watched
+          ? watchedPrice
+            ? `A price trigger: ${frame.base.symbol} is ${fmtPrice(watchedPrice)} ${frame.quote.symbol} on ${watched.chain.name}'s ${watched.pool.label} pool now${watched.chain.id !== chain.id ? `; it acts here, on ${chain.name}` : ""}.`
+            : "Reading that pool's price…"
+          : `${frame.base.symbol} is ${fmtPrice(v.price ?? 0)} ${frame.quote.symbol} here now.`}
+      </FieldDescription>
+    </Field>
+  );
 
   return (
     <Dialog
@@ -517,6 +570,32 @@ export function AddRuleDialog({
                   Send fees to my wallet instead of the new position
                   <Switch checked={draft.feesToWallet} onCheckedChange={(c) => set("feesToWallet", c)} />
                 </label>
+                {!editing && !replaces && (
+                  <Field data-invalid={!!alsoExitError || undefined}>
+                    <label className="flex items-center justify-between gap-3 text-sm">
+                      And close it if {frame.base.symbol} falls to a price
+                      <Switch checked={draft.alsoExit} onCheckedChange={(c) => set("alsoExit", c)} />
+                    </label>
+                    {draft.alsoExit && (
+                      <>
+                        <Input
+                          aria-label={`Close it if ${frame.base.symbol} falls to`}
+                          inputMode="decimal"
+                          value={draft.alsoExitAt}
+                          onChange={(e) => set("alsoExitAt", e.target.value)}
+                          className="num"
+                        />
+                        {alsoExitError ? (
+                          <FieldError>{alsoExitError}</FieldError>
+                        ) : (
+                          <FieldDescription className="num">
+                            A stop-loss saved with it, in the same transaction: closes the position at {fmtPrice(alsoExitFires!)} ({pct(((alsoExitFires! - v.price!) / v.price!) * 100, true)}) and pays out {frame.quote.symbol}. A stop-loss acts before a re-range on the same swap.
+                          </FieldDescription>
+                        )}
+                      </>
+                    )}
+                  </Field>
+                )}
               </>
             )}
             {draft.kind === "exit" && (
@@ -529,38 +608,7 @@ export function AddRuleDialog({
                     <ToggleGroupItem value="either" className="flex-1 text-xs">whichever first</ToggleGroupItem>
                   </ToggleGroup>
                 </Field>
-                <Field>
-                  <FieldLabel>Watch the price on</FieldLabel>
-                  <Select value={draft.watch || "this"} onValueChange={(x) => set("watch", x === "this" ? "" : x)} disabled={!!editing}>
-                    <SelectTrigger className="w-full" aria-label="Watch the price on">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value="this">This position&apos;s pool</SelectItem>
-                      </SelectGroup>
-                      {chainList.map((c) => (
-                        <SelectGroup key={c.id}>
-                          <SelectLabel>{c.name}</SelectLabel>
-                          {others
-                            .filter((o) => o.chain.id === c.id)
-                            .map((o) => (
-                              <SelectItem key={o.value} value={o.value}>
-                                <NetworkLogo chain={o.chain} size={12} /> {o.pool.label}
-                              </SelectItem>
-                            ))}
-                        </SelectGroup>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FieldDescription className="num">
-                    {watched
-                      ? watchedPrice
-                        ? `A price trigger: ${frame.base.symbol} is ${fmtPrice(watchedPrice)} ${frame.quote.symbol} on ${watched.chain.name}'s ${watched.pool.label} pool now${watched.chain.id !== chain.id ? `; it acts here, on ${chain.name}` : ""}.`
-                        : "Reading that pool's price…"
-                      : `${frame.base.symbol} is ${fmtPrice(v.price ?? 0)} ${frame.quote.symbol} here now.`}
-                  </FieldDescription>
-                </Field>
+                {watchField}
                 <div className="grid gap-4 sm:grid-cols-2">
                   {draft.exitMode !== "rises" && (
                     <Field data-invalid={!!err("fallsTo") || undefined}>
@@ -658,11 +706,20 @@ export function AddRuleDialog({
               </>
             )}
             {draft.kind === "trailing" && (
-              <Field data-invalid={!!err("trailPct") || undefined}>
-                <FieldLabel htmlFor="trail">Exit if {frame.base.symbol} falls this far from its best (%)</FieldLabel>
-                <Input id="trail" inputMode="decimal" value={draft.trailPct} onChange={(e) => set("trailPct", e.target.value)} className="num" aria-invalid={!!err("trailPct") || undefined} />
-                {err("trailPct") ? <FieldError>{err("trailPct")}</FieldError> : <FieldDescription className="num">From {fmtPrice(v.price ?? 0)} now: it would exit at {fmtPrice((v.price ?? 0) * (1 - Number(draft.trailPct) / 100))}, and the level rises with the price.</FieldDescription>}
-              </Field>
+              <>
+                {watchField}
+                <Field data-invalid={!!err("trailPct") || undefined}>
+                  <FieldLabel htmlFor="trail">Exit if {frame.base.symbol} falls this far from its best (%)</FieldLabel>
+                  <Input id="trail" inputMode="decimal" value={draft.trailPct} onChange={(e) => set("trailPct", e.target.value)} className="num" aria-invalid={!!err("trailPct") || undefined} />
+                  {err("trailPct") ? (
+                    <FieldError>{err("trailPct")}</FieldError>
+                  ) : (
+                    <FieldDescription className="num">
+                      From {fmtPrice(refPrice ?? 0)} now{watched ? ` on ${watched.chain.name}'s ${watched.pool.label} pool` : ""}: it would exit at {fmtPrice((refPrice ?? 0) * (1 - Number(draft.trailPct) / 100))}, and the level rises with the price.
+                    </FieldDescription>
+                  )}
+                </Field>
+              </>
             )}
             {draft.kind === "fees" && (
               <>
@@ -884,7 +941,7 @@ export function AddRuleDialog({
                 </Button>
               )}
               {step < 4 ? (
-                <Button onClick={() => setStep(step + 1)} disabled={step >= 2 && (problems.length > 0 || thenBlocked || replaceBroken)}>
+                <Button onClick={() => setStep(step + 1)} disabled={step >= 2 && (problems.length > 0 || thenBlocked || replaceBroken || !!alsoExitError)}>
                   Continue
                 </Button>
               ) : !address ? (
@@ -903,7 +960,7 @@ export function AddRuleDialog({
               ) : !isOwner ? (
                 <Button disabled>Only the owner can sign</Button>
               ) : (
-                <Button onClick={sign} disabled={busy || !input || replaceBroken || budgetUnknown}>
+                <Button onClick={sign} disabled={busy || !input || replaceBroken || budgetUnknown || !!alsoExitError}>
                   {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
                   {signLabel(phase, chainId !== chain.id, needsAllow, chain.name)}
                 </Button>
