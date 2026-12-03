@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRightIcon, CheckIcon, Loader2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { Hex } from "viem";
+import type { Abi, Hex } from "viem";
 import { useAccount } from "wagmi";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
@@ -19,7 +19,9 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { usePoolPrice } from "@/features/data/hooks";
-import { defaultDraft, encode, pctToTicks, seedPrice } from "@/features/position/add-rule/encode";
+import { useNetworkFee } from "@/features/data/use-network-fee";
+import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { defaultDraft, emptyPermits, encode, pctToTicks, seedPrice } from "@/features/position/add-rule/encode";
 import { type OpenStep, openWithRules } from "@/features/try/open-with-rules";
 import { isTestWallet } from "@/features/try/way-in";
 import { price as fmtPrice, shortHash, units } from "@/lib/format";
@@ -80,6 +82,19 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
   const exitAt = price != null ? price * 0.9 : null;
   const min0 = (p.amount0 * (10_000n - MIN_OUT_BPS)) / 10_000n;
   const min1 = (p.amount1 * (10_000n - MIN_OUT_BPS)) / 10_000n;
+  // the move's own fee, once the v3 NFT is approved (before that the estimate would revert)
+  const fee = useNetworkFee(
+    phase.at === "idle" && p.approved && range && tick != null
+      ? {
+          address: chain.executor,
+          abi: executorAbi as Abi,
+          functionName: "moveFromV3",
+          args: [p.tokenId, min0, min1, { key: pool.key, lower: range.lower, upper: range.upper, amount0: 0n, amount1: 0n, swap: true, slippageBps: SLIPPAGE_BPS, expectedTick: tick, maxDrift: pctToTicks(1) }, [], emptyPermits],
+          chainId: chain.id,
+        }
+      : null,
+    address,
+  );
 
   const run = async () => {
     if (!address || !range || tick == null || price == null) return;
@@ -145,6 +160,12 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
                 <span className="block text-xs text-ink-3">
                   range {fmtPrice(v3Low)}–{fmtPrice(v3High)} · {(p.fee / 10_000).toFixed(2)}% · at least 1% under these amounts, plus its fees
                 </span>
+              </dd>
+            </dl>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-ink-3">Network fee</dt>
+              <dd className="num">
+                {!p.approved ? "two transactions (approve the v3 position, then the move), from your wallet" : fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH, from your wallet` : fee.isError ? "estimated when you sign" : "…"}
               </dd>
             </dl>
             <Field>
