@@ -33,7 +33,7 @@ Built for the **Reactive Omni Buildathon** · track **Every Second Counts** ([ho
 | **Rules on-chain** | Keep in range · exit below, above, whichever first, or trailing · collect or compound fees · token orders · price triggers on another pool, even on the other chain · chained steps · Move to another pool or chain (through Across) · Rebalance a wallet's two tokens ([`Types.sol`](contracts/src/Types.sol#L14-L29)) |
 | **In the app today** | Try with nothing installed · open a position with rules in one step · Add rule (Keep in range, Exit, Trailing exit, Fees, an exit that watches another pool's price on either chain, and an exit's next step that trades the payout back) · Move (to another pool or the other chain) · New order (sell or buy a token at a price, whichever first, or trailing) · Pools (TVL, volume, fees and fee APR from our indexer) and Open a position with rules in any of them · the bell (what your rules did) and ⌘K · Move the price · Manage (collect, re-centre, close) · pause, resume, act now, delete · permissions, gas budgets and Leave cleanly · the proof sheet · Status |
 | **Where it runs** | Testnet: Reactive Lasna + Base Sepolia + Unichain Sepolia ([addresses](#contracts), all verified on Sourcify). Mainnet is not deployed |
-| **Custody** | None. Positions stay in your wallet (approve-for-all on the PositionManager); the Executor holds only your gas budget |
+| **Custody** | None. Positions stay in your wallet (approve-for-all on the PositionManager); the Executor holds your gas budget and any payout your wallet couldn't take (yours to claim), and a cross-chain Move's tokens pass through it within the action |
 | **Safety** | The callback re-checks owner, permission, rule version, price drift, the trigger, expiry, gas price, daily cap and budget, and never reverts on a rule check ([`Executor.sol`](contracts/src/Executor.sol#L383-L506)) |
 | **Speed** | Swap to callback: median **1.0 s**, p90 1.8 s over 22 loops on Base Sepolia; ≈ 2 s on Unichain Sepolia (whole-second blocks); a trigger on one chain acting on the other in 1.2–1.4 s ([measured](#latency)) |
 | **Proof** | Origin → Reactive → callback hashes for every rule type, below; 44 contract tests on a Base Sepolia fork, 19 of them through Reactive's metered test harness |
@@ -417,6 +417,10 @@ Without the Try settings below, Try says its faucet is down and offers public fa
 - **The app has its own helpers:** the Try funding route and the indexer. Neither takes part in a rule's loop: if both are down, rules still fire.
 - **A test wallet's key lives unencrypted in the browser** that made it. It's for Testnet funds only, and the app says so.
 - **The Watcher counts its ack timeout and backoff in Lasna blocks;** every timer on Base and Unichain uses timestamps.
+- **One swap triggers at most four callbacks.** If a single swap crosses more rules than that, the rest act on the pool's next swap; they aren't queued.
+- **The house float must stay funded.** A callback no user can pay for is paid from the Executor's float; if both the user's budget and the float were empty, the Executor would fall into debt at Reactive's proxy and its callbacks would stop until `coverDebt`. We fund the float and watch it.
+- **A top-up doesn't re-check rules already past their trigger:** a rule skipped for an empty budget acts on the pool's next swap after you top up.
+- **PnL is reconstructed from indexed liquidity changes,** each valued at its block's price: a re-centre inside one transaction, and fees collected outside a rule, make it approximate.
 
 ## Credits and licence
 
