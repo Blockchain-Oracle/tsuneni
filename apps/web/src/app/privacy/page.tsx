@@ -17,6 +17,14 @@ export default function Page() {
         Funding a test wallet records its address and a one-way hash of your IP address, for the day&apos;s limits (three top-ups a day per wallet, 25 new wallets a day per address). The hash can&apos;t be turned back into your IP. If a bot check is on, Cloudflare Turnstile sees your
         request under its own policy.
       </p>
+      <h2>Telegram alerts</h2>
+      <p>
+        If you link a wallet to @TsuneniBot (Settings → Telegram), it keeps your Telegram chat id and the addresses you follow, to send you what your rules did. A link code records the address it was made for and a one-way hash of your IP address (ten links an hour per address, each one-time), and expires after ten minutes. Send the bot <code>/forget</code> to delete everything it keeps about you. Telegram sees the messages under its own policy.
+      </p>
+      <h2>In your AI app</h2>
+      <p>
+        The connector (<code>/mcp</code>) has no accounts and stores nothing about the questions it answers: each call reads public chain and index data and returns. The AI app you use (Claude, ChatGPT, others) sends those calls from its own servers and keeps your conversation under its own policy. The card&apos;s Run it now presses the live loop from your browser, counted like a press on the landing page.
+      </p>
       <h2>Third parties</h2>
       <p>Your wallet talks to public RPC endpoints (PublicNode and the chains&apos; own) and, through the app, to block explorers&apos; public APIs. They see those requests under their own policies.</p>
     </article>

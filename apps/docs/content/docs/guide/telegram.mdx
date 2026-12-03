@@ -1,0 +1,34 @@
+---
+title: Telegram alerts
+description: "A message when a rule acts, skips or fails, with its three transactions: linked in one tap from Settings, managed in the chat."
+icon: Send
+---
+
+[@TsuneniBot](https://t.me/TsuneniBot) tells you when your rules do something, away from the app. It is a messenger, not a keeper: your rules run on-chain without it, and it can't act on your positions.
+
+## Link a wallet
+
+**Settings → Telegram → Get alerts in Telegram** makes a one-time link (it works for 10 minutes). Open it and press **Start**: the bot uses the link's code, the page sees that and says **On**. No signature is needed, because the bot only reads public data. Or send the bot `/watch 0x…` to follow any address.
+
+## What it sends
+
+For each action on a wallet it follows, sent once the callback has landed:
+
+- **acted**: what the rule did (re-ranged, closed, collected…), on which position (`#34617 → #34618` for a re-range), and the latency from the swap to the callback;
+- **skipped** or **failed**: why, in the app's words ("the price came back", "gas budget empty"), and that nothing moved.
+
+Each message has buttons for the swap, Reactive's reaction and the callback on their explorers, and **Open the proof in Tsuneni**. A message sent before Reactive's leg was indexed is edited in place once it is. Linking never floods a chat with history: only actions newer than the follow, and than ten minutes, are sent.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `/start` | Link (from the app's link), or see the wallets it follows |
+| `/positions` | Each followed wallet's open positions and their rules |
+| `/rules` | Your rules, what needs you first |
+| `/status` | The Watcher's fuel and the measured latency |
+| `/watch 0x…` · `/unwatch 0x…` | Follow or stop following an address (five at most) |
+| `/mute` · `/unmute` | Quiet for eight hours |
+| `/settings` · `/forget` | What it keeps, and delete all of it |
+
+It keeps your chat id and the addresses you follow, nothing else; `/forget` deletes both.

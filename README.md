@@ -32,6 +32,7 @@ Built for the **Reactive Omni Buildathon** · track **Every Second Counts** ([ho
 | **Who it's for** | Uniswap LPs who don't want to babysit a range, and traders who want an exit or an order at a price without a bot |
 | **Rules on-chain** | Keep in range · exit below, above, whichever first, or trailing · collect or compound fees · token orders · rebalance a wallet's two tokens · price triggers on another pool, even on the other chain · chained steps · Move to another pool or chain (through Across) · Rebalance a wallet's two tokens ([`Types.sol`](contracts/src/Types.sol#L14-L29)) |
 | **In the app today** | Try with nothing installed · open a position with rules in one step · Add rule (Keep in range, Exit, Trailing exit, Fees, an exit that watches another pool's price on either chain, and an exit's next step that trades the payout back) · Move (to another pool or the other chain) · New order (sell or buy a token at a price, whichever first, or trailing) · Pools (TVL, volume, fees and fee APR from our indexer) and Open a position with rules in any of them · the bell (what your rules did, and what needs you) and ⌘K · Move the price · Manage (add, remove part, collect, re-centre, close) and Collect all · every rule's Edit, Renew, Retry now, Duplicate, Add a next step, pause, resume, act now, delete · Move a Uniswap v3 position to v4 · token homes with Wrap / Unwrap · Keep it (a test wallet into your own) · permissions, Permit2 allowances, gas budgets and Leave cleanly · the proof sheet · Status · a tour, `/pitch` and `/demo` |
+| **Away from the app** | **In your AI app:** add `<app>/mcp` to Claude, ChatGPT, VS Code, Cursor or Goose (text in Claude Code, Codex, Gemini CLI) to see positions, rules and their proof as Tsuneni cards, draft a rule in a sentence (signed in your own wallet, in Tsuneni) and press the live loop ([`src/mcp`](apps/web/src/mcp)) · **Telegram:** [@TsuneniBot](https://t.me/TsuneniBot) sends each action, skip or failure with its three transactions ([`apps/bot`](apps/bot)) |
 | **Where it runs** | Testnet: Reactive Lasna + Base Sepolia + Unichain Sepolia ([addresses](#contracts), all verified on Sourcify). Mainnet is not deployed |
 | **Custody** | None. Positions stay in your wallet (approve-for-all on the PositionManager); the Executor holds your gas budget and any payout your wallet couldn't take (yours to claim), and a cross-chain Move's tokens pass through it within the action |
 | **Safety** | The callback re-checks owner, permission, rule version, price drift, the trigger, expiry, gas price, daily cap and budget, and never reverts on a rule check ([`Executor.sol`](contracts/src/Executor.sol#L383-L506)) |
@@ -195,6 +196,25 @@ Next.js 16, wagmi 2 + RainbowKit, TanStack Query, viem. Light and dark, phone an
 | `/settings` | The test wallet (address with QR, today's top-ups, **Send**, export, import, start over, **Keep it**); every Executor's permission (revoke), Permit2 allowances (revoke each, or all), one-position approvals (revoke), gas budget (≈ actions left, top up, withdraw) and payout held for you (claim), current and earlier; **Leave cleanly** (stop every rule, take every budget back, revoke every permission); theme | [`permissions-section.tsx`](apps/web/src/features/settings/permissions-section.tsx) · [`settings-screen.tsx`](apps/web/src/features/settings/settings-screen.tsx) |
 
 Every "can't" in the app comes from one table of conditions with its own wording and the fix it links to ([`conditions.ts`](apps/web/src/capabilities/conditions.ts)).
+
+</details>
+
+<details>
+<summary><b>In your AI app and on Telegram</b>: the same rules and proof, away from the app</summary>
+
+**The AI connector** is an MCP server inside the web app: `https://app.tsuneni.84.46.247.92.sslip.io/mcp` (streamable HTTP, stateless, no sign-in). The app's [`/ai`](https://app.tsuneni.84.46.247.92.sslip.io/ai) page adds it to Claude, ChatGPT, VS Code, Cursor, Goose, Claude Code, Codex or Gemini CLI.
+
+| Tool | Answers with | Where |
+|---|---|---|
+| `tsuneni_positions` | A wallet's open positions on both chains, in or out of range, value, and each rule in the app's words with its state and next trigger (the demo wallet, labelled, when no address is given) | [`data.ts`](apps/web/src/mcp/data.ts) |
+| `tsuneni_position` | One position's rules and latest actions, each with the swap, Reactive's reaction, the callback and the latency; a re-ranged id follows its lineage | [`data.ts`](apps/web/src/mcp/data.ts) |
+| `tsuneni_set_rule` | Keep in range (optionally with a stop-loss), Exit, Trailing exit or Fees, checked like Add rule, read back in words, with a link that opens Add rule filled in; with `owner`, the unsigned `setApprovalForAll` and `createRules` (simulated from the owner, gas = estimate + 250,000) | [`rule.ts`](apps/web/src/mcp/rule.ts) · [`seed.ts`](apps/web/src/features/position/add-rule/seed.ts) |
+| `tsuneni_live_loop` | The live loop's state and latest press; the card's **Run it now** presses it from the person's own browser | [`data.ts`](apps/web/src/mcp/data.ts) |
+| `tsuneni_why_omni` | Measured latency, the polling bot beside it, and the 30-day price replay | [`data.ts`](apps/web/src/mcp/data.ts) |
+
+Answers come as one MCP Apps card in Tsuneni's own theme (positions, a position with its proof, a rule to edit and sign, the live loop), with a **Testnet / Mainnet** switch that asks the other mode's connector ([`card.tsx`](apps/web/src/mcp/card/card.tsx) · [`forward.ts`](apps/web/src/mcp/forward.ts)). Text-only clients get the same facts as plain lines ([`text.ts`](apps/web/src/mcp/text.ts)). Nothing on the server signs or holds a key.
+
+**Telegram alerts** come from [@TsuneniBot](https://t.me/TsuneniBot), its own small service ([`apps/bot`](apps/bot), grammY): **Settings → Telegram** makes a one-time link, **Start** in Telegram follows that wallet, and each action, skip or failure arrives once its callback lands, with buttons for the three transactions and the proof, edited in place when Reactive's leg is indexed. `/positions`, `/rules`, `/status`, `/watch`, `/mute`, `/forget` ([`commands.ts`](apps/bot/src/commands.ts) · [`alerts.ts`](apps/bot/src/alerts.ts)). It reads only public data; rules run without it.
 
 </details>
 
@@ -392,6 +412,8 @@ contracts/                 Foundry · solc 0.8.30 · via-IR
   test/Engine.t.sol        44 fork tests; 19 through Reactive's metered harness
   script/                  Deploy (action chain, Watcher), SeedTry, MigrateDemo, Scenario (live loops), proof.py
 apps/web/                  Next.js 16 app: features/ per place (home, position, proof, status, settings, try), capabilities/ (conditions), lib/ (chain reads, wallet, indexer)
+  src/mcp/                 the AI connector: /mcp endpoint, tools, card (MCP Apps), the mode switch
+apps/bot/                  @TsuneniBot: Telegram alerts and commands (grammY, Postgres)
 apps/indexer/              Ponder 0.18.9: schema, handlers, the HTTP API
 apps/baseline/             the polling bot and the paired latency measurement
 apps/docs/                 the documentation site (Fumadocs, static export): docs.tsuneni…
@@ -441,6 +463,7 @@ Without the Try settings below, Try says its faucet is down and offers public fa
 - **The Watcher counts its ack timeout and backoff in Lasna blocks;** every timer on Base and Unichain uses timestamps.
 - **One swap triggers at most four callbacks.** If a single swap crosses more rules than that, the rest act on the pool's next swap; they aren't queued. That's why **Protect all** covers up to four positions per price.
 - **Add and Remove use both tokens.** Adding or taking out a part as one token would need a swap through Uniswap's router, which the app doesn't route; **Close** can pay out as one token.
+- **The AI connector drafts four rule types.** Keep in range, Exit, Trailing exit and Fees; token orders, Move and Rebalance are set up in the app. A rule is signed in Tsuneni with your own wallet (or by an agent from the unsigned steps); signing inside the chat card needs a WalletConnect project, not set up yet.
 - **The landing's live loop is pressed by our server**, from its own key, with a daily cap; the rule it sets off runs on-chain like any other.
 - **The house float must stay funded.** A callback no user can pay for is paid from the Executor's float; if both the user's budget and the float were empty, the Executor would fall into debt at Reactive's proxy and its callbacks would stop until `coverDebt`. We fund the float and watch it.
 - **A top-up doesn't re-check rules already past their trigger:** a rule skipped for an empty budget acts on the pool's next swap after you top up.

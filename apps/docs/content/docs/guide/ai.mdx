@@ -1,0 +1,58 @@
+---
+title: In your AI app
+description: "Add one address to Claude, ChatGPT, VS Code or Cursor: ask what your positions are doing, draft a rule in a sentence, and watch one fire, as Tsuneni cards in the chat."
+icon: Sparkles
+---
+
+Tsuneni is also an MCP server. Add its address to an AI app, and you can ask about your positions and rules in plain words; the answers come as Tsuneni cards drawn in the app's own look, or as text in apps that don't draw cards. The AI never signs anything: a rule it drafts opens in Tsuneni filled in, and your own wallet signs it there.
+
+## Add it
+
+The address is the app's own, with `/mcp`: on Testnet, `https://app.tsuneni.84.46.247.92.sslip.io/mcp`. The app's **Use in your AI app** page (help menu, footer or ⌘K) has it with a copy button and one-click links.
+
+| App | Shows | How |
+|---|---|---|
+| Claude (web, desktop) | Cards | A custom connector: the **Add to Claude** link on `/ai`, or Settings → Connectors → Add custom connector |
+| ChatGPT | Cards | Settings → Apps → Create, in developer mode (Business and Enterprise plans) |
+| VS Code (Copilot Chat) | Cards | One click from `/ai` |
+| Cursor | Cards | One click from `/ai` |
+| Goose | Cards | Extensions → Add → Remote (Streamable HTTP) |
+| Claude Code | Text | `claude mcp add --transport http tsuneni <address>` |
+| Codex | Text | `codex mcp add tsuneni --url <address>` |
+| Gemini CLI | Text | `gemini mcp add --transport http tsuneni <address>` |
+
+No sign-in and no key: every tool reads public chain and index data, or builds transactions for a wallet to sign.
+
+## What it can do
+
+| Tool | Ask | Answer |
+|---|---|---|
+| `tsuneni_positions` | "What are 0x…'s positions doing on Tsuneni?" | Every open position on both chains: in or out of range, value, and each rule in the app's words with its state and next trigger. Without an address it shows Tsuneni's demo wallet, and says so |
+| `tsuneni_position` | "Show me position 34622 on Base" | Price against the range, every rule, and the latest actions, each with the swap that triggered it, Reactive's reaction and the callback (explorer links) and the measured latency. A re-ranged id follows its lineage to the position it became |
+| `tsuneni_set_rule` | "Exit if WETH falls to 3,900" | The rule drafted and checked the way Add rule checks it (the price on the right side, levels snapped to the pool, no duplicate level), read back in words, with a link that opens Add rule filled in. With `owner`, the unsigned transactions for that wallet |
+| `tsuneni_live_loop` | "Show me a rule firing" | Testnet only: the live loop, with **Run it now** in the card |
+| `tsuneni_why_omni` | "Why does a stop-loss need Reactive Omni?" | The measured loop next to a polling bot, and what each second of waiting cost in 30 days of ETH's 1-second prices |
+
+The connector sets up **Keep in range** (with an optional stop-loss beside it), **Exit** (falls to, rises to, or whichever first), **Trailing exit** and **Fees** (collect or compound on a schedule, with a minimum). Token orders, Move and Rebalance are set up in the app.
+
+## The card
+
+One card, four views, in Tsuneni's theme and following the chat app's light or dark:
+
+- **Positions**: tap one to open it in the card.
+- **A position**: its rules and latest actions with the three transactions; **Set up a rule** drafts one right there.
+- **A rule**: what it will do, in words, with its prices editable in place and checked again on the server; **Review and sign in Tsuneni** opens Add rule filled in (`/position/base/34622?add=exit&falls=3900`).
+- **The live loop**: **Run it now** presses the loop from your own browser, so your network's daily presses count, not the chat app's servers. The swap, the reaction and the callback fill in as they land.
+
+A **Testnet / Mainnet** switch sits in the card's corner. Each mode is its own deployment (Reactive keeps mainnet and testnet chains apart), so the switch asks the other mode's connector through this one. Until the Mainnet beta is deployed, it says so and stays on Testnet.
+
+## Signing
+
+An agent with its own wallet passes `owner` to `tsuneni_set_rule` and gets the transactions to send, in order:
+
+1. **Allow Tsuneni on your positions** (once per wallet and chain): `setApprovalForAll` on the PositionManager. The save is built once this is confirmed, because it's checked against the contract.
+2. **Save the rule**: `createRules` on the Executor, simulated from the owner first, with a gas budget top-up when the budget covers fewer than three actions. Its gas limit is the estimate plus 250,000: the Executor subscribes to the position under try/catch, and a bare estimate would starve that call without anything failing. Keep the limit.
+
+<Callout title="Never in the chat">
+Tsuneni never asks for a seed phrase or a private key, in the card or anywhere else. People sign in their own wallet, in Tsuneni.
+</Callout>
