@@ -8,7 +8,7 @@ Ponder 0.18.9 indexes both Executors, the Watcher, the PriceMovers, the funders 
 
 | Route | Returns |
 |---|---|
-| `GET /latency` | Median, p90, min and max per chain pair from completed proofs, and the bot comparison |
+| `GET /latency` | Median, p90, min, max and the loops per half second (`buckets`, 0–5 s, the last bucket slower) per chain pair from completed proofs, and the bot comparison |
 | `GET /proof/:chainId/:requestId` | One action's three legs with explorer links |
 | `GET /account/:address` | An address's rules, mirrors, positions, recent actions with proofs, budgets and moves |
 | `GET /position/:chainId/:tokenId` | A position's lineage, rules, actions and cash flows |
