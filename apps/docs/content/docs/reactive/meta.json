@@ -3,5 +3,5 @@
   "description": "What Reactive Network does in Tsuneni",
   "icon": "Zap",
   "root": true,
-  "pages": ["index", "costs"]
+  "pages": ["index", "why-omni", "costs"]
 }

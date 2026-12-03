@@ -78,6 +78,13 @@ export const mirror = onchainTable("mirror", (t) => ({
   exitAttempts: t.integer(),
 }));
 
+/** The Watcher's flags on a rule from Lasna (seconds): kept apart so they survive arriving before the rule itself. */
+export const watcherFlag = onchainTable("watcher_flag", (t) => ({
+  id: t.text().primaryKey(), // rule.id
+  expiredAt: t.bigint(),
+  poolFullAt: t.bigint(),
+}));
+
 /** One Executor callback or owner-run action: what happened, what it cost, what came back. */
 export const action = onchainTable(
   "action",

@@ -4,7 +4,7 @@
 // Chains index independently ("multichain"), so either leg may come first; whichever completes the pair computes the
 // latency. Charges, payouts, swaps and lineage attach to their action by transaction hash.
 import { ponder } from "ponder:registry";
-import { action, budget, cashFlow, grant, ledger, mirror, move, pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait } from "ponder:schema";
+import { action, budget, cashFlow, grant, ledger, mirror, move, pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait, watcherFlag } from "ponder:schema";
 import { amountsForDelta } from "@tsuneni/shared";
 import { type Hex, decodeAbiParameters, decodeFunctionData, toFunctionSelector } from "viem";
 import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
@@ -91,7 +91,7 @@ async function onAck(
   const { requestId, ruleId, status, reason, tokenId } = event.args;
   const callbackTimeMs = await blockTimeMs(chainId, event.block.number);
   const kind =
-    executor === deployments.baselineExecutor ? "baseline" : requestId === 0n ? "owner-run" : "reactive";
+    deployments.baselineExecutors.includes(executor as Hex) ? "baseline" : requestId === 0n ? "owner-run" : "reactive";
   const rk = ruleKey(chainId, executor, ruleId);
   const r = await context.db.find(rule, { id: rk });
   const pk = kind === "reactive" ? proofKey(chainId, executor, requestId) : undefined;
@@ -339,6 +339,9 @@ async function onRuleSaved(
   const newVersion = !existing || existing.version !== v.version;
   const relisted = newVersion || existing.expiresAt !== BigInt(v.expiresAt);
   const seen = await context.db.find(mirror, { id });
+  // a flag the Watcher raised at or after this save belongs to it (Lasna was indexed first); an older one is cleared
+  const flag = relisted ? await context.db.find(watcherFlag, { id }) : null;
+  const since = (at: bigint | null | undefined) => at != null && at >= event.block.timestamp;
   const values = {
     owner: lower(owner), version: v.version, status: v.status, trigger: v.trigger, action: v.action, payout: v.payout,
     options: v.options, slippageBps: v.slippageBps, maxPerDay: v.maxPerDay, interval: v.interval,
@@ -351,7 +354,7 @@ async function onRuleSaved(
     wait: v.wait, maxGasPrice: v.maxGasPrice,
     seq, savedTx: event.transaction.hash, updatedAt: event.block.timestamp,
     mirroredVersion: seen?.version ?? null,
-    ...(relisted ? { expired: false, poolFull: false } : {}),
+    ...(relisted ? { expired: since(flag?.expiredAt), poolFull: since(flag?.poolFullAt) } : {}),
     // the Watcher's count for this version, if Lasna got here first; a new version not yet mirrored starts at 0
     ...(seen && seen.version === v.version ? { attempts: v.action === 2 ? (seen.exitAttempts ?? 0) : (seen.attempts ?? 0) } : newVersion ? { attempts: 0 } : {}),
     ...(v.status !== 6 ? { stopReason: null } : {}),
@@ -459,9 +462,18 @@ ponder.on("WatcherV3:WaitCleared", async ({ event, context }) => {
   await context.db.insert(ruleWait).values({ id, chainId, ruleId: event.args.ruleId, ...values }).onConflictDoUpdate(values);
 });
 
+// The Watcher's flags on a rule (expired, not listed) arrive from Lasna, maybe before the rule itself is indexed on its
+// own chain: kept with their time, and applied to the rule now if it's there, or by onRuleSaved when it arrives (a flag
+// raised at or after a save belongs to that save; an older one is cleared by it).
+async function flagRule(context: Ctx, id: string, set: { expiredAt?: bigint; poolFullAt?: bigint }) {
+  await context.db.insert(watcherFlag).values({ id, ...set }).onConflictDoUpdate(set);
+  if (await context.db.find(rule, { id }))
+    await context.db.update(rule, { id }).set(set.expiredAt != null ? { expired: true } : { poolFull: true });
+}
+
 ponder.on("WatcherV3:RuleExpired", async ({ event, context }) => {
   const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
-  if (id && (await context.db.find(rule, { id }))) await context.db.update(rule, { id }).set({ expired: true });
+  if (id) await flagRule(context, id, { expiredAt: event.block.timestamp });
 });
 
 // the Watcher's failure count, as it keeps it: a failed action or a request that timed out counts (a stop-loss's
@@ -493,7 +505,7 @@ ponder.on("WatcherV3:TimedOut", async ({ event, context }) => {
 
 ponder.on("WatcherV3:PoolNotListed", async ({ event, context }) => {
   const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
-  if (id && (await context.db.find(rule, { id }))) await context.db.update(rule, { id }).set({ poolFull: true });
+  if (id) await flagRule(context, id, { poolFullAt: event.block.timestamp });
 });
 
 // ---------------------------------------------------------------- Testnet: price moves and Try's grants

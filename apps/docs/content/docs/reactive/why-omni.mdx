@@ -1,0 +1,48 @@
+---
+title: Why it needs Omni
+description: "A stop-loss is a race against the price. Omni's one-second loop is what lets a rule finish it on-chain, without a bot."
+icon: Timer
+---
+
+Tsuneni's rules act on the swap that crosses their level. Between that swap and the action, the market keeps moving. How far it moves depends on how long the loop takes, so the loop's speed decides what a stop-loss sells at and whether a re-range still fits its drift bound.
+
+## What the loop takes
+
+Measured from the blocks on Base Sepolia (200 ms blocks), from the swap that crossed the level to the callback that acted, across Reactive Lasna and back:
+
+<Stats
+  items={[
+    { value: "1.0 s", label: "median, 23 loops on record" },
+    { value: "1.8 s", label: "p90, same loops" },
+    { value: "800 ms", label: "the landing's first live loop" },
+  ]}
+/>
+
+Every loop is on [Status](https://app.tsuneni.84.46.247.92.sslip.io/status) with its three transactions, and the method is on [Latency](/docs/how-it-works/latency). Reactive's earlier network made a block about every seven seconds (the organisers: "ideas that didn't fit in seven seconds should fit in one"); at Base's 200 ms blocks, seven seconds is some 35 blocks.
+
+## What a few seconds are worth, in real prices
+
+We replayed 30 days of real one-second ETH prices (Binance ETHUSDT, 3 November to 3 December 2026). Every time ETH fell through a round $5 level it had stayed above for the whole previous hour, we compared its price at that second with its price 1, 2, 7, 12, 30 and 60 seconds later: how much lower a stop-loss sells if it acts that much later.
+
+| Acting after | 1 s | 7 s | 12 s | 60 s |
+|---|---|---|---|---|
+| **When ETH was already falling fast** (165 crossings), 1 in 10 sold this much lower or worse | 9.6 bp | 31.1 bp | 31.8 bp | 51.8 bp |
+| Same, 1 in 100 | 60 bp | 138 bp | 207 bp | 216 bp |
+| **All 774 crossings**, 1 in 10 | 3.6 bp | 10.2 bp | 12.4 bp | 23.3 bp |
+| A re-range bound to 0.5 % drift refuses (both directions, 1,386 crossings) | 0.3 % | 1.2 % | 2.2 % | 6.5 % |
+
+One basis point of $10,000 is $1. So in a fast drop, one stop in ten sold $31 lower per $10,000 at seven seconds, against $10 at one second; one in a hundred, $138 against $60.
+
+On average the price came back about as often as it kept falling: the mean is close to zero at every delay. The cost of waiting is the tail, the moments a stop-loss exists for.
+
+<Callout title="What this measures">
+Spot prices from one-second closes, so a crossing is known to the second, not within it. It isn't a Uniswap pool's executable exit: no position, pool depth, fees or slippage are modelled. Script: `apps/baseline/src/replay.ts`; results: `packages/shared/latency/price-replay.json`.
+</Callout>
+
+## Without Reactive, it takes a bot
+
+A second-by-second loop without Reactive means a server that reads the pool every second (86,400 reads a day per pool), holds a key that can act on your position, and has to stay up. When it's down, nothing fires.
+
+A bot polling every second is about as fast as the Reactive loop: in our paired run of five swaps it was 1,000 ms at the median against Reactive's 1,200 ms, with a longer tail (2,200 ms against 1,800 ms at p90). Details on [Latency](/docs/how-it-works/latency).
+
+With Omni, the same second comes from the chain itself: one Watcher contract reacts to the swap and calls back the Executor, with no server, no key that can move your position, and nothing to keep running.

@@ -38,15 +38,15 @@ const testnetDeployments = {
     } as ByChain<Hex[]>,
     /** S06 generation 4 (wait time, gas ceiling, renew, leave) */
     v4: {
-      [BASE]: ["0x149f1d59df38d4e90abbfa7c3952233a0afb8258"],
+      [BASE]: ["0x149f1d59df38d4e90abbfa7c3952233a0afb8258", "0xcfb101c535a79c3f9a1e2a323bd076ba32bc4aaf"],
       [UNI]: ["0xa683b48fe94972467a5db215a77f1d7b49a8eff0"],
     } as ByChain<Hex[]>,
   },
   /** Testnet only: the price movers ("Move the price", the demo mover) and Try's funders, from generation 4. */
   priceMovers: { [BASE]: "0x9d69777eefb0156e2cc7fa989a3e22436a879777", [UNI]: "0x7f6f3b0fb8a0f49bc33d2064f185036d1b89fe36" } as ByChain<Hex>,
   funders: { [BASE]: "0x04c89888f628174fba6efa8cf8f95abc4998719e", [UNI]: "0x61ec4263de7a7bfed39b48f795f80322d3e205fa" } as ByChain<Hex>,
-  /** The bot baseline's Executor: its actions have no reactive leg. */
-  baselineExecutor: "0x9316d6a386d1773d3c141d27be76a153de155ee3" as Hex,
+  /** The bot baseline's Executors (generation 3, then 4 from 2026-12-03): their actions have no reactive leg. */
+  baselineExecutors: ["0x9316d6a386d1773d3c141d27be76a153de155ee3", "0xcfb101c535a79c3f9a1e2a323bd076ba32bc4aaf"] as Hex[],
   watchers: {
     v1: [
       "0xb31967a765b9675602187eaa5c60e1dfdd05840c",
@@ -146,7 +146,7 @@ const mainnetDeployments: typeof testnetDeployments = {
   },
   priceMovers: { [8453]: DEAD, [130]: DEAD },
   funders: { [8453]: DEAD, [130]: DEAD },
-  baselineExecutor: DEAD,
+  baselineExecutors: [] as Hex[],
   watchers: { v1: [DEAD], v2: [DEAD], v3: [lc(mb.reactive.watcher)] },
   positionManager: { [8453]: lc(mb.base.positionManager), [130]: lc(mb.unichain.positionManager) },
   poolManager: { [8453]: lc(mb.base.poolManager), [130]: lc(mb.unichain.poolManager) },

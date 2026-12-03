@@ -18,6 +18,17 @@ icon: Wallet
 
 At the top, in red: a rule that **no longer acts** — stopped on a position you still hold (its permission was revoked or the position changed hands), **stopped acting** after 3 failed attempts, **expired**, or **not watched** because its pool already has the most rules the Watcher checks per swap — and any position out of range with no rule watching it, each linking straight to it. Most come back with **Renew**. In amber: a small debt to the shared float from a skipped action your budget couldn't cover, with **Settle**.
 
+## Protect everything
+
+**Protect all** puts a stop-loss on your positions on both chains at once, all watching one pool's price. Pick the pool (any we index, on either chain), the level ETH falls to, and what each exit pays out (USDC by default); each chosen position gets an exit with that pool as its price trigger. A position on the other chain acts on it too: that's a [cross-chain trigger](/docs/guide/price-triggers).
+
+| | |
+|---|---|
+| **Which positions** | Every open one shown on Portfolio, except those that already have a stop-loss watching (a take-profit alone doesn't count). Up to four per price: the Watcher sends four callbacks per swap, exits first, so four is what the swap that crosses your level is sure to close. Protect more with a second price. |
+| **What it signs** | One transaction per chain, saving every exit there at once, with the gas budget topped up if it's short; before it, the one-time permission to act on that chain's positions if it's missing. |
+| **Checks before saving** | The pool's price and its room for more rules are read first, and the price again right before saving: a level ETH is already at or below would close everything at once, so it's refused. |
+| **After** | It counts the Watcher listing each exit, a few seconds later. If one isn't listed, the rule shows it under Rules, with **Resend**. |
+
 ## Getting around
 
 | | |
