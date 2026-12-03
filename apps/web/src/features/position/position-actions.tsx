@@ -35,6 +35,9 @@ import { ACTION, ACTION_GAS, OWNER_CALL_OVERHEAD } from "@/lib/rules";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { explorerTx } from "@/modes/testnet";
 
+/** A transaction deadline `s` seconds from now (read when the write is built, never during render). */
+const deadlineIn = (s: number) => BigInt(Math.floor(Date.now() / 1000) + s);
+
 export type ManageKind = "collect" | "compound" | "recenter" | "range" | "close";
 
 const posmWriteAbi = parseAbi(["function modifyLiquidities(bytes unlockData, uint256 deadline) payable"]);
@@ -225,7 +228,7 @@ export function ManageDialog({
       setPhase({ at: "signing" });
       const hash =
         feesOnly
-          ? await writeContract(wagmiConfig, collect(address, BigInt(Math.floor(Date.now() / 1000) + 600)))
+          ? await writeContract(wagmiConfig, collect(address, deadlineIn(600)))
           : // the Executor catches some calls (the new position's subscription, a payout's swap): headroom, and never
             // less than an exit's gas for a one-token close
             moving
@@ -264,7 +267,8 @@ export function ManageDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[480px]">
+      {/* no focus jump on open: the ring on the first button read as already chosen (keyboard users tab in as usual) */}
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[480px]" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{done ? doneTitles[kind] : titles[kind]}</DialogTitle>
           <DialogDescription>
@@ -551,7 +555,7 @@ export function ManageDialog({
           ) : (
             <>
             <Button variant="outline" onClick={onClose} disabled={busy}>
-              Back
+              Cancel
             </Button>
             <Button onClick={run} disabled={busy || noFees || (moving && next.already) || !!rangeError} variant={kind === "close" ? "destructive" : "default"}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
