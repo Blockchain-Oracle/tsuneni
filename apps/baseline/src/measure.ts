@@ -113,6 +113,12 @@ if (process.env.RESUME) {
   botIds = new Map(levels.map((l) => [l, b.get(l)!]));
   console.log(`resuming · tick ${t0} · ${levels.length} paired levels ${levels.join(", ")}`);
 } else {
+  // the bot pays its actions from the owner's budget on its own Executor: an empty one makes every bot action a skip
+  // (reason 5), so the comparison would have nothing on the bot's side
+  if (!NO_BOT) {
+    const botBudget = (await pub.readContract({ address: base.baselineExecutor, abi: executorAbi, functionName: "budget", args: [owner] })) as bigint;
+    if (botBudget < 20_000_000_000_000n) throw new Error(`the bot's budget on ${base.baselineExecutor} is ${botBudget} wei: topUp() it first (≈ 0.0002 ETH)`);
+  }
   levels = Array.from({ length: N }, (_, i) => t0 - STEP * (i + 1));
   console.log(`tick ${t0} · ${N} levels from ${levels[0]} to ${levels[N - 1]} · bot polls every ${POLL_MS} ms`);
   reactiveIds = await saveOrders(base.executor, levels);

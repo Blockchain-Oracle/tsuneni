@@ -23,6 +23,20 @@ icon: Timer
 | Base Sepolia swap → Unichain Sepolia action | 1 | ≈ 1.2 s | — |
 | Unichain Sepolia swap → Base Sepolia action | 1 | ≈ 1.4 s | — |
 
+## Every rule type, measured
+
+Each loop opens a fresh position on a bench pool with one rule (`openWithRules`), moves the price past its trigger with the price mover, and times the swap to the Executor's callback. The rows are in [`testnet-loops.json`](https://github.com/Blockchain-Oracle/tsuneni/blob/main/packages/shared/latency/testnet-loops.json); Unichain Sepolia stamps whole seconds.
+
+| Rule | Swap on → action on | Loops | Each, swap to callback | One of them |
+|---|---|---|---|---|
+| Stop-loss | Base Sepolia → Base Sepolia | 2 | 1.4 s, 1.6 s | [swap](https://base-sepolia.blockscout.com/tx/0x1860dc2d0ae79d32d077374871a28fe071ca1971dc0fab8543f841ba9433e63a) · [reaction](https://lasna.reactscan.net/tx/0xb8b88a8901592614283870cda9cc5b8daa651fba9ee7d3cdedb4815792351e7f) · [callback](https://base-sepolia.blockscout.com/tx/0xf2236d533923e81fc4e38d0ba37799db88172ade57a662f7e2fc19c68ea27267) |
+| Stop-loss | Unichain Sepolia → Unichain Sepolia | 3 | 2.0 s, 2.0 s, 2.0 s | [swap](https://unichain-sepolia.blockscout.com/tx/0xf0a129fc488b912df03ec62bca7c03a406500afa7c3374991b1af24e39e96797) · [reaction](https://lasna.reactscan.net/tx/0xb26c65271ce367e8724b8d3a7938c5773db756ad396f88002f02591b03fe5f27) · [callback](https://unichain-sepolia.blockscout.com/tx/0x04b955316189108606193c1e41c6a65f42b54bccfeb341eacfa537e68d0c6ba8) |
+| Take-profit | Base Sepolia → Base Sepolia | 3 | 1.2 s, 1.2 s, 1.4 s | [swap](https://base-sepolia.blockscout.com/tx/0xedfb9035ab6714525ceecda2e31084e8b4916eaf29520cd1aba178c906a7fed6) · [reaction](https://lasna.reactscan.net/tx/0x69d20cf13c5f541ef6951c15366bb5319ea4891f65f1846f142af0c11ab2b2a7) · [callback](https://base-sepolia.blockscout.com/tx/0x8d1e8f1828a5d0f25b9b677307101b46f98c7e986f21d3770f0833a7de562c36) |
+| Trailing exit | Base Sepolia → Base Sepolia | 2 | 1.6 s, 3.0 s | [swap](https://base-sepolia.blockscout.com/tx/0x60a8b4f161f9b9785c1e397b37f08d8b2b6f8872fdb83a0a746879d9dba0b16e) · [reaction](https://lasna.reactscan.net/tx/0x8ae4f3084ccbde3a6428b37dffc0187d210d600db1a035a022210483c419fe11) · [callback](https://base-sepolia.blockscout.com/tx/0xd2dbeb61da6924d159265b5c77f963082fa42101b7524192f443a2403887c3af) |
+| Token order (sell at a price) | Base Sepolia → Base Sepolia | 2 | 1.0 s, 1.2 s | [swap](https://base-sepolia.blockscout.com/tx/0xd6f57f9834877dcc915cf408053450041512d8b9c9abc6fe770d10af53356796) · [reaction](https://lasna.reactscan.net/tx/0x0ffd30f95ee551e46b31725c3ee7b8467ed2d3863bea45c53e42f4858c14fc77) · [callback](https://base-sepolia.blockscout.com/tx/0xee3b43ce9301d28262afd201b8ba52f45dc171fcfe219454c4db84d3db259988) |
+| Keep in range | Unichain Sepolia → Unichain Sepolia | 3 | 2.0 s, 3.0 s, 3.0 s | [swap](https://unichain-sepolia.blockscout.com/tx/0x3cd3251df372f97ff4cbf01c9909894f62be3b06e33709542554f6e58fb00955) · [reaction](https://lasna.reactscan.net/tx/0xee89e00abe6d135c6e290f6492e7ce9b8313739551b8457328f2dacf7901e25e) · [callback](https://unichain-sepolia.blockscout.com/tx/0x22b23ed02b2e6dea85be92d672ab211522abe48210ea9103fee643e223934bdf) |
+| Stop-loss watching the other chain | Base Sepolia → Unichain Sepolia | 2 | 1.6 s, 2.6 s | [swap](https://base-sepolia.blockscout.com/tx/0x15387d28d70cb16902b05a73fdebe9c33a340bc15196958118fc686826cf2a40) · [reaction](https://lasna.reactscan.net/tx/0xcb627eb160dd9a0ee094ba0e478ac8850094741c8b62eb8b8d34ff406397a390) · [callback](https://unichain-sepolia.blockscout.com/tx/0x2552fea5bd82c455a01b1ea5b246d76cdfafb1f7c1f1da33e530fddfbc71ec77) |
+
 ## Fire one yourself
 
 The landing's **Fire a live loop** moves a test pool's price on Base Sepolia; the Watcher on Lasna reacts to that swap and calls back the Executor, which re-ranges a position in the demo wallet (its Keep-in-range rule moves to the new position and waits for the next press). The card lights each transaction as it lands and shows the time between the swap's block and the callback's, as Base stamps them. The first press took 800 ms.
