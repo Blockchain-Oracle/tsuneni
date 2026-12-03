@@ -21,7 +21,7 @@ import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import { isTestWallet } from "@/features/try/way-in";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
-import { type BudgetLine, positionManagerAbi } from "@/lib/chain";
+import { type BudgetLine, type Kept, positionManagerAbi } from "@/lib/chain";
 import { shortHash, units } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { onChain, wagmiConfig } from "@/lib/wagmi";
@@ -49,11 +49,12 @@ function Permissions({ address }: { address: Address }) {
   const idx = useAccountIndex(address);
   const [revoking, setRevoking] = useState<BudgetLine | null>(null);
   const [withdrawing, setWithdrawing] = useState<BudgetLine | null>(null);
+  const [claiming, setClaiming] = useState<BudgetLine | null>(null);
   const [leaving, setLeaving] = useState(false);
   const lines = budgets.flatMap((q) => q.data ?? []);
   const loading = budgets.some((q) => q.isLoading);
-  const shown = lines.filter((l) => l.current || l.approved || l.balance > 0n || l.owed > 0n);
-  const anything = shown.some((l) => l.approved || l.balance > 0n || liveRulesOn(idx.data?.rules, l.executor) > 0);
+  const shown = lines.filter((l) => l.current || l.approved || l.balance > 0n || l.owed > 0n || l.kept.length > 0);
+  const anything = shown.some((l) => l.approved || l.balance > 0n || l.kept.length > 0 || liveRulesOn(idx.data?.rules, l.executor) > 0);
 
   return (
     <section aria-labelledby="permissions" className="flex flex-col gap-4 rounded-xl border bg-card p-5">
@@ -82,10 +83,26 @@ function Permissions({ address }: { address: Address }) {
                     <span className="whitespace-nowrap">
                       gas budget <span className="num">{units(l.balance, 18, 3)}</span> ETH
                     </span>
-                    {l.owed > 0n && <span className="text-down"> · owes {units(l.owed, 18, 3)} ETH</span>}
+                    {l.owed > 0n && (
+                      <span className="text-down" title="The shared float covered an action your budget couldn't; your next top-up repays it first">
+                        {" "}
+                        · you owe the shared float {units(l.owed, 18, 3)} ETH
+                      </span>
+                    )}
                   </span>
+                  {l.kept.length > 0 && (
+                    <span className="text-ink-2">
+                      Held for you: <span className="num">{l.kept.map((k) => `${units(k.amount, k.decimals, 4)} ${k.symbol}`).join(" · ")}</span>{" "}
+                      <span className="text-ink-3">(a payout your wallet couldn&apos;t take when it was sent)</span>
+                    </span>
+                  )}
                 </div>
                 <div className="flex gap-2">
+                  {l.kept.length > 0 && (
+                    <Button variant="outline" size="sm" onClick={() => setClaiming(l)}>
+                      Claim
+                    </Button>
+                  )}
                   {l.balance > 0n && (
                     <Button variant="outline" size="sm" onClick={() => setWithdrawing(l)}>
                       Withdraw
@@ -115,6 +132,7 @@ function Permissions({ address }: { address: Address }) {
         <BudgetDialog open onOpenChange={(o) => !o && setWithdrawing(null)} kind="withdraw" chain={withdrawing.chain} executor={withdrawing.executor} balance={withdrawing.balance} perAction={null} />
       )}
       {leaving && <LeaveDialog address={address} lines={shown} rules={idx.data?.rules} onClose={() => setLeaving(false)} />}
+      {claiming && <LeaveDialog only="claim" address={address} lines={[claiming]} rules={idx.data?.rules} onClose={() => setClaiming(null)} />}
     </section>
   );
 }
@@ -190,25 +208,38 @@ function RevokeDialog({ line, rules, onClose }: { line: BudgetLine; rules: numbe
 }
 
 /** A finished step's label: "Stop 2 rules and return…" → "Stopped 2 rules and returned…". */
-const pastTense = (label: string) => label.replace(/^Stop /, "Stopped ").replace(" and return ", " and returned ").replace(/^Return /, "Returned ").replace(/^Revoke /, "Revoked ");
+const pastTense = (label: string) =>
+  label.replace(/^Stop /, "Stopped ").replace(" and return ", " and returned ").replace(/^Return /, "Returned ").replace(/^Revoke /, "Revoked ").replace(/^Claim /, "Claimed ");
 
-type Step = { key: string; line: BudgetLine; kind: "leave" | "withdraw" | "revoke"; label: string; state: "todo" | "active" | "done" | "failed"; hash?: Hex };
+type Step = { key: string; line: BudgetLine; kind: "leave" | "withdraw" | "revoke" | "claim"; token?: Kept; label: string; state: "todo" | "active" | "done" | "failed"; hash?: Hex };
+
+/** A kept payout comes back with `claim(token, to)`; `leave` returns kept ETH itself on the current Executor. */
+const claimSteps = (l: BudgetLine, where: string, leaving: boolean): Step[] =>
+  l.kept
+    .filter((k) => !(leaving && l.current && k.address === "0x0000000000000000000000000000000000000000"))
+    .map((k) => ({ key: `claim-${l.executor}-${k.address}`, line: l, kind: "claim", token: k, label: `Claim ${units(k.amount, k.decimals, 4)} ${k.symbol} held for you on ${where}`, state: "todo" }));
 
 /** J9: on each Executor, stop the rules and take the budget back (`leave` on the current one, `withdraw` on an
  *  earlier one), then revoke each permission. Each finished step stays done; a failure says what's in place. */
-function LeaveDialog({ address, lines, rules, onClose }: { address: Address; lines: BudgetLine[]; rules: RuleRow[] | undefined; onClose: () => void }) {
+function LeaveDialog({ address, lines, rules, onClose, only }: { address: Address; lines: BudgetLine[]; rules: RuleRow[] | undefined; onClose: () => void; only?: "claim" }) {
   const qc = useQueryClient();
   const { connector } = useAccount();
-  const [steps, setSteps] = useState<Step[]>(() => [
-    ...lines.flatMap((l): Step[] => {
-      const n = liveRulesOn(rules, l.executor);
-      const where = `${l.chain.name}${l.current ? "" : " (earlier Executor)"}`;
-      if (l.current && (n > 0 || l.balance > 0n || l.owed > 0n)) return [{ key: `leave-${l.executor}`, line: l, kind: "leave", label: `${n ? `Stop ${n} rule${n === 1 ? "" : "s"} and return` : "Return"} ${units(l.balance, 18, 3)} ETH on ${where}`, state: "todo" }];
-      if (!l.current && l.balance > 0n) return [{ key: `withdraw-${l.executor}`, line: l, kind: "withdraw", label: `Return ${units(l.balance, 18, 3)} ETH on ${where}`, state: "todo" }];
-      return [];
-    }),
-    ...lines.filter((l) => l.approved).map((l): Step => ({ key: `revoke-${l.executor}`, line: l, kind: "revoke", label: `Revoke the permission on ${l.chain.name}${l.current ? "" : " (earlier Executor)"}`, state: "todo" })),
-  ]);
+  const [steps, setSteps] = useState<Step[]>(() =>
+    only === "claim"
+      ? lines.flatMap((l) => claimSteps(l, `${l.chain.name}${l.current ? "" : " (earlier Executor)"}`, false))
+      : [
+          ...lines.flatMap((l): Step[] => {
+            const n = liveRulesOn(rules, l.executor);
+            const where = `${l.chain.name}${l.current ? "" : " (earlier Executor)"}`;
+            const keptEth = l.kept.some((k) => k.address === "0x0000000000000000000000000000000000000000");
+            if (l.current && (n > 0 || l.balance > 0n || l.owed > 0n || keptEth))
+              return [{ key: `leave-${l.executor}`, line: l, kind: "leave", label: `${n ? `Stop ${n} rule${n === 1 ? "" : "s"} and return` : "Return"} ${units(l.balance, 18, 3)} ETH on ${where}`, state: "todo" }, ...claimSteps(l, where, true)];
+            if (!l.current && l.balance > 0n) return [{ key: `withdraw-${l.executor}`, line: l, kind: "withdraw", label: `Return ${units(l.balance, 18, 3)} ETH on ${where}`, state: "todo" }, ...claimSteps(l, where, false)];
+            return claimSteps(l, where, false);
+          }),
+          ...lines.filter((l) => l.approved).map((l): Step => ({ key: `revoke-${l.executor}`, line: l, kind: "revoke", label: `Revoke the permission on ${l.chain.name}${l.current ? "" : " (earlier Executor)"}`, state: "todo" })),
+        ],
+  );
   const [error, setError] = useState<string | null>(null);
   const running = steps.some((s) => s.state === "active");
   const finished = steps.length > 0 && steps.every((s) => s.state === "done");
@@ -228,7 +259,9 @@ function LeaveDialog({ address, lines, rules, onClose }: { address: Address; lin
             ? await writeContract(wagmiConfig, { address: l.executor, abi: executorAbi, functionName: "leave", args: [address], chainId: l.chain.id })
             : step.kind === "withdraw"
               ? await writeContract(wagmiConfig, { address: l.executor, abi: executorAbi, functionName: "withdraw", args: [l.balance, address], chainId: l.chain.id })
-              : await writeContract(wagmiConfig, { address: l.chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [l.executor, false], chainId: l.chain.id });
+              : step.kind === "claim"
+                ? await writeContract(wagmiConfig, { address: l.executor, abi: executorAbi, functionName: "claim", args: [step.token!.address, address], chainId: l.chain.id })
+                : await writeContract(wagmiConfig, { address: l.chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [l.executor, false], chainId: l.chain.id });
         const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: l.chain.id });
         if (receipt.status !== "success") throw new Error("The transaction reverted on-chain.");
         mark("done", hash);
@@ -246,11 +279,15 @@ function LeaveDialog({ address, lines, rules, onClose }: { address: Address; lin
     <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>{finished ? "You've left cleanly" : "Leave cleanly"}</DialogTitle>
+          <DialogTitle>{only === "claim" ? (finished ? "Claimed" : "Claim what's held for you") : finished ? "You've left cleanly" : "Leave cleanly"}</DialogTitle>
           <DialogDescription>
-            {finished
-              ? "No rules left, every budget back in your wallet, no permissions. Your positions and tokens stayed in your wallet throughout."
-              : "One transaction per step. Your positions and tokens stay in your wallet."}
+            {only === "claim"
+              ? finished
+                ? "It's in your wallet now."
+                : "One transaction per token, sent to this wallet."
+              : finished
+                ? "No rules left, every budget and held payout back in your wallet, no permissions. Your positions and tokens stayed in your wallet throughout."
+                : "One transaction per step. Your positions and tokens stay in your wallet."}
           </DialogDescription>
         </DialogHeader>
         <ol className="flex flex-col gap-2 text-sm">
@@ -289,9 +326,9 @@ function LeaveDialog({ address, lines, rules, onClose }: { address: Address; lin
           {finished ? (
             <Button onClick={onClose}>Done</Button>
           ) : (
-            <Button variant="destructive" onClick={run} disabled={running || steps.length === 0}>
+            <Button variant={only === "claim" ? "default" : "destructive"} onClick={run} disabled={running || steps.length === 0}>
               {running && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
-              {running ? (isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm each step in your wallet") : error ? "Try again" : `Leave · ${steps.length} step${steps.length === 1 ? "" : "s"}`}
+              {running ? (isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm each step in your wallet") : error ? "Try again" : `${only === "claim" ? "Claim" : "Leave"} · ${steps.length} step${steps.length === 1 ? "" : "s"}`}
             </Button>
           )}
         </DialogFooter>

@@ -235,6 +235,9 @@ export const reasonText: Record<number, string> = {
   26: "arrived short",
   27: "already opened",
   28: "couldn't open on arrival",
+  29: "network gas above your ceiling",
+  30: "price came back during the wait",
+  31: "you left before it arrived (paid to your wallet)",
 };
 
 /** An action's outcome. An owner call or an arrival with no acknowledgement still succeeded: a reverted transaction
