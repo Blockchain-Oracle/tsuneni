@@ -12,23 +12,59 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccountIndex } from "@/features/data/hooks";
 import { useNow } from "@/hooks/use-now";
-import { ago, latency } from "@/lib/format";
+import { ago, amount as fmtAmount, latency, toNumber } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
-import { glyphOf, OUTCOME, reasonText, ruleName } from "@/lib/rules";
-import { chainById } from "@/modes/testnet";
+import { ACTION, glyphOf, OUTCOME, reasonText, ruleName } from "@/lib/rules";
+import { frameFor } from "@/lib/price";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { chainById, poolOn } from "@/modes/testnet";
 
 const SHOWN = 8;
 
+/** The pool's price frame for an action's rule (base/quote and decimals), when we know the pool. */
+function frameOfRule(r: RuleRow | undefined) {
+  const chain = r ? chainById(r.chainId) : undefined;
+  const pool = chain && r?.actionPool ? poolOn(chain, r.actionPool) : undefined;
+  return chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+}
+
+const tokens = (raw: string | null, decimals: number) => (raw ? fmtAmount(toNumber(raw, decimals)) : "0");
+
+/**
+ * What happened, in rule.md's words with the amounts: "Sold 0.0005 WETH → 2.04 USDC", "Re-ranged #34602 → #34603",
+ * "Exited #34604 · 0.0011 WETH + 3.1 USDC back". Skips and failures say why.
+ */
 function line(a: ActionRow, r: RuleRow | undefined) {
   // an owner-run action with a rule is Act now; without one it's Manage (re-centre or close by hand)
   const name = r ? ruleName[glyphOf(r)] : a.kind === "owner-run" ? "Manage" : "A rule";
-  if (a.status === OUTCOME.DONE) {
-    const moved = a.newTokenId ? ` · now #${a.newTokenId}` : "";
-    // Act now: you ran it, not the trigger
-    return { tone: "text-up", text: `${name} acted${a.kind === "owner-run" && r ? " (Act now)" : ""}${moved}` };
+  const glyph = r ? glyphOf(r) : ("keep" as const);
+  if (a.status !== OUTCOME.DONE) {
+    const why = a.reason != null ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "";
+    return a.status === OUTCOME.SKIPPED ? { glyph, tone: "text-ink-2", text: `${name} skipped: ${why}` } : { glyph, tone: "text-down", text: `${name} failed: ${why}` };
   }
-  const why = a.reason != null ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "";
-  return a.status === OUTCOME.SKIPPED ? { tone: "text-ink-2", text: `${name} skipped: ${why}` } : { tone: "text-down", text: `${name} failed: ${why}` };
+  const f = frameOfRule(r);
+  const via = a.kind === "owner-run" && r ? " (Act now)" : "";
+  let text = `${name} acted${via}`;
+  if (f) {
+    // token0/token1 → base/quote (the stable token is token0 on both testnets)
+    const b0 = f.inverted ? "1" : "0";
+    const amt = (which: "0" | "1", raw: string | null) => tokens(raw, which === "0" ? f.dec0 : f.dec1);
+    const sym = (which: "0" | "1") => (which === b0 ? f.base.symbol : f.quote.symbol);
+    if (r?.action === ACTION.SWAP && a.swappedIn) {
+      const [inT, outT] = a.zeroForOne ? (["0", "1"] as const) : (["1", "0"] as const);
+      text = `${inT === b0 ? "Sold" : "Spent"} ${amt(inT, a.swappedIn)} ${sym(inT)} → ${amt(outT, a.swappedOut)} ${sym(outT)}${via}`;
+    } else if (r?.action === ACTION.RERANGE || a.newTokenId) {
+      text = `Re-ranged #${a.fromTokenId ?? a.tokenId} → #${a.newTokenId}${via}`;
+    } else if (r?.action === ACTION.EXIT) {
+      const back = [a.returned0 && a.returned0 !== "0" ? `${amt("0", a.returned0)} ${sym("0")}` : null, a.returned1 && a.returned1 !== "0" ? `${amt("1", a.returned1)} ${sym("1")}` : null].filter(Boolean);
+      text = `Exited #${a.tokenId}${back.length ? ` · ${back.join(" + ")} back` : ""}${via}`;
+    } else if (r?.action === ACTION.COLLECT) {
+      text = `Collected fees on #${a.tokenId}${via}`;
+    } else if (r?.action === ACTION.COMPOUND) {
+      text = `Compounded fees on #${a.tokenId}${via}`;
+    }
+  }
+  return { glyph, tone: "text-up", text };
 }
 
 export function NotificationBell({ address }: { address: string }) {
@@ -92,7 +128,8 @@ export function NotificationBell({ address }: { address: string }) {
                   <Link href={href} className="flex flex-col gap-0.5 px-4 py-2.5 hover:bg-muted/50">
                     <span className={`flex items-center gap-2 text-sm ${l.tone}`}>
                       {fresh && <span className="size-1.5 shrink-0 rounded-full bg-signal" aria-label="new" />}
-                      {l.text}
+                      <RuleGlyph kind={l.glyph} className="shrink-0" />
+                      <span className="min-w-0">{l.text}</span>
                     </span>
                     <span className="text-xs text-ink-3 num">
                       {chain.name} · {isOrder ? "order" : `#${a.tokenId}`}
