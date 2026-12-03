@@ -34,10 +34,10 @@ Orders appear under **Rules** on your Portfolio with Pause, Resume and Delete.
 | **Keep in USDC (%)** | The target share of the pair's value held in the quote token; the rest stays in the other |
 | **Act when off by more than (%)** | The drift band: inside it nothing trades, so small moves never cost a swap |
 | **Check at most every** | 1 h, 6 h or a day. It's checked on the pool's swaps and on Reactive's ~3 h cron, never more often than this |
-| **It may sell up to** | A Permit2 limit per token (it starts at what you hold): it can never sell more than this, or more than the wallet holds |
+| **It may sell up to** | A Permit2 limit per token (it starts at what you hold): it can never sell more than this, or more than the wallet holds. A token left at 0 can be bought but never sold back, so the split can then move only one way (the dialog says so) |
 | **Active for** | 7, 30 or 90 days (a test wallet's rule renews weekly while you visit) |
 
-Before you save, it shows today's split and what it would do now. Each check that's due is a callback paid from your gas budget, whether it trades or not.
+Before you save, it shows today's split and what it would do now. Each check that's due is a callback paid from your gas budget, whether it trades or not. When it ends or stops, set it up again from **Rebalance** (Renew is for rules on a position).
 
 <Proof
   title="Rebalance a wallet to 50/50, Base"
