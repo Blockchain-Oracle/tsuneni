@@ -17,8 +17,8 @@ icon: FlaskConical
 
 Funding comes from our TestnetFunder contract on each chain, sent in batches from a queue so visitors arriving together don't collide. Limits keep the reserve for everyone: three top-ups a day per chain per wallet, and 25 new wallets a day per IP. If the reserve runs low, the app says so and offers public faucets.
 
-<Shot src="/shots/wide/open-with-rules.webp" alt="Open a position with rules: a WETH/USDC 0.35% position ±5% around 4,251.7 USDC, with Keep in range and an exit, signed by the test wallet" caption="Open a position with rules: one transaction mints it to your wallet, saves its rules and tops up the gas budget." />
+<Shot src="/shots/wide/open-with-rules.webp" alt="Open a position with rules: a WETH/USDC 0.35% position ±5% around 4,251.7 USDC, with Keep in range and an exit, signed by the test wallet" caption="Open a position with rules: one transaction mints it to your wallet and saves its rules, topping up the gas budget if it's low (a first open also approves the tokens to Permit2)." />
 
 <Callout title="Testnet only">
-A test wallet's key lives unencrypted in the browser that made it. Export it from **Settings** to use it elsewhere; never send it real funds. Test rules expire seven days after your last visit, and a visit renews them.
+A test wallet's key lives unencrypted in the browser that made it. Export it from **Settings** to use it elsewhere; never send it real funds. A test wallet's rules expire seven days after they're saved, and each visit renews those with less than six days left.
 </Callout>

@@ -9,8 +9,9 @@ icon: Settings
 | Section | What you can do |
 |---|---|
 | **Test wallet** | Export its key, use one from another browser, or Start over (stops your rules, returns your budgets, then forgets the key) |
-| **Permissions and gas budgets** | For every Executor this wallet has used, current and earlier, on both chains: whether it may act on your positions (**Revoke**) and your gas budget there (**Withdraw**) |
-| **Leave cleanly** | One flow, one transaction per step: stop every rule and take each budget back, then revoke each permission. Finished steps stay done; a failure says what's already in place. |
+| **Mode** | Testnet, where the judged loop runs; Mainnet isn't deployed |
+| **Permissions and gas budgets** | For every Executor this wallet has used, current and earlier, on both chains: whether it may act on your positions (**Revoke**), your gas budget there (**Withdraw**), and any payout your wallet couldn't take when it was sent, held for you (**Claim**) |
+| **Leave cleanly** (in Permissions) | One flow, one transaction per step: stop every rule and take each budget back, claim what's held for you, then revoke each permission. Finished steps stay done; a failure says what's already in place. |
 | **Appearance** | System, light or dark |
 
-Your positions and tokens never leave your wallet, so leaving touches only what Tsuneni holds: rules, gas budgets and permissions.
+Your positions and tokens never leave your wallet, so leaving touches only what Tsuneni holds: rules, gas budgets, held payouts and permissions.

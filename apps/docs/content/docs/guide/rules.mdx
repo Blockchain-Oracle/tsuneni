@@ -1,6 +1,6 @@
 ---
 title: Rules on a position
-description: Keep it in range, exit at a price or trailing, collect or compound fees, each with its own limits.
+description: Keep it in range, exit at a price or trailing, collect or compound fees, and chain a next step onto an exit, each with its own limits.
 icon: ListChecks
 ---
 
@@ -9,16 +9,46 @@ icon: ListChecks
 | Rule | What it does | Settings |
 |---|---|---|
 | **Keep in range** | When the price leaves the range (past a buffer you choose), re-centres it with one swap, or opens just beside the price with no swap. Every rule on the old position moves to the new one. | Centred or beside the price · buffer % · fees to the wallet or kept in |
-| **Exit** | Closes the position into your wallet when the price falls to a level, rises to one, or whichever comes first. | Levels · pay out both tokens, all in one, or the other |
+| **Exit** | Closes the position into your wallet when the price falls to a level, rises to one, or whichever comes first. | Levels · pay out both tokens, all in one, or the other · a next step |
 | **Trailing exit** | Tracks the best price since you saved it and exits when the price turns back by your amount. | Trail % |
 | **Fees** | Collects the fees to your wallet, or adds them back in, on a schedule. | Every 10 min, 1 h, 6 h or 24 h |
 | **Move** | Moves the position to another pool at a price. [Its own page](/docs/guide/move). | Destination · level · Across fee cap |
 
-**Limits on every rule:** actions per day (default 6), slippage, and how far the price may drift between the Watcher seeing it and the Executor acting. Keep in range waits 60 s past an edge before acting, so a brief poke doesn't re-range you.
+**Limits:** slippage and how far the price may drift between the Watcher seeing it and the Executor acting, on every rule; actions per day (default 6) on the rules that act more than once (Keep in range, Fees, Rebalance). A **wait time** makes the price hold past the trigger before acting: Keep in range added with Add rule waits 60 s, so a brief poke doesn't re-range you; the one **Open a position with rules** sets acts at once, and you can set any rule's wait under Limits and safety. A **gas ceiling** skips an action while the network's gas price is above it.
+
+## Then, trade it back
+
+An Exit that pays out in one token can carry a **next step**: an order on the same pool that trades what the exit paid back into the other token at your price. Take profit at 4,420 USDC, then buy the WETH back if it falls to 4,199. Both are saved in one transaction; the next step reads **Next step** until the exit is done, then watches like any [order](/docs/guide/orders).
+
+<Shot src="/shots/wide/add-rule-then.webp" alt="Add rule, Exit settings: rises to a price, pay out all in USDC, and Then, trade it back switched on: buy WETH back when it falls to a lower price, trading up to about what the exit pays out" caption="Add rule → Exit → Then, trade it back." />
+
+It trades up to about what the exit pays out at its level, and never more than your wallet holds when it fires. It needs Permit2 for the token it sells: one approval per token, then a signature for its limit (no gas). Its price must sit past the exit's (below it to buy back, above it to sell again), or it would trade the moment the exit is done. Deleting the exit deletes a next step still waiting for it.
+
+<Proof
+  title="Chained · step 1: exit above · Base Sepolia"
+  result="Exited and burned #34552; step 2 went from waiting to active"
+  latency="1.8 s"
+  origin={{ chain: "base", hash: "0xdf34b5915aa1df4d8c0f3600bef32afbb1f605794fa906cde7ad7405e738ee4d" }}
+  reactive="0xbd7277a076842f34955b7a04ad7c2d4450c0c2fb17c676785ad391dfa8d98a65"
+  callback={{ chain: "base", hash: "0x7c80fc1746fe0e4a9216ae2c2edf97218cb4057af1b18e4b9f4e69c63aef7b7f" }}
+/>
+
+<Proof
+  title="Chained · step 2: buy WETH back below · Base Sepolia"
+  result="Sold 0.15 USDC for 0.000042 WETH; completed"
+  latency="1.6 s"
+  origin={{ chain: "base", hash: "0x061d62f917be043175060974ca953d2954c5687b2ad2f9b9c431ef4686094f03" }}
+  reactive="0xbd9d424af75dd59f54c00832b6043d4498969266f1fbe04d627b9fc00ce29291"
+  callback={{ chain: "base", hash: "0x89e883c3cb072bced79a945b13680aea0c3956e0767e97cf21bea6e81707e32e" }}
+/>
+
+<Callout>The pair above was saved with a script on an earlier generation of contracts; the app's next step builds the same batch, checked against the current Executor by simulation.</Callout>
+
+## Preview and sign
 
 The **Preview** step says what would happen now ("Nothing now · 4,251.7 is in range, 5.0% from the low") and where each level sits; **Sign** saves the rule. A saved rule reads **Mirroring** until the Watcher on Reactive has its copy, then **Watching**.
 
 <Phones>
-  <Phone src="/shots/phone/rules.webp" alt="The Rules tab on a phone: Keep in range and Exit, both watching" caption="Rules on a phone, each with its state." />
+  <Phone src="/shots/phone/rules.webp" alt="A position's Rules tab on a phone: Keep in range and two exits watching; the take-profit exit carries a next step, Then sells USDC for WETH if WETH falls to 4,247.1 USDC, starts when this one acts" caption="Rules on a phone, each with its state and any next step." />
   <Phone src="/shots/phone/landing.webp" alt="The app's home on a phone" caption="The home, with the demo wallet's live position." />
 </Phones>

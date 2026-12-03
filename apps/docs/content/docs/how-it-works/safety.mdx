@@ -15,12 +15,12 @@ icon: ShieldCheck
 | 5 | It hasn't expired (by timestamp) | Expired |
 | 6 | The network's gas price is under the rule's ceiling | Gas too high |
 | 7 | The owner's budget covers the worst-case fee | Budget empty |
-| 8 | The owner still holds the position, and it's still approved | Not owner · Not allowed |
+| 8 | The owner still holds the position, and it's still approved | Not owner · Not allowed · Position closed |
 | 9 | The price hasn't drifted from the Watcher's tick | Drift |
 | 10 | The trigger still holds (and the interval has passed) | Price returned · Not yet |
-| 11 | The daily cap isn't reached | Daily cap |
+| 11 | The daily cap isn't reached (rules that act more than once) | Daily cap |
 
-Then the action runs as one self-call inside `try`, with gas held back for the acknowledgement: done, or failed with its reason. There are 31 reasons in all, from "rule changed" to "the network's gas price was above the rule's ceiling", and each reaches the app's activity list and proof sheet.
+Then the action runs as one self-call inside `try`, with gas held back for the acknowledgement: done, or failed with its reason. There are 31 reasons in all, from "rule changed" to "the network's gas price was above the rule's ceiling"; each one the Executor acknowledges reaches the app's activity list and proof sheet in words (reason 30, "price came back during the wait", happens inside the Watcher, which clears the wait instead of calling back).
 
 **When a position is closed or sold elsewhere,** its rules stop at once: the Executor subscribes to each position on the PositionManager and hears `notifyBurn` and `notifyUnsubscribe`.
 

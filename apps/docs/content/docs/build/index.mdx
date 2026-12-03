@@ -8,7 +8,7 @@ icon: FolderTree
   items={[
     { value: "44", label: "contract tests, all passing, on a Base Sepolia fork" },
     { value: "≈ 4,000", label: "lines of Solidity" },
-    { value: "≈ 12,500", label: "lines of TypeScript in the app" },
+    { value: "≈ 14,700", label: "lines of TypeScript in the app (≈ 12,100 without the UI kit)" },
     { value: "2", label: "action chains, one Watcher" },
   ]}
 />
@@ -25,7 +25,7 @@ icon: FolderTree
       <File name="PositionLib.sol · v4 liquidity" />
     </Folder>
     <File name="src/testnet · PriceMover, TestnetFunder, DemoMover" />
-    <File name="test/Engine.t.sol · 44 fork tests through Reactive's metered harness" />
+    <File name="test/Engine.t.sol · 44 fork tests; 19 run the whole loop through Reactive's metered harness" />
     <File name="script · deploys, Try's pools, live loops, proof.py" />
   </Folder>
   <Folder name="apps">
@@ -42,4 +42,4 @@ icon: FolderTree
 
 **Read first:** `contracts/src/Watcher.sol` (`react`), `contracts/src/Executor.sol` (`execute`), `contracts/src/libraries/ActionBook.sol`, `contracts/test/Engine.t.sol`, `apps/web/src/features/position/position-screen.tsx`, `apps/web/src/features/proof/proof-sheet.tsx`.
 
-The tests run every rule type end to end through Reactive's metered harness: skips charged without debt, a rule edited mid-flight, a revoked permission, a short float that never spends another user's budget, wait times on cron, a v3 → v4 move, Try's funder, and a full pool under a reaction's gas.
+All 44 pass on a Base Sepolia fork. **19 run the whole loop through Reactive's metered harness** (`reactive-test-lib`, `FeeMode.Metered`): a swap, the Watcher's `react()`, the callback and `pay()`, for every rule type except Compound and Rebalance, plus skips charged without debt, wait times on cron and a chained pair. The rest call the Executor or the Watcher directly: Compound and Rebalance through the callback proxy, a rule edited mid-flight, a revoked permission, a short float that never spends another user's budget, a v3 → v4 move, Try's funder, and a full pool under a reaction's gas.

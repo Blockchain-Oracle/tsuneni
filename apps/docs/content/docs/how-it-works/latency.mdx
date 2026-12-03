@@ -21,6 +21,7 @@ icon: Timer
 | Unichain Sepolia swap → Unichain Sepolia action | 4 | ≈ 2 s | ≈ 3 s |
 | A rule saved past its trigger → action (Unichain) | 3 | ≈ 2 s | ≈ 2 s |
 | Base Sepolia swap → Unichain Sepolia action | 1 | ≈ 1.2 s | — |
+| Unichain Sepolia swap → Base Sepolia action | 1 | ≈ 1.4 s | — |
 
 ## Against a bot polling every second
 
@@ -31,6 +32,6 @@ The same five swaps each set off one Reactive order and one order on a bot's own
 | **Reactive** | 5 | 1,200 ms | 1,800 ms | 1,000–1,800 ms |
 | **Bot, 1 s polling** | 5 | 1,000 ms | 2,200 ms | 600–2,200 ms |
 
-The full loop passes through another chain and back, and it matches the most aggressive practical bot, with a tighter tail and no server to run, pay for or breach. A bot that polls faster spends more and still needs a server running.
+The full loop passes through another chain and back, and still lands within 200 ms of the most aggressive practical bot at the median, with a tighter tail (p90 1.8 s against 2.2 s) and no server to run, pay for or breach. A bot that polls faster spends more and still needs a server running.
 
 <Callout>The paired run is five swaps, on the previous generation of contracts; the 22-loop figures above are from every generation on record.</Callout>

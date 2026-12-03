@@ -16,8 +16,9 @@ Ponder 0.18.9 indexes both Executors, the Watcher, the PriceMovers, the funders 
 | `GET /flows/:chainId?ids=` | Cash flows per position across its lineage (for PnL) |
 | `GET /pool/:chainId/:poolId/prices` | A pool's price history |
 | `GET /watcher` | The Watcher's lREACT balance, debt and paused state, read from Lasna |
-| `GET /summary` | Counts of actions by outcome, moves, positions and rules |
+| `GET /summary` | Counts of actions by outcome, positions and rules, and the move rows themselves |
 | `GET /status` | Ponder's own: the latest block indexed on each chain |
+| `/sql/*` | Ponder's read-only SQL over HTTP (what `@ponder/client` uses) |
 
 ```bash
 curl https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency

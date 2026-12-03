@@ -12,13 +12,16 @@ import { DOCS, SITE } from "@/lib/site"
 const FEATURES = [
   { title: "Try it, nothing installed", text: "A test wallet in your browser, funded on both chains in seconds.", shot: "try", href: "/docs/guide/try" },
   { title: "Rules on a position", text: "Keep in range, exit at a price or trailing, collect or compound fees.", shot: "add-rule-types", href: "/docs/guide/rules" },
+  { title: "Then, trade it back", text: "Chain a next step onto an exit: take profit, then buy back lower.", shot: "add-rule-then", href: "/docs/guide/rules" },
   { title: "Price triggers", text: "An exit that watches another pool, even on the other chain.", shot: "add-rule-price-trigger", href: "/docs/guide/price-triggers" },
   { title: "Orders", text: "Sell or buy a token at a price; it stays in your wallet until it fills.", shot: "new-order", href: "/docs/guide/orders" },
   { title: "Move", text: "To another pool here, or across chains through Across.", shot: "move-rule", href: "/docs/guide/move" },
   { title: "Manage", text: "Collect, re-centre or close, with every number read back first.", shot: "manage-close", href: "/docs/guide/manage" },
   { title: "Move the price", text: "On Testnet, push a pool past your rule and watch it fire.", shot: "move-the-price", href: "/docs/guide" },
+  { title: "Portfolio", text: "Every position with its PnL and rules, and where your money is.", shot: "portfolio", href: "/docs/guide/portfolio" },
+  { title: "The proof", text: "Every action's swap, reaction and callback, each on its explorer.", shot: "proof", href: "/docs/guide/proof" },
   { title: "Status", text: "The Watcher's health, the speed against a bot, every contract.", shot: "status", href: "/docs/guide/status" },
-  { title: "Settings", text: "Permissions, gas budgets and leaving cleanly in one step.", shot: "settings", href: "/docs/guide/settings" },
+  { title: "Settings", text: "Permissions, gas budgets, held payouts and leaving cleanly in one flow.", shot: "settings", href: "/docs/guide/settings" },
 ] as const
 
 export default function Home() {
@@ -79,7 +82,7 @@ export default function Home() {
           { value: "1.0 s", label: "median, swap to action on Base (22 loops)" },
           { value: "0", label: "servers between your rule and your position" },
           { value: "2", label: "chains, one Watcher; triggers across them" },
-          { value: "44", label: "contract tests through Reactive's metered harness" },
+          { value: "44", label: "contract tests on a Base Sepolia fork, 19 through Reactive's metered harness" },
         ]}
       />
 

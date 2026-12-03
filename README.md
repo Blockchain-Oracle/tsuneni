@@ -31,12 +31,12 @@ Built for the **Reactive Omni Buildathon** · track **Every Second Counts** ([ho
 | **What it is** | A rule engine for Uniswap v4 positions and tokens: a Reactive contract (the Watcher) decides, an Executor on each chain acts, and a web app to set rules, watch them and check the proof |
 | **Who it's for** | Uniswap LPs who don't want to babysit a range, and traders who want an exit or an order at a price without a bot |
 | **Rules on-chain** | Keep in range · exit below, above, whichever first, or trailing · collect or compound fees · token orders · price triggers on another pool, even on the other chain · chained steps · Move to another pool or chain (through Across) · Rebalance a wallet's two tokens ([`Types.sol`](contracts/src/Types.sol#L14-L29)) |
-| **In the app today** | Try with nothing installed · open a position with rules in one step · Add rule (Keep in range, Exit, Trailing exit, Fees, and an exit that watches another pool's price on either chain) · New order (sell or buy a token at a price) · Move the price · Manage (collect, re-centre, close) · pause, resume, act now, delete · permissions, gas budgets and Leave cleanly · the proof sheet · Status |
+| **In the app today** | Try with nothing installed · open a position with rules in one step · Add rule (Keep in range, Exit, Trailing exit, Fees, an exit that watches another pool's price on either chain, and an exit's next step that trades the payout back) · Move (to another pool or the other chain) · New order (sell or buy a token at a price) · Move the price · Manage (collect, re-centre, close) · pause, resume, act now, delete · permissions, gas budgets and Leave cleanly · the proof sheet · Status |
 | **Where it runs** | Testnet: Reactive Lasna + Base Sepolia + Unichain Sepolia ([addresses](#contracts), all verified on Sourcify). Mainnet is not deployed |
 | **Custody** | None. Positions stay in your wallet (approve-for-all on the PositionManager); the Executor holds only your gas budget |
 | **Safety** | The callback re-checks owner, permission, rule version, price drift, the trigger, expiry, gas price, daily cap and budget, and never reverts on a rule check ([`Executor.sol`](contracts/src/Executor.sol#L383-L506)) |
 | **Speed** | Swap to callback: median **1.0 s**, p90 1.8 s over 22 loops on Base Sepolia; ≈ 2 s on Unichain Sepolia (whole-second blocks); a trigger on one chain acting on the other in 1.2–1.4 s ([measured](#latency)) |
-| **Proof** | Origin → Reactive → callback hashes for every rule type, below; 44 contract tests on a Base Sepolia fork through Reactive's metered test harness |
+| **Proof** | Origin → Reactive → callback hashes for every rule type, below; 44 contract tests on a Base Sepolia fork, 19 of them through Reactive's metered test harness |
 | **Size** | ≈ 4,000 lines of Solidity, ≈ 12,500 of TypeScript in the app, 1,600 in the indexer; first commit 1 Dec 2026 |
 | **Try it** | [app.tsuneni…/](https://app.tsuneni.84.46.247.92.sslip.io) → **Try it now** · [the docs](https://docs.tsuneni.84.46.247.92.sslip.io) |
 
@@ -123,7 +123,7 @@ One rule firing, from the swap to the callback:
 | **Reactive Network (Omni)** · Lasna | The Watcher is a reactive contract: it subscribes to each Executor's events and each pool's `Swap`, keeps a mirror of every rule, decides in `react()`, and sends callbacks with a gas limit per action. Cron subscriptions only while something waits (wait times, ack timeouts, schedules) | [`Watcher.sol`](contracts/src/Watcher.sol#L198-L366) |
 | **`reactive-lib-omni`** | The system contract at `0x8888…8888`, `requestCallbackV_1_0`, subscriptions, `onlySystem` | [`contracts/lib/reactive-lib-omni`](contracts/lib) |
 | **Reactive callback proxy** | Delivers the callback on Base and Unichain Sepolia, then calls the Executor's `pay()` | [`Executor.sol` `execute`](contracts/src/Executor.sol#L383) · [`pay`](contracts/src/Executor.sol#L544) |
-| **`reactive-test-lib` (omni)** | The metered test harness: every rule type runs through Reactive's real fee path in the tests | [`Engine.t.sol`](contracts/test/Engine.t.sol) |
+| **`reactive-test-lib` (omni)** | The metered test harness: 19 tests run the whole loop through Reactive's real fee path, every rule type except Compound and Rebalance | [`Engine.t.sol`](contracts/test/Engine.t.sol) |
 | **Uniswap v4** · PoolManager, PositionManager, StateView | Pools, position NFTs (`modifyLiquidities`), the subscriber hooks that stop a position's rules when it's closed or sold, swaps through the Executor's own unlock | [`PositionLib.sol`](contracts/src/libraries/PositionLib.sol) · [`ActionBook.sol`](contracts/src/libraries/ActionBook.sol) |
 | **Permit2** | One signature lets `openWithRules` pull both tokens; token orders pull through it | [`open-with-rules.ts`](apps/web/src/features/try/open-with-rules.ts) |
 | **Across** | Cross-chain Move: the Executor deposits for you (you're the depositor, so a refund comes back to you); the other chain's Executor receives the message and opens the position | [`MoveBook.sol`](contracts/src/libraries/MoveBook.sol#L169-L306) |
@@ -148,11 +148,11 @@ A rule is one trigger and one action on a position (or a token pair), with limit
 | Re-range (Keep in range) | Burns and re-mints the same width centred on the price with one swap, or beside the price with no swap; carries every rule to the new position | ✓ |
 | Exit | Closes the position into your wallet as both tokens or one (a failed swap still pays out both) | ✓ (and trailing, and on another pool's price, either chain) |
 | Collect · Compound | Fees to your wallet, or back into the position, above a minimum worth acting on | ✓ |
-| Token order (Swap) | Sells a token for the pool's other token at a price, up to a limit, pulled through Permit2 | ✓ (Portfolio → New order) |
-| Move | To another pool on the same chain, or to the other chain through Across, where it opens around the price | On-chain, proved; UI next |
+| Token order (Swap) | Sells a token for the pool's other token at a price, up to a limit, pulled through Permit2 | ✓ (Portfolio → New order, or as an exit's next step) |
+| Move | To another pool on the same chain, or to the other chain through Across, where it opens around the price | ✓ (Add rule → Move; checked against the contracts by simulation, the live proof is scripted) |
 | Rebalance | Keeps the wallet's two tokens at a target share of value, within a drift band, up to a cap per action | On-chain, proved; UI next |
 
-**On every rule:** a trigger pool that can differ from the action's pool, on the same or the other chain (a price trigger); a *next* step that starts when this one is done (chained rules); a wait time the trigger must hold (default 60 s for Keep in range, at most a day); a gas-price ceiling; a daily cap (default 6); an expiry; slippage; the most the price may drift between the Watcher seeing it and the Executor acting.
+**On every rule:** a trigger pool that can differ from the action's pool, on the same or the other chain (a price trigger); a *next* step that starts when this one is done (chained rules); a wait time the trigger must hold (60 s for Keep in range added with Add rule, at most a day); a gas-price ceiling; a daily cap for rules that act more than once (default 6); an expiry; slippage; the most the price may drift between the Watcher seeing it and the Executor acting.
 
 **Outcomes** are acknowledged with one of 31 reasons, from "rule changed" to "the network's gas price was above the rule's ceiling" ([`Types.sol`](contracts/src/Types.sol#L100-L133)), and every outcome reaches the app's activity list and proof sheet.
 
@@ -340,7 +340,7 @@ Measured from the blocks, per action: the callback's block time minus the origin
 
 ### Tests
 
-`forge test` runs **44 tests, all passing** (25 s), on a Base Sepolia fork through Reactive's metered harness ([`Engine.t.sol`](contracts/test/Engine.t.sol)): every rule type end to end, skips that are charged without debt, a rule edited mid-flight, a revoked permission, a short float that never spends another user's budget, wait times on cron, a v3 → v4 move, the funder, and a full pool under the reaction's gas. CI builds and lints the app and runs the contract tests on every push ([`ci.yml`](.github/workflows/ci.yml)).
+`forge test` runs **44 tests, all passing** (25 s), on a Base Sepolia fork ([`Engine.t.sol`](contracts/test/Engine.t.sol)). 19 run the whole loop through Reactive's metered harness (swap, `react()`, callback, `pay()`): every rule type except Compound and Rebalance, skips charged without debt, wait times on cron and a chained pair. The rest call the Executor or Watcher directly: Compound and Rebalance through the callback proxy, a rule edited mid-flight, a revoked permission, a short float that never spends another user's budget, a v3 → v4 move, the funder, and a full pool under the reaction's gas. CI builds and lints the app and runs the contract tests on every push ([`ci.yml`](.github/workflows/ci.yml)).
 
 ## Contracts
 
@@ -367,7 +367,7 @@ contracts/                 Foundry · solc 0.8.30 · via-IR
   src/Types.sol            triggers, actions, statuses, reasons, the rule's shape
   src/libraries/           RuleBook (save, edit, carry), ActionBook (act, swap, close), MoveBook (Move, Across, Rebalance), PositionLib (v4 liquidity)
   src/testnet/             PriceMover, TestnetFunder, DemoMover, AcrossProbe (the Across spike)
-  test/Engine.t.sol        44 fork tests through Reactive's metered harness
+  test/Engine.t.sol        44 fork tests; 19 through Reactive's metered harness
   script/                  Deploy (action chain, Watcher), SeedTry, MigrateDemo, Scenario (live loops), proof.py
 apps/web/                  Next.js 16 app: features/ per place (home, position, proof, status, settings, try), capabilities/ (conditions), lib/ (chain reads, wallet, indexer)
 apps/indexer/              Ponder 0.18.9: schema, handlers, the HTTP API
@@ -408,10 +408,10 @@ Without the Try settings below, Try says its faucet is down and offers public fa
 ## Honest limits
 
 - **Testnet only.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet contracts are not deployed.
-- **Some rule types are on-chain but not yet in the app:** chained steps, Move and Rebalance were saved with [`Scenario.s.sol`](contracts/script/Scenario.s.sol) and fired with the proof above.
+- **Rebalance and the v3 → v4 Move are on-chain but not yet in the app:** they were saved with [`Scenario.s.sol`](contracts/script/Scenario.s.sol) and fired with the proof above. The app's Move and an exit's next step build the same calls as their scripted proofs, checked against the current contracts by simulation.
 - **Test pools are thin.** In our test pools, your own position can be most of the liquidity, so a re-centre's or a one-token payout's price-limited swap can fill only part; the rest comes back to your wallet and the app says so.
 - **The bot comparison is five pairs,** from generation 3's contracts; re-running it needs a bot Executor of the current generation.
-- **The Watcher's own fuel is ours.** Each reaction costs about 0.05 lREACT on Lasna, paid from the Watcher's balance, which Status shows; users pay only the callback's gas on the action chain.
+- **The Watcher's own fuel is ours.** Each reaction cost about 0.05 lREACT on Lasna in our testing, paid from the Watcher's balance, which Status shows; users pay only the callback's gas on the action chain.
 - **The app has its own helpers:** the Try funding route and the indexer. Neither takes part in a rule's loop: if both are down, rules still fire.
 - **A test wallet's key lives unencrypted in the browser** that made it. It's for Testnet funds only, and the app says so.
 - **The Watcher counts its ack timeout and backoff in Lasna blocks;** every timer on Base and Unichain uses timestamps.

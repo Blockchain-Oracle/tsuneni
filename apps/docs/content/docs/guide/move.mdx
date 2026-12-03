@@ -4,12 +4,12 @@ description: At a price, move a position to another pool here, or to the other c
 icon: MoveRight
 ---
 
-<Shot src="/shots/wide/move-rule.webp" alt="Move the position at a price: to Unichain Sepolia's USDC/WETH 0.30% pool when WETH falls to 4,129.8 USDC; Across bridges it as WETH, at most 1% fee, with Keep in range on Unichain" caption="Add rule → Move." />
+<Shot src="/shots/wide/move-rule.webp" alt="Move the position at a price: to Unichain Sepolia's WETH/USDC 0.30% pool when WETH falls to 4,129.8 USDC; Across bridges it as WETH, at most 1% fee, with Keep in range on Unichain" caption="Add rule → Move." />
 
 | Destination | When it fires |
 |---|---|
 | **Another pool here** | The Executor takes the position out, rebalances it for the target pool's price, and mints the same width there. Its rules follow it to the new position. |
-| **The other chain** | Before saving, the app registers the arrival there: where it opens and a Keep in range rule that waits for it. When the rule fires, the Executor takes the position out, swaps everything into the route's token, and deposits on Across **with you as the depositor**. The Executor on the other chain opens the position beside the price on arrival, and the waiting rule becomes active. |
+| **The other chain** | Before saving, the app registers the arrival there: where it opens and, if you leave **Keep it in range** on, a Keep in range rule that waits for it. When the rule fires, the Executor takes the position out, swaps everything into the route's token, and deposits on Across **with you as the depositor**. The Executor on the other chain opens the position beside the price on arrival, and the waiting rule becomes active. |
 
 **If something goes wrong:** an Across deposit nobody fills is refunded to you on the origin chain; an arrival that doesn't match (owner, token, minimum, expiry, or the price moved too far) sends the tokens to your wallet.
 

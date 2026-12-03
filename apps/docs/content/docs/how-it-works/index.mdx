@@ -14,7 +14,7 @@ icon: Repeat
 
 ## One rule firing
 
-<Diagram name="loop" alt="Sequence: a swap crosses the rule's edge on a Uniswap v4 pool on Base Sepolia; the Watcher's react() requests a callback; the Reactive callback proxy calls the Executor's execute; the Executor re-checks and acts, minting the new range to your wallet; it emits an Ack the Watcher reads; the proxy calls pay(), charged to your gas budget" caption="Origin swap → callback in 800 ms on Base, ≈ 2 s on Unichain." />
+<Diagram name="loop" alt="Sequence: a swap crosses the rule's edge on a Uniswap v4 pool on Base Sepolia; the Watcher's react() requests a callback; the Reactive callback proxy calls the Executor's execute; the Executor re-checks and acts, minting the new range to your wallet; it emits an Ack the Watcher reads; the proxy calls pay(), charged to your gas budget" caption="Origin swap → callback in about a second on Base (median 1.0 s over 22 loops; the fastest 800 ms), ≈ 2 s on Unichain." />
 
 <Steps>
 <Step>

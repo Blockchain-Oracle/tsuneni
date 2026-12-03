@@ -4,9 +4,9 @@ description: An exit that watches another pool's price, on the same chain or the
 icon: Crosshair
 ---
 
-<Shot src="/shots/wide/add-rule-price-trigger.webp" alt="Add rule, Exit settings: Watch the price on Unichain Sepolia's USDC/WETH 0.25% pool; a price trigger, WETH is 2,643.6 USDC there now, it acts here on Base Sepolia" caption="Exit → Watch the price on: any pool we index, on either chain." />
+<Shot src="/shots/wide/add-rule-price-trigger.webp" alt="Add rule, Exit settings: Watch the price on Unichain Sepolia's WETH/USDC 0.25% pool; a price trigger, WETH is 2,643.6 USDC there now, it acts here on Base Sepolia" caption="Exit → Watch the price on: any pool we index, on either chain." />
 
-An exit normally watches its own pool. **Watch the price on** lets it watch another: a deeper pool's price, or a pool on the other chain. The levels are read in that pool's own price and snapped to its tick spacing, and the rule card names it: "Exits if WETH on Unichain Sepolia's USDC/WETH 0.25% pool falls to 2,716.2 USDC".
+An exit normally watches its own pool. **Watch the price on** lets it watch another: a deeper pool's price, or a pool on the other chain. The levels are read in that pool's own price and snapped to its tick spacing, and the rule card names it: "Exits if WETH on Unichain Sepolia's WETH/USDC 0.25% pool falls to 2,716.2 USDC".
 
 The Watcher subscribes to the watched pool's swaps on its chain and calls back the Executor where the position lives. Walked in the app on 3 Dec 2026: a swap on Unichain closed a position on Base in **1.4 s**.
 

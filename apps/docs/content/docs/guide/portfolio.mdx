@@ -1,0 +1,29 @@
+---
+title: Portfolio
+description: "Every position you hold with its value, PnL and rules, where your money is, and what your rules did while you were away."
+icon: Wallet
+---
+
+<Shot src="/shots/wide/portfolio.webp" alt="Your portfolio: a WETH/USDC position on Base Sepolia with its value, PnL, fees and the rules watching it (Keep in range at 4,015.8, Exit at 3,850.6, and one more); the Where the money is panel with wallet balances on both chains, a gas budget per chain with Top up and Withdraw, permissions and in transit" caption="Your portfolio, from a test wallet." />
+
+| Part | What it shows |
+|---|---|
+| **Positions** | Each v4 position the wallet holds on both chains: its pool, its range with each rule's level on it, value, PnL and uncollected fees. PnL counts every deposit and withdrawal across the position's history, re-ranges included, so it stays one number when a rule mints a new position. **Show closed** brings back the ones you closed or that were replaced. |
+| **Rules** | Every rule, by state: watching, mirroring, a next step waiting, paused, stopped. Token orders live here (they have no position), with their own Pause and Delete. |
+| **Activity** | Everything that happened, newest first; any row opens its [proof](/docs/guide/proof). |
+| **Where the money is** | Your positions' value and fees, the wallet's ETH, USDC and WETH on each chain, your **gas budget** on each chain's Executor with **Top up** and **Withdraw**, the permissions you've given, and anything in transit on Across. |
+| **Not seeing a position?** | Pick its chain, type its id and open it: the app reads it from the chain. |
+
+At the top, in red: a rule that **stopped** on a position you still hold (its permission was revoked, the position changed hands, or it kept failing), and any position out of range with no rule watching it, each linking straight to it. In amber: a small debt to the shared float from a skipped action your budget couldn't cover, with **Settle**.
+
+## Getting around
+
+| | |
+|---|---|
+| **⌘K** (Ctrl K) | Go anywhere: your positions, Status, Settings, Docs, or paste any address or position id. On a phone it's **Find**. |
+| **The bell** | What your rules did since you last looked: acted, skipped and why, or failed, newest first, each opening its proof. |
+| **Any address** | Paste it in ⌘K to see that wallet's portfolio, read only. The landing's **Watch it live** opens the demo wallet, whose rules are running. |
+
+<Shot src="/shots/wide/palette.webp" alt="The ⌘K palette: Go to your portfolio, Status, Settings, Docs; Open a position with rules; your positions" caption="⌘K: places, actions and your positions; type an address or a position id to open it." />
+
+<Shot src="/shots/wide/bell.webp" alt="The bell open: Price trigger acted on #34604 in about a second; Keep in range acted with Act now, now #8178; Keep in range failed: the action reverted, nothing moved" caption="The bell: each line opens its proof." />

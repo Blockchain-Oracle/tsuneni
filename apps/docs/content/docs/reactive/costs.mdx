@@ -8,9 +8,9 @@ icon: Fuel
 |---|---|---|
 | Saving a rule, Manage, orders | You | Gas on Base or Unichain, from your wallet |
 | Each callback (the action) | You | Your gas budget on that chain's Executor (ETH), charged in `pay()` |
-| Each reaction on Reactive | Tsuneni | The Watcher's lREACT balance on Lasna (about 0.05 per reaction) |
+| Each reaction on Reactive | Tsuneni | The Watcher's lREACT balance on Lasna (about 0.05 per reaction in our testing) |
 | Testnet helpers (Move the price, Try's funding) | Tsuneni | Our reserves |
 
-A reaction happens for every event the Watcher subscribes to: a swap on a watched pool, and each Executor event it mirrors (a rule saved, an ack, a charge). A swap that triggers one action is about five reactions.
+A reaction happens for every event the Watcher subscribes to: a swap on a watched pool, and each Executor event it mirrors (a rule saved, an ack, a charge). A swap that triggers one action is about five reactions: the swap itself, then the Executor's `Ack`, `Charged` and `BudgetChanged`, and a `RuleSaved` when the action changes the rule (a re-range moving it to the new position).
 
 **Keeping it funded.** Status shows the Watcher's fuel and any debt. If it ran out, Reactive would stop its reactions and every rule would wait until it's funded again (`coverDebt`). On Testnet, lREACT comes from Reactive's faucet (Sepolia ETH in, lREACT out on Lasna).
