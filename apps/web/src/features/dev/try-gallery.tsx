@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import type { ChainFunds, FundLine } from "@/features/try/use-test-funds";
 import type { ConditionId } from "@/capabilities/conditions";
 import { Choice, FundedWith } from "@/features/try/way-in";
+import { AccountMenuView } from "@/components/shell/account-menu";
+import { StartOverSteps } from "@/features/settings/test-wallet-section";
 import { chainList, testnet } from "@/modes/testnet";
 import { TRY_GRANT } from "@/modes/try";
 
@@ -175,6 +177,25 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
 
   return (
     <>
+      <Section title="Account menu · your own wallet in use, with this browser's test wallet beside it · Settings → Start over, a chain failed">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Frame title="Account menu · both wallets">
+            <div className="flex min-h-80 justify-end">
+              <AccountMenuView address="0x4f07a2C3d1E5b6F7a8B9c0D1e2F3a4B5c6D7e8F9" test={false} otherTest={ADDRESS} onCopy={noop} onUseOwn={noop} onUseTest={noop} onDisconnect={noop} open />
+            </div>
+          </Frame>
+          <Frame title="Start over with a new test wallet" line="This wallet’s rules stop and its gas budget comes back to it.">
+            <StartOverSteps
+              legs={[
+                { chainId: testnet.chains.base.id, name: testnet.chains.base.name, state: "done" },
+                { chainId: testnet.chains.unichain.id, name: testnet.chains.unichain.name, state: "failed" },
+              ]}
+            />
+            <p className="text-sm text-down">Unichain Sepolia: the transaction failed. Nothing else changed; try again.</p>
+          </Frame>
+        </div>
+      </Section>
+
       <Section title="Try · Connect or Try: first visit, returning, making the wallet, storage blocked">
         <div className="grid gap-4 md:grid-cols-2">
           <Frame title="Try it, or use your wallet" line="To add rules to a position of your own, use a wallet on Testnet.">

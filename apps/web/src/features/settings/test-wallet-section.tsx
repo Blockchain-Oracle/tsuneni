@@ -42,7 +42,7 @@ function ExportDialog({ onClose, onExported }: { onClose: () => void; onExported
           <DialogDescription>It’s the only way to reach this wallet from another browser or a wallet app. Anyone with it controls the wallet.</DialogDescription>
         </DialogHeader>
         <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-          <span className="size-1.5 shrink-0 rounded-full bg-testnet" aria-hidden /> Testnet only · never put real funds in this wallet
+          <span className="size-1.5 shrink-0 rounded-full bg-testnet" aria-hidden /> Testnet only · never put real funds here
         </p>
         {key ? (
           <Button
@@ -84,7 +84,10 @@ function ImportDialog({ stored, onClose, onImported }: { stored: Stored | null; 
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[460px]">
         <DialogHeader>
           <DialogTitle>Use a test wallet from another browser</DialogTitle>
-          <DialogDescription>Paste the key you exported there. Its positions, rules and tokens come with it.</DialogDescription>
+          <DialogDescription>
+            Paste the key you exported there. Its positions, rules and tokens come with it.
+            {stored && ` It replaces ${shortHash(privateKeyToAccount(stored.key).address)} in this browser.`}
+          </DialogDescription>
         </DialogHeader>
         <Field data-invalid={(v.length > 0 && !valid) || undefined}>
           <FieldLabel htmlFor="import-key">Test wallet key</FieldLabel>
@@ -120,7 +123,25 @@ function ImportDialog({ stored, onClose, onImported }: { stored: Stored | null; 
   );
 }
 
-type Leg = { chainId: number; name: string; state: "todo" | "active" | "done" | "failed" };
+export type Leg = { chainId: number; name: string; state: "todo" | "active" | "done" | "failed" };
+
+/** Start over's steps: stop the rules and return the budget on each chain that has any, then forget the key. */
+export function StartOverSteps({ legs }: { legs: Leg[] }) {
+  return (
+    <ol className="flex flex-col gap-2 text-sm">
+      {legs.map((l, i) => (
+        <li key={l.chainId} className="flex items-center gap-3">
+          <StepDot state={l.state} n={i + 1} />
+          <ChainLogo chain={chainList.find((c) => c.id === l.chainId)!} size={14} /> Stop its rules and return its budget on {l.name}
+        </li>
+      ))}
+      <li className="flex items-center gap-3">
+        <StepDot state="todo" n={legs.length + 1} />
+        Forget this key here · Try makes a new test wallet next time
+      </li>
+    </ol>
+  );
+}
 
 function StartOverDialog({
   address,
@@ -193,18 +214,7 @@ function StartOverDialog({
             </AlertDescription>
           </Alert>
         ) : (
-          <ol className="flex flex-col gap-2 text-sm">
-            {(legs ?? chains.map((c) => ({ chainId: c.id, name: c.name, state: "todo" as const }))).map((l, i) => (
-              <li key={l.chainId} className="flex items-center gap-3">
-                <StepDot state={l.state} n={i + 1} />
-                <ChainLogo chain={chainList.find((c) => c.id === l.chainId)!} size={14} /> Stop its rules and return its budget on {l.name}
-              </li>
-            ))}
-            <li className="flex items-center gap-3">
-              <StepDot state="todo" n={chains.length + 1} />
-              Forget this key in this browser
-            </li>
-          </ol>
+          <StartOverSteps legs={legs ?? chains.map((c) => ({ chainId: c.id, name: c.name, state: "todo" as const }))} />
         )}
         {exported && chains.length > 0 && !inUse && (
           <Alert>
@@ -269,21 +279,32 @@ export function TestWalletSection() {
       {wallet ? (
         <>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-mono text-sm">{wallet}</span>
-            <span className="flex items-center gap-2">
+            <span className="min-w-0 font-mono text-sm break-all">{wallet}</span>
+            <span className="flex items-center gap-3">
               {chainList.map((c) => (
-                <a key={c.id} href={explorerAddress(c.id, wallet)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline" aria-label={`${c.name} explorer`}>
-                  <ChainLogo chain={c} size={12} /> <ExternalLinkIcon className="size-3" />
+                <a key={c.id} href={explorerAddress(c.id, wallet)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
+                  <ChainLogo chain={c} size={12} /> {c.name.replace(" Sepolia", "")} <ExternalLinkIcon className="size-3" />
                 </a>
               ))}
             </span>
             {inUse && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">In use</span>}
           </div>
-          <p className="text-xs text-ink-3">{stored?.exportedAt ? "Key exported · you can reach this wallet from elsewhere." : "Key not exported yet · if this browser's data is cleared, this wallet can't be reached again."}</p>
+          {stored?.exportedAt ? (
+            <p className="text-xs text-ink-3">Key exported · you can reach this wallet from elsewhere.</p>
+          ) : (
+            <div className="flex items-start justify-between gap-3 rounded-md border border-wait/30 bg-wait-soft px-3 py-2.5 text-sm">
+              <span className="min-w-0 flex-1 pt-0.5">Key not exported yet · if this browser’s data is cleared, this wallet can’t be reached again.</span>
+              <Button size="xs" variant="outline" className="shrink-0" onClick={() => setDialog("export")}>
+                Export key
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setDialog("export")}>
-              Export key
-            </Button>
+            {stored?.exportedAt && (
+              <Button variant="outline" onClick={() => setDialog("export")}>
+                Export key
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setDialog("import")}>
               Use a test wallet from another browser
             </Button>

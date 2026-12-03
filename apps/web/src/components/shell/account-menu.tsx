@@ -46,7 +46,35 @@ export function AccountMenu() {
   };
 
   return (
-    <DropdownMenu>
+    <AccountMenuView
+      address={address}
+      test={test}
+      otherTest={otherTest}
+      onCopy={() => navigator.clipboard.writeText(address).then(() => toast.success("Address copied"))}
+      onUseOwn={() => wayIn.connectOwn()}
+      onUseTest={switchToTest}
+      onDisconnect={() => disconnect()}
+    />
+  );
+}
+
+type ViewProps = {
+  address: string;
+  test: boolean;
+  /** the test wallet this browser holds, when your own wallet is the one in use */
+  otherTest: string | null;
+  onCopy: () => void;
+  onUseOwn: () => void;
+  onUseTest: () => void;
+  onDisconnect: () => void;
+  /** the /dev gallery holds it open */
+  open?: boolean;
+};
+
+/** The menu as a plain view of its state (the /dev gallery renders each state from it). */
+export function AccountMenuView({ address, test, otherTest, onCopy, onUseOwn, onUseTest, onDisconnect, open }: ViewProps) {
+  return (
+    <DropdownMenu open={open} modal={open === undefined}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" className="gap-2 font-mono text-xs" aria-label={`${test ? "Test wallet" : "Your wallet"} ${address}`}>
           {test ? <FlaskConicalIcon data-icon="inline-start" /> : <WalletIcon data-icon="inline-start" />}
@@ -57,10 +85,10 @@ export function AccountMenu() {
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="flex flex-col gap-0.5">
           <span className="text-xs font-normal text-ink-3">{test ? "Test wallet · lives in this browser" : "Your wallet"}</span>
-          <span className="font-mono text-sm">{shortHash(address, 8, 6)}</span>
+          <span className="font-mono text-sm">{shortHash(address)}</span>
         </DropdownMenuLabel>
         <DropdownMenuGroup>
-          <DropdownMenuItem onSelect={() => navigator.clipboard.writeText(address).then(() => toast.success("Address copied"))}>
+          <DropdownMenuItem onSelect={onCopy}>
             <CopyIcon /> Copy address
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
@@ -77,17 +105,17 @@ export function AccountMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           {test ? (
-            <DropdownMenuItem onSelect={() => wayIn.connectOwn()}>
+            <DropdownMenuItem onSelect={onUseOwn}>
               <WalletIcon /> Use your own wallet
             </DropdownMenuItem>
           ) : (
             otherTest && (
-              <DropdownMenuItem onSelect={switchToTest}>
-                <FlaskConicalIcon /> Use my test wallet <span className="ml-auto font-mono text-xs text-ink-3">{shortHash(otherTest, 4, 4)}</span>
+              <DropdownMenuItem onSelect={onUseTest}>
+                <FlaskConicalIcon /> Use my test wallet <span className="ml-auto font-mono text-xs text-ink-3">{shortHash(otherTest)}</span>
               </DropdownMenuItem>
             )
           )}
-          <DropdownMenuItem onSelect={() => disconnect()}>
+          <DropdownMenuItem onSelect={onDisconnect}>
             <LogOutIcon /> {test ? "Disconnect · the key stays here" : "Disconnect"}
           </DropdownMenuItem>
         </DropdownMenuGroup>
