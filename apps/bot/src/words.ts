@@ -16,15 +16,16 @@ export const COMMANDS = [
   { command: "positions", description: "Your positions, in range or out" },
   { command: "rules", description: "Your rules, what needs you first" },
   { command: "activity", description: "What your rules did, with proof" },
-  { command: "settings", description: "What I send you, quiet hours, wallets" },
-  { command: "mute", description: "Quiet me for a while" },
-  { command: "status", description: "Is it running? Latency and the Watcher" },
+  { command: "settings", description: "Alerts, mute, quiet hours, wallets" },
+  ...(TESTNET ? [{ command: "loop", description: "Run the live loop on Testnet" }] : []),
+  { command: "status", description: "Measured latency and the Watcher" },
   { command: "help", description: "What I do, and what I can't" },
 ];
-export const ABOUT = "Tells you when your Uniswap rules act, with the proof. Your rules run on-chain without me.";
-export const DESCRIPTION = `Tsuneni runs your own rules on your Uniswap positions on-chain, about a second after the swap.
+export const ABOUT = "Your Uniswap rules, run on-chain. I tell you when they act, with the proof.";
+// before Start: two lines (context/product-fidelity/surfaces/telegram.md T7)
+export const DESCRIPTION = `Your own rules for your Uniswap positions, run on-chain about a second after the swap.
 
-I'm the messenger: I show your positions and rules, tell you when a rule acts or needs you, and open Tsuneni at the right screen when something needs your signature. I can't touch your positions, and I'll never ask for a seed phrase, a private key or a Telegram code.${TESTNET ? "\n\nTestnet: test funds only." : ""}`;
+I tell you when they act, with the proof. I can't touch your funds.${TESTNET ? " Testnet." : ""}`;
 
 const CHAINS: Record<number, { name: string; tx: string }> =
   MODE === "mainnet"

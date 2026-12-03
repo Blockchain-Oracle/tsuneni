@@ -137,14 +137,14 @@ async function press(ctx: Context) {
       const done = row.status === "done" || row.status === "failed" || row.status === "slow";
       const note =
         row.status === "done"
-          ? `✅ <b>Your press: re-ranged in ${row.latencyMs != null ? `${(row.latencyMs / 1000).toFixed(1)} s` : "—"}</b>, from the swap to the callback.`
+          ? `✅ <b>Re-ranged in ${row.latencyMs != null ? `${(row.latencyMs / 1000).toFixed(1)} s` : "—"}</b>, swap to callback`
           : row.status === "sent"
-            ? "⏳ Your press: the swap landed; Reactive is reacting…"
+            ? "⏳ The swap landed; Reactive is reacting…"
             : row.status === "failed"
-              ? "✖️ Your press didn't complete."
+              ? "✖️ Your press didn't complete"
               : row.status === "slow"
-                ? "🐢 Your press is slower than usual; the proof shows when it lands."
-                : "⏳ Your press is being sent…";
+                ? "🐢 Slower than usual; the proof shows when it lands"
+                : "⏳ Sending your press…";
       try {
         const p = await loopPanel(chatId, { fresh: true, note, pressing: !done });
         panelId = await replace(ctx.api, chatId, panelId, hadPhoto, p);
@@ -174,6 +174,11 @@ async function onTap(ctx: Context) {
     return homeAnew(ctx);
   }
   const fresh = (x?: string) => x === "r";
+  /** A screen, and when it was a Refresh, a toast that says it is current. */
+  const reload = async (again: string, make: () => Promise<Panel>, refreshed: boolean) => {
+    await load(ctx, again, make);
+    if (refreshed) return `Up to date · ${clock(Date.now(), (await chat(chatId)).tz)}`;
+  };
 
   const load = (_: Context, again: string, make: () => Promise<Panel>) => (asNew ? panelCommand(ctx, again, make) : loadHere(ctx, again, make));
 
@@ -184,39 +189,39 @@ async function onTap(ctx: Context) {
         const chainId = CHAIN_ID[a as "b" | "u"];
         const on = !(await mutedPositions(chatId)).has(`${chainId}:${b}`);
         await mutePosition(chatId, chainId, b!, on);
-        return on ? `#${b}'s alerts arrive without sound now (its screen turns sound back on)` : `#${b}'s alerts have sound again`;
+        return on ? `#${b} silenced (its screen turns sound back on)` : `#${b} has sound again`;
       }
       case "qk": {
         if (!(ALERT_KINDS as readonly string[]).includes(a ?? "")) return;
         await setLevel(chatId, a as AlertKind, "off");
-        return `${KIND_LABEL[a as AlertKind]} alerts are off (⚙️ Settings to change)`;
+        return `${KIND_LABEL[a as AlertKind]} alerts off (⚙️ Settings)`;
       }
       case "x":
         return;
       case "home":
-        return load(ctx, "v1:home", () => home(chatId, { fresh: fresh(a) }));
+        return reload("v1:home", () => home(chatId, { fresh: fresh(a) }), fresh(a));
       case "pos":
-        return load(ctx, data, () => positionsPanel(chatId, Number(a) || 0, fresh(b)));
+        return reload(data, () => positionsPanel(chatId, Number(a) || 0, fresh(b)), fresh(b));
       case "p":
-        return load(ctx, data, () => positionPanel(chatId, a!, b!, fresh(c)));
+        return reload(data, () => positionPanel(chatId, a!, b!, fresh(c)), fresh(c));
       case "pnl": {
         const p = await pnlShare(a!, b!);
         await send(ctx.api, chatId, p);
-        return "Your PnL card is below: forward it anywhere";
+        return "PnL card below: forward it";
       }
       case "pm": {
         const chainId = CHAIN_ID[a as "b" | "u"];
         const on = !(await mutedPositions(chatId)).has(`${chainId}:${b}`);
         await mutePosition(chatId, chainId, b!, on);
         await load(ctx, data, () => positionPanel(chatId, a!, b!));
-        return on ? `#${b}'s alerts arrive without sound now` : `#${b}'s alerts have sound again`;
+        return on ? `#${b} silenced` : `#${b} has sound again`;
       }
       case "rules":
-        return load(ctx, data, () => rulesPanel(chatId, Number(a) || 0, fresh(b)));
+        return reload(data, () => rulesPanel(chatId, Number(a) || 0, fresh(b)), fresh(b));
       case "r":
         return load(ctx, data, () => rulePanel(chatId, a!, b!, c ?? "-"));
       case "act":
-        return load(ctx, data, () => activityPanel(chatId, Number(a) || 0, b ?? "a", fresh(c)));
+        return reload(data, () => activityPanel(chatId, Number(a) || 0, b ?? "a", fresh(c)), fresh(c));
       case "w": {
         if (!a) return load(ctx, "v1:w", () => walletsPanel(chatId));
         if (b === "use") {
@@ -226,7 +231,7 @@ async function onTap(ctx: Context) {
         }
         if (b === "ren") {
           await setPrompt(chatId, "rename", a);
-          await askFor(ctx, `What should I call <code>${short(a)}</code>? (a short name, up to 24 letters)`, "Main, Whale LP…");
+          await askFor(ctx, `A name for <code>${short(a)}</code>? (up to 24 letters)`, "Main, Whale LP…");
           return;
         }
         if (b === "m") return load(ctx, "v1:w", () => walletPanel(chatId, a));
@@ -242,20 +247,17 @@ async function onTap(ctx: Context) {
       }
       case "watch": {
         if (a && ADDRESS.test(a)) {
-          const r = await followAndShow(ctx, a, { note: `👀 <b>Watching</b> <code>${short(a)}</code>: read-only. I'll tell you when its rules act.` });
-          if (r === "full") return void (await ctx.answerCallbackQuery({ text: "I watch 5 wallets for you already: stop one in 👛 Wallets first.", show_alert: true }));
+          const r = await followAndShow(ctx, a, { note: `👀 Watching <code>${short(a)}</code>` });
+          if (r === "full") return void (await ctx.answerCallbackQuery({ text: "I watch 5 wallets already: stop one in ⚙️ Settings → Wallets first.", show_alert: true }));
           return;
         }
         await setPrompt(chatId, "watch");
-        await askFor(ctx, "Send the <b>0x… address</b> to watch. Read-only: I can't touch it.", "0x…");
+        await askFor(ctx, "Send the 0x… address to watch.", "0x…");
         return;
       }
       case "demo": {
-        const r = await followAndShow(ctx, DEMO_WALLET, {
-          label: "Demo wallet",
-          note: "🧪 <b>Watching Tsuneni's demo wallet</b>: its rules run all day on Testnet. Press the live loop in 📡 Status to make one act.",
-        });
-        if (r === "full") return void (await ctx.answerCallbackQuery({ text: "I watch 5 wallets for you already: stop one in 👛 Wallets first.", show_alert: true }));
+        const r = await followAndShow(ctx, DEMO_WALLET, { label: "Demo wallet", note: "🧪 Watching the demo wallet" });
+        if (r === "full") return void (await ctx.answerCallbackQuery({ text: "I watch 5 wallets already: stop one in ⚙️ Settings → Wallets first.", show_alert: true }));
         return;
       }
       case "set": {
@@ -327,8 +329,8 @@ async function onTap(ctx: Context) {
           until = new Date(next);
         }
         await mute(chatId, until);
-        await load(ctx, "v1:home", () => home(chatId));
-        return until ? (until === FOREVER ? "Muted until you unmute: alerts arrive without sound" : `Muted until ${clock(until.getTime(), c0.tz)}`) : "Unmuted";
+        await load(ctx, "v1:set", () => settingsPanel(chatId));
+        return until ? (until === FOREVER ? "Muted until you unmute" : `Muted until ${clock(until.getTime(), c0.tz)}`) : "Unmuted";
       }
       case "status":
         return load(ctx, "v1:status", () => statusPanel(chatId, seen.alertsReadAt));
@@ -336,10 +338,10 @@ async function onTap(ctx: Context) {
         if (!TESTNET) return "The live loop is on Testnet";
         if (a === "go") {
           const said = await press(ctx);
-          if (said.startsWith("Pressed")) await load(ctx, "v1:loop", () => loopPanel(chatId, { fresh: true, pressing: true, note: "⏳ Your press is being sent…" }));
+          if (said.startsWith("Pressed")) await load(ctx, "v1:loop", () => loopPanel(chatId, { fresh: true, pressing: true }));
           return said;
         }
-        return load(ctx, "v1:loop", () => loopPanel(chatId, { fresh: true }));
+        return reload("v1:loop", () => loopPanel(chatId, { fresh: true }), a === "r");
       }
       case "help":
         return load(ctx, "v1:help", async () => helpPanel());
@@ -348,7 +350,7 @@ async function onTap(ctx: Context) {
         const c0 = await chat(chatId);
         if (c0.panel) await ctx.api.unpinChatMessage(chatId, c0.panel).catch(() => {});
         await forget(chatId);
-        await render(ctx, { text: "Done: I keep nothing for this chat now. The messages above stay until you delete them. Your rules keep running in Tsuneni.\n/start to begin again.", kb: new InlineKeyboard() });
+        await render(ctx, { text: "🗑 Forgotten. /start to begin again.", kb: new InlineKeyboard() });
         return "Forgotten";
       }
       default:
@@ -365,10 +367,10 @@ async function onText(ctx: Context) {
   const text = (ctx.message?.text ?? "").trim();
   const asked = await prompt(chatId);
   if (asked?.kind === "watch") {
-    if (!ADDRESS.test(text)) return void (await askFor(ctx, "That isn't a wallet address. Send it like <code>0x3f…9a2c</code> (42 characters).", "0x…"));
+    if (!ADDRESS.test(text)) return void (await askFor(ctx, "That isn't an address: 0x and 40 characters.", "0x…"));
     await setPrompt(chatId, null);
-    const r = await followAndShow(ctx, text, { note: `👀 <b>Watching</b> <code>${short(text)}</code>: read-only. I'll tell you when its rules act.` });
-    if (r === "full") await ctx.reply("I watch 5 wallets for you already: stop one in 👛 Wallets first.");
+    const r = await followAndShow(ctx, text, { note: `👀 Watching <code>${short(text)}</code>` });
+    if (r === "full") await ctx.reply("I watch 5 wallets already: stop one in ⚙️ Settings → Wallets first.");
     return;
   }
   if (asked?.kind === "rename" && asked.arg) {
@@ -382,7 +384,7 @@ async function onText(ctx: Context) {
   }
   const addr = text.match(/0x[0-9a-fA-F]{40}/)?.[0];
   if (addr) return void (await send(ctx.api, chatId, watchAsk(addr)));
-  await ctx.reply("I don't chat, but everything I can do is on Home.", { reply_markup: new InlineKeyboard().text("🏠 Home", "v1:home").text("❓ Help", "v1:help") });
+  await ctx.reply("I don't chat: it's all on Home.", { reply_markup: new InlineKeyboard().text("🏠 Home", "v1:home").text("❓ Help", "v1:help") });
 }
 
 // ── commands ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -412,12 +414,12 @@ export function wire(bot: Bot) {
       }
       const f = await followAndShow(ctx, r.address, {
         linked: true,
-        note: "✅ <b>Linked.</b> I'll tell you here when your rules act or need you. I never ask for a seed phrase, a private key or a Telegram code.",
+        note: "✅ Linked: I'll tell you when its rules act",
       });
-      if (f === "full") await ctx.reply("I watch 5 wallets for you already: stop one in 👛 Wallets, then link again.");
+      if (f === "full") await ctx.reply("I watch 5 wallets already: stop one in ⚙️ Settings → Wallets, then link again.");
       return;
     }
-    if (payload === "demo") return void (await followAndShow(ctx, DEMO_WALLET, { label: "Demo wallet", note: "🧪 <b>Watching Tsuneni's demo wallet</b>." }));
+    if (payload === "demo") return void (await followAndShow(ctx, DEMO_WALLET, { label: "Demo wallet", note: "🧪 Watching the demo wallet" }));
     if (payload === "loop" && TESTNET) return panelCommand(ctx, "v1:loop", () => loopPanel(chatId, { fresh: true }));
     if (payload === "positions") return panelCommand(ctx, "v1:pos:0", () => positionsPanel(chatId, 0, true));
     const pos = payload.match(/^p_([bu])_(\d{1,20})$/);
@@ -431,7 +433,7 @@ export function wire(bot: Bot) {
   bot.command("mute", (ctx) => panelCommand(ctx, "v1:mute", () => mutePanel(ctx.chat.id)));
   bot.command("unmute", async (ctx) => {
     await mute(ctx.chat.id, null);
-    await ctx.reply("🔔 Unmuted: alerts arrive with sound again.");
+    await ctx.reply("🔔 Unmuted");
   });
   bot.command("status", (ctx) => panelCommand(ctx, "v1:status", () => statusPanel(ctx.chat.id, seen.alertsReadAt)));
   bot.command("loop", (ctx) => panelCommand(ctx, "v1:loop", () => loopPanel(ctx.chat.id, { fresh: true })));
@@ -440,10 +442,10 @@ export function wire(bot: Bot) {
     const a = ctx.match?.trim() ?? "";
     if (!ADDRESS.test(a)) {
       await setPrompt(ctx.chat.id, "watch");
-      return void (await askFor(ctx, "Send the <b>0x… address</b> to watch. Read-only: I can't touch it.", "0x…"));
+      return void (await askFor(ctx, "Send the 0x… address to watch.", "0x…"));
     }
-    const r = await followAndShow(ctx, a, { note: `👀 <b>Watching</b> <code>${short(a)}</code>: read-only.` });
-    if (r === "full") await ctx.reply("I watch 5 wallets for you already: stop one in 👛 Wallets first.");
+    const r = await followAndShow(ctx, a, { note: `👀 Watching <code>${short(a)}</code>` });
+    if (r === "full") await ctx.reply("I watch 5 wallets already: stop one in ⚙️ Settings → Wallets first.");
   });
   bot.command("unwatch", async (ctx) => {
     const a = ctx.match?.trim().toLowerCase() ?? "";

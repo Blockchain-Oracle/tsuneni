@@ -1,7 +1,7 @@
-// The bot's cards, 1200×630 on washi: each one a screen of the bot or an alert, in the app's look and words. Every
-// number on a card is also in its caption (Telegram shows captions in notifications, search and to screen readers).
+// The bot's cards, 1200×630 on washi: each one a screen of the bot or an alert, in the app's look and words. The card
+// carries the numbers; its caption adds at most a line the card lacks (context/product-fidelity/surfaces/telegram.md).
 import encodeQR from "qr";
-import type { ActionV, LoopData, PositionV, PositionsData, WhyData } from "../data.ts";
+import type { ActionV, LoopData, PositionV, PositionsData, RuleRowV, WhyData } from "../data.ts";
 import { ago, date, money, pct, price, seconds, short, shortHash, signed } from "../format.ts";
 import { C, type El, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
 import { glyphUri } from "./glyph.ts";
@@ -37,7 +37,6 @@ export function bannerCard(medianMs: number | null): El {
       { flexDirection: "column", gap: 18 },
       box({ fontSize: 30, color: C.seal, fontWeight: 600, letterSpacing: 1 }, "Always on. Nothing to run."),
       box({ fontSize: 64, fontWeight: 600, letterSpacing: -2, lineHeight: 1.08, maxWidth: 1000 }, "Your own rules for your Uniswap positions, run on-chain in about a second."),
-      box({ fontSize: 28, color: C.ink2, maxWidth: 980 }, "I tell you here when they act, with the proof, and when one needs you."),
     ),
     box(
       { alignItems: "center", gap: 18, padding: "18px 24px", borderRadius: 18, background: C.card, border: `2px solid ${C.line}`, alignSelf: "flex-start" },
@@ -99,7 +98,7 @@ export function homeCard(d: PositionsData, label: string): El {
     ),
     s.open
       ? box({ flexDirection: "column", gap: 14 }, ...d.positions.slice(0, 2).map((p) => row(p, 1088)))
-      : box({ fontSize: 30, color: C.ink2, maxWidth: 1000 }, TESTNET ? "Open one in Tsuneni, or try it on Testnet with nothing installed: a position with its rules, in one tap." : "Open one in Tsuneni and give it a rule: it runs on-chain from then on."),
+      : box({ fontSize: 30, color: C.ink2, maxWidth: 1000 }, TESTNET ? "Try one on Testnet: a position and its rules, in one tap." : "Open one in Tsuneni and give it a rule."),
   );
 }
 
@@ -153,7 +152,7 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
 }
 
 /** A rule acted: what it did, how fast (swap → Reactive → callback), and the three transactions. */
-export function actedCard(o: { glyph: string; ruleName: string; headline: string; chainName: string; latencyMs: number | null; precision: "ms" | "s"; swap: string | null; reaction: string | null; callback: string; position: PositionV | null; beside?: boolean }): El {
+export function actedCard(o: { glyph: string; ruleName: string; headline: string; chainName: string; latencyMs: number | null; precision: "ms" | "s"; swap: string | null; reaction: string | null; callback: string; position: PositionV | null; beside?: string | null }): El {
   const p = o.position;
   return stage(
     { testnet: TESTNET, right: chainTag(chainLogo(o.chainName), o.chainName) },
@@ -166,7 +165,15 @@ export function actedCard(o: { glyph: string; ruleName: string; headline: string
         o.headline.includes(" · ") ? box({ fontSize: 30, color: C.ink2, marginTop: -6 }, o.headline.split(" · ").slice(1).join(" · ")) : null,
         stopwatch(o.latencyMs, [!!o.swap, !!o.reaction, true], 110, o.precision),
       ),
-      p ? box({ flexDirection: "column", alignItems: "flex-end", gap: 12 }, pairOf(p, 56), o.beside ? chip("Beside the price", "wait") : rangeChip(p)) : null,
+      p
+        ? box(
+            { flexDirection: "column", alignItems: "flex-end", gap: 12 },
+            pairOf(p, 56),
+            o.beside ? chip("Beside the price", "wait") : rangeChip(p),
+            // "All USDC · earns again under 4,272.6": one short line per part, so the column stays narrow
+            ...(o.beside ? o.beside.split(" · ").map((t) => box({ fontSize: 26, color: C.ink3 }, t)) : []),
+          )
+        : null,
     ),
     box(
       { gap: 34, fontFamily: "JetBrains Mono", fontSize: 28, color: C.ink2 },
@@ -210,7 +217,7 @@ export function statusCard(w: WhyData, watcher: { state: string; balance: number
         box({ alignItems: "baseline", gap: 8, fontSize: 30, color: C.ink2 }, watcher.balance != null ? `fuel ${watcher.balance.toFixed(2)}` : "fuel —", box({ fontFamily: "JetBrains Mono", fontSize: 28 }, watcher.fuel)),
       ),
     ),
-    w.bot ? box({ fontSize: 30, color: C.ink2 }, `A bot polling every ${seconds(w.bot.pollMs)} on the same swaps: p90 ${seconds(w.bot.p90Ms)}, median ${seconds(w.bot.medianMs)}, and a server to run.`) : null,
+    w.bot ? box({ fontSize: 30, color: C.ink2 }, `A bot polling every ${seconds(w.bot.pollMs)}: p90 ${seconds(w.bot.p90Ms)}, and a server to run`) : null,
   );
 }
 
@@ -229,7 +236,7 @@ export function loopCard(d: LoopData, label: string): El {
       ),
       d.position ? box({ flexDirection: "column", alignItems: "flex-end", gap: 10 }, pairOf(d.position, 52), box({ fontSize: 30, color: C.ink2 }, `#${d.position.tokenId} · Keep in range`)) : null,
     ),
-    box({ fontSize: 30, color: C.ink2 }, "One press: a real swap pushes the demo position out of range; its rule re-ranges it on-chain, with no bot in between."),
+    box({ fontSize: 30, color: C.ink2 }, "One press: a real swap, and its rule re-ranges it on-chain."),
   );
 }
 
@@ -260,18 +267,73 @@ export function pnlCard(p: PositionV, actions: number, medianMs: number | null):
   );
 }
 
+/** A list row (Rules, Activity): a mark, a title over a line, an optional middle pair, and chips at the right. */
+function listRow(o: { mark?: El | null; title: string; sub: string; mid?: [string, string] | null; right: (El | null)[] }, width: number): El {
+  return box(
+    { alignItems: "center", gap: 18, width, paddingBottom: 12, borderBottom: `2px solid ${C.line}` },
+    o.mark ?? null,
+    box(
+      { flexDirection: "column", width: o.mid ? 470 : 720, gap: 2 },
+      box({ fontSize: 30, fontWeight: 600 }, clipWords(o.title, o.mid ? 28 : 42)),
+      box({ fontSize: 26, color: C.ink3 }, clipWords(o.sub, o.mid ? 34 : 52)),
+    ),
+    o.mid ? box({ flexDirection: "column", width: 300, gap: 2 }, box({ fontSize: 30 }, o.mid[0]), box({ fontSize: 26, color: C.ink3 }, o.mid[1])) : null,
+    box({ flex: 1, justifyContent: "flex-end", alignItems: "center", gap: 14 }, ...o.right),
+  );
+}
+const pageTag = (page: number, pages: number) => (pages > 1 ? box({ fontSize: 30, color: C.ink3 }, `page ${page + 1} of ${pages}`) : null);
+
+/** A page of rules (5 at most), what needs you first: each with its next trigger and its state. */
+export function rulesCard(rows: RuleRowV[], page: number, pages: number, label: string): El {
+  return stage(
+    { title: `Rules · ${label}`, testnet: TESTNET, right: pageTag(page, pages) },
+    box(
+      { flexDirection: "column", gap: 12, marginTop: 4 },
+      ...rows.map((r) => {
+        const [at, away] = r.next ? r.next.replace(/\u00a0/g, " ").split(" · ") : [null, null];
+        const tone: Tone = r.needsYou ? "down" : (r.tone as Tone);
+        return listRow(
+          {
+            mark: glyph(r.glyph, 40),
+            title: r.name,
+            sub: `${r.tokenId ? `#${r.tokenId} · ` : ""}${r.chainName.replace(/ Sepolia$/, "")}`,
+            mid: at ? [at, away ? (/^at /.test(away) ? away : `${away} away`) : "next trigger"] : null,
+            right: [chip(r.needsYou ? "Needs you" : r.state, tone, 26)],
+          },
+          1088,
+        );
+      }),
+    ),
+  );
+}
+
+/** A page of what the rules did (5 at most), newest first: what, where and when, how fast, and how it ended. */
+export function activityCard(rows: { title: string; sub: string; seconds: string | null; outcome: ActionV["outcome"] }[], page: number, pages: number, label: string, empty: string): El {
+  const OUT: Record<ActionV["outcome"], [string, Tone]> = { done: ["Acted", "up"], skipped: ["Skipped", "wait"], failed: ["Failed", "down"], unknown: ["Unknown", "muted"] };
+  return stage(
+    { title: `Activity · ${label}`, testnet: TESTNET, right: pageTag(page, pages) },
+    rows.length
+      ? box(
+          { flexDirection: "column", gap: 12, marginTop: 4 },
+          ...rows.map((a) => listRow({ title: a.title, sub: a.sub, right: [a.seconds ? box({ fontSize: 30, color: C.ink2 }, a.seconds) : null, chip(...OUT[a.outcome], 26)] }, 1088)),
+        )
+      : box({ fontSize: 34, color: C.ink2 }, empty),
+  );
+}
+
 export const STRIP = { width: 1200, height: 360 } as const;
 const clipWords = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 /** The strip on a screen of words (Rules, Activity, Wallets, Settings, Help…): what it is, its one number, a few chips.
  *  Every screen of the panel is a picture so a tap edits the one pinned message: Telegram can't edit a picture into
  *  plain text, and the fresh message it would take drops the pin. */
-export function stripCard(o: { title: string; big: string; sub?: string; chips?: [string, Tone][] }): El {
+export function stripCard(o: { title: string; big: string; line?: string; sub?: string; chips?: [string, Tone][] }): El {
   return stage(
     { title: clipWords(o.title, 44), testnet: TESTNET },
     box(
       { flexDirection: "column", gap: 10 },
       box({ fontSize: 58, fontWeight: 600, letterSpacing: -1.5, lineHeight: 1.05 }, clipWords(o.big, 32)),
+      o.line ? box({ fontSize: 30, color: C.ink2, marginTop: -2, maxWidth: 1088, lineHeight: 1.25 }, clipWords(o.line, 120)) : null,
       o.sub || o.chips?.length
         ? box(
             { alignItems: "center", gap: 14 },
