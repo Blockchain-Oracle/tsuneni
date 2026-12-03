@@ -36,7 +36,7 @@ Built for the **Reactive Omni Buildathon** · track **Every Second Counts** ([ho
 | **Where it runs** | Testnet: Reactive Lasna + Base Sepolia + Unichain Sepolia ([addresses](#contracts), all verified on Sourcify). Mainnet is not deployed |
 | **Custody** | None. Positions stay in your wallet (approve-for-all on the PositionManager); the Executor holds your gas budget and any payout your wallet couldn't take (yours to claim), and a cross-chain Move's tokens pass through it within the action |
 | **Safety** | The callback re-checks owner, permission, rule version, price drift, the trigger, expiry, gas price, daily cap and budget, and never reverts on a rule check ([`Executor.sol`](contracts/src/Executor.sol#L383-L506)) |
-| **Speed** | Swap to callback: median **1.0 s**, p90 1.8 s over 22 loops on Base Sepolia; ≈ 2 s on Unichain Sepolia (whole-second blocks); a trigger on one chain acting on the other in 1.2–1.4 s ([measured](#latency)) |
+| **Speed** | Swap to callback: median **1.2 s**, p90 1.8 s over 65 loops on Base Sepolia; ≈ 2 s on Unichain Sepolia (whole-second blocks); a trigger on one chain acting on the other in 1.2–1.4 s ([measured](#latency)) |
 | **Proof** | Origin → Reactive → callback hashes for every rule type, below; 44 contract tests on a Base Sepolia fork, 19 of them through Reactive's metered test harness |
 | **Size** | ≈ 4,000 lines of Solidity, ≈ 17,900 of TypeScript in the app (≈ 15,300 without the UI kit), 1,300 in the indexer; first commit 1 Dec 2026 |
 | **Try it** | [app.tsuneni…/](https://app.tsuneni.84.46.247.92.sslip.io) → **Try it now** · [the docs](https://docs.tsuneni.84.46.247.92.sslip.io) |
@@ -359,10 +359,11 @@ Measured from the blocks, per action: the callback's block time minus the origin
 
 | Loop | Loops | Median | p90 |
 |---|---|---|---|
-| Base Sepolia swap → Base Sepolia action | 23 | **1.0 s** | 1.8 s |
-| Unichain Sepolia swap → Unichain Sepolia action | 4 | ≈ 2 s | ≈ 3 s |
-| A rule saved past its trigger → action (Unichain) | 3 | ≈ 2 s | ≈ 2 s |
-| Base Sepolia swap → Unichain Sepolia action | 1 | ≈ 1.2 s | — |
+| Base Sepolia swap → Base Sepolia action | 65 | **1.2 s** | 1.8 s |
+| Unichain Sepolia swap → Unichain Sepolia action | 19 | ≈ 2 s | ≈ 3 s |
+| A rule saved past its trigger → action | 6 (3 per chain) | 1.6 s Base · ≈ 2 s Unichain | 2 s |
+| Base Sepolia swap → Unichain Sepolia action | 3 | 1.6 s | 2.6 s |
+| Unichain Sepolia swap → Base Sepolia action | 1 | 1.4 s | — |
 
 **Every rule type, measured.** Each loop opens a fresh position on a bench pool with one rule, moves the price past its trigger, and times the swap to the Executor's callback ([`loops.ts`](apps/baseline/src/loops.ts), [all rows](packages/shared/latency/testnet-loops.json)). Unichain Sepolia stamps whole seconds, so its figures are whole seconds.
 

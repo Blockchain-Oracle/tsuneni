@@ -8,7 +8,7 @@ icon: Timer
 
 <Stats
   items={[
-    { value: "1.0 s", label: "median, Base swap → Base action (22 loops)" },
+    { value: "1.2 s", label: "median, Base swap → Base action (65 loops)" },
     { value: "1.8 s", label: "p90, same loops" },
     { value: "≈ 2 s", label: "Unichain swap → Unichain action" },
     { value: "1.2–1.4 s", label: "a trigger on one chain acting on the other" },
@@ -17,10 +17,10 @@ icon: Timer
 
 | Loop | Loops | Median | p90 |
 |---|---|---|---|
-| Base Sepolia swap → Base Sepolia action | 22 | 1.0 s | 1.8 s |
-| Unichain Sepolia swap → Unichain Sepolia action | 4 | ≈ 2 s | ≈ 3 s |
+| Base Sepolia swap → Base Sepolia action | 65 | 1.2 s | 1.8 s |
+| Unichain Sepolia swap → Unichain Sepolia action | 19 | ≈ 2 s | ≈ 3 s |
 | A rule saved past its trigger → action (Unichain) | 3 | ≈ 2 s | ≈ 2 s |
-| Base Sepolia swap → Unichain Sepolia action | 1 | ≈ 1.2 s | — |
+| Base Sepolia swap → Unichain Sepolia action | 3 | 1.6 s | 2.6 s |
 | Unichain Sepolia swap → Base Sepolia action | 1 | ≈ 1.4 s | — |
 
 ## Every rule type, measured
