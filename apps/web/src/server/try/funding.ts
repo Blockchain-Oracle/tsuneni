@@ -87,12 +87,21 @@ export async function requestFunding(wallet: Address, ip: string, opts: { judge?
 
   const result = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${address}))`;
-    const [known] = await tx`select 1 from try_ledger.wallets where address = ${address}`;
+    const [known] = await tx`select judge from try_ledger.wallets where address = ${address}`;
+    // the judge link's exemptions hold for at most TRY_LIMITS.judgeWallets wallets (one lock for the count)
+    let judge = !!opts.judge;
+    if (judge && !known?.judge) {
+      await tx`select pg_advisory_xact_lock(hashtext('try-judge-wallets'))`;
+      const [{ n }] = await tx`select count(*)::int as n from try_ledger.wallets where judge`;
+      judge = n < TRY_LIMITS.judgeWallets;
+    }
     if (!known) {
       const [{ n }] = await tx`select count(*)::int as n from try_ledger.wallets
         where ip = ${ip} and day = (now() at time zone 'utc')::date`;
-      if (n >= TRY_LIMITS.walletsPerIpPerDay && !opts.judge) return { ok: false as const, condition: "try-ip-limit" as const };
-      await tx`insert into try_ledger.wallets (address, ip) values (${address}, ${ip})`;
+      if (n >= TRY_LIMITS.walletsPerIpPerDay && !judge) return { ok: false as const, condition: "try-ip-limit" as const };
+      await tx`insert into try_ledger.wallets (address, ip, judge) values (${address}, ${ip}, ${judge})`;
+    } else if (judge && !known.judge) {
+      await tx`update try_ledger.wallets set judge = true where address = ${address}`;
     }
     const out: ChainGrant[] = [];
     for (let i = 0; i < chains.length; i++) {
@@ -113,7 +122,7 @@ export async function requestFunding(wallet: Address, ip: string, opts: { judge?
         out.push({ chainId: c.id, status: "funded" });
         continue;
       }
-      if (!covers(stock[i], n, opts.judge)) {
+      if (!covers(stock[i], n, judge)) {
         out.push({ chainId: c.id, status: "empty" });
         continue;
       }
@@ -265,4 +274,16 @@ export async function grantPace(): Promise<Map<number, number>> {
   const rows = await sql`select chain_id, count(*)::int as n from try_ledger.grants
     where status = 'done' and updated_at > now() - interval '7 days' group by chain_id`;
   return new Map(rows.map((r) => [r.chain_id as number, (r.n as number) / 7]));
+}
+
+/** Whether the judge link may still skip the human check for this wallet: before TRY_LIMITS.judgeUntil, and while the
+ *  wallet is already a judge wallet or fewer than TRY_LIMITS.judgeWallets exist. requestFunding re-checks under a lock. */
+export async function judgeSlotFor(wallet: Address): Promise<boolean> {
+  if (Date.now() >= TRY_LIMITS.judgeUntil) return false;
+  const sql = await ledger();
+  if (!sql) return false;
+  const [row] = await sql`select judge from try_ledger.wallets where address = ${wallet.toLowerCase()}`;
+  if (row?.judge) return true;
+  const [{ n }] = await sql`select count(*)::int as n from try_ledger.wallets where judge`;
+  return n < TRY_LIMITS.judgeWallets;
 }

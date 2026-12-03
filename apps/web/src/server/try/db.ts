@@ -17,6 +17,8 @@ async function init(s: Sql) {
     created_at timestamptz not null default now()
   )`;
   await s`create index if not exists wallets_ip_day on try_ledger.wallets (ip, day)`;
+  // wallets funded through the judge link: capped in total (TRY_LIMITS.judgeWallets)
+  await s`alter table try_ledger.wallets add column if not exists judge boolean not null default false`;
   await s`create table if not exists try_ledger.grants (
     id bigserial primary key,
     address text not null,

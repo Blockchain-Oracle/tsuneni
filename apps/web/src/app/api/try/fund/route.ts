@@ -3,7 +3,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { asAddress } from "@/lib/address";
-import { requestFunding } from "@/server/try/funding";
+import { judgeSlotFor, requestFunding } from "@/server/try/funding";
 
 function clientIp(req: Request): string {
   const raw = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
@@ -42,8 +42,9 @@ export async function POST(req: Request) {
   const wallet = asAddress(body.address ?? "");
   if (!wallet) return NextResponse.json({ ok: false, condition: "bad-address" }, { status: 400 });
   const ip = clientIp(req);
-  const judge = isJudge(body.judge);
-  // a judge link skips the human check and the per-IP limit, and may use the held-back reserve
+  // a judge link skips the human check and the per-IP limit, and may use the held-back reserve: until judging ends,
+  // for at most TRY_LIMITS.judgeWallets wallets (after that it's an ordinary visit)
+  const judge = isJudge(body.judge) && (await judgeSlotFor(wallet).catch(() => false));
   if (!judge && !(await human(body.token, ip))) return NextResponse.json({ ok: false, condition: "funding-check-failed" }, { status: 403 });
   const result = await requestFunding(wallet, ipKey(ip), { judge }).catch(() => ({ ok: false as const, condition: "faucet-down" as const }));
   return NextResponse.json(result, { status: result.ok ? 200 : result.condition === "faucet-down" ? 503 : 429 });

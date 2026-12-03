@@ -212,7 +212,14 @@ function Permissions({ address }: { address: Address }) {
           </Button>
         </div>
       )}
-      {revoking && <RevokeDialog line={revoking} rules={liveRulesOn(idx.data?.rules, revoking.executor)} onClose={() => setRevoking(null)} />}
+      {revoking && (
+        <RevokeDialog
+          line={revoking}
+          rules={liveRulesOn(idx.data?.rules, revoking.executor)}
+          singles={singles.filter((a) => a.executor.toLowerCase() === revoking.executor.toLowerCase()).length}
+          onClose={() => setRevoking(null)}
+        />
+      )}
       {toppingUp && (
         <BudgetDialog open onOpenChange={(o) => !o && setToppingUp(null)} kind="top-up" chain={toppingUp.chain} executor={toppingUp.executor} balance={toppingUp.balance} perAction={null} owed={toppingUp.owed || undefined} />
       )}
@@ -399,7 +406,9 @@ function SimpleTxDialog({
   );
 }
 
-function RevokeDialog({ line, rules, onClose }: { line: BudgetLine; rules: number; onClose: () => void }) {
+/** Clears the all-positions approval. A position allowed on its own (getApproved) keeps its permission until its own
+ *  Revoke (listed under the chains), so the dialog says how many those are rather than "no longer able". */
+function RevokeDialog({ line, rules, singles, onClose }: { line: BudgetLine; rules: number; singles: number; onClose: () => void }) {
   const qc = useQueryClient();
   const { address, connector } = useAccount();
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
@@ -429,8 +438,8 @@ function RevokeDialog({ line, rules, onClose }: { line: BudgetLine; rules: numbe
           <DialogTitle>{phase.at === "done" ? "Permission revoked" : `Revoke on ${line.chain.name}?`}</DialogTitle>
           <DialogDescription>
             {phase.at === "done"
-              ? `Tsuneni can no longer act on your positions on ${line.chain.name}.`
-              : `Tsuneni will no longer be able to act on your positions on ${line.chain.name}. They stay in your wallet.`}
+              ? `Tsuneni can no longer act on your positions on ${line.chain.name}${singles ? `, except ${singles} you allowed one by one (each with its own Revoke below)` : ""}.`
+              : `Tsuneni will no longer be able to act on your positions on ${line.chain.name}${singles ? `, except ${singles} position${singles === 1 ? "" : "s"} you allowed one by one: those have their own Revoke below` : ""}. They stay in your wallet.`}
           </DialogDescription>
         </DialogHeader>
         {phase.at === "done" ? (

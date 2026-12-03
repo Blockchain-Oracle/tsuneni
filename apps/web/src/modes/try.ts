@@ -16,6 +16,10 @@ export const TRY_LIMITS = {
   topUpsPerDay: 3,
   /** new test wallets a day per IP address (IPv6 counted per /64) */
   walletsPerIpPerDay: 25,
+  /** new wallets the judge link may fund in all (it skips the human check, the per-IP limit and the reserve floor) */
+  judgeWallets: 10,
+  /** the judge link works until this moment (TRY_JUDGE_UNTIL on the server, ISO; the end of judging by default) */
+  judgeUntil: Date.parse(process.env.TRY_JUDGE_UNTIL ?? "2026-12-20T00:00:00Z"),
   /** grants sent in one TestnetFunder transaction */
   batch: 10,
   /** wallets' worth of grants held back for the judge link: public Try stops at this floor (`try-reserve-empty`).

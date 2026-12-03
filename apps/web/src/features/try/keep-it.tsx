@@ -25,7 +25,8 @@ import { STATUS } from "@/lib/rules";
 import { markTestWalletKept, readTestWallet } from "@/lib/test-wallet";
 import { useQuery } from "@tanstack/react-query";
 
-const nftAbi = parseAbi(["function transferFrom(address from, address to, uint256 tokenId)"]);
+// safeTransferFrom: a recipient contract that can't hold ERC-721s refuses the step, rather than taking the position for good
+const nftAbi = parseAbi(["function safeTransferFrom(address from, address to, uint256 tokenId)"]);
 /** Left in the test wallet for gas: enough to move anything that lands later (Keep it again). */
 const KEEP_FOR_GAS = 200_000_000_000_000n; // 0.0002 ETH
 
@@ -33,7 +34,7 @@ type Step = {
   key: string;
   chain: ChainConfig;
   label: string;
-  kind: "leave" | "withdraw" | "position" | "token" | "eth";
+  kind: "leave" | "withdraw" | "claim" | "position" | "token" | "eth";
   executor?: Address;
   amount?: bigint;
   tokenId?: bigint;
@@ -45,13 +46,19 @@ type Step = {
 const viemChain = (c: ChainConfig) => (c.id === unichainSepolia.id ? unichainSepolia : baseSepolia);
 
 /** What the test wallet holds on each chain, as the steps that move it. */
-async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[] }> {
+async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[]; transit: number }> {
   const account = await indexer.account(from).catch(() => null);
   const rules = (account?.rules ?? []).filter((r) => r.status !== STATUS.DELETED && r.status !== STATUS.COMPLETED);
   const steps: Step[] = [];
   for (const c of chainList) {
     const client = createPublicClient({ chain: viemChain(c), transport: http(c.rpc) });
-    const [budgets, owned] = await Promise.all([readBudgets(c, from), ownedPositionIds(c, from).catch(() => [] as bigint[])]);
+    // a failed read is an error, never "it holds nothing": the ETH step would then leave positions behind as done
+    const [budgets, owned] = await Promise.all([
+      readBudgets(c, from),
+      ownedPositionIds(c, from).catch(() => {
+        throw new Error(`Can't read the test wallet's positions on ${c.name} right now. Nothing has moved; try again in a minute.`);
+      }),
+    ]);
     const live = rules.filter((r) => r.chainId === c.id && r.executor.toLowerCase() === c.executor.toLowerCase());
     for (const b of budgets) {
       const keptEth = b.kept.find((k) => k.address === "0x0000000000000000000000000000000000000000")?.amount ?? 0n;
@@ -59,6 +66,13 @@ async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[] }>
         steps.push({ key: `leave-${c.id}`, chain: c, kind: "leave", executor: b.executor, label: `Stop ${live.length} rule${live.length === 1 ? "" : "s"} and send ${units(b.balance + keptEth, 18, 4)} ETH of gas budget`, state: "todo" });
       else if (!b.current && b.balance > 0n)
         steps.push({ key: `withdraw-${b.executor}`, chain: c, kind: "withdraw", executor: b.executor, amount: b.balance, label: `Send ${units(b.balance, 18, 4)} ETH of budget from an earlier Executor`, state: "todo" });
+      // payouts the Executor holds for it (a token its wallet couldn't take; ETH on an earlier Executor, which Leave
+      // doesn't reach): each claimed straight to your wallet
+      for (const k of b.kept) {
+        const eth = k.address === "0x0000000000000000000000000000000000000000";
+        if (k.amount > 0n && (!eth || !b.current))
+          steps.push({ key: `claim-${b.executor}-${k.address}`, chain: c, kind: "claim", executor: b.executor, token: k.address, amount: k.amount, label: `Claim ${units(k.amount, k.decimals, 5)} ${k.symbol} held for it`, state: "todo" });
+      }
     }
     // positions it holds now (an index row may be stale: the chain decides)
     const ids = [...new Set([...owned, ...(account?.positions ?? []).filter((p) => p.chainId === c.id && p.state === "open").map((p) => BigInt(p.tokenId))].map(String))].map(BigInt);
@@ -72,7 +86,9 @@ async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[] }>
     }
     steps.push({ key: `eth-${c.id}`, chain: c, kind: "eth", label: "Send its ETH (keeping ≈ 0.0002 for gas)", state: "todo" });
   }
-  return { steps, rules };
+  // a cross-chain Move still bridging lands in the test wallet after this: say so, and keep reminding
+  const transit = (account?.moves ?? []).filter((m) => m.state === "bridging" && m.owner?.toLowerCase() === from.toLowerCase()).length;
+  return { steps, rules, transit };
 }
 
 export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void }) {
@@ -113,8 +129,10 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
           hash = await wallet.writeContract({ address: step.executor!, abi: executorAbi, functionName: "leave", args: [to], gas });
         } else if (step.kind === "withdraw") {
           hash = await wallet.writeContract({ address: step.executor!, abi: executorAbi, functionName: "withdraw", args: [step.amount!, to] });
+        } else if (step.kind === "claim") {
+          hash = await wallet.writeContract({ address: step.executor!, abi: executorAbi, functionName: "claim", args: [step.token!, to] });
         } else if (step.kind === "position") {
-          hash = await wallet.writeContract({ address: c.positionManager, abi: nftAbi, functionName: "transferFrom", args: [from, to, step.tokenId!] });
+          hash = await wallet.writeContract({ address: c.positionManager, abi: nftAbi, functionName: "safeTransferFrom", args: [from, to, step.tokenId!] });
         } else if (step.kind === "token") {
           hash = await wallet.writeContract({ address: step.token!, abi: erc20Abi, functionName: "transfer", args: [to, step.amount!] });
         } else {
@@ -138,7 +156,7 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
         return;
       }
     }
-    markTestWalletKept();
+    markTestWalletKept(planned.data.transit > 0);
     void qc.invalidateQueries();
   };
 
@@ -159,7 +177,7 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
           <Skeleton className="h-40 w-full" />
         ) : planned.isError ? (
           <Alert variant="destructive">
-            <AlertDescription>Can&apos;t read what the test wallet holds right now. Try again in a moment.</AlertDescription>
+            <AlertDescription>{planned.error instanceof Error && planned.error.message.startsWith("Can't read") ? planned.error.message : "Can't read what the test wallet holds right now. Nothing has moved; try again in a moment."}</AlertDescription>
           </Alert>
         ) : (
           <ol className="flex flex-col gap-2 text-sm">
@@ -190,6 +208,14 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
               </li>
             ))}
           </ol>
+        )}
+        {!!planned.data?.transit && (
+          <Alert>
+            <AlertDescription>
+              {planned.data.transit === 1 ? "A cross-chain Move is" : `${planned.data.transit} cross-chain Moves are`} still bridging: what arrives lands in the test wallet after
+              this. Portfolio reminds you, and Keep it again moves it.
+            </AlertDescription>
+          </Alert>
         )}
         {error && (
           <Alert variant="destructive">

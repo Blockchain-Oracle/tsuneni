@@ -94,7 +94,9 @@ export function RuleControls({ r, name, onPick, canAct = true, canEdit = false }
               </DropdownMenuItem>
             )}
             {/* the trigger must hold: for a rule whose last try skipped or failed while the price is still past it */}
-            {canAct && st === "failing" && r.action !== ACTION.MOVE && (
+            {/* not for a rule watching the other chain (actNow would read this chain's price as that one's) or a
+                trailing one (its best price lives in the Watcher): only Renew restarts those */}
+            {canAct && st === "failing" && r.action !== ACTION.MOVE && (r.triggerChainId == null || r.triggerChainId === r.chainId) && !r.trail && (
               <DropdownMenuItem onSelect={() => setOpen("retry")}>
                 <RefreshCwIcon /> Retry now
               </DropdownMenuItem>
@@ -202,6 +204,8 @@ export function RuleTxDialog({
   const testWallet = isTestWallet(connector);
   const position = r.tokenId && r.tokenId !== "0" ? `#${r.tokenId}` : null;
   const thenWaiting = then && then.status === STATUS.WAITING ? then : undefined;
+  // Collect, Compound and Rebalance stay live after acting (a re-range's carry bumps the version itself)
+  const recurringHeld = r.action === ACTION.COLLECT || r.action === ACTION.COMPOUND || r.action === ACTION.REBALANCE;
 
   // Renew: until when, and whether Tsuneni still has the position's permission (renewRules checks both)
   const renewPlan = useQuery({
@@ -242,6 +246,16 @@ export function RuleTxDialog({
         if (rc.status !== "success") throw new Error("The permission didn't go through. Nothing changed.");
         setPhase({ at: "signing" });
       }
+      if (call === "renew" && thenWaiting) {
+        // its next step waits for it and ends with it: extended first, so the exit can't act (once renewed) while the
+        // step it starts has already lapsed
+        const extend = { address: chain.executor, abi: executorAbi, functionName: "renewExpiry", args: [[BigInt(thenWaiting.ruleId)], renewPlan.data?.until ?? 0], chainId: chain.id } as const;
+        const h0 = await writeContract(wagmiConfig, { ...extend, gas: await executorGas(extend) });
+        setPhase({ at: "confirming", hash: h0 });
+        const rc0 = await waitForTransactionReceipt(wagmiConfig, { hash: h0, chainId: chain.id });
+        if (rc0.status !== "success") throw new Error("Extending its next step reverted. Nothing changed.");
+        setPhase({ at: "signing" });
+      }
       const hash =
         call === "act" || call === "retry"
           ? // the Executor catches a failed action, so never less than the gas the Watcher gives it
@@ -256,13 +270,21 @@ export function RuleTxDialog({
       setPhase({ at: "confirming", hash });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
       if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing changed.");
-      if (call === "renew" && thenWaiting) {
-        // its next step waits for it: it ends together with it (an expired step would never start)
-        const extend = { address: chain.executor, abi: executorAbi, functionName: "renewExpiry", args: [[BigInt(thenWaiting.ruleId)], renewPlan.data?.until ?? 0], chainId: chain.id } as const;
-        setPhase({ at: "signing" });
-        const h2 = await writeContract(wagmiConfig, { ...extend, gas: await executorGas(extend) });
-        setPhase({ at: "confirming", hash: h2 });
-        await waitForTransactionReceipt(wagmiConfig, { hash: h2, chainId: chain.id });
+      if (call === "retry" && recurringHeld) {
+        const ack = parseEventLogs({ abi: executorAbi, logs: receipt.logs }).find((l) => l.eventName === "Ack");
+        if (ack?.eventName === "Ack" && ack.args.status === OUTCOME.DONE) {
+          // the Watcher never sees an owner's own act (request 0), so it still holds this rule after its failures: a
+          // new version (renewRules, same end date) is what clears that, as a re-range's carry already does
+          const restart = { address: chain.executor, abi: executorAbi, functionName: "renewRules", args: [[id], Number(r.expiresAt ?? 0)], chainId: chain.id } as const;
+          setPhase({ at: "signing" });
+          const h2 = await writeContract(wagmiConfig, { ...restart, gas: await executorGas(restart) });
+          setPhase({ at: "confirming", hash: h2 });
+          const rc2 = await waitForTransactionReceipt(wagmiConfig, { hash: h2, chainId: chain.id });
+          if (rc2.status !== "success") throw new Error("It acted, but restarting its watch reverted. Renew it from its menu.");
+          await refreshWhenIndexed(qc, chain.id, rc2.blockNumber, [["position-index"], ["account"], ["position-live"]]);
+          setPhase({ at: "done", hash, newId: null, text: "Acted, and the Watcher calls it again from the next swap (its failure count is cleared)." });
+          return;
+        }
       }
       // done when the card can show it (a few seconds), not when the receipt lands
       await refreshWhenIndexed(qc, chain.id, receipt.blockNumber, [["position-index"], ["account"], ["position-live"]]);
@@ -308,7 +330,7 @@ export function RuleTxDialog({
         : call === "act"
           ? `${actNowText[r.action] ?? "Runs its action now."} It doesn't wait for the trigger.`
           : call === "retry"
-            ? "Checks its trigger now, yourself, and acts only if the price is still past it (no Reactive call, no gas budget). If it isn't, nothing changes and it says why."
+            ? `Checks its trigger now, yourself, and acts only if the price is still past it (no Reactive call, no gas budget). If it isn't, nothing changes and it says why.${recurringHeld ? " If it acts, a second signature restarts its watch." : ""}`
           : call === "renew"
             ? `${stopWhy(r) ?? ""} Renewing starts it again as it was set, with its failure count cleared${thenWaiting ? ", and its next step ends with it" : ""}.`
             : call === "resend"

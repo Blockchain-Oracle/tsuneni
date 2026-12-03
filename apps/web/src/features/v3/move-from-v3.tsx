@@ -3,7 +3,7 @@
 // the v3 position's liquidity and fees (bounded by a 1% minimum), burns the empty v3 NFT, swaps to the new range's
 // ratio, mints the v4 position to your wallet and saves its rules, after the v3 NFT is approved for this one move.
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightIcon, CheckIcon, Loader2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -18,7 +18,8 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { usePoolPrice } from "@/features/data/hooks";
+import { useBudgets, usePoolPrice } from "@/features/data/hooks";
+import { poolLoad } from "@/lib/chain";
 import { useNetworkFee } from "@/features/data/use-network-fee";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { defaultDraft, emptyPermits, encode, pctToTicks, seedPrice } from "@/features/position/add-rule/encode";
@@ -26,8 +27,8 @@ import { type OpenStep, openWithRules } from "@/features/try/open-with-rules";
 import { isTestWallet } from "@/features/try/way-in";
 import { price as fmtPrice, shortHash, units } from "@/lib/format";
 import { frameFor, priceAt, rangeAt, tickAt } from "@/lib/price";
-import { explorerTx, tokenOn } from "@/modes/testnet";
-import { TRY_RULE_TTL_S } from "@/modes/try";
+import { chainList, explorerTx, tokenOn } from "@/modes/testnet";
+import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
 import { type V3Position, v3On } from "./v3";
 
 const WIDTHS = [1, 5, 10, 20] as const;
@@ -80,6 +81,14 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
   const v3Frame = frameFor(chain, p.token0, p.token1);
   const [v3Low, v3High] = v3Frame ? rangeAt(v3Frame, p.tickLower, p.tickUpper) : [0, 0];
   const exitAt = price != null ? price * 0.9 : null;
+  // rules need a gas budget to run and room in the Watcher's pool (as Create Position checks): the top-up rides along
+  // with the move, and a full pool takes the position without rules
+  const rulesOn = (keep ? 1 : 0) + (exit ? 1 : 0);
+  const load = useQuery({ queryKey: ["pool-load", chain.id, pool.id], queryFn: () => poolLoad(chain.id, pool.id), staleTime: 30_000 });
+  const budgets = useBudgets(address ?? "");
+  const budget = budgets[chainList.findIndex((c) => c.id === chain.id)]?.data?.find((b) => b.current)?.balance;
+  const topUp = rulesOn > 0 && budget != null && budget < TRY_GRANT.budget.below ? TRY_GRANT.budget.grant - budget : 0n;
+  const full = !!load.data && rulesOn > 0 && load.data.rules + rulesOn > load.data.cap;
   const min0 = (p.amount0 * (10_000n - MIN_OUT_BPS)) / 10_000n;
   const min1 = (p.amount1 * (10_000n - MIN_OUT_BPS)) / 10_000n;
   // the move's own fee, once the v3 NFT is approved (before that the estimate would revert)
@@ -90,6 +99,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
           abi: executorAbi as Abi,
           functionName: "moveFromV3",
           args: [p.tokenId, min0, min1, { key: pool.key, lower: range.lower, upper: range.upper, amount0: 0n, amount1: 0n, swap: true, slippageBps: SLIPPAGE_BPS, expectedTick: tick, maxDrift: pctToTicks(1) }, [], emptyPermits],
+          value: topUp,
           chainId: chain.id,
         }
       : null,
@@ -115,7 +125,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
         amount0: 0n,
         amount1: 0n,
         rules,
-        budget: 0n,
+        budget: topUp,
         slippageBps: SLIPPAGE_BPS,
         expectedTick: tick,
         maxDrift: pctToTicks(1),
@@ -167,6 +177,12 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
               <dd className="num">
                 {!p.approved ? "two transactions (approve the v3 position, then the move), from your wallet" : fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH, from your wallet` : fee.isError ? "estimated when you sign" : "…"}
               </dd>
+              {topUp > 0n && (
+                <>
+                  <dt className="text-ink-3">Gas budget</dt>
+                  <dd className="num">+ {units(topUp, 18, 4)} ETH for its rules, yours to withdraw</dd>
+                </>
+              )}
             </dl>
             <Field>
               <FieldLabel>Into</FieldLabel>
@@ -226,6 +242,11 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
             )}
           </>
         )}
+        {full && phase.at !== "done" && (
+          <Alert>
+            <AlertDescription>This pool has as many rules as the Watcher takes ({load.data!.cap}). Turn the rules off to move it without them, or pick another pool.</AlertDescription>
+          </Alert>
+        )}
         {phase.at === "error" && (
           <Alert variant="destructive">
             <AlertDescription>{phase.text}</AlertDescription>
@@ -249,7 +270,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
               </Button>
             )
           ) : (
-            <Button onClick={run} disabled={busy || !range || !address}>
+            <Button onClick={run} disabled={busy || !range || !address || full || (rulesOn > 0 && budget == null)}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
               {busy ? (isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet") : phase.at === "error" ? "Try again" : "Move to v4"}
             </Button>

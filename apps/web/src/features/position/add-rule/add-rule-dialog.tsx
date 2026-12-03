@@ -119,6 +119,9 @@ export function AddRuleDialog({
     const d = draftFrom(source, frame, w ? frameFor(w.chain, w.pool.key.currency0, w.pool.key.currency1) : frame, w ? w.pool.key.tickSpacing : live.poolKey.tickSpacing);
     setEditingFor(source.id);
     if (d) {
+      // a duplicate keeps the original's end date (as days from now); an edit keeps its own in updateRule
+      const left = Number(source.expiresAt ?? 0) - nowS();
+      if (!editing && left > 0) d.endsDays = Math.ceil(left / 86_400);
       setDraft(d);
       setSeededFor(d.watch);
       setStep(2);
@@ -545,6 +548,8 @@ export function AddRuleDialog({
                     type="single"
                     variant="outline"
                     value={draft.payout}
+                    // an exit with a next step: that step trades this payout, so the token can't change under it
+                    disabled={!!editing?.next && editing.next !== "0"}
                     onValueChange={(x) =>
                       x &&
                       setDraft((d) => {
@@ -584,6 +589,8 @@ export function AddRuleDialog({
                       }
                     />
                   </label>
+                  {/* a duplicate's next step isn't copied (it needs its own Permit2 limit): say so rather than drop it quietly */}
+                  {prefill?.next && prefill.next !== "0" && !draft.then && <p className="text-xs text-wait">The original has a next step; this copy doesn&apos;t until you turn this on.</p>}
                   {draft.then && tt && (
                     <>
                       <ToggleGroup type="single" variant="outline" value={draft.thenWhen} onValueChange={(x) => x && set("thenWhen", x as Draft["thenWhen"])} aria-label="When" className="w-full">
@@ -609,7 +616,7 @@ export function AddRuleDialog({
                   )}
                 </div>
                 )}
-                {editing?.next && editing.next !== "0" && <p className="text-xs text-ink-3">Its next step stays as saved; delete and add the exit again to change it.</p>}
+                {editing?.next && editing.next !== "0" && <p className="text-xs text-ink-3">Its next step trades this payout, so the payout stays as saved. To change either, delete the exit and add it again.</p>}
               </>
             )}
             {draft.kind === "trailing" && (
@@ -680,7 +687,7 @@ export function AddRuleDialog({
                   <Field>
                     <FieldLabel>Ends</FieldLabel>
                     <ToggleGroup type="single" variant="outline" size="sm" value={String(draft.endsDays)} onValueChange={(x) => x && set("endsDays", Number(x))} className="w-full">
-                      {[0, 7, 30, 90].map((d) => (
+                      {[...new Set([0, 7, 30, 90, draft.endsDays])].sort((a, b) => a - b).map((d) => (
                         <ToggleGroupItem key={d} value={String(d)} className="flex-1 text-xs">
                           {d ? `${d} days` : "Never"}
                         </ToggleGroupItem>

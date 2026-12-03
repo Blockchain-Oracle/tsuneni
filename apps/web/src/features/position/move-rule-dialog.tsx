@@ -66,9 +66,11 @@ function blank(): RuleInputArg {
   };
 }
 
-/** A position rule that can move with it to the other chain: its levels re-read in the destination pool's ticks. Not
- *  a price trigger (it watches a pool of its own), another Move, or an order; an exit's next step stays behind. */
-const carryable = (r: RuleRow) => [ACTION.RERANGE, ACTION.EXIT, ACTION.COLLECT, ACTION.COMPOUND].includes(r.action as 1) && !watchesElsewhere(r) && ["watching", "mirroring", "paused"].includes(stateOf(r));
+/** A position rule that can move with it to the other chain: its levels re-read in the destination pool's ticks, with
+ *  its own end date. Not a price trigger (it watches a pool of its own), another Move, or an order. An exit's next
+ *  step can't come (its tokens and their Permit2 limit are on this chain): it stays here and never starts. */
+// Live rules only: a rule arrives active, so a paused one stays here, paused, rather than waking up on the new position.
+const carryable = (r: RuleRow) => [ACTION.RERANGE, ACTION.EXIT, ACTION.COLLECT, ACTION.COMPOUND].includes(r.action as 1) && !watchesElsewhere(r) && ["watching", "mirroring"].includes(stateOf(r));
 
 export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: LivePosition; frame: PriceFrame; rules?: RuleRow[]; onClose: () => void }) {
   const qc = useQueryClient();
@@ -145,9 +147,9 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
         const brought = targetFrame
           ? toCarry
               .filter(carried)
-              .map((r) => draftFrom(r, frame, frame, live.poolKey.tickSpacing))
-              .filter((d): d is NonNullable<typeof d> => !!d)
-              .map((d) => ({ ...encode({ ...d, watch: "" }, at, targetFrame, null, arrivalExpiry), nextIndex: 0 }))
+              .map((r) => ({ r, d: draftFrom(r, frame, frame, live.poolKey.tickSpacing) }))
+              .filter((x): x is { r: RuleRow; d: NonNullable<typeof x.d> } => !!x.d)
+              .map(({ r, d }) => ({ ...encode({ ...d, watch: "" }, at, targetFrame, null, Number(r.expiresAt ?? 0) || arrivalExpiry), nextIndex: 0 }))
           : [];
         const arriving = [...(keepThere && !hasKeep ? [arrival] : []), ...brought];
         const reg = {
@@ -313,14 +315,18 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
                     <label key={r.id} className="flex items-center justify-between gap-3">
                       <span className="min-w-0">
                         {describe(r, frame)}
-                        {r.next && r.next !== "0" && <span className="block text-xs text-ink-3">its next step stays here</span>}
+                        {r.next && r.next !== "0" && <span className="block text-xs text-wait">its next step can&apos;t come: it stays here and won&apos;t start. Set it again there.</span>}
+                        {r.expiresAt && Number(r.expiresAt) > 0 && (
+                          <span className="block text-xs text-ink-3">until {new Date(Number(r.expiresAt) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}, as now</span>
+                        )}
                       </span>
                       <Switch checked={carried(r)} onCheckedChange={(c) => setCarry((m) => ({ ...m, [r.id]: c }))} />
                     </label>
                   ))}
-                  {rules.some((r) => !carryable(r) && ["watching", "mirroring", "paused"].includes(stateOf(r)) && r.action !== ACTION.MOVE) && (
+                  {rules.some((r) => !carryable(r) && ["watching", "mirroring"].includes(stateOf(r)) && r.action !== ACTION.MOVE) && (
                     <span className="text-xs text-ink-3">A rule that watches another pool&apos;s price stays here and stops with the old position.</span>
                   )}
+                  {rules.some((r) => stateOf(r) === "paused" && r.action !== ACTION.MOVE) && <span className="text-xs text-ink-3">Paused rules stay here, paused: a carried rule starts as soon as the position opens.</span>}
                   <span className="text-xs text-ink-3">Each starts when the position opens there, at the same prices.</span>
                 </div>
               </>

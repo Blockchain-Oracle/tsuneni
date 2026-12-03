@@ -36,12 +36,14 @@ const autoAsked = new Set<string>();
 
 async function ask(address: Address): Promise<Requested> {
   let token: string | undefined;
+  const judge = judgeCode();
   try {
     token = await humanToken(hosts.at(-1) ?? null);
   } catch {
-    return { at: Date.now(), result: null, error: "check" };
+    // a judge link's request goes without the check (the server exempts it while its wallets last)
+    if (!judge) return { at: Date.now(), result: null, error: "check" };
   }
-  const res = await fetch("/api/try/fund", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address, token, judge: judgeCode() }) }).catch(
+  const res = await fetch("/api/try/fund", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address, token, judge }) }).catch(
     () => null,
   );
   const body = (await res?.json().catch(() => null)) as FundingResult | null;

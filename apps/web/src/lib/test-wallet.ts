@@ -22,7 +22,9 @@ const CONNECTED = "tsuneni.testWallet.connected";
 /** One lock name for every tab of this browser, so two tabs never send with the same nonce. */
 const NONCE_LOCK = "tsuneni-test-wallet-nonce";
 
-export type StoredTestWallet = { key: Hex; createdAt: number; exportedAt?: number; keptAt?: number };
+/** `transitAt`: Keep it finished while a cross-chain Move was still bridging; what it brings lands in the test wallet,
+ *  so Portfolio keeps offering Keep it until a later Keep it finds nothing in transit. */
+export type StoredTestWallet = { key: Hex; createdAt: number; exportedAt?: number; keptAt?: number; transitAt?: number };
 
 export function readTestWallet(): StoredTestWallet | null {
   if (typeof window === "undefined") return null;
@@ -79,9 +81,9 @@ export function forgetTestWallet() {
   localStorage.removeItem(CONNECTED);
 }
 
-export function markTestWalletKept() {
+export function markTestWalletKept(inTransit = false) {
   const w = readTestWallet();
-  if (w) write({ ...w, keptAt: Date.now() });
+  if (w) write({ ...w, keptAt: Date.now(), transitAt: inTransit ? Date.now() : undefined });
 }
 
 async function withNonceLock<T>(fn: () => Promise<T>): Promise<T> {

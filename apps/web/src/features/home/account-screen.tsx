@@ -108,7 +108,8 @@ export function AccountScreen({ address }: { address: string }) {
   const testWallet = isTestWallet(connector);
   const mountedHere = useMounted();
   const storedTest = mountedHere ? readTestWallet() : null;
-  const strayTest = storedTest && !storedTest.keptAt ? testWalletAddress() : null;
+  // not kept yet, or kept while a Move was still bridging into it (its arrival is still there)
+  const strayTest = storedTest && (!storedTest.keptAt || storedTest.transitAt) ? testWalletAddress() : null;
   const [keeping, setKeeping] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [ordering, setOrdering] = useState(false);
@@ -352,10 +353,18 @@ export function AccountScreen({ address }: { address: string }) {
       {mine && !testWallet && strayTest && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
           <span className="min-w-0 flex-1">
-            Your test wallet <span className="font-mono">{shortHash(strayTest)}</span> is still in this browser · Keep it moves its positions, tokens and gas budget here.
+            {storedTest?.transitAt ? (
+              <>
+                You kept your test wallet <span className="font-mono">{shortHash(strayTest)}</span> while a Move was still bridging into it · once it lands there, Keep it again brings it here.
+              </>
+            ) : (
+              <>
+                Your test wallet <span className="font-mono">{shortHash(strayTest)}</span> is still in this browser · Keep it moves its positions, tokens and gas budget here.
+              </>
+            )}
           </span>
           <Button size="sm" onClick={() => setKeeping(true)}>
-            Keep it
+            {storedTest?.transitAt ? "Keep it again" : "Keep it"}
           </Button>
         </div>
       )}
