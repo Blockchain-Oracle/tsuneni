@@ -130,7 +130,7 @@ app.get("/account/:address", async (c) => {
     .select()
     .from(schema.action)
     .where(eq(schema.action.owner, address))
-    .orderBy(desc(schema.action.callbackTimeMs))
+    .orderBy(desc(schema.action.callbackTimeMs), desc(schema.action.id))
     .limit(40);
   // every action's count and cost, not only the 40 above (Gas spent, the per-action median's base)
   const totals = await db
@@ -328,7 +328,7 @@ app.get("/recent", async (c) => {
     .select()
     .from(schema.action)
     .where(eq(schema.action.kind, "reactive"))
-    .orderBy(desc(schema.action.callbackTimeMs))
+    .orderBy(desc(schema.action.callbackTimeMs), desc(schema.action.id))
     .limit(12);
   const keys = rows.map((a) => a.ruleKey).filter((k): k is string => !!k);
   const rules = keys.length ? await db.select().from(schema.rule).where(inArray(schema.rule.id, keys)) : [];
@@ -342,13 +342,21 @@ app.get("/recent", async (c) => {
 app.get("/account/:address/actions", async (c) => {
   const address = c.req.param("address").toLowerCase() as `0x${string}`;
   if (!isAddress(address)) return c.json({ error: "not an address" }, 400);
-  const before = BigInt(c.req.query("before") ?? "0");
+  // the cursor is the last row's time and id ("ms:id"): rows sharing that millisecond page on by id, none skipped
+  const [t, after] = (c.req.query("before") ?? "0").split(":");
+  const before = BigInt(/^\d+$/.test(t ?? "") ? t! : "0");
   const limit = Math.min(Number(c.req.query("limit") ?? 40) || 40, 100);
+  const page =
+    before > 0n
+      ? after
+        ? or(lt(schema.action.callbackTimeMs, before), and(eq(schema.action.callbackTimeMs, before), lt(schema.action.id, after)))
+        : lt(schema.action.callbackTimeMs, before)
+      : undefined;
   const rows = await db
     .select()
     .from(schema.action)
-    .where(and(eq(schema.action.owner, address), before > 0n ? lt(schema.action.callbackTimeMs, before) : undefined))
-    .orderBy(desc(schema.action.callbackTimeMs))
+    .where(and(eq(schema.action.owner, address), page))
+    .orderBy(desc(schema.action.callbackTimeMs), desc(schema.action.id))
     .limit(limit);
   return c.body(json(await withProofs(rows)), 200, { "content-type": "application/json" });
 });

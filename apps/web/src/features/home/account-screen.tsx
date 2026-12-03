@@ -216,11 +216,16 @@ export function AccountScreen({ address }: { address: string }) {
   const [older, setOlder] = useState<{ rows: ActionRow[]; loading: boolean; end: boolean; error: boolean }>({ rows: [], loading: false, end: false, error: false });
   const showOlder = async () => {
     const all = actions.concat(older.rows);
-    // by callback time: the two chains' block numbers don't compare
-    const before = all.reduce((m, a) => (a.callbackTimeMs && BigInt(a.callbackTimeMs) < m ? BigInt(a.callbackTimeMs) : m), BigInt(all[0]?.callbackTimeMs ?? "0"));
+    // by callback time, then id (the index's order): the two chains' block numbers don't compare, and rows can share
+    // a millisecond, so the cursor is the last row's time and id
+    const last = all.reduce<ActionRow | undefined>((m, a) => {
+      if (!m) return a;
+      const [ta, tm] = [BigInt(a.callbackTimeMs ?? "0"), BigInt(m.callbackTimeMs ?? "0")];
+      return ta < tm || (ta === tm && a.id < m.id) ? a : m;
+    }, undefined);
     setOlder((o) => ({ ...o, loading: true, error: false }));
     try {
-      const rows = await indexer.actionsBefore(address, before.toString());
+      const rows = await indexer.actionsBefore(address, last ? `${last.callbackTimeMs ?? "0"}:${last.id}` : "0");
       const seenIds = new Set(all.map((a) => a.id));
       setOlder((o) => ({ rows: o.rows.concat(rows.filter((a) => !seenIds.has(a.id))), loading: false, end: rows.length === 0, error: false }));
     } catch {

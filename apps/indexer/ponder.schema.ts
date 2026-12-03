@@ -72,6 +72,10 @@ export const mirror = onchainTable("mirror", (t) => ({
   tokenId: t.bigint(),
   tx: t.hex().notNull(),
   block: t.bigint().notNull(),
+  // the Watcher's failure count for this version, from Lasna's events alone (they arrive in order there, while the
+  // rule itself is indexed on its own chain, maybe later): with time-outs, and without (a stop-loss's don't count)
+  attempts: t.integer(),
+  exitAttempts: t.integer(),
 }));
 
 /** One Executor callback or owner-run action: what happened, what it cost, what came back. */

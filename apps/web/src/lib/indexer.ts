@@ -254,8 +254,8 @@ export const indexer = {
   pools: () => get<PoolsData>(`/pools`),
   pool: (chainId: number, poolId: string) => get<PoolData>(`/pool/${chainId}/${poolId}`),
   account: (address: string) => get<AccountData>(`/account/${address}`),
-  /** older actions, before a callback time in ms (Activity's Show older) */
-  actionsBefore: (address: string, beforeMs: string) => get<ActionRow[]>(`/account/${address}/actions?before=${beforeMs}`),
+  /** older actions, before a cursor "ms:id" (the last row's callback time and id; Activity's Show older) */
+  actionsBefore: (address: string, cursor: string) => get<ActionRow[]>(`/account/${address}/actions?before=${encodeURIComponent(cursor)}`),
   position: (chainId: number, tokenId: string) => get<PositionData>(`/position/${chainId}/${tokenId}`),
   action: (id: string) => get<ActionData>(`/action/${id}`),
   prices: (chainId: number, poolId: string, since = 0) => get<PricePoint[]>(`/pool/${chainId}/${poolId}/prices?since=${since}`),

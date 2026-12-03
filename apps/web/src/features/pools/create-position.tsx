@@ -159,7 +159,8 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
           prices.data.map((p) => ({ time: Number(p.time), price: priceAt(frame, p.tick) })),
           edge.low,
           edge.high,
-          { keep, bufferPct: 0, exitPct: exit ? Number(exitPct) : null, now: detail.data.now, maxDays: BACKTEST_DAYS },
+          // the Keep rule Create saves: its own wait and daily cap
+          { keep, bufferPct: 0, exitPct: exit ? Number(exitPct) : null, now: detail.data.now, maxDays: BACKTEST_DAYS, waitS: defaultDraft("keep", null).waitS, maxPerDay: defaultDraft("keep", null).maxPerDay },
         )
       : null;
 

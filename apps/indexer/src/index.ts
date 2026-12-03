@@ -45,7 +45,7 @@ async function complete(context: Ctx, id: string) {
 /** An action row, created or completed by whichever of its events comes first (all from one transaction). */
 async function upsertAction(
   context: Ctx,
-  event: { transaction: { hash: Hex }; block: { number: bigint }; log: { address: Hex } },
+  event: { transaction: { hash: Hex }; block: { number: bigint; timestamp: bigint }; log: { address: Hex } },
   values: Partial<typeof action.$inferInsert>,
 ) {
   const chainId = context.chain.id;
@@ -59,6 +59,8 @@ async function upsertAction(
       build: buildOf(executor),
       callbackTx: event.transaction.hash,
       callbackBlock: event.block.number,
+      // every row has a time to sort and page by: the block's (whole seconds) until an Ack gives the exact one
+      callbackTimeMs: event.block.timestamp * 1000n,
       kind: "owner-run", // a transaction with no Ack (an owner call, or an Across arrival); an Ack overwrites it
       ...values,
     })
@@ -72,7 +74,7 @@ async function onAck(
     args: { requestId: bigint; ruleId: bigint; status: number; reason: number; tokenId: bigint };
     transaction: { hash: Hex; input: Hex };
     transactionReceipt?: { gasUsed: bigint };
-    block: { number: bigint };
+    block: { number: bigint; timestamp: bigint };
     log: { address: Hex };
   },
   context: Ctx,
@@ -209,9 +211,13 @@ ponder.on("WatcherV1:Requested", ({ event, context }) =>
 ponder.on("WatcherV2:Requested", ({ event, context }) =>
   onRequested(event, context, Number(event.args.chainId), event.args.ruleId, event.args.requestId, event.args.tick),
 );
-ponder.on("WatcherV3:Requested", ({ event, context }) =>
-  onRequested(event, context, Number(event.args.chainId), event.args.ruleId, event.args.requestId, event.args.tick, BigInt(event.args.crossedAt)),
-);
+ponder.on("WatcherV3:Requested", async ({ event, context }) => {
+  await onRequested(event, context, Number(event.args.chainId), event.args.ruleId, event.args.requestId, event.args.tick, BigInt(event.args.crossedAt));
+  // a wait that held ends in this request: the Watcher clears it here without a WaitCleared
+  const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
+  const w = id ? await context.db.find(ruleWait, { id }) : null;
+  if (id && w?.state === "waiting") await context.db.update(ruleWait, { id }).set({ state: "acted", tick: event.args.tick, updatedAt: event.block.timestamp });
+});
 
 // ---------------------------------------------------------------- rules and the Watcher's mirror
 
@@ -273,23 +279,26 @@ type View = {
 };
 
 /** What a RuleSaved means to its owner, against the row before it (status codes: rule table). */
-type Shape = { status: number; version: number; below?: number | null; above?: number | null; trail?: number | null; buffer?: number | null; slippageBps?: number | null; maxPerDay?: number | null; interval?: number | null; payout?: number | null; wait?: number | null };
-const sameSettings = (a: Shape, b: Shape) =>
-  (["below", "above", "trail", "buffer", "slippageBps", "maxPerDay", "interval", "payout", "wait"] as const).every((k) => (a[k] ?? 0) === (b[k] ?? 0));
+type Shape = { status: number; version: number; tokenId?: bigint | null; triggerPool?: string | null } & Partial<Record<(typeof EDITABLE)[number], unknown>>;
+/** Everything updateRule can change (RuleInput's settings); the same values on a new version mean a renewal. */
+const EDITABLE = ["below", "above", "trail", "buffer", "slippageBps", "maxPerDay", "interval", "payout", "wait", "options", "maxDrift", "maxGasPrice", "amount", "limit", "minFees", "targetBps", "driftBps", "maxFeeBps"] as const;
+const sameSettings = (a: Shape, b: Shape) => EDITABLE.every((k) => String(a[k] ?? 0) === String(b[k] ?? 0));
 
 function ruleChange(before: Shape | undefined, v: Shape): string | null {
   if (!before) return v.status === 3 ? null : "created"; // a waiting next step is part of its exit's save
   if (before.status !== v.status) {
     if (v.status === 2) return "paused";
-    if (v.status === 1 && before.status === 2) return "resumed";
+    if (v.status === 1 && before.status === 2) return before.version !== v.version ? "renewed" : "resumed";
     if (v.status === 1 && before.status === 3) return "started";
     if (v.status === 1 && before.status === 6) return "renewed";
     if (v.status === 5) return "deleted";
     return null; // completed or stopped: the action or the stop says so
   }
-  // a new version with the same settings is a renewal (renewRules); otherwise an edit (updateRule)
-  if (before.version !== v.version) return v.status === 1 && before.status === 1 ? (sameSettings(before, v) ? "renewed" : "edited") : null;
-  return null;
+  if (before.version === v.version) return null;
+  // carried to another position (a re-range, a Move's arrival): the action says so, not an owner's change
+  if (String(before.tokenId ?? 0) !== String(v.tokenId ?? 0) || (before.triggerPool ?? "") !== (v.triggerPool ?? "")) return null;
+  // a new version, live or paused: the same settings are a renewal (renewRules), others an edit (updateRule)
+  return v.status === 1 || v.status === 2 ? (sameSettings(before, v) ? "renewed" : "edited") : null;
 }
 
 async function onRuleSaved(
@@ -309,8 +318,11 @@ async function onRuleSaved(
   const id = ruleKey(chainId, executor, ruleId);
   const existing = await context.db.find(rule, { id });
   if (existing?.seq != null && existing.seq >= seq) return; // an older event: a newer state is already here
-  // a new version or expiry (an edit, a renewal) starts the Watcher's count and listing afresh
-  const fresh = !existing || existing.version !== v.version || existing.expiresAt !== BigInt(v.expiresAt);
+  // a new version (an edit, a renewal) clears the Watcher's failure count, as the Watcher's own `fresh` does; a new
+  // expiry alone (renewExpiry) only relists it, so an auto-paused rule stays shown as stopped
+  const newVersion = !existing || existing.version !== v.version;
+  const relisted = newVersion || existing.expiresAt !== BigInt(v.expiresAt);
+  const seen = await context.db.find(mirror, { id });
   const values = {
     owner: lower(owner), version: v.version, status: v.status, trigger: v.trigger, action: v.action, payout: v.payout,
     options: v.options, slippageBps: v.slippageBps, maxPerDay: v.maxPerDay, interval: v.interval,
@@ -322,8 +334,10 @@ async function onRuleSaved(
     moveId: v.moveId, maxFeeBps: v.maxFeeBps, targetBps: v.targetBps, driftBps: v.driftBps, spent1: v.spent1,
     wait: v.wait, maxGasPrice: v.maxGasPrice,
     seq, savedTx: event.transaction.hash, updatedAt: event.block.timestamp,
-    mirroredVersion: (await context.db.find(mirror, { id }))?.version ?? null,
-    ...(fresh ? { expired: false, poolFull: false, attempts: 0 } : {}),
+    mirroredVersion: seen?.version ?? null,
+    ...(relisted ? { expired: false, poolFull: false } : {}),
+    // the Watcher's count for this version, if Lasna got here first; a new version not yet mirrored starts at 0
+    ...(seen && seen.version === v.version ? { attempts: v.action === 2 ? (seen.exitAttempts ?? 0) : (seen.attempts ?? 0) } : newVersion ? { attempts: 0 } : {}),
     ...(v.status !== 6 ? { stopReason: null } : {}),
   };
   await context.db.insert(rule).values({ id, chainId, executor, build, ruleId, ...values }).onConflictDoUpdate(values);
@@ -363,7 +377,7 @@ async function openPosition(
 /** Records the Watcher's copy, then marks the rule if its RuleSaved has already indexed (else RuleSaved joins it). */
 async function onMirrored(
   context: Ctx,
-  event: { transaction: { hash: Hex }; block: { number: bigint }; log: { address: Hex } },
+  event: { transaction: { hash: Hex }; block: { number: bigint; timestamp: bigint }; log: { address: Hex } },
   chainId: number,
   ruleId: bigint,
   version: number,
@@ -376,10 +390,14 @@ async function onMirrored(
   const id = ruleKey(chainId, executor, ruleId);
   const values = { watcher, version, status, tokenId, tx: event.transaction.hash, block: event.block.number };
   const before = await context.db.find(mirror, { id });
-  await context.db.insert(mirror).values({ id, ...values }).onConflictDoUpdate(values);
   const fresh = !before || before.version !== version;
+  const counts = fresh ? { attempts: 0, exitAttempts: 0 } : {};
+  await context.db.insert(mirror).values({ id, ...values, ...counts }).onConflictDoUpdate({ ...values, ...counts });
   if (await context.db.find(rule, { id }))
     await context.db.update(rule, { id }).set({ mirroredVersion: version, ...(fresh ? { attempts: 0 } : {}) });
+  // a new version waits afresh: the Watcher ends the old wait without a WaitCleared
+  if (fresh && (await context.db.find(ruleWait, { id }))?.state === "waiting")
+    await context.db.update(ruleWait, { id }).set({ state: "cleared", updatedAt: event.block.timestamp });
 }
 
 ponder.on("WatcherV1:RuleMirrored", ({ event, context }) =>
@@ -432,19 +450,29 @@ ponder.on("WatcherV3:RuleExpired", async ({ event, context }) => {
 
 // the Watcher's failure count, as it keeps it: a failed action or a request that timed out counts (a stop-loss's
 // time-outs don't: it keeps retrying), a done one clears it, and so does a new version mirrored
+// Counted on the mirror (Lasna's own order), then copied to the rule when it's there; a rule indexed later reads the
+// mirror's count when it's saved (onRuleSaved).
+async function countFailure(context: Ctx, id: string, next: (m: { attempts: number; exitAttempts: number }) => { attempts: number; exitAttempts: number }) {
+  const m = await context.db.find(mirror, { id });
+  if (!m) return;
+  const counts = next({ attempts: m.attempts ?? 0, exitAttempts: m.exitAttempts ?? 0 });
+  await context.db.update(mirror, { id }).set(counts);
+  const r = await context.db.find(rule, { id });
+  if (r) await context.db.update(rule, { id }).set({ attempts: r.action === 2 ? counts.exitAttempts : counts.attempts }); // EXIT
+}
+
 ponder.on("WatcherV3:AckSeen", async ({ event, context }) => {
   const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
-  const r = id ? await context.db.find(rule, { id }) : null;
-  if (!id || !r) return;
-  if (event.args.status === 0) await context.db.update(rule, { id }).set({ attempts: 0 });
-  else if (event.args.status === 2) await context.db.update(rule, { id }).set({ attempts: (r.attempts ?? 0) + 1 });
+  if (!id) return;
+  if (event.args.status === 0) await countFailure(context, id, () => ({ attempts: 0, exitAttempts: 0 }));
+  else if (event.args.status === 2) await countFailure(context, id, (c) => ({ attempts: c.attempts + 1, exitAttempts: c.exitAttempts + 1 }));
 });
 
 ponder.on("WatcherV3:TimedOut", async ({ event, context }) => {
   const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
-  const r = id ? await context.db.find(rule, { id }) : null;
-  if (!id || !r || r.action === 2) return; // EXIT
-  await context.db.update(rule, { id }).set({ attempts: Number(event.args.attempts) });
+  if (!id) return;
+  // the Watcher counts a time-out for every rule but a stop-loss (it keeps retrying while its level holds)
+  await countFailure(context, id, (c) => ({ attempts: Number(event.args.attempts), exitAttempts: c.exitAttempts }));
 });
 
 ponder.on("WatcherV3:PoolNotListed", async ({ event, context }) => {
@@ -512,15 +540,18 @@ for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3", "ExecutorV4"] as cons
     const prev = await context.db.find(budget, { id: `${context.chain.id}-${executor}-${user}` });
     const before = prev?.balance ?? 0n;
     const after = event.args.balance;
-    if (after !== before) {
-      const up = after > before;
+    // a payment repays what's owed first, then adds the rest: both are what the owner paid. (Leaving also zeroes
+    // what's owed, but forgives it: only a transaction that carried ETH paid anything.)
+    const repaid = event.transaction.value > 0n && prev && prev.owed > event.args.owed ? prev.owed - event.args.owed : 0n;
+    if (after !== before || repaid > 0n) {
+      const up = after > before || repaid > 0n;
       await context.db
         .insert(ledger)
         .values({
           id: `${event.transaction.hash}-${event.log.logIndex}`,
           chainId: context.chain.id, executor, owner: user,
           kind: up ? (lower(event.transaction.from) === user ? "topped-up" : "funded") : "withdrew",
-          amount: up ? after - before : before - after, balance: after,
+          amount: up ? (after > before ? after - before : 0n) + repaid : before - after, balance: after,
           tx: event.transaction.hash, block: event.block.number, time: event.block.timestamp,
         })
         .onConflictDoNothing();
