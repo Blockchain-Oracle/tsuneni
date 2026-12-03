@@ -83,7 +83,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           .flatMap((r) =>
             triggerTicks(r).map((tick) => ({
               price: priceAt(frame, tick),
-              tone: (stateOf(r) === "watching" ? "signal" : "muted") as "signal" | "muted",
+              tone: "signal" as const,
               dashed: stateOf(r) !== "watching",
               title: `${r.tokenIn?.toLowerCase() === frame.base.address.toLowerCase() ? "Sell" : "Buy"} ${fmtPrice(priceAt(frame, tick))}`,
             })),

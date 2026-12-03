@@ -39,6 +39,24 @@ const verb: Record<number, string> = {
   [ACTION.REBALANCE]: "Rebalanced",
 };
 
+/** What an exit (or any payout) sent back to the wallet, in the pool's two tokens. */
+export function backLine(a: ActionRow, rule: RuleRow | undefined): string | null {
+  const chain = chainById(a.chainId);
+  const pool = chain && rule?.actionPool ? poolOn(chain, rule.actionPool) : undefined;
+  if (!chain || !pool) return null;
+  const parts = [
+    [pool.key.currency0, a.returned0],
+    [pool.key.currency1, a.returned1],
+  ]
+    .filter(([, v]) => v && v !== "0")
+    .map(([t, v]) => {
+      const tok = tokenOn(chain, t as string);
+      return tok ? `${units(v as string, tok.decimals, 4)} ${tok.symbol}` : null;
+    })
+    .filter(Boolean);
+  return parts.length ? `${parts.join(" + ")} back` : null;
+}
+
 export function actionTitle(a: ActionRow, rule: RuleRow | undefined) {
   if (a.kind === "arrival") return "Arrived through Across";
   const done = rule ? (verb[rule.action] ?? "Acted") : a.kind === "owner-run" ? "Owner's own action" : "Acted";
@@ -208,7 +226,11 @@ export function ActivityList({
                   {chain && <ChainLogo chain={chain} size={12} />}
                   {chain?.name}
                   {a.tokenId && a.tokenId !== "0" ? (
-                    <span className="font-mono">#{a.fromTokenId && a.newTokenId ? `${a.fromTokenId} → #${a.newTokenId}` : a.tokenId}</span>
+                    <>
+                      <span className="font-mono">#{a.fromTokenId && a.newTokenId ? `${a.fromTokenId} → #${a.newTokenId}` : a.tokenId}</span>
+                      {/* an exit's payout: what reached the wallet */}
+                      {backLine(a, rule) && <span className="num">· {backLine(a, rule)}</span>}
+                    </>
                   ) : a.newTokenId ? (
                     <span className="font-mono">#{a.newTokenId}</span>
                   ) : swapLine(a, rule) ? (

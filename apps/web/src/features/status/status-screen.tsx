@@ -19,7 +19,7 @@ import { ago, latency, shortHash, units, versusBot } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import Link from "next/link";
 import { glyphOf } from "@/lib/rules";
-import { actionTitle, swapLine } from "@/features/activity/activity-list";
+import { actionTitle, backLine, swapLine } from "@/features/activity/activity-list";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { cn } from "@/lib/utils";
 import { chainById, chainList, explorerAddress, poolOn, testnet, WATCHER_LOW } from "@/modes/testnet";
@@ -365,7 +365,7 @@ function Recent() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm">
                         {actionTitle(a, rule)}
-                        {swapLine(a, rule) ? <span className="text-ink-2"> · {swapLine(a, rule)}</span> : null}
+                        {swapLine(a, rule) ? <span className="text-ink-2"> · {swapLine(a, rule)}</span> : backLine(a, rule) ? <span className="text-ink-2"> · {backLine(a, rule)}</span> : null}
                       </span>
                       <span className="block text-xs text-ink-3 num">
                         {[chain?.name, rule?.actionPool && chain ? poolOn(chain, rule.actionPool)?.label : null, a.owner ? shortHash(a.owner) : null, a.callbackTimeMs && now ? ago(Number(a.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}

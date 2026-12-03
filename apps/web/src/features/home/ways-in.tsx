@@ -13,7 +13,7 @@ import { TokenPair } from "@/components/marks/token-pair";
 import { WatchLine } from "@/components/marks/watch-line";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { actionTitle, swapLine } from "@/features/activity/activity-list";
+import { actionTitle, backLine, swapLine } from "@/features/activity/activity-list";
 import { useAccountIndex, useLivePosition, valued } from "@/features/data/hooks";
 import { notchesFor } from "@/features/home/position-row";
 import { useWayIn } from "@/features/try/way-in";
@@ -170,7 +170,7 @@ export function WaysIn() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{actionTitle(a, rule)}</span>
                         <span className="text-xs text-ink-3 num">
-                          {[chainById(a.chainId)?.name, swapLine(a, rule), a.callbackTimeMs ? ago(Number(a.callbackTimeMs)) : null].filter(Boolean).join(" · ")}
+                          {[chainById(a.chainId)?.name, swapLine(a, rule) ?? backLine(a, rule), a.callbackTimeMs ? ago(Number(a.callbackTimeMs)) : null].filter(Boolean).join(" · ")}
                         </span>
                       </span>
                       <Stopwatch ms={Number(p.latencyMs)} precision={p.precision} legs={[true, true, true]} className="items-end" />
