@@ -310,12 +310,12 @@ function PositionsView({ d }: { d: PositionsData }) {
                 <span className="flex w-full items-center gap-3">
                   <Pair p={p} />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                    <span className="block truncate text-sm font-medium">
                       {p.pair} <span className="text-xs font-normal text-ink-3 num">{p.feeTier}</span>
                     </span>
-                    <span className="flex items-center gap-1.5 text-xs text-ink-3">
+                    <span className="block truncate text-xs text-ink-3 num">
                       <span className="font-mono">#{p.tokenId}</span> · {p.chainName}
-                      {p.value != null && <span className="num">· {quoteValue(p.value)} {p.quoteSymbol}</span>}
+                      {p.value != null && ` · ${quoteValue(p.value)} ${p.quoteSymbol}`}
                     </span>
                   </span>
                   {s.busy === `open:${p.tokenId}` ? <Loader2Icon className="size-4 animate-spin text-ink-3" /> : <RangeChip p={p} />}
@@ -472,6 +472,160 @@ function PositionView({ d }: { d: PositionData }) {
   );
 }
 
+// ── a browser wallet inside the card ──
+// A desktop browser's wallet extension (MetaMask and the like) can reach the card's frame on some hosts. When one is
+// there, the person can sign right here; when none is, the card offers Tsuneni instead. Nothing is signed but by them.
+type Eip1193 = { request(args: { method: string; params?: unknown[] }): Promise<unknown> };
+type Found = { name: string; provider: Eip1193 };
+let found: Promise<Found | null> | null = null;
+function findWallet(): Promise<Found | null> {
+  found ??= new Promise((resolve) => {
+    const seen: Found[] = [];
+    const onAnnounce = (e: Event) => {
+      const d = (e as CustomEvent<{ info?: { name?: string }; provider?: Eip1193 }>).detail;
+      if (d?.provider) seen.push({ name: d.info?.name ?? "your wallet", provider: d.provider });
+    };
+    window.addEventListener("eip6963:announceProvider", onAnnounce);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    setTimeout(() => {
+      window.removeEventListener("eip6963:announceProvider", onAnnounce);
+      const legacy = (window as unknown as { ethereum?: Eip1193 & { isMetaMask?: boolean } }).ethereum;
+      resolve(seen[0] ?? (legacy ? { name: legacy.isMetaMask ? "MetaMask" : "your wallet", provider: legacy } : null));
+    }, 400);
+  });
+  return found;
+}
+
+const hex = (x: string | number | bigint) => `0x${BigInt(x).toString(16)}`;
+const declined = (e: unknown) => (e as { code?: number })?.code === 4001 || /reject|denied/i.test(String((e as { message?: string })?.message ?? e));
+
+async function onChain(w: Eip1193, chainId: number, chains: CardData["frame"]["chains"]) {
+  const now = Number(await w.request({ method: "eth_chainId" }).catch(() => 0));
+  if (now === chainId) return;
+  try {
+    await w.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex(chainId) }] });
+  } catch (e) {
+    if ((e as { code?: number })?.code !== 4902) throw e;
+    const c = chains.find((x) => x.id === chainId);
+    if (!c) throw e;
+    await w.request({ method: "wallet_addEthereumChain", params: [{ chainId: hex(chainId), chainName: c.name, rpcUrls: [c.rpc], blockExplorerUrls: [c.explorer], nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 } }] });
+  }
+}
+
+async function receipt(w: Eip1193, hash: string): Promise<"success" | "reverted" | "slow"> {
+  for (let i = 0; i < 75; i++) {
+    const r = (await w.request({ method: "eth_getTransactionReceipt", params: [hash] }).catch(() => null)) as { status?: string } | null;
+    if (r?.status) return r.status === "0x1" ? "success" : "reverted";
+    await new Promise((res) => setTimeout(res, 1600));
+  }
+  return "slow";
+}
+
+type SignPhase =
+  | { at: "idle" }
+  | { at: "connecting" }
+  | { at: "preparing"; owner: string }
+  | { at: "signing"; owner: string; title: string; n: number; of: number }
+  | { at: "confirming"; owner: string; title: string; hash: string }
+  | { at: "done"; owner: string; hash: string }
+  | { at: "error"; text: string };
+
+function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown> }) {
+  const [wallet, setWallet] = useState<Found | null>(null);
+  const [phase, setPhase] = useState<SignPhase>({ at: "idle" });
+  useEffect(() => {
+    void findWallet().then(setWallet);
+  }, []);
+  if (!wallet || !canCall()) return null;
+  const p = d.position;
+  const chain = d.frame.chains.find((c) => c.id === p.chainId);
+  const txUrl = (h: string) => `${chain?.explorer ?? ""}/tx/${h}`;
+
+  const run = async () => {
+    try {
+      setPhase({ at: "connecting" });
+      const [owner] = ((await wallet.provider.request({ method: "eth_requestAccounts" })) as string[]) ?? [];
+      if (!owner) throw new Error("No account");
+      if (p.owner && owner.toLowerCase() !== p.owner.toLowerCase()) {
+        setPhase({ at: "error", text: `${shortHash(owner)} doesn't own #${p.tokenId}. Switch to its owner (${shortHash(p.owner)}) in ${wallet.name}, or open it in Tsuneni.` });
+        return;
+      }
+      // the server builds each step for this wallet: allow (once), then save, each checked against the contract first
+      for (let round = 0; round < 3; round++) {
+        setPhase({ at: "preparing", owner });
+        const r = await app.callServerTool({ name: "tsuneni_set_rule", arguments: { ...args(), owner } });
+        const data = r.structuredContent as RuleData | undefined;
+        if (r.isError || !data?.steps?.length) {
+          setPhase({ at: "error", text: data?.blocked ?? r.content?.find((c) => c.type === "text")?.text ?? "Tsuneni couldn't build the transaction." });
+          return;
+        }
+        const step = data.steps[0]!;
+        await onChain(wallet.provider, step.tx.chainId, d.frame.chains);
+        setPhase({ at: "signing", owner, title: step.title, n: round + 1, of: step.title.startsWith("Allow") ? 2 : round + 1 });
+        const hash = (await wallet.provider.request({
+          method: "eth_sendTransaction",
+          params: [{ from: step.tx.from, to: step.tx.to, data: step.tx.data, value: hex(step.tx.value), gas: hex(step.tx.gas) }],
+        })) as string;
+        setPhase({ at: "confirming", owner, title: step.title, hash });
+        const out = await receipt(wallet.provider, hash);
+        if (out === "reverted") {
+          setPhase({ at: "error", text: "That transaction reverted on-chain: nothing was saved. Open it in Tsuneni to see why." });
+          return;
+        }
+        if (out === "slow") {
+          setPhase({ at: "error", text: "It's taking long to confirm. Check it on the explorer, then refresh the position." });
+          return;
+        }
+        if (!step.title.startsWith("Allow")) {
+          setPhase({ at: "done", owner, hash });
+          app.updateModelContext({ content: [{ type: "text", text: `The person signed and saved the rule on #${p.tokenId} (${d.draft.words}) from their own wallet: ${txUrl(hash)}. Reactive's Watcher mirrors it within a minute.` }] }).catch(() => {});
+          return;
+        }
+      }
+    } catch (e) {
+      setPhase({ at: "error", text: declined(e) ? "You declined in your wallet. Nothing was sent." : `${wallet.name} said: ${String((e as { message?: string })?.message ?? e).slice(0, 160)}` });
+    }
+  };
+
+  const busy = phase.at === "connecting" || phase.at === "preparing" || phase.at === "signing" || phase.at === "confirming";
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border px-3 py-2.5">
+      {phase.at === "done" ? (
+        <>
+          <span className="flex items-center gap-1.5 text-sm font-medium text-up">
+            <CheckIcon className="size-4" /> Saved from {shortHash(phase.owner)}
+          </span>
+          <span className="text-xs text-ink-2">Reactive&apos;s Watcher mirrors it within a minute; then it watches every swap in the pool.</span>
+          <span className="flex flex-wrap gap-3 text-xs">
+            <Ext url={txUrl(phase.hash)}>The transaction</Ext>
+            <button type="button" className="text-signal hover:underline" onClick={() => void ask({ name: "tsuneni_position", args: { chain: p.chainKey, tokenId: p.tokenId } }, "push", "open")}>
+              See it on the position
+            </button>
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="flex items-center justify-between gap-2">
+            <span className="text-xs text-ink-2">
+              {phase.at === "idle" && `Or sign it here with ${wallet.name}.`}
+              {phase.at === "connecting" && `Connecting ${wallet.name}…`}
+              {phase.at === "preparing" && "Checking it against the contract…"}
+              {phase.at === "signing" && `${phase.title}: approve it in ${wallet.name}.`}
+              {phase.at === "confirming" && `${phase.title}: confirming on ${chain?.name ?? "the chain"}…`}
+              {phase.at === "error" && <span className="text-down">{phase.text}</span>}
+            </span>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void run()}>
+              {busy ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : null}
+              {phase.at === "error" ? "Try again" : "Sign here"}
+            </Button>
+          </span>
+          {phase.at === "confirming" && <Ext url={txUrl(phase.hash)} className="text-xs">{shortHash(phase.hash)}</Ext>}
+        </>
+      )}
+    </section>
+  );
+}
+
 // ── a rule to review ──
 function Field({ label, value, onChange, suffix, wide }: { label: string; value: string; onChange: (v: string) => void; suffix?: string; wide?: boolean }) {
   return (
@@ -605,6 +759,7 @@ function RuleView({ d }: { d: RuleData }) {
           <CopyIcon data-icon="inline-start" /> Copy link
         </Button>
       </div>
+      {sound && !dirty && !d.steps && <SignHere d={d} args={args} />}
       {d.blocked && <p className="text-xs text-ink-2">{d.blocked}</p>}
       {d.steps && (
         <section className="flex flex-col gap-1.5">

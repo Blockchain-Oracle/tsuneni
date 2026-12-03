@@ -13,6 +13,8 @@ export type Frame = {
   app: string;
   docs: string;
   other: { mode: Mode; name: string; live: boolean; app: string | null };
+  /** this mode's chains, for a wallet in the card that has to add or switch to one */
+  chains: { id: number; name: string; rpc: string; explorer: string }[];
 };
 
 /** One transaction of the loop: the swap on its chain, the reaction on Reactive, or the callback. */

@@ -59,8 +59,13 @@ async function tickOf(s: Side): Promise<number> {
   return t;
 }
 async function blockMs(s: Side, n: bigint): Promise<number> {
-  const b = (await pub[s].request({ method: "eth_getBlockByNumber", params: [toHex(n), false] })) as { timestamp: Hex; timestampMs?: Hex };
-  return b.timestampMs ? Number(BigInt(b.timestampMs)) : Number(BigInt(b.timestamp)) * 1000;
+  // a public RPC can answer null for a block another of its nodes just gave a receipt in: ask again for a while
+  for (let i = 0; i < 30; i++) {
+    const b = (await pub[s].request({ method: "eth_getBlockByNumber", params: [toHex(n), false] }).catch(() => null)) as { timestamp: Hex; timestampMs?: Hex } | null;
+    if (b) return b.timestampMs ? Number(BigInt(b.timestampMs)) : Number(BigInt(b.timestamp)) * 1000;
+    await sleep(500);
+  }
+  throw new Error(`block ${n} on ${s} not served`);
 }
 async function move(s: Side, target: number) {
   const hash = await wal[s].writeContract({ address: CH[s].cfg.priceMover, abi: mover, functionName: "moveTo", args: [bench(s).key, target], ...CH[s].fees });
@@ -258,7 +263,7 @@ async function keepLoops(s: Side, n: number) {
 const plan = (process.env.PLAN ?? "base:stop:1").split(",").map((x) => x.split(":")) as [Side | "cross", string, string][];
 for (const [where, kind, n] of plan) {
   if (kind === "keep") {
-    await keepLoops(where as Side, Number(n));
+    await keepLoops(where as Side, Number(n)).catch((e) => console.log(`${where}:keep failed: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}`));
     continue;
   }
   for (let i = 0; i < Number(n); i++) {

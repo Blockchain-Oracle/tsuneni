@@ -36,6 +36,7 @@ export function frameOf(app: string): Frame {
       live: !!OTHER_MODE_URL && (other === "mainnet" ? mainnetLive : true),
       app: OTHER_MODE_URL || null,
     },
+    chains: chainList.map((c) => ({ id: c.id, name: c.name, rpc: c.rpc, explorer: c.explorer })),
   };
 }
 
