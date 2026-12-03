@@ -24,3 +24,26 @@ Orders appear under **Rules** on your Portfolio with Pause, Resume and Delete.
   reactive="0xaadbc5ca4c52ca5559b57dbbf6c831b0cf282881b703c5b9494436fbd056b46b"
   callback={{ chain: "unichain", hash: "0xcccba741658fb064af02773c5c2200455045e852988933d71529fc11f8267eb1" }}
 />
+
+## Rebalance
+
+**Portfolio → Rebalance** keeps two tokens in your wallet at a split by value, say half USDC and half WETH, valued at a pool's price. It trades only the excess, and the tokens stay in your wallet.
+
+| Setting | What it does |
+|---|---|
+| **Keep in USDC (%)** | The target share of the pair's value held in the quote token; the rest stays in the other |
+| **Act when off by more than (%)** | The drift band: inside it nothing trades, so small moves never cost a swap |
+| **Check at most every** | 1 h, 6 h or a day. It's checked on the pool's swaps and on Reactive's ~3 h cron, never more often than this |
+| **It may sell up to** | A Permit2 limit per token (it starts at what you hold): it can never sell more than this, or more than the wallet holds |
+| **Active for** | 7, 30 or 90 days (a test wallet's rule renews weekly while you visit) |
+
+Before you save, it shows today's split and what it would do now. Each check that's due is a callback paid from your gas budget, whether it trades or not.
+
+<Proof
+  title="Rebalance a wallet to 50/50, Base"
+  result="Too much USDC by value: sold the excess for WETH, within its cap; the wallet back inside its band"
+  latency="0.8 s"
+  origin={{ chain: "base", hash: "0x21f2fec37fd9308fcb7724c46b656c9256035f2b0b580b7000f5dc07a96d3900" }}
+  reactive="0x45adc8cec43bf8e07771f8c71950f5c56ca0eadf2bc728439b455cab709f3096"
+  callback={{ chain: "base", hash: "0xf441da79785d3ea00ddc3fe27c75a25ba387d24d81ac392b7b213ac7179eb61a" }}
+/>
