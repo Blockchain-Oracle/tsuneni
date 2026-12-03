@@ -22,6 +22,8 @@ import { useLivePosition, usePoolPrice, usePositionIndex, usePrices, valued } fr
 import { notchesFor } from "@/features/home/position-row";
 import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
 import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
+import { type ManageKind, ManageDialog, PositionActions } from "@/features/position/position-actions";
+import { RuleControls } from "@/features/position/rule-controls";
 import { useWayIn } from "@/features/try/way-in";
 import { pnlOf } from "@/features/position/pnl";
 import { type ChartLine, PriceChart } from "@/features/position/price-chart";
@@ -73,6 +75,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
   // "?move=1" opens Move the price on arrival (Open with rules' next step)
   const [moving, setMoving] = useQueryFlag("move");
+  const [managing, setManaging] = useState<ManageKind | null>(null);
   const wayIn = useWayIn();
 
   const mine = !!me && !!live?.owner && me.toLowerCase() === live.owner.toLowerCase();
@@ -213,6 +216,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             </StatusChip>
           )
         )}
+        {mine && live?.owner && !empty && frame && <PositionActions onPick={setManaging} />}
         {movable && (
           <Button variant="outline" onClick={() => (me ? setMoving(true) : wayIn.open({ action: "move the price" }))} disabled={!online} title={online ? undefined : "Needs a connection"}>
             <ArrowDownUpIcon data-icon="inline-start" /> Move the price
@@ -369,7 +373,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       ) : onCurrent.length ? (
         <ul className="flex flex-col gap-2">
           {onCurrent.map((r) => (
-            <RuleCard key={r.id} r={r} frame={frame} price={v?.price ?? null} />
+            <RuleCard key={r.id} r={r} frame={frame} price={v?.price ?? null} mine={mine && !!live?.owner} tick={live?.tick} />
           ))}
         </ul>
       ) : (
@@ -477,6 +481,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       </Tabs>
 
       {live && frame && <AddRuleDialog open={adding} onOpenChange={setAdding} live={live} frame={frame} existing={onCurrent} />}
+      {managing && live && frame && <ManageDialog kind={managing} live={live} frame={frame} onClose={() => setManaging(null)} />}
       {moving && moveLive && moveFrame && <MovePriceDialog
           live={moveLive}
           frame={moveFrame}
@@ -491,7 +496,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   );
 }
 
-function RuleCard({ r, frame, price }: { r: RuleRow; frame: ReturnType<typeof valued>["frame"]; price: number | null }) {
+function RuleCard({ r, frame, price, mine, tick }: { r: RuleRow; frame: ReturnType<typeof valued>["frame"]; price: number | null; mine?: boolean; tick?: number }) {
   const st = stateOf(r);
   const next = nextTrigger(r, frame ?? undefined, price);
   const dist = next?.pct ?? null;
@@ -504,9 +509,12 @@ function RuleCard({ r, frame, price }: { r: RuleRow; frame: ReturnType<typeof va
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium">{ruleName[glyphOf(r, frame)]}</span>
-            <StatusChip tone={stateTone[st]} live={st === "watching"}>
-              {stateLabel[st]}
-            </StatusChip>
+            <span className="flex items-center gap-1">
+              <StatusChip tone={stateTone[st]} live={st === "watching"}>
+                {stateLabel[st]}
+              </StatusChip>
+              {mine && tick != null && <RuleControls r={r} tick={tick} name={ruleName[glyphOf(r, frame)]} />}
+            </span>
           </div>
           <p className="mt-0.5 text-sm text-ink-2">{describe(r, frame)}</p>
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3 num">
