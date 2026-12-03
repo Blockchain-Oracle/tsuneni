@@ -30,6 +30,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ActivityList } from "@/features/activity/activity-list";
 import { chainKeyOf, useAccountIndex, useBudgets, useLivePositions, useOwnedIds, useWallet, valued } from "@/features/data/hooks";
 import { MoneyPanel } from "@/features/home/money-panel";
+import { TokensTab } from "@/features/tokens/tokens-tab";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import { PositionRow, PositionRowSkeleton, ROW_GRID, ReplacedRow } from "@/features/home/position-row";
 import { pnlOf } from "@/features/position/pnl";
@@ -92,7 +93,7 @@ export function AccountScreen({ address }: { address: string }) {
   const [opening, setOpening] = useQueryFlag("open");
   // ?tab=rules|activity opens that tab (the bell's "All activity" lands here); the "away" line switches it too
   const tabParam = useSearchParams().get("tab");
-  const tabFor = (p: string | null) => (p === "rules" || p === "activity" ? p : "positions");
+  const tabFor = (p: string | null) => (p === "rules" || p === "activity" || p === "tokens" ? p : "positions");
   const [tab, setTab] = useState(tabFor(tabParam));
   // a link to this page with another ?tab (the bell, ⌘K) switches it while the page stays open
   const [tabFrom, setTabFrom] = useState(tabParam);
@@ -436,6 +437,7 @@ export function AccountScreen({ address }: { address: string }) {
                   Positions <span className="ml-1 text-ink-3 num">{open.length}</span>
                   {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-down-soft px-1 text-[11px] text-down num">{outOfRange.length} out</span>}
                 </TabsTrigger>
+                <TabsTrigger value="tokens">Tokens</TabsTrigger>
                 <TabsTrigger value="rules">
                   Rules <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveRules.length}</span>
                 </TabsTrigger>
@@ -536,6 +538,10 @@ export function AccountScreen({ address }: { address: string }) {
                   ))}
                 </div>
               )}
+            </TabsContent>
+
+            <TabsContent value="tokens" className="mt-4">
+              <TokensTab address={address as Address} mine={mine} wallets={wallets} rules={idx.data?.rules} />
             </TabsContent>
 
             <TabsContent value="rules" className="mt-4">

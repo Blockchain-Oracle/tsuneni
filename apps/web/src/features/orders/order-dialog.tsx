@@ -49,10 +49,11 @@ function words(e: unknown) {
   return m.split("\n")[0]!.slice(0, 200);
 }
 
-export function OrderDialog({ owner, onClose }: { owner: Address; onClose: () => void }) {
+export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClose: () => void; initial?: { chainId: number; side: "sell" | "buy" } }) {
   const qc = useQueryClient();
   const { connector } = useAccount();
-  const [chainId, setChainId] = useState<number>(chainList[0]!.id);
+  // from a token's home: its chain, selling it (WETH) or buying WETH with it (USDC)
+  const [chainId, setChainId] = useState<number>(initial?.chainId ?? chainList[0]!.id);
   const chain = chainById(chainId)!;
   const pools = [...chain.pools, ...chain.tryPools].filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i);
   const [poolId, setPoolId] = useState<string>(pools[0]!.id);
@@ -60,7 +61,7 @@ export function OrderDialog({ owner, onClose }: { owner: Address; onClose: () =>
   const frame = frameFor(chain, pool.key.currency0, pool.key.currency1)!;
   const slot = usePoolPrice(chain.id, pool.id);
   const price = slot.data ? priceAt(frame, slot.data.tick) : null;
-  const [side, setSide] = useState<"sell" | "buy">("sell");
+  const [side, setSide] = useState<"sell" | "buy">(initial?.side ?? "sell");
   const [when, setWhen] = useState<"falls" | "rises" | "either" | "trailing">("falls");
   const [level, setLevel] = useState("");
   // whichever first: `level` is the fall, `level2` the rise; trailing: how far from its best (or low)

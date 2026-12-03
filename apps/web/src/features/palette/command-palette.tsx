@@ -6,8 +6,9 @@
 import { ActivityIcon, BookOpenIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlusIcon, SettingsIcon, WalletIcon, PlayCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
+import { ChainLogo, TokenLogo, TokenPair } from "@/components/marks/token-pair";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { tokenHref, tokensOf } from "@/features/tokens/tokens";
 import { knownPools } from "@/features/pools/pool-stats";
 import { frameFor } from "@/lib/price";
 import { describe, glyphOf, ruleName, stateOf } from "@/lib/rules";
@@ -201,6 +202,19 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
                   </CommandItem>
                 );
               }),
+            )}
+          </CommandGroup>
+        )}
+        {searching && (
+          <CommandGroup heading="Tokens">
+            {chainList.flatMap((c) =>
+              tokensOf(c).map((t) => (
+                <CommandItem key={`${c.id}-${t.key}`} value={`token ${t.token.symbol} ${t.token.name} ${c.name}`} onSelect={() => go(tokenHref(t))}>
+                  <TokenLogo token={t.token} size={18} />
+                  {t.token.symbol}
+                  <span className="text-ink-3">{c.name}</span>
+                </CommandItem>
+              )),
             )}
           </CommandGroup>
         )}
