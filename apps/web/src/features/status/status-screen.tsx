@@ -15,7 +15,7 @@ import { type Address, erc20Abi, getAddress, parseAbi } from "viem";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FaucetHelp } from "@/features/try/faucet-help";
 import { useNow } from "@/hooks/use-now";
-import { ago, latency, shortHash, units, versusBot } from "@/lib/format";
+import { ago, amount as fmt, latency, shortHash, units, versusBot } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import Link from "next/link";
 import { glyphOf } from "@/lib/rules";
@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { chainById, chainList, DOCS_URL, explorerAddress, poolOn, testnet, WATCHER_LOW } from "@/modes/testnet";
 import book from "@tsuneni/shared/addresses/testnet.json";
 
-type Reserve = { chainId: number; eth: string; weth: string; usdc: string; operatorEth: string | null; wallets: number; openWallets: number; limitedBy: "eth" | "weth" | "usdc" };
+type Reserve = { chainId: number; eth: string; weth: string; usdc: string; operatorEth: string | null; wallets: number; openWallets: number; perDay: number; limitedBy: "eth" | "weth" | "usdc" };
 
 function Card({ title, line, children }: { title: string; line?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -204,6 +204,20 @@ function Watched() {
   );
 }
 
+/** One path's loops per half second, 0–5 s (the last bar is 5 s and slower): where its median and p90 come from. */
+function Spread({ buckets }: { buckets?: number[] }) {
+  if (!buckets?.some((n) => n > 0)) return null;
+  const top = Math.max(...buckets);
+  const span = (i: number) => (i === 10 ? "5 s or more" : `${(i / 2).toFixed(1)}–${((i + 1) / 2).toFixed(1)} s`);
+  return (
+    <span className="inline-flex h-5 items-end gap-px" role="img" aria-label={buckets.map((n, i) => (n ? `${span(i)}: ${n}` : "")).filter(Boolean).join(", ")}>
+      {buckets.map((n, i) => (
+        <span key={i} title={`${span(i)} · ${n} loop${n === 1 ? "" : "s"}`} className={cn("w-1.5 rounded-[1px]", n ? "bg-signal" : "bg-border")} style={{ height: n ? `${Math.max(12, (n / top) * 100)}%` : "2px" }} />
+      ))}
+    </span>
+  );
+}
+
 function Latency() {
   const q = useQuery({ queryKey: ["latency"], queryFn: indexer.latency, refetchInterval: 60_000 });
   const paired = q.data?.pairedWithBot;
@@ -274,6 +288,7 @@ function Latency() {
                 <span className="num text-ink-2">
                   {r.samples} loops · median {secs(r.medianMs, r.precision)} · p90 {secs(r.p90Ms, r.precision)}
                 </span>
+                <Spread buckets={r.buckets} />
               </li>
             ))}
           </ul>
@@ -283,7 +298,8 @@ function Latency() {
                 <th className="py-1.5 pr-4 font-normal">Every loop</th>
                 <th className="py-1.5 pr-4 text-right font-normal">Loops</th>
                 <th className="py-1.5 pr-4 text-right font-normal">Median</th>
-                <th className="py-1.5 text-right font-normal">p90</th>
+                <th className="py-1.5 pr-4 text-right font-normal">p90</th>
+                <th className="py-1.5 text-right font-normal">0 → 5 s</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -294,12 +310,15 @@ function Latency() {
                   </td>
                   <td className="num py-2 pr-4 text-right">{r.samples}</td>
                   <td className="num py-2 pr-4 text-right whitespace-nowrap">{secs(r.medianMs, r.precision)}</td>
-                  <td className="num py-2 text-right whitespace-nowrap">{secs(r.p90Ms, r.precision)}</td>
+                  <td className="num py-2 pr-4 text-right whitespace-nowrap">{secs(r.p90Ms, r.precision)}</td>
+                  <td className="py-2 text-right">
+                    <Spread buckets={r.buckets} />
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-ink-3">Unichain and Lasna stamp whole seconds (≈).</p>
+          <p className="mt-2 text-xs text-ink-3">Unichain and Lasna stamp whole seconds (≈). Each bar is half a second of loops; the last is 5 s or slower.</p>
         </div>
       )}
     </Card>
@@ -330,6 +349,11 @@ function TryReserve() {
                 </div>
                 <div className="num-display mt-2 text-xl font-medium">
                   ≈ {r.openWallets} <span className="text-sm font-normal text-ink-3">test wallet{r.openWallets === 1 ? "" : "s"} left</span>
+                </div>
+                <div className="num mt-1 text-xs text-ink-2">
+                  {r.perDay > 0
+                    ? `${fmt(r.perDay, 2)} grants a day this week · ≈ ${Math.floor(r.openWallets / r.perDay)} day${Math.floor(r.openWallets / r.perDay) === 1 ? "" : "s"} at that pace`
+                    : "No grants sent this week"}
                 </div>
                 <div className="num mt-1 text-xs text-ink-3">
                   {units(r.eth, 18, 3)} ETH · {units(r.weth, 18, 3)} WETH · {units(r.usdc, 6, 3)} USDC · limited by {r.limitedBy.toUpperCase()}

@@ -22,9 +22,9 @@ import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import { isTestWallet } from "@/features/try/way-in";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
-import { type BudgetLine, clientFor, type Kept, positionManagerAbi } from "@/lib/chain";
+import { type Allowance, type BudgetLine, clientFor, type Kept, positionManagerAbi } from "@/lib/chain";
 import { PERMIT2, permit2Abi } from "@/lib/permit2";
-import { shortHash, units } from "@/lib/format";
+import { chargePerAction, shortHash, units } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { onChain, wagmiConfig, writeLeave } from "@/lib/wagmi";
 import { type ChainConfig, chainList, explorerTx } from "@/modes/testnet";
@@ -67,6 +67,7 @@ function Permissions({ address }: { address: Address }) {
   const [claiming, setClaiming] = useState<BudgetLine | null>(null);
   const [leaving, setLeaving] = useState(false);
   const lines = budgets.flatMap((q) => q.data ?? []);
+  const perAction = (l: BudgetLine) => chargePerAction(idx.data?.actions, l.chain.id);
   const loading = budgets.some((q) => q.isLoading);
   const shown = lines.filter((l) => l.current || l.approved || l.balance > 0n || l.owed > 0n || l.kept.length > 0 || l.allowances.length > 0);
   const singles = useSingleApprovals(address);
@@ -74,7 +75,8 @@ function Permissions({ address }: { address: Address }) {
   const [unapprovingToken, setUnapprovingToken] = useState<(typeof toPermit2)[number] | null>(null);
   const anything =
     shown.some((l) => l.approved || l.balance > 0n || l.kept.length > 0 || l.allowances.length > 0 || liveRulesOn(idx.data?.rules, l.executor) > 0) || singles.length > 0;
-  const [lockingDown, setLockingDown] = useState<BudgetLine | null>(null);
+  // one token's limit (its row's Revoke) or every limit on that Executor ("Revoke all", shown with two or more)
+  const [lockingDown, setLockingDown] = useState<{ line: BudgetLine; allowances: Allowance[] } | null>(null);
   const [toppingUp, setToppingUp] = useState<BudgetLine | null>(null);
   const [unapproving, setUnapproving] = useState<SingleApproval | null>(null);
 
@@ -111,6 +113,7 @@ function Permissions({ address }: { address: Address }) {
                   value={
                     <>
                       {units(l.balance, 18, 4)} ETH
+                      {l.current && perAction(l) && <span className="text-ink-3"> · ≈ {Number(l.balance / perAction(l)!)} actions</span>}
                       {l.owed > 0n && <span className="text-down"> · you owe {units(l.owed, 18, 3)}</span>}
                     </>
                   }
@@ -126,7 +129,7 @@ function Permissions({ address }: { address: Address }) {
                     </Button>
                   )}
                 </Row>
-                {l.allowances.map((a, i) => (
+                {l.allowances.map((a) => (
                   <Row
                     key={a.token}
                     label={
@@ -142,13 +145,18 @@ function Permissions({ address }: { address: Address }) {
                     }
                     value={`${a.amount >= MAX_UINT160 / 2n ? "any amount" : units(a.amount, a.decimals, a.decimals === 6 ? 4 : 4)} · until ${new Date(a.expiration * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}
                   >
-                    {i === l.allowances.length - 1 && (
-                      <Button variant="outline" size="sm" onClick={() => setLockingDown(l)}>
-                        Revoke all Tsuneni allowances
-                      </Button>
-                    )}
+                    <Button variant="outline" size="sm" onClick={() => setLockingDown({ line: l, allowances: [a] })}>
+                      Revoke
+                    </Button>
                   </Row>
                 ))}
+                {l.allowances.length > 1 && (
+                  <div className="flex justify-end pt-1">
+                    <Button variant="ghost" size="sm" onClick={() => setLockingDown({ line: l, allowances: l.allowances })}>
+                      Revoke all {l.allowances.length} token limits on {l.chain.name}
+                    </Button>
+                  </div>
+                )}
                 {l.kept.length > 0 && (
                   <Row label="Held for you" value={l.kept.map((k) => `${units(k.amount, k.decimals, 4)} ${k.symbol}`).join(" · ")}>
                     <Button variant="outline" size="sm" onClick={() => setClaiming(l)}>
@@ -214,13 +222,13 @@ function Permissions({ address }: { address: Address }) {
       {leaving && <LeaveDialog address={address} lines={shown} singles={singles} rules={idx.data?.rules} onClose={() => setLeaving(false)} />}
       {lockingDown && (
         <SimpleTxDialog
-          title={`Revoke token allowances on ${lockingDown.chain.name}?`}
-          what={`Tsuneni's Executor will no longer be able to pull ${lockingDown.allowances.map((a) => a.symbol).join(" or ")} through Permit2. Orders and next steps that need them skip ("balance or allowance short") until you allow them again.`}
-          doneText="Allowances revoked. Your tokens never left your wallet."
-          chainId={lockingDown.chain.id}
-          call={{ address: PERMIT2, abi: permit2Abi as Abi, functionName: "lockdown", args: [lockingDown.allowances.map((a) => ({ token: a.token, spender: lockingDown.executor }))], chainId: lockingDown.chain.id }}
+          title={`Revoke the ${lockingDown.allowances.map((a) => a.symbol).join(" and ")} limit${lockingDown.allowances.length > 1 ? "s" : ""} on ${lockingDown.line.chain.name}?`}
+          what={`Tsuneni's Executor will no longer be able to pull ${lockingDown.allowances.map((a) => a.symbol).join(" or ")} through Permit2. Orders and next steps that need ${lockingDown.allowances.length > 1 ? "them" : "it"} skip ("balance or allowance short") until you allow ${lockingDown.allowances.length > 1 ? "them" : "it"} again.`}
+          doneText={`Limit${lockingDown.allowances.length > 1 ? "s" : ""} revoked. Your tokens never left your wallet.`}
+          chainId={lockingDown.line.chain.id}
+          call={{ address: PERMIT2, abi: permit2Abi as Abi, functionName: "lockdown", args: [lockingDown.allowances.map((a) => ({ token: a.token, spender: lockingDown.line.executor }))], chainId: lockingDown.line.chain.id }}
           send={() =>
-            writeContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "lockdown", args: [lockingDown.allowances.map((a) => ({ token: a.token, spender: lockingDown.executor }))], chainId: lockingDown.chain.id })
+            writeContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "lockdown", args: [lockingDown.allowances.map((a) => ({ token: a.token, spender: lockingDown.line.executor }))], chainId: lockingDown.line.chain.id })
           }
           label="Revoke"
           onClose={() => setLockingDown(null)}

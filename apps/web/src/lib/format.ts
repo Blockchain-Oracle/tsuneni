@@ -105,3 +105,12 @@ export function versusBot(r: { medianMs: number; p90Ms: number }, b: { medianMs:
   const at = (d: number, where: string) => (d === 0 ? `level at ${where}` : d > 0 ? `${s(d)} behind at ${where}` : `${s(d)} ahead at ${where}`);
   return `${at(med, "the median")}, ${at(p90, "p90")}`;
 }
+
+/** The median ETH (wei) one action has cost on a chain, from what the Executor charged this wallet; null before
+ *  any charged action. Portfolio's money panel and Settings both turn a budget into "≈ N actions" with it. */
+export function chargePerAction(actions: { chainId: number; charged: string | null }[] | undefined, chainId: number): bigint | null {
+  const xs = (actions ?? []).filter((a) => a.chainId === chainId && a.charged && a.charged !== "0").map((a) => BigInt(a.charged!));
+  if (!xs.length) return null;
+  xs.sort((a, b) => (a < b ? -1 : 1));
+  return xs[Math.floor(xs.length / 2)]!;
+}

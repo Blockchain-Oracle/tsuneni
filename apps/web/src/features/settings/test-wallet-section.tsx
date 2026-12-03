@@ -3,7 +3,7 @@
 // elsewhere, a key from another browser, and Start over. A key replaced here would strand that wallet's positions
 // and tokens, so both Import and Start over ask for the current key's export first.
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FlaskConicalIcon, Loader2Icon, QrCodeIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { useAccountIndex, useBudgets } from "@/features/data/hooks";
 import { StepDot } from "@/features/position/add-rule/sign-step";
 import { KeepItDialog } from "@/features/try/keep-it";
+import { TRY_LIMITS } from "@/modes/try";
+import type { ChainGrant } from "@/server/try/funding";
 import { QrCode } from "@/features/try/faucet-help";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isTestWallet, useWayIn } from "@/features/try/way-in";
@@ -271,6 +273,17 @@ export function TestWalletSection() {
     const c = connectors.find((x) => x.type === testWallet.type);
     if (c) connect({ connector: c });
   };
+  // today's top-ups against the daily limit, the same ledger read the checklist polls (shares its cache)
+  const funded = useQuery({
+    queryKey: ["try-status", wallet?.toLowerCase()],
+    queryFn: async () => {
+      const res = await fetch(`/api/try/status?address=${wallet}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      return ((await res.json()) as { grants: ChainGrant[] }).grants;
+    },
+    enabled: !!wallet,
+    retry: 1,
+  });
 
   return (
     <section aria-labelledby="test-wallet" className="flex flex-col gap-4 rounded-xl border bg-card p-5" data-v={version}>
@@ -315,6 +328,15 @@ export function TestWalletSection() {
             </span>
             {inUse && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">In use</span>}
           </div>
+          {funded.data && funded.data.length > 0 && (
+            <p className="text-xs text-ink-3">
+              Test funds today ·{" "}
+              {chainList
+                .map((c) => `${c.name.replace(" Sepolia", "")} ${funded.data.find((g) => g.chainId === c.id)?.usedToday ?? 0} of ${TRY_LIMITS.topUpsPerDay} top-ups`)
+                .join(" · ")}{" "}
+              · resets 00:00 UTC
+            </p>
+          )}
           {stored?.exportedAt ? (
             <p className="text-xs text-ink-3">Key exported · you can reach this wallet from elsewhere.</p>
           ) : (

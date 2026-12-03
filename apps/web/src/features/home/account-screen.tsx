@@ -41,18 +41,12 @@ import { BudgetDialog } from "@/features/money/budget-dialog";
 import { PositionRow, PositionRowSkeleton, ROW_GRID, ReplacedRow } from "@/features/home/position-row";
 import { pnlOf } from "@/features/position/pnl";
 import type { BudgetLine } from "@/lib/chain";
-import { amount as fmt, quoteValue, shortHash, signedQuote } from "@/lib/format";
+import { chargePerAction, amount as fmt, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import { type ActionRow, indexer, type RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
 import { describe, glyphOf, NEEDS_YOU, outcome, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { chainById, chainList, explorerAddress, testnet, poolOn } from "@/modes/testnet";
-
-function median(xs: bigint[]) {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => (a < b ? -1 : 1));
-  return s[Math.floor(s.length / 2)]!;
-}
 
 /** "Not seeing a position?": open any position by its id on either chain. */
 function Lookup() {
@@ -232,9 +226,7 @@ export function AccountScreen({ address }: { address: string }) {
       setOlder((o) => ({ ...o, loading: false, error: true }));
     }
   };
-  const perAction = Object.fromEntries(
-    chainList.map((c) => [c.id, median(actions.filter((a) => a.chainId === c.id && a.charged && a.charged !== "0").map((a) => BigInt(a.charged!)))]),
-  );
+  const perAction = Object.fromEntries(chainList.map((c) => [c.id, chargePerAction(actions, c.id)]));
   const figure = (n: number) => (positionsLoading ? "…" : unpriced && !priced.length ? "—" : quoteValue(n));
 
   return (

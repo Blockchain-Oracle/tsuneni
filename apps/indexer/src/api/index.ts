@@ -57,6 +57,8 @@ app.get("/latency", async (c) => {
       minMs: s[0],
       maxMs: s[s.length - 1],
       precision: [...g.precision].join("/"),
+      // the spread: loops per half second from 0 to 5 s, then everything slower in the last bucket
+      buckets: s.reduce((b, ms) => (b[Math.min(Math.floor(ms / 500), 10)]!++, b), new Array<number>(11).fill(0)),
     };
   });
   return c.json({ indexed: pairs, pairedWithBot: baseline() });

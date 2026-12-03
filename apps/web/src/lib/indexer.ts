@@ -206,7 +206,17 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export type LatencyPath = { pair: string; samples: number; medianMs: number; p90Ms: number; minMs: number; maxMs: number; precision: string };
+export type LatencyPath = {
+  pair: string;
+  samples: number;
+  medianMs: number;
+  p90Ms: number;
+  minMs: number;
+  maxMs: number;
+  precision: string;
+  /** loops per half second, 0–5 s, the last bucket 5 s and slower (absent on an indexer from before it) */
+  buckets?: number[];
+};
 export type BotRun = { samples: number; missingOrSkipped: number; medianMs: number; p90Ms: number; minMs: number; maxMs: number; medianGas?: number };
 export type LatencyData = {
   indexed: LatencyPath[];

@@ -22,6 +22,8 @@ export type ChainGrant = {
   status: "queued" | "sent" | "done" | "failed" | "limit" | "funded" | "empty" | "down";
   tx?: string | null;
   error?: string | null;
+  /** grants counted against today's limit (TRY_LIMITS.topUpsPerDay, reset 00:00 UTC); on the status read only */
+  usedToday?: number;
 };
 
 export type FundingResult =
@@ -148,7 +150,11 @@ export async function fundingStatus(wallet: Address): Promise<ChainGrant[] | nul
     rows = await read();
   }
   for (const r of rows) if (r.status === "queued") kick(r.chain_id as number);
-  return rows.map((r) => ({ chainId: r.chain_id as number, status: r.status, tx: r.tx, error: r.error }));
+  // the same count requestFunding checks against TRY_LIMITS.topUpsPerDay
+  const today = await sql`select chain_id, count(*)::int as used from try_ledger.grants
+    where address = ${address} and status <> 'failed' and day = (now() at time zone 'utc')::date group by chain_id`;
+  const used = new Map(today.map((t) => [t.chain_id as number, t.used as number]));
+  return rows.map((r) => ({ chainId: r.chain_id as number, status: r.status, tx: r.tx, error: r.error, usedToday: used.get(r.chain_id as number) ?? 0 }));
 }
 
 /** Settles grants left "sent" for 30 s or more from their receipts. A transaction the node no longer knows after
@@ -249,4 +255,14 @@ export async function reserves() {
         operatorEth: operator ? await reader(c).getBalance({ address: operator }).catch(() => null) : null,
       })),
   );
+}
+
+/** Grants sent per day on each chain over the last 7 days (the reserve's pace on Status: wallets left ÷ this =
+ *  days left). Empty when the ledger isn't configured. */
+export async function grantPace(): Promise<Map<number, number>> {
+  const sql = await ledger();
+  if (!sql) return new Map();
+  const rows = await sql`select chain_id, count(*)::int as n from try_ledger.grants
+    where status = 'done' and updated_at > now() - interval '7 days' group by chain_id`;
+  return new Map(rows.map((r) => [r.chain_id as number, (r.n as number) / 7]));
 }
