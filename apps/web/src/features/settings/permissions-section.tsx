@@ -28,6 +28,7 @@ import { chargePerAction, shortHash, units } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { onChain, wagmiConfig, writeLeave } from "@/lib/wagmi";
 import { type ChainConfig, chainList, explorerTx } from "@/modes/testnet";
+import { readV3Positions, v3NpmAbi, v3On } from "@/features/v3/v3";
 
 
 function words(e: unknown) {
@@ -71,10 +72,11 @@ function Permissions({ address }: { address: Address }) {
   const loading = budgets.some((q) => q.isLoading);
   const shown = lines.filter((l) => l.current || l.approved || l.balance > 0n || l.owed > 0n || l.kept.length > 0 || l.allowances.length > 0);
   const singles = useSingleApprovals(address);
+  const v3s = useV3Approvals(address);
   const toPermit2 = usePermit2Approvals(address);
   const [unapprovingToken, setUnapprovingToken] = useState<(typeof toPermit2)[number] | null>(null);
   const anything =
-    shown.some((l) => l.approved || l.balance > 0n || l.kept.length > 0 || l.allowances.length > 0 || liveRulesOn(idx.data?.rules, l.executor) > 0) || singles.length > 0;
+    shown.some((l) => l.approved || l.balance > 0n || l.kept.length > 0 || l.allowances.length > 0 || liveRulesOn(idx.data?.rules, l.executor) > 0) || singles.length > 0 || v3s.length > 0;
   // one token's limit (its row's Revoke) or every limit on that Executor ("Revoke all", shown with two or more)
   const [lockingDown, setLockingDown] = useState<{ line: BudgetLine; allowances: Allowance[] } | null>(null);
   const [toppingUp, setToppingUp] = useState<BudgetLine | null>(null);
@@ -226,7 +228,7 @@ function Permissions({ address }: { address: Address }) {
       {withdrawing && (
         <BudgetDialog open onOpenChange={(o) => !o && setWithdrawing(null)} kind="withdraw" chain={withdrawing.chain} executor={withdrawing.executor} balance={withdrawing.balance} perAction={null} />
       )}
-      {leaving && <LeaveDialog address={address} lines={shown} singles={singles} rules={idx.data?.rules} onClose={() => setLeaving(false)} />}
+      {leaving && <LeaveDialog address={address} lines={shown} singles={singles} v3s={v3s} rules={idx.data?.rules} onClose={() => setLeaving(false)} />}
       {lockingDown && (
         <SimpleTxDialog
           title={`Revoke the ${lockingDown.allowances.map((a) => a.symbol).join(" and ")} limit${lockingDown.allowances.length > 1 ? "s" : ""} on ${lockingDown.line.chain.name}?`}
@@ -292,6 +294,27 @@ function usePermit2Approvals(address: Address) {
             })),
           )
         ).filter((x) => x.amount > 0n),
+      staleTime: 30_000,
+    })),
+  });
+  return q.flatMap((x) => x.data ?? []);
+}
+
+/** Uniswap v3 positions the Executor may take (Move to v4 asks for this): all of them, or one by one. Leave cleanly
+ *  revokes these too, so "no permissions" stays true for v3. */
+type V3Approval = { chain: ChainConfig; all: boolean; tokenId?: bigint };
+function useV3Approvals(address: Address): V3Approval[] {
+  const q = useQueries({
+    queries: chainList.map((c) => ({
+      queryKey: ["v3-approvals", c.id, address.toLowerCase()],
+      enabled: !!v3On(c.id),
+      queryFn: async (): Promise<V3Approval[]> => {
+        const v3 = v3On(c.id)!;
+        const all = await clientFor(c.id).readContract({ address: v3.npm, abi: v3NpmAbi, functionName: "isApprovedForAll", args: [address, c.executor] }).catch(() => false);
+        if (all) return [{ chain: c, all: true }];
+        const ps = await readV3Positions(c, address).catch(() => []);
+        return ps.filter((p) => p.approved).map((p) => ({ chain: c, all: false, tokenId: p.tokenId }));
+      },
       staleTime: 30_000,
     })),
   });
@@ -484,7 +507,9 @@ const pastTense = (label: string) =>
 type Step = {
   key: string;
   line: BudgetLine;
-  kind: "leave" | "withdraw" | "revoke" | "claim" | "lockdown" | "unapprove";
+  kind: "leave" | "withdraw" | "revoke" | "claim" | "lockdown" | "unapprove" | "v3unapprove";
+  /** v3: every position (setApprovalForAll) rather than one */
+  v3All?: boolean;
   token?: Kept;
   tokenId?: bigint;
   label: string;
@@ -507,6 +532,7 @@ function LeaveDialog({
   onClose,
   only,
   singles = [],
+  v3s = [],
 }: {
   address: Address;
   lines: BudgetLine[];
@@ -514,6 +540,7 @@ function LeaveDialog({
   onClose: () => void;
   only?: "claim";
   singles?: SingleApproval[];
+  v3s?: V3Approval[];
 }) {
   const qc = useQueryClient();
   const { connector } = useAccount();
@@ -537,6 +564,22 @@ function LeaveDialog({
           ...singles.flatMap((a): Step[] => {
             const line = lines.find((l) => l.executor.toLowerCase() === a.executor.toLowerCase());
             return line ? [{ key: `unapprove-${a.chain.id}-${a.tokenId}`, line, kind: "unapprove", tokenId: a.tokenId, label: `Revoke the approval on #${a.tokenId} (${a.chain.name})`, state: "todo" }] : [];
+          }),
+          ...v3s.flatMap((a): Step[] => {
+            const line = lines.find((l) => l.current && l.chain.id === a.chain.id);
+            return line
+              ? [
+                  {
+                    key: `v3-${a.chain.id}-${a.all ? "all" : a.tokenId}`,
+                    line,
+                    kind: "v3unapprove",
+                    tokenId: a.tokenId,
+                    v3All: a.all,
+                    label: a.all ? `Revoke the permission on your v3 positions (${a.chain.name})` : `Revoke the approval on v3 #${a.tokenId} (${a.chain.name})`,
+                    state: "todo",
+                  },
+                ]
+              : [];
           }),
         ],
   );
@@ -565,6 +608,10 @@ function LeaveDialog({
                   ? await writeContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "lockdown", args: [l.allowances.map((a) => ({ token: a.token, spender: l.executor }))], chainId: l.chain.id })
                   : step.kind === "unapprove"
                     ? await writeContract(wagmiConfig, { address: l.chain.positionManager, abi: positionManagerAbi, functionName: "approve", args: [zeroAddress, step.tokenId!], chainId: l.chain.id })
+                    : step.kind === "v3unapprove"
+                      ? step.v3All
+                        ? await writeContract(wagmiConfig, { address: v3On(l.chain.id)!.npm, abi: v3NpmAbi, functionName: "setApprovalForAll", args: [l.executor, false], chainId: l.chain.id })
+                        : await writeContract(wagmiConfig, { address: v3On(l.chain.id)!.npm, abi: v3NpmAbi, functionName: "approve", args: [zeroAddress, step.tokenId!], chainId: l.chain.id })
                     : await writeContract(wagmiConfig, { address: l.chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [l.executor, false], chainId: l.chain.id });
         const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: l.chain.id });
         if (receipt.status !== "success") throw new Error("The transaction reverted on-chain.");
@@ -590,7 +637,7 @@ function LeaveDialog({
                 ? "It's in your wallet now."
                 : "One transaction per token, sent to this wallet."
               : finished
-                ? "No rules left, every budget and held payout back in your wallet, no permissions. Your positions and tokens stayed in your wallet throughout."
+                ? "No rules left, every budget and held payout back in your wallet, and Tsuneni can no longer act on your positions or pull your tokens. Each token's one-time approval to Permit2 stays: other apps share it (revoke it above if you want). Your positions and tokens stayed in your wallet throughout."
                 : "One transaction per step. Your positions and tokens stay in your wallet."}
           </DialogDescription>
         </DialogHeader>

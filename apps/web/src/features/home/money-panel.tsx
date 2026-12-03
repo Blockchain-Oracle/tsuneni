@@ -236,14 +236,17 @@ export function MoneyPanel(p: Props) {
         <Line label="In transit" value={inTransit.length} />
       </div>
       <p className="border-t px-5 py-3 text-xs text-ink-3">
-        Tsuneni holds only your gas budget · withdraw any time
-        {p.budgets.some((b) => b?.some((l) => l.kept.length > 0)) && (
+        {/* what the Executor holds of yours: the gas budget, and a payout only when one couldn't be sent */}
+        {p.budgets.some((b) => b?.some((l) => l.kept.length > 0)) ? (
           <>
-            {" · "}
+            Tsuneni holds your gas budget and a payout your wallet couldn&apos;t take ·{" "}
             <Link href="/settings" className="text-signal hover:underline">
-              a payout is held for you: Claim
+              Claim it
             </Link>
+            {" · withdraw any time"}
           </>
+        ) : (
+          "Tsuneni holds only your gas budget · withdraw any time"
         )}
       </p>
       {dialog && (
