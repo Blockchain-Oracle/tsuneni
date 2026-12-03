@@ -3,7 +3,7 @@
 // you type: an address opens its Portfolio, a number opens that position on either chain. The top bar's field and
 // the phone's Find tab open the same palette.
 
-import { ActivityIcon, BookOpenIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlusIcon, SettingsIcon, WalletIcon } from "lucide-react";
+import { ActivityIcon, BookOpenIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlusIcon, SettingsIcon, WalletIcon, PlayCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
@@ -111,6 +111,9 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
           </CommandItem>
           <CommandItem value="settings permissions budgets leave" onSelect={() => go("/settings")}>
             <SettingsIcon /> Settings
+          </CommandItem>
+          <CommandItem value="demo video walkthrough" onSelect={() => go("/demo")}>
+            <PlayCircleIcon /> Demo
           </CommandItem>
           <CommandItem value="docs documentation guide" onSelect={() => go(DOCS_URL)}>
             <BookOpenIcon /> Docs
