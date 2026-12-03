@@ -30,7 +30,8 @@ export function PitchScreen() {
   const lat = useQuery({ queryKey: ["latency"], queryFn: indexer.latency, refetchInterval: 60_000 });
   const recent = useQuery({ queryKey: ["recent"], queryFn: indexer.recent, refetchInterval: 60_000 });
   const paired = lat.data?.pairedWithBot;
-  const latest = recent.data?.[0];
+  // Base stamps milliseconds: its latest reaction reads exactly (Unichain's whole seconds read ≈)
+  const latest = recent.data?.find((a) => a.chainId === 84532 && a.proof?.latencyMs) ?? recent.data?.[0];
   const latestTitle = latest ? actionTitle(latest, latest.rule ?? undefined) : "";
   const loops = lat.data?.indexed.reduce((n, r) => n + r.samples, 0);
 
@@ -72,7 +73,7 @@ export function PitchScreen() {
         {/* the product, live: the latest reaction anyone's rule got, swap to callback */}
         {latest?.proof?.latencyMs && (
           <Link href="/status" className="flex flex-col gap-2 rounded-xl border bg-card p-6 hover:bg-muted/40">
-            <span className="label-micro">Latest reaction · live</span>
+            <span className="label-micro">Latest reaction{latest?.chainId === 84532 ? " on Base Sepolia" : ""} · live</span>
             <Stopwatch ms={Number(latest.proof.latencyMs)} precision={latest.proof.precision} legs={[true, true, true]} size="lg" />
             <span className="text-sm text-ink-2">{latest.rule ? `${latestTitle} · ` : ""}swap → Reactive → callback</span>
           </Link>
@@ -124,7 +125,7 @@ export function PitchScreen() {
         </ul>
       </Slide>
 
-      <Slide kicker="Measured from the blocks" title={paired ? `About as fast as a bot that checks every second (${versusBot(paired.reactive, paired.bot)}). With no bot.` : "About as fast as a bot that checks every second. With no bot."}>
+      <Slide kicker="Measured from the blocks" title="About as fast as a bot that checks every second. With no bot.">
         {paired ? (
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-xl border bg-card p-5">
@@ -136,7 +137,7 @@ export function PitchScreen() {
               <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["origin", "bot", "action"]} size="lg" />
             </div>
             <p className="text-sm text-ink-3 md:col-span-2">
-              Swap block time to callback block time, in milliseconds on Base Sepolia; {paired.reactive.samples} swaps each set off one of each{loops ? `; ${loops} loops on record` : ""}.{" "}
+              <span className="text-foreground">{versusBot(paired.reactive, paired.bot).replace(/^./, (c) => c.toUpperCase())}.</span> Swap block time to callback block time, in milliseconds on Base Sepolia; {paired.reactive.samples} swaps each set off one of each{loops ? `; ${loops} loops on record` : ""}.{" "}
               <Link href="/status" className="text-signal hover:underline">
                 Every loop
               </Link>
