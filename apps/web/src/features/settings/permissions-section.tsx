@@ -197,7 +197,7 @@ function LeaveDialog({ address, lines, rules, onClose }: { address: Address; lin
     ...lines.flatMap((l): Step[] => {
       const n = liveRulesOn(rules, l.executor);
       const where = `${l.chain.name}${l.current ? "" : " (earlier Executor)"}`;
-      if (l.current && (n > 0 || l.balance > 0n || l.owed > 0n)) return [{ key: `leave-${l.executor}`, line: l, kind: "leave", label: `Stop ${n} rule${n === 1 ? "" : "s"} and return ${units(l.balance, 18, 3)} ETH on ${where}`, state: "todo" }];
+      if (l.current && (n > 0 || l.balance > 0n || l.owed > 0n)) return [{ key: `leave-${l.executor}`, line: l, kind: "leave", label: `${n ? `Stop ${n} rule${n === 1 ? "" : "s"} and return` : "Return"} ${units(l.balance, 18, 3)} ETH on ${where}`, state: "todo" }];
       if (!l.current && l.balance > 0n) return [{ key: `withdraw-${l.executor}`, line: l, kind: "withdraw", label: `Return ${units(l.balance, 18, 3)} ETH on ${where}`, state: "todo" }];
       return [];
     }),
