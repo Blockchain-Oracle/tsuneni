@@ -421,7 +421,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
     </section>
   );
 
-  const activity = <ActivityList actions={idx.data?.actions ?? []} rules={idx.data?.rules ?? []} unavailable={indexDown} />;
+  // the position's own Add, Remove and opening deposit too (the indexed cash flows across its lineage)
+  const activity = <ActivityList actions={idx.data?.actions ?? []} rules={idx.data?.rules ?? []} flows={idx.data?.cashFlows ?? []} unavailable={indexDown} />;
 
   return (
     <div className="flex flex-col gap-6">

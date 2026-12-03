@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, ExternalLinkIcon, MinusCircleIcon, PlusCircleIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -9,9 +9,9 @@ import { Stopwatch } from "@/components/marks/stopwatch";
 import { ChainLogo } from "@/components/marks/token-pair";
 import baselineBook from "@tsuneni/shared/latency/testnet-baseline.json";
 import { ago, units } from "@/lib/format";
-import type { ActionRow, RuleRow } from "@/lib/indexer";
+import type { ActionRow, CashFlowRow, RuleRow } from "@/lib/indexer";
 import { ACTION, glyphOf, outcome, reasonText } from "@/lib/rules";
-import { chainById, tokenOn, poolOn } from "@/modes/testnet";
+import { chainById, explorerTx, tokenOn, poolOn } from "@/modes/testnet";
 
 /** The bot baseline's measured loop per bot transaction (apps/baseline), for its rows' stopwatch. */
 const botMs = new Map(
@@ -58,12 +58,68 @@ export function useProofHref() {
   };
 }
 
-/** `unavailable`: the index can't be reached, so an empty list means unknown, not "nothing yet". */
-export function ActivityList({ actions, rules, limit, empty, unavailable }: { actions: ActionRow[]; rules: RuleRow[]; limit?: number; empty?: string; unavailable?: boolean }) {
+/** A position's own liquidity change (Add, Remove, the opening deposit) as a row: "Added 0.35 USDC + 0.0001 WETH". */
+function FlowRow({ f }: { f: CashFlowRow }) {
+  const chain = chainById(f.chainId);
+  const pool = chain ? poolOn(chain, f.poolId) : undefined;
+  const t0 = chain && pool ? tokenOn(chain, pool.key.currency0) : undefined;
+  const t1 = chain && pool ? tokenOn(chain, pool.key.currency1) : undefined;
+  const added = BigInt(f.liquidityDelta) > 0n;
+  const abs = (x: string) => (x.startsWith("-") ? x.slice(1) : x);
+  const amounts = [t0 && BigInt(f.amount0) !== 0n && `${units(abs(f.amount0), t0.decimals, 4)} ${t0.symbol}`, t1 && BigInt(f.amount1) !== 0n && `${units(abs(f.amount1), t1.decimals, 4)} ${t1.symbol}`]
+    .filter(Boolean)
+    .join(" + ");
+  return (
+    <li>
+      <a href={chain ? explorerTx(chain.id, f.tx as `0x${string}`) : "#"} target="_blank" rel="noreferrer" className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">{added ? <PlusCircleIcon className="size-4 text-up" /> : <MinusCircleIcon className="size-4 text-ink-2" />}</span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium">{added ? "Added liquidity" : "Removed liquidity"}</span>
+            <StatusChip tone="muted">Owner</StatusChip>
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
+            {chain && <ChainLogo chain={chain} size={12} />}
+            <span className="font-mono">#{f.tokenId}</span>
+            {amounts && <span className="num">· {amounts}</span>}
+            <span aria-hidden>·</span>
+            <span className="num">{ago(Number(f.time) * 1000)}</span>
+          </span>
+        </span>
+        <ExternalLinkIcon className="size-4 shrink-0 text-ink-3" aria-hidden />
+      </a>
+    </li>
+  );
+}
+
+/** `unavailable`: the index can't be reached, so an empty list means unknown, not "nothing yet". `flows`: the
+ *  position's own liquidity changes; those made by an action (a re-range's, an exit's) are already its row. */
+export function ActivityList({
+  actions,
+  rules,
+  limit,
+  empty,
+  unavailable,
+  flows = [],
+}: {
+  actions: ActionRow[];
+  rules: RuleRow[];
+  limit?: number;
+  empty?: string;
+  unavailable?: boolean;
+  flows?: CashFlowRow[];
+}) {
   const href = useProofHref();
   const byKey = new Map(rules.map((r) => [r.id, r]));
-  const rows = limit ? actions.slice(0, limit) : actions;
-  if (!rows.length)
+  const actionTxs = new Set(actions.map((a) => a.callbackTx.toLowerCase()));
+  const own = flows.filter((f) => !actionTxs.has(f.tx.toLowerCase()));
+  // one list, newest first: actions by their callback time, flows by their block time
+  const merged = [
+    ...actions.map((a) => ({ at: a.callbackTimeMs ? Number(a.callbackTimeMs) : 0, a, f: null as CashFlowRow | null })),
+    ...own.map((f) => ({ at: Number(f.time) * 1000, a: null as ActionRow | null, f })),
+  ].sort((x, y) => y.at - x.at);
+  const entries = limit ? merged.slice(0, limit) : merged;
+  if (!entries.length)
     return (
       <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-ink-2">
         {unavailable ? "Can't reach the index right now · activity shows when it answers." : `Nothing yet${empty ? ` · ${empty}` : "."}`}
@@ -71,7 +127,9 @@ export function ActivityList({ actions, rules, limit, empty, unavailable }: { ac
     );
   return (
     <ul className="divide-y rounded-lg border bg-card">
-      {rows.map((a) => {
+      {entries.map((e) => {
+        if (e.f) return <FlowRow key={e.f.id} f={e.f} />;
+        const a = e.a!;
         const rule = a.ruleKey ? byKey.get(a.ruleKey) : undefined;
         const chain = chainById(a.chainId);
         const o = outcome(a.status, a.kind);
