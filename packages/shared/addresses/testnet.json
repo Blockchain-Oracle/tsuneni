@@ -55,7 +55,18 @@
         "tickSpacing": 70,
         "hooks": "0x0000000000000000000000000000000000000000"
       }
-    ]
+    ],
+    "loop": {
+      "poolId": "0x89174582b77c206f0aa621a63e004f033196f4c53de10863eeea6051647f4590",
+      "currency0": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "currency1": "0x4200000000000000000000000000000000000006",
+      "fee": 1500,
+      "tickSpacing": 30,
+      "hooks": "0x0000000000000000000000000000000000000000",
+      "ruleId": 20,
+      "tokenId": 34617,
+      "home": 192840
+    }
   },
   "unichainSepolia": {
     "callbackProxy": "0x775c9B990ADe401060B78D0e98684eEf8d2466C1",

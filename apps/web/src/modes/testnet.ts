@@ -23,6 +23,11 @@ export const OTHER_MODE_URL = process.env.NEXT_PUBLIC_OTHER_MODE_URL ?? "";
 
 type BookPool = PoolKey & { poolId: string };
 const pct = (fee: number) => `${(fee / 10_000).toFixed(2)}%`;
+/** The landing's live-loop pool from the address book (SeedLoop.s.sol), once seeded. */
+function loopPoolOf(entry: object): Pool | undefined {
+  const l = (entry as { loop?: BookPool }).loop;
+  return l ? { id: l.poolId as Hex, key: { currency0: l.currency0, currency1: l.currency1, fee: l.fee, tickSpacing: l.tickSpacing, hooks: l.hooks }, label: `WETH/USDC ${pct(l.fee)} · live loop` } : undefined;
+}
 /** Try's pools from the address book (written by the generation-4 deploy); before it, every pool but the demo one. */
 function tryPoolsOf(entry: object, fallback: Pool[]): Pool[] {
   const list = (entry as { tryPools?: BookPool[] }).tryPools;
@@ -74,6 +79,7 @@ const testnetConfig = {
       tryPools: tryPoolsOf(book.baseSepolia, [
         { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "WETH/USDC 0.20%" },
       ]),
+      loopPool: loopPoolOf(book.baseSepolia),
     },
     unichain: {
       key: "unichain",
@@ -120,8 +126,22 @@ export function tokenOn(chain: ChainConfig, address: string): Token | undefined 
 
 /** Any of our pools on a chain: the demo and trigger pools, and Try's. */
 export function poolOn(chain: ChainConfig, poolId: string) {
-  return [...chain.pools, ...chain.tryPools].find((p) => p.id.toLowerCase() === poolId.toLowerCase());
+  return [...chain.pools, ...chain.tryPools, ...(chain.loopPool ? [chain.loopPool] : [])].find((p) => p.id.toLowerCase() === poolId.toLowerCase());
 }
+
+/** The landing's one-tap live loop (Testnet, Base Sepolia): its pool, the demo wallet's Keep-in-range rule there, and
+ *  the tick it started from (SeedLoop.s.sol writes it). Absent until seeded, and on Mainnet. */
+type BookLoop = PoolKey & { poolId: string; ruleId: number; tokenId: number; home: number };
+const bookLoop = (book.baseSepolia as { loop?: BookLoop }).loop;
+export const LIVE_LOOP = IS_TESTNET && bookLoop
+  ? {
+      chainId: baseSepolia.id,
+      poolId: bookLoop.poolId as Hex,
+      key: { currency0: bookLoop.currency0, currency1: bookLoop.currency1, fee: bookLoop.fee, tickSpacing: bookLoop.tickSpacing, hooks: bookLoop.hooks } as PoolKey,
+      ruleId: BigInt(bookLoop.ruleId),
+      home: bookLoop.home,
+    }
+  : null;
 
 /** The documentation site (apps/docs). */
 export const DOCS_URL = "https://docs.tsuneni.84.46.247.92.sslip.io";

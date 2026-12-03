@@ -35,18 +35,25 @@ async function needs(c: ChainConfig, wallet: Address) {
   const r = reader(c);
   const weth = c.tokens.find((t) => t.symbol === "WETH")!.address;
   const usdc = c.tokens.find((t) => t.symbol === "USDC")!.address;
-  const [eth, wethBal, usdcBal, budget] = await Promise.all([
+  const [eth, wethBal, usdcBal, budget, rules] = await Promise.all([
     r.getBalance({ address: wallet }),
     r.readContract({ address: weth, abi: erc20Abi, functionName: "balanceOf", args: [wallet] }),
     r.readContract({ address: usdc, abi: erc20Abi, functionName: "balanceOf", args: [wallet] }),
     r.readContract({ address: c.executor, abi: executorAbi, functionName: "budget", args: [wallet] }) as Promise<bigint>,
+    r.readContract({ address: c.executor, abi: executorAbi, functionName: "rulesOf", args: [wallet] }) as Promise<readonly bigint[]>,
   ]);
   const top = (have: bigint, line: { grant: bigint; below: bigint }) => (have < line.below ? line.grant - have : 0n);
+  // On a chain with no rules yet, the gas budget is sent as wallet ETH: the first rule there adds it to the budget in
+  // the same transaction (every way of saving a rule tops a short budget up). A direct grant is a BudgetChanged event
+  // the Watcher pays a reaction for, and most visitors use one chain. A chain with rules gets its budget directly, so
+  // those rules keep acting.
+  const lazy = budget < TRY_GRANT.budget.below && rules.length === 0;
+  const ethLine = lazy ? { grant: TRY_GRANT.eth.grant + TRY_GRANT.budget.grant, below: TRY_GRANT.eth.below + TRY_GRANT.budget.grant } : TRY_GRANT.eth;
   return {
-    eth: top(eth, TRY_GRANT.eth),
+    eth: top(eth, ethLine),
     weth: top(wethBal, TRY_GRANT.weth),
     usdc: top(usdcBal, TRY_GRANT.usdc),
-    budget: top(budget, TRY_GRANT.budget),
+    budget: lazy ? 0n : top(budget, TRY_GRANT.budget),
   };
 }
 

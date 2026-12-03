@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { indexer } from "@/lib/indexer";
 import { latency, versusBot } from "@/lib/format";
 import { DOCS_URL, testnet } from "@/modes/testnet";
+import { LiveLoop } from "./live-loop";
 
 const STEPS = [
   {
@@ -42,6 +43,7 @@ export function LandingSections() {
   const base = q.data?.indexed.find((r) => r.pair.startsWith("84532->84532") && r.pair.includes("swap"));
   return (
     <div className="flex flex-col gap-16 pb-10">
+      <LiveLoop />
       <section aria-labelledby="how" className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

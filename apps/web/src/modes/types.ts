@@ -42,6 +42,8 @@ export type ChainConfig = {
   pools: Pool[];
   /** Try's pools (never the demo pool): a new test position opens in the least busy one (Testnet only) */
   tryPools: Pool[];
+  /** the landing's one-tap live loop: its own pool (named in Activity, never offered as a choice; Testnet, Base only) */
+  loopPool?: Pool;
 };
 
 export type ModeConfig = {

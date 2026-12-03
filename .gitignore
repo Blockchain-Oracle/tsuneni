@@ -28,3 +28,6 @@ contracts/broadcast/**/dry-run/
 !.env.example
 *.key
 .captures/
+
+# measurement caches (raw price data)
+apps/baseline/.cache/

@@ -3,10 +3,12 @@
 // gas budget), the funding route's answer, and the grant on its way. A test wallet asks for funds by itself; your own
 // wallet asks with a button. Balances are read from the chains; the ledger only says what was sent.
 import { judgeCode } from "@/lib/judge";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { useEffect, useRef } from "react";
 import type { Address } from "viem";
 import { useBudgets, useWallet } from "@/features/data/hooks";
+import { clientFor } from "@/lib/chain";
 import type { ChainConfig } from "@/modes/testnet";
 import { chainList } from "@/modes/testnet";
 import { TRY_GRANT } from "@/modes/try";
@@ -15,7 +17,7 @@ import { humanToken } from "./turnstile";
 
 export type LineKey = "eth" | "weth" | "usdc" | "budget";
 export type LineState = "ok" | "pending" | "short" | "unknown";
-export type FundLine = { key: LineKey; label: string; symbol: string; decimals: number; logo: string; have: bigint | null; grant: bigint; state: LineState };
+export type FundLine = { key: LineKey; label: string; symbol: string; decimals: number; logo: string; have: bigint | null; grant: bigint; state: LineState; note?: string };
 export type ChainFunds = { chain: ChainConfig; lines: FundLine[]; grant: ChainGrant | null; ready: boolean; pending: boolean };
 
 type Requested = { at: number; result: FundingResult } | { at: number; result: null; error: "network" | "check" };
@@ -58,6 +60,14 @@ export function useTestFunds(address: Address, opts: { auto: boolean }) {
   const who = address.toLowerCase();
   const wallets = useWallet(address);
   const budgets = useBudgets(address);
+  // how many rules the wallet has on each chain's Executor (a chain with none holds its budget as wallet ETH)
+  const ruleCounts = useQueries({
+    queries: chainList.map((c) => ({
+      queryKey: ["rules-of", c.id, who],
+      queryFn: async () => ((await clientFor(c.id).readContract({ address: c.executor, abi: executorAbi, functionName: "rulesOf", args: [address as Address] })) as readonly bigint[]).length,
+      staleTime: 10_000,
+    })),
+  });
 
   // the last request's answer, shared by every checklist on screen
   const request = useQuery<Requested | null>({ queryKey: ["try-fund", who], queryFn: () => null, enabled: false, staleTime: Infinity, initialData: null });
@@ -94,12 +104,22 @@ export function useTestFunds(address: Address, opts: { auto: boolean }) {
       const state: LineState = have != null && have >= g.below ? "ok" : pending ? "pending" : have == null ? "unknown" : "short";
       return { key, label, symbol, decimals, logo, have, grant: g.grant, state };
     };
+    const eth = w?.data?.eth ?? null;
+    const budget = b ? b.balance : budgets[i]?.data ? 0n : null;
     const lines = [
-      line("eth", "ETH for gas", "ETH", 18, "/logos/eth.png", w?.data?.eth ?? null),
+      line("eth", "ETH for gas", "ETH", 18, "/logos/eth.png", eth),
       line("weth", "WETH", "WETH", 18, token("WETH").logo, bal("WETH")),
       line("usdc", "USDC", "USDC", 6, token("USDC").logo, bal("USDC")),
-      line("budget", "Gas budget", "ETH", 18, "/logos/eth.png", b ? b.balance : budgets[i]?.data ? 0n : null),
+      line("budget", "Gas budget", "ETH", 18, "/logos/eth.png", budget),
     ];
+    // on a chain with no rules yet, the budget's ETH waits in the wallet until the first rule there adds it, in the
+    // same transaction (the funding route sends it that way, so a chain the visitor never uses costs the Watcher
+    // nothing); a chain with rules needs the budget itself, or they stop acting
+    const budgetLine = lines[3]!;
+    const noRules = ruleCounts[i]?.data === 0;
+    if (budgetLine.state !== "ok" && noRules && budget != null && eth != null && eth >= TRY_GRANT.eth.below + TRY_GRANT.budget.grant - budget) {
+      lines[3] = { ...budgetLine, state: "ok", note: "Added with your first rule" };
+    }
     return { chain, lines, grant, pending, ready: lines.every((l) => l.state === "ok") };
   });
 

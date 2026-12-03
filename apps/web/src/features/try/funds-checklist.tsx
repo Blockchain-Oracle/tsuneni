@@ -107,7 +107,7 @@ function ChainColumn({ c }: { c: ChainFunds }) {
             <TokenLogo token={{ symbol: l.symbol, logo: l.logo }} size={16} />
             <span className={cn("flex-1", l.state === "ok" ? "text-foreground" : "text-ink-2")}>{l.label}</span>
             <span className="num text-xs text-ink-2">
-              {l.have == null ? "—" : units(l.have, l.decimals, 4)}
+              {l.note ? <span className="text-ink-3">{l.note}</span> : l.have == null ? "—" : units(l.have, l.decimals, 4)}
               {l.state === "pending" && <span className="text-ink-3"> → {units(l.grant, l.decimals, 4)}</span>}
             </span>
           </li>

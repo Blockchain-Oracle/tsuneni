@@ -36,6 +36,28 @@ async function init(s: Sql) {
   )`;
   await s`create index if not exists grants_queue on try_ledger.grants (chain_id, status)`;
   await s`create index if not exists grants_address_day on try_ledger.grants (address, chain_id, day)`;
+  // the landing's one-tap live loop: every press, its limits (per day, per IP) and its three transactions once found
+  await s`create table if not exists try_ledger.loops (
+    id bigserial primary key,
+    ip text not null,
+    day date not null default (now() at time zone 'utc')::date,
+    status text not null default 'sending',
+    tx text,
+    block bigint,
+    origin_ms bigint,
+    from_tick integer,
+    to_tick integer,
+    request_id text,
+    reactive_tx text,
+    callback_tx text,
+    callback_ms bigint,
+    latency_ms bigint,
+    outcome integer,
+    error text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`;
+  await s`create index if not exists loops_day on try_ledger.loops (day, ip)`;
 }
 
 /** The ledger, or null when the route isn't configured (no database): the app then shows `faucet-down`. */

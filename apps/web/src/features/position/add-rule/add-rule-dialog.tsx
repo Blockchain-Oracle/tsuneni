@@ -32,7 +32,7 @@ import { priceAt as displayPrice } from "@/lib/price";
 import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, draftFrom, emptyPermits, encode, encodeThen, exitLevel, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { useNetworkFee } from "@/features/data/use-network-fee";
-import { TRY_RULE_TTL_S } from "@/modes/try";
+import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
 import { type Approval, sendApprovals } from "@/lib/batch";
 import { PERMIT2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
 import { type Phase, SavedView, SignStep, signLabel } from "./sign-step";
@@ -218,7 +218,8 @@ export function AddRuleDialog({
   }, [charges.data, chain.id]);
   const current = budget.data?.find((b) => b.current);
   const short = !!current && (perAction ? current.balance < perAction * 3n : current.balance === 0n);
-  const topUpWei = perAction ? perAction * 25n : parseEther("0.0005");
+  // a test wallet adds its own budget's worth (its ETH holds it until the first rule: the funding route sends it so)
+  const topUpWei = isTestWallet(connector) ? TRY_GRANT.budget.grant : perAction ? perAction * 25n : parseEther("0.0005");
   // a top-up first repays what's owed (the Executor's _credit), so it carries that too
   const value = short && topUp ? topUpWei + (current?.owed ?? 0n) : 0n;
   // a new rule waits for the budget read: a pending one would read as "no top-up needed"

@@ -117,7 +117,12 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
 
   const budgets = useBudgets(address ?? "");
   const destBudget = budgets.find((q) => q.data?.[0]?.chain.id === target.chain.id)?.data?.find((b) => b.current);
-  const destTopUp = cross && destBudget && destBudget.balance < SHORT_BUDGET ? TOP_UP : 0n;
+  // each chain's budget pays its own side (the Move here, the arrival's rules there): a short one is topped up with the
+  // save, repaying what's owed first; saving waits for both reads, so a pending one never reads as "no top-up needed"
+  const srcBudget = budgets.find((q) => q.data?.[0]?.chain.id === chain.id)?.data?.find((b) => b.current);
+  const srcTopUp = srcBudget && srcBudget.balance < SHORT_BUDGET ? TOP_UP + srcBudget.owed : 0n;
+  const destTopUp = cross && destBudget && destBudget.balance < SHORT_BUDGET ? TOP_UP + destBudget.owed : 0n;
+  const budgetsKnown = !!srcBudget && (!cross || !!destBudget);
 
   const lvl = parsePrice(level);
   const levelError = !(lvl > 0) ? "Enter a price" : when === "falls" && lvl >= px ? "Below the price now, or it acts at once" : when === "rises" && lvl <= px ? "Above the price now, or it acts at once" : null;
@@ -127,7 +132,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
   const targetFrame = frameFor(target.chain, target.pool.key.currency0, target.pool.key.currency1);
 
   const run = async () => {
-    if (!fires || !address || levelError || routeError) return;
+    if (!fires || !address || levelError || routeError || !budgetsKnown) return;
     const done: Step[] = [];
     const now = nowS();
     const until = now + MOVE_LIFETIME_S;
@@ -197,7 +202,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
         maxDrift: pctToTicks(2),
         expiresAt: until,
       };
-      const save = { address: chain.executor, abi: executorAbi, functionName: "createRules", args: [[input], emptyPermits], chainId: chain.id } as const;
+      const save = { address: chain.executor, abi: executorAbi, functionName: "createRules", args: [[input], emptyPermits], value: srcTopUp, chainId: chain.id } as const;
       const hash = await writeContract(wagmiConfig, { ...save, gas: await executorGas(save) });
       setPhase({ at: "running", step: "save", hash });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
@@ -339,6 +344,12 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
                 ≈ {fmtAmount(worthQuote, 4)} {frame.quote.symbol}
                 {targetFrame && cross ? ` · as ${routeSym}` : ""}
               </dd>
+              {srcTopUp > 0n && (
+                <>
+                  <dt className="text-ink-3">Gas here</dt>
+                  <dd>Tops up your gas budget on {chain.name} with {units(srcTopUp, 18, 3)} ETH</dd>
+                </>
+              )}
               {cross && destTopUp > 0n && (
                 <>
                   <dt className="text-ink-3">Gas there</dt>
@@ -383,7 +394,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
               <Button variant="outline" onClick={onClose} disabled={busy}>
                 Back
               </Button>
-              <Button onClick={run} disabled={busy || !!levelError || !!routeError || !fires || (cross && !route)}>
+              <Button onClick={run} disabled={busy || !!levelError || !!routeError || !fires || (cross && !route) || !budgetsKnown}>
                 {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
                 {busy ? signing : phase.at === "error" ? "Try again" : cross ? "Register and save · 2 steps" : "Save rule"}
               </Button>
