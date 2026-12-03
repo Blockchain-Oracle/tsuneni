@@ -15,11 +15,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { actionTitle, backLine, swapLine } from "@/features/activity/activity-list";
 import { useAccountIndex, useLivePosition, valued } from "@/features/data/hooks";
-import { notchesFor } from "@/features/home/position-row";
+import { RuleChip, notchesFor } from "@/features/home/position-row";
 import { useWayIn } from "@/features/try/way-in";
 import { ago, price as fmtPrice } from "@/lib/format";
-import { glyphOf, shortLabel, stateOf } from "@/lib/rules";
-import { chainById, DOCS_URL, IS_TESTNET, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
+import { glyphOf, stateOf } from "@/lib/rules";
+import { chainById, DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
 
 /** No wallet yet: the demo wallet's rules running live, and the ways in. A connected wallet goes to its portfolio. */
 export function WaysIn() {
@@ -38,7 +38,15 @@ export function WaysIn() {
   const watched = useMemo(
     () =>
       (demo.data?.rules ?? [])
-        .filter((r) => stateOf(r) === "watching" && r.tokenId && r.tokenId !== "0" && r.executor.toLowerCase() === chainById(r.chainId)?.executor.toLowerCase())
+        .filter(
+          (r) =>
+            stateOf(r) === "watching" &&
+            r.tokenId &&
+            r.tokenId !== "0" &&
+            r.executor.toLowerCase() === chainById(r.chainId)?.executor.toLowerCase() &&
+            // the live loop's position has its own card below (and sits just beside the price by design)
+            r.actionPool?.toLowerCase() !== LIVE_LOOP?.poolId.toLowerCase(),
+        )
         .sort((a, b) => Number(b.chainId === testnet.chains.base.id) - Number(a.chainId === testnet.chains.base.id) || a.trigger - b.trigger)[0],
     [demo.data],
   );
@@ -149,8 +157,8 @@ export function WaysIn() {
               </div>
               <ul className="mt-6 flex flex-wrap gap-2">
                 {rules.map((r) => (
-                  <li key={r.id} className="inline-flex items-center gap-1.5 rounded-sm bg-signal-soft px-2 py-1 text-xs font-medium text-signal">
-                    <RuleGlyph kind={glyphOf(r, v.frame)} /> {shortLabel(r, v.frame, v.price)}
+                  <li key={r.id}>
+                    <RuleChip r={r} v={v} className="px-2 py-1 text-xs" />
                   </li>
                 ))}
               </ul>

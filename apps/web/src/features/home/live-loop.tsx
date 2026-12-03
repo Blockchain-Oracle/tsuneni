@@ -18,7 +18,6 @@ import type { LoopRow, LoopState } from "@/server/loop";
 type Fire = { ok: true; loop: LoopRow } | { ok: false; condition: string; error?: string };
 
 const words: Record<string, string> = {
-  busy: "A loop is running right now: it shows here as it lands.",
   cooldown: "Someone just fired one. The next press opens in a moment.",
   capped: "Today's live loops are used. Every one is on Status, and Try on Testnet fires one on your own position.",
   "ip-capped": "That's today's loops from your network. Try on Testnet fires one on your own position.",
@@ -125,7 +124,7 @@ export function LiveLoop() {
             </span>
           )}
         </div>
-        {(refused || (st && st !== "ready" && st !== "cooldown" && !running)) && <p className="text-sm text-ink-2">{refused ?? words[st!]}</p>}
+        {(refused || (st && words[st] && !running)) && <p className="text-sm text-ink-2">{refused ?? words[st!]}</p>}
       </div>
 
       <div className="flex flex-col justify-between gap-4 rounded-xl bg-muted/40 p-4">

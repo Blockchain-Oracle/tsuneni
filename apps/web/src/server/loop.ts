@@ -21,8 +21,9 @@ import { ledger } from "./try/db";
 export const LOOP_LIMITS = {
   /** seconds between presses (the Watcher mirrors the carried rule well within it) */
   cooldownS: 45,
-  /** presses a day in all (UTC); never more than the rule may still do today */
-  perDay: 20,
+  /** presses a day in all (UTC); never more than the rule may still do today. A press costs the Watcher ≈ 0.077 lREACT
+   *  (measured 2026-12-03: the swap, the Ack, the charge and the rule carried to the new position) */
+  perDay: 12,
   /** presses a day per IP */
   perIpPerDay: 4,
   /** the Watcher keeps at least this much lREACT for everyone's rules */

@@ -6,14 +6,14 @@ import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { TokenPair } from "@/components/marks/token-pair";
 import { type Notch, WatchLine } from "@/components/marks/watch-line";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Valued } from "@/features/data/hooks";
+import { type Valued, usePoolPrice } from "@/features/data/hooks";
 import type { Pnl } from "@/features/position/pnl";
 import { pct, quoteValue, signedQuote } from "@/lib/format";
 import type { PositionRow as IndexedPosition, RuleRow } from "@/lib/indexer";
-import { priceAt } from "@/lib/price";
-import { glyphOf, shortLabel, stateOf, triggerTicks } from "@/lib/rules";
+import { frameFor, priceAt } from "@/lib/price";
+import { glyphOf, shortLabel, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { cn } from "@/lib/utils";
-import { type ChainConfig, chainById } from "@/modes/testnet";
+import { type ChainConfig, chainById, poolOn } from "@/modes/testnet";
 
 /** One template for the header and every row, from 1024 px; below that a row is a compact card. */
 export const ROW_GRID = "lg:grid-cols-[42px_minmax(9.5rem,1fr)_minmax(0,1.3fr)_4.5rem_5rem_3.5rem_minmax(0,10rem)]";
@@ -47,21 +47,36 @@ function RuleChips({ rules, v, mine, inline = false }: { rules: RuleRow[] | null
   return (
     <span className={cn("flex min-w-0 gap-1", inline ? "flex-wrap items-center" : "flex-col items-end")}>
       {active.slice(0, 2).map((r) => (
-        <span key={r.id} className="inline-flex max-w-full items-center gap-1.5 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">
-          <RuleGlyph kind={glyphOf(r, v.frame)} className="scale-90" />
-          <span className="flex flex-wrap justify-end gap-x-1 text-right num">
-            {shortLabel(r, v.frame, v.price)
-              .split(" · ")
-              .map((part, i) => (
-                <span key={i} className="whitespace-nowrap">
-                  {i > 0 && "· "}
-                  {part}
-                </span>
-              ))}
-          </span>
-        </span>
+        <RuleChip key={r.id} r={r} v={v} />
       ))}
       {active.length > 2 && <span className="text-[11px] text-ink-3">+{active.length - 2} more</span>}
+    </span>
+  );
+}
+
+/** One rule's chip. A price trigger reads its level against the pool it watches (its frame and live price), never
+ *  against this position's pool: on Testnet the pools sit far apart, and "+43%" for a stop-loss would mislead. */
+export function RuleChip({ r, v, className }: { r: RuleRow; v: Valued; className?: string }) {
+  const elsewhere = watchesElsewhere(r);
+  const tc = elsewhere ? chainById(r.triggerChainId ?? r.chainId) : undefined;
+  const tp = tc && r.triggerPool ? poolOn(tc, r.triggerPool) : undefined;
+  const slot = usePoolPrice(tc?.id ?? 0, tp?.id);
+  const tf = tc && tp ? frameFor(tc, tp.key.currency0, tp.key.currency1) : undefined;
+  const frame = elsewhere ? tf : v.frame;
+  const now = elsewhere ? (tf && slot.data ? priceAt(tf, slot.data.tick) : null) : v.price;
+  return (
+    <span className={cn("inline-flex max-w-full items-center gap-1.5 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal", className)} title={elsewhere && tc && tp ? `Watches ${tc.name}'s ${tp.label} pool` : undefined}>
+      <RuleGlyph kind={glyphOf(r, v.frame)} className="scale-90" />
+      <span className="flex flex-wrap justify-end gap-x-1 text-right num">
+        {shortLabel(r, frame, now)
+          .split(" · ")
+          .map((part, i) => (
+            <span key={i} className="whitespace-nowrap">
+              {i > 0 && "· "}
+              {part}
+            </span>
+          ))}
+      </span>
     </span>
   );
 }
