@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueries } from "@tanstack/react-query";
-import { CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon } from "lucide-react";
+import { CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ScaleIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
@@ -13,6 +13,7 @@ import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { FundsCard } from "@/features/try/funds-checklist";
 import { OpenPresetDialog } from "@/features/try/open-preset";
 import { OrderDialog } from "@/features/orders/order-dialog";
+import { RebalanceDialog } from "@/features/orders/rebalance-dialog";
 import { type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
 import { useRenewTestRules } from "@/features/try/use-renew-test-rules";
 import { KeepItDialog } from "@/features/try/keep-it";
@@ -113,6 +114,7 @@ export function AccountScreen({ address }: { address: string }) {
   const [keeping, setKeeping] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [ordering, setOrdering] = useState(false);
+  const [rebalancing, setRebalancing] = useState(false);
   // a token order's Pause / Resume / Delete, kept with the page so its done state outlives the row
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   // a test wallet's visit renews its rules near expiry (they lapse a week after the last visit)
@@ -319,6 +321,7 @@ export function AccountScreen({ address }: { address: string }) {
       {mine && <FundsCard address={me} testWallet={testWallet} />}
       {mine && opening && <OpenPresetDialog onOpenChange={setOpening} testWallet={testWallet} />}
       {mine && ordering && <OrderDialog owner={address as Address} onClose={() => setOrdering(false)} />}
+      {mine && rebalancing && <RebalanceDialog owner={address as Address} onClose={() => setRebalancing(false)} />}
       {ruleTx && (
         <RuleTxDialog key={`${ruleTx.r.id}-${ruleTx.call}`} call={ruleTx.call} r={ruleTx.r} tick={0} name={ruleTx.name} onSwitch={(call) => setRuleTx({ ...ruleTx, call })} onClose={() => setRuleTx(null)} />
       )}
@@ -489,9 +492,14 @@ export function AccountScreen({ address }: { address: string }) {
                 </Button>
               )}
               {mine && (
-                <Button size="sm" variant="outline" onClick={() => setOrdering(true)}>
-                  <PlusIcon data-icon="inline-start" /> New order
-                </Button>
+                <>
+                  <Button size="sm" variant="outline" onClick={() => setOrdering(true)}>
+                    <PlusIcon data-icon="inline-start" /> New order
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setRebalancing(true)}>
+                    <ScaleIcon data-icon="inline-start" /> Rebalance
+                  </Button>
+                </>
               )}
               <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain">
                 <ToggleGroupItem value="all" className="px-2.5 text-xs">

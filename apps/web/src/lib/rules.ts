@@ -147,6 +147,13 @@ function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
       return `${what} if ${b} turns ${pctMove.toFixed(1)}% from its best`;
     }
     case TRIGGER.SCHEDULE:
+      if (r.action === ACTION.REBALANCE) {
+        // the contract keeps currency0's share by value: the quote token's when the frame is inverted (USDC is token0)
+        const t = (r.targetBps ?? 0) / 100;
+        const quotePct = frame ? (frame.inverted ? t : 100 - t) : t;
+        const pair = frame ? `${frame.base.symbol}/${frame.quote.symbol}` : "two tokens";
+        return `Keeps ${+quotePct.toFixed(2)}% of your ${pair} in ${frame?.quote.symbol ?? "the first"}, ±${+((r.driftBps ?? 0) / 100).toFixed(2)}%, checked every ${every(r.interval ?? 0)}`;
+      }
       return `${r.action === ACTION.COMPOUND ? "Compounds" : "Collects"} fees every ${every(r.interval ?? 0)}`;
   }
   return "Custom rule";
