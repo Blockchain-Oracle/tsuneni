@@ -10,7 +10,8 @@ import { toast } from "sonner";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import type { RuleRow } from "@/lib/indexer";
 import { stateOf } from "@/lib/rules";
 import { onChain, wagmiConfig } from "@/lib/wagmi";
@@ -41,7 +42,8 @@ export function RuleControls({ r, tick, name }: { r: RuleRow; tick: number; name
             : await writeContract(wagmiConfig, { address: chain.executor, abi: executorAbi, functionName: "deleteRules", args: [[id]], chainId: chain.id });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
       if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing changed.");
-      for (const k of [["position-index"], ["account"], ["position-live"]]) void qc.invalidateQueries({ queryKey: k });
+      // the toast turns to done when the card can show it (a few seconds), not when the receipt lands
+      await refreshWhenIndexed(qc, chain.id, receipt.blockNumber, [["position-index"], ["account"], ["position-live"]]);
     })();
     toast.promise(job, {
       loading: call === "pause" ? `Pausing ${name}…` : call === "resume" ? `Resuming ${name}…` : call === "act" ? `${name}: acting now…` : `Deleting ${name}…`,
@@ -59,22 +61,26 @@ export function RuleControls({ r, tick, name }: { r: RuleRow; tick: number; name
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
-          {st === "paused" ? (
-            <DropdownMenuItem onSelect={() => send("resume")}>
-              <PlayIcon /> Resume
+          <DropdownMenuGroup>
+            {st === "paused" ? (
+              <DropdownMenuItem onSelect={() => send("resume")}>
+                <PlayIcon /> Resume
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onSelect={() => send("pause")} disabled={st !== "watching" && st !== "mirroring" && st !== "waiting"}>
+                <PauseIcon /> Pause
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => send("act")} disabled={st !== "watching"}>
+              <ZapIcon /> Act now
             </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onSelect={() => send("pause")} disabled={st !== "watching" && st !== "mirroring" && st !== "waiting"}>
-              <PauseIcon /> Pause
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onSelect={() => send("act")} disabled={st !== "watching"}>
-            <ZapIcon /> Act now
-          </DropdownMenuItem>
+          </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-down">
-            <Trash2Icon /> Delete
-          </DropdownMenuItem>
+          <DropdownMenuGroup>
+            <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-down">
+              <Trash2Icon /> Delete
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
       {confirmDelete && (

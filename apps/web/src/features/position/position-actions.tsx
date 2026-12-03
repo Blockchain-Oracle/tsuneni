@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { isTestWallet } from "@/features/try/way-in";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { price as fmtPrice, shortHash, units } from "@/lib/format";
@@ -105,7 +106,7 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
         (l) => l.address.toLowerCase() === live.chain.positionManager.toLowerCase() && l.args.from === "0x0000000000000000000000000000000000000000",
       );
       setPhase({ at: "done", hash, newId: minted?.args.id ?? null });
-      for (const k of [["position-live"], ["position-index"], ["wallet"], ["owned"], ["account"]]) void qc.invalidateQueries({ queryKey: k });
+      void refreshWhenIndexed(qc, live.chain.id, receipt.blockNumber, [["position-live"], ["position-index"], ["wallet"], ["owned"], ["account"]]);
     } catch (e) {
       setPhase({ at: "error", text: explain(e) });
     }
