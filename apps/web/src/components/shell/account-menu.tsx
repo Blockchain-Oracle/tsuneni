@@ -77,7 +77,7 @@ export function AccountMenuView({ address, test, otherTest, onCopy, onUseOwn, on
   return (
     <DropdownMenu open={open} modal={open === undefined}>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="gap-2 font-mono text-xs" aria-label={`${test ? "Test wallet" : "Your wallet"} ${address}`}>
+        <Button variant="outline" className="gap-2 font-mono text-xs" aria-label={`${shortHash(address)}, ${test ? "your test wallet" : "your wallet"} ${address}`}>
           {test ? <FlaskConicalIcon data-icon="inline-start" /> : <WalletIcon data-icon="inline-start" />}
           {shortHash(address)}
           <ChevronDownIcon data-icon="inline-end" className="text-ink-3" />

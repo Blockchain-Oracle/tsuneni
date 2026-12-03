@@ -147,7 +147,8 @@ export function AccountScreen({ address }: { address: string }) {
   };
   // the strip's totals: PnL across open positions (each over its lineage), and what rules' actions have cost
   const pnls = open.map((v) => pnlFor(v));
-  const totalPnl = pnls.length && pnls.every((x) => x) ? pnls.reduce((sum, x) => sum + x!.pnl, 0) : null;
+  // no open positions: nothing gained or lost (once we know there are none); one without its flows yet: unknown
+  const totalPnl = !positionsLoading && open.length === 0 ? 0 : pnls.length && pnls.every((x) => x) ? pnls.reduce((sum, x) => sum + x!.pnl, 0) : null;
   const gasSpent = (idx.data?.actions ?? []).reduce((sum, a) => sum + (a.charged ? BigInt(a.charged) : 0n), 0n);
 
   // the index down with nothing cached: rules, activity and PnL are unknown, never "none"

@@ -28,7 +28,10 @@ export function WatchLine({ low, high, price, notches = [], size = "row", inRang
   const x = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`;
   const inRange = inRangeProp ?? (price != null && price >= low && price <= high);
   const tall = size !== "row";
-  const label = price == null ? "price unknown" : inRange ? "in range" : price < low ? "below the range" : "above the range";
+  // "in range" comes from ticks; a price sitting on an edge is out of range but neither above nor below it in prices
+  const near = (x: number) => price != null && Math.abs(price - x) <= x * 0.0005;
+  const label =
+    price == null ? "price unknown" : inRange ? "in range" : near(low) ? "at the low edge, out of range" : near(high) ? "at the high edge, out of range" : price < low ? "below the range" : "above the range";
 
   return (
     <div

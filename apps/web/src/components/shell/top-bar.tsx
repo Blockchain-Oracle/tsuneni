@@ -35,7 +35,7 @@ function PaletteTrigger() {
       type="button"
       onClick={palette.open}
       className="hidden h-8 w-60 items-center gap-2 rounded-md border bg-transparent px-2.5 text-left text-xs text-ink-3 transition-colors hover:bg-muted md:flex"
-      aria-label="Search, or paste an address or a position id (⌘K)"
+      aria-label="Search or paste an address, or a position id (⌘K)"
     >
       <SearchIcon className="size-3.5" aria-hidden />
       <span className="flex-1 truncate">Search or paste an address</span>

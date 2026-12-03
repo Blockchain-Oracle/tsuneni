@@ -269,7 +269,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             </>
           ) : pnl ? (
             `${burned ? "realised · " : ""}since ${new Date(pnl.since).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
-          ) : idx.isLoading ? undefined : indexDown ? (
+          ) : idx.isLoading || (!v && !burned) ? undefined : indexDown ? (
             "index unreachable"
           ) : (
             "no indexed deposits"
@@ -281,17 +281,18 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             {Math.abs(pnl.pnl) < 0.005 ? "0.00" : signedQuote(pnl.pnl)}
             {Math.abs(pnl.pnl) >= 0.005 && pnl.deposited > 0 && <span className="ml-1.5 text-sm">{pct((pnl.pnl / pnl.deposited) * 100, true)}</span>}
           </span>
-        ) : idx.isLoading ? (
+        ) : idx.isLoading || (!v && !burned) ? (
           <Skeleton className="h-8 w-20" />
         ) : (
           <span className="text-ink-3">—</span>
         )}
       </Kpi>
-      <Kpi label="Fee APR" sub={burned ? "closed" : feeApr != null ? "since the last liquidity change" : since != null && since <= 3600 ? "too early to say" : "no indexed history"}>
-        {feeApr != null && !burned ? pct(feeApr) : <span className="text-ink-3">—</span>}
+      {/* while the position or the index is still loading, a skeleton: unknown is never shown as "none" */}
+      <Kpi label="Fee APR" sub={burned ? "closed" : !v || idx.isLoading ? undefined : feeApr != null ? "since the last liquidity change" : since != null && since <= 3600 ? "too early to say" : "no indexed history"}>
+        {feeApr != null && !burned ? pct(feeApr) : !burned && (!v || idx.isLoading) ? <Skeleton className="h-8 w-16" /> : <span className="text-ink-3">—</span>}
       </Kpi>
       <Kpi label="Share of the pool" sub={burned ? "closed" : v && !v.inRange ? "out of range: earns nothing" : "of the active liquidity"}>
-        {share != null ? `${share < 0.1 ? "< 0.1" : share.toFixed(1)}%` : <span className="text-ink-3">—</span>}
+        {share != null ? `${share < 0.1 ? "< 0.1" : share.toFixed(1)}%` : !v && !burned ? <Skeleton className="h-8 w-16" /> : <span className="text-ink-3">—</span>}
       </Kpi>
       <Kpi label={`${frame?.base.symbol ?? ""} price`} sub={live ? `read ${ago(live.readAt)}` : undefined}>
         {v?.price != null ? fmtPrice(v.price) : <Skeleton className="h-8 w-20" />}
