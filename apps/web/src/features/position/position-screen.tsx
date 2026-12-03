@@ -575,7 +575,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           }}
           live={live}
           frame={frame}
-          existing={onCurrent.filter((r) => r.id !== editingRule?.id)}
+          // the rule being edited, or the exit being replaced by Add a next step, isn't "already there"
+          existing={onCurrent.filter((r) => r.id !== editingRule?.id && r.id !== addingNext?.id)}
           editing={editingRule}
           prefill={settingUp}
           replaces={addingNext}
