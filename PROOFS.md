@@ -1,8 +1,8 @@
 # Every Reactive loop on Testnet
 
-Generated 2026-12-03 15:24 UTC from the indexer's [`/proofs`](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/proofs), which reads each loop from the chains: the swap or save that set it off (origin), the Watcher's reaction on Reactive Lasna, and the Executor's callback. Latency is the callback's block time minus the origin's: milliseconds on Base Sepolia, whole seconds when an end is on Unichain Sepolia. Regenerate with `cd apps/baseline && node src/proofs.ts`.
+Generated 2026-12-03 16:55 UTC from the indexer's [`/proofs`](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/proofs), which reads each loop from the chains: the swap or save that set it off (origin), the Watcher's reaction on Reactive Lasna, and the Executor's callback. Latency is the callback's block time minus the origin's: milliseconds on Base Sepolia, whole seconds when an end is on Unichain Sepolia. Regenerate with `cd apps/baseline && node src/proofs.ts`.
 
-**108 loops**, 94 done, 14 skipped or failed (shown too). Base Sepolia → Base Sepolia: median **1,200 ms**, p90 1,800 ms over 68 loops.
+**108 loops**, 94 done; 14 skipped by a check (10 price moved past the drift bound, 2 under the minimum, 1 rule changed mid-flight, 1 gas budget empty), and none reverted. A swap on Base Sepolia to its callback on Base Sepolia: median **1,200 ms**, p90 1,800 ms over 65 loops.
 
 | Loop | Loops | Median | p90 |
 |---|---|---|---|
