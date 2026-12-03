@@ -9,12 +9,14 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Address, type Hex, decodeEventLog, parseAbi } from "viem";
-import { runBot } from "./bot.ts";
+import { type BotStats, runBot } from "./bot.ts";
 import { base, blockTimeMs, book, executorAbi, lasna, pub, sleep, tickOf, wallet, watcherAbi } from "./chain.ts";
 
 const N = Number(process.env.SAMPLES ?? 10);
 const STEP = Number(process.env.STEP_TICKS ?? 100); // ticks between levels
 const POLL_MS = Number(process.env.POLL_MS ?? 1000);
+// NO_BOT=1: the bot is switched off (a keeper that's down): Reactive's orders alone, and no bot action is expected
+const NO_BOT = !!process.env.NO_BOT;
 const SELL = 2_000n; // 0.002 USDC per order: small, so a fill barely moves the price
 const BASE_CHAIN = 84532n;
 
@@ -114,7 +116,7 @@ if (process.env.RESUME) {
   levels = Array.from({ length: N }, (_, i) => t0 - STEP * (i + 1));
   console.log(`tick ${t0} · ${N} levels from ${levels[0]} to ${levels[N - 1]} · bot polls every ${POLL_MS} ms`);
   reactiveIds = await saveOrders(base.executor, levels);
-  botIds = await saveOrders(base.baselineExecutor, levels);
+  botIds = NO_BOT ? new Map() : await saveOrders(base.baselineExecutor, levels);
 }
 
 // the Watcher mirrors the Reactive orders
@@ -132,8 +134,9 @@ for (let i = 0; i < 30; i++) {
 }
 
 let stopped = false;
-const bot = runBot({ pollMs: POLL_MS, executor: base.baselineExecutor, poolId: base.testPool.poolId, owner, stop: () => stopped });
-await sleep(4000); // the bot has loaded its rules
+const stats: BotStats = { polls: 0, rpcCalls: 0, startedAt: 0, endedAt: 0 };
+const bot = NO_BOT ? Promise.resolve() : runBot({ pollMs: POLL_MS, executor: base.baselineExecutor, poolId: base.testPool.poolId, owner, stop: () => stopped, stats });
+await sleep(NO_BOT ? 0 : 4000); // the bot has loaded its rules
 
 const rows = [];
 for (const level of levels) {
@@ -144,10 +147,10 @@ for (const level of levels) {
   const originMs = await blockTimeMs(origin.blockNumber);
   let reactive;
   let botAck;
-  for (let i = 0; i < 40 && !(reactive && botAck); i++) {
+  for (let i = 0; i < 40 && !(reactive && (botAck || NO_BOT)); i++) {
     await sleep(1000);
     reactive ??= await ackFor(base.executor, reactiveIds.get(level)!, origin.blockNumber);
-    botAck ??= await ackFor(base.baselineExecutor, botIds.get(level)!, origin.blockNumber);
+    if (!NO_BOT) botAck ??= await ackFor(base.baselineExecutor, botIds.get(level)!, origin.blockNumber);
   }
   const row = {
     level,
@@ -176,9 +179,15 @@ const summary = (side: "reactive" | "bot") => {
     medianGas: pct(gas, 50),
   };
 };
+const spanS = (stats.endedAt - stats.startedAt) / 1000;
 const result = {
   measuredAt: new Date().toISOString(),
   chain: "Base Sepolia (84532)",
+  botOff: NO_BOT,
+  // what the bot actually did over the run: its real tick-read cadence and RPC calls (a day's worth at that rate)
+  botObserved: NO_BOT
+    ? null
+    : { polls: stats.polls, rpcCalls: stats.rpcCalls, seconds: Math.round(spanS), meanPollMs: Math.round((spanS * 1000) / Math.max(1, stats.polls)), rpcCallsPerDay: Math.round((stats.rpcCalls / Math.max(1, spanS)) * 86_400) },
   method:
     "One swap per level is the origin of one Reactive order and one bot order. Latency = action block timestampMs − origin block timestampMs (Base Sepolia, 200 ms blocks). The bot polls the pool tick over the public RPC and sends `execute` to its own Executor instance; the Reactive path is the Watcher on Lasna calling back through the callback proxy.",
   botPollMs: POLL_MS,
@@ -187,8 +196,13 @@ const result = {
   rows,
   contracts: { reactiveExecutor: base.executor, botExecutor: base.baselineExecutor, watcher: book.lasna.watcher },
 };
-const out = join(dirname(fileURLToPath(import.meta.url)), "../../../packages/shared/latency/testnet-baseline.json");
-mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, `${JSON.stringify(result, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2)}\n`);
+// one file per setting, never overwritten by another (testnet-baseline-200ms.json, -1000ms, -12000ms, -off); the
+// 1-second run is also the indexer's paired comparison (testnet-baseline.json)
+const dir = join(dirname(fileURLToPath(import.meta.url)), "../../../packages/shared/latency");
+const out = join(dir, `testnet-baseline-${NO_BOT ? "off" : `${POLL_MS}ms`}.json`);
+mkdirSync(dir, { recursive: true });
+const body = `${JSON.stringify(result, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2)}\n`;
+writeFileSync(out, body);
+if (!NO_BOT && POLL_MS === 1000) writeFileSync(join(dir, "testnet-baseline.json"), body);
 console.log(JSON.stringify({ reactive: result.reactive, bot: result.bot }, null, 2));
 console.log(`saved ${out}`);

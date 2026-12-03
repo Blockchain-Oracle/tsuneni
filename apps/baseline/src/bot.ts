@@ -18,6 +18,8 @@ function holds(r: Rule, tick: number): boolean {
 }
 
 export type BotEvent = { ruleId: bigint; tick: number; seenAt: number; hash: Hex };
+/** What the bot actually did: tick reads (its observation cadence) and every RPC call it made, with the span. */
+export type BotStats = { polls: number; rpcCalls: number; startedAt: number; endedAt: number };
 
 export async function runBot(opts: {
   pollMs: number;
@@ -26,7 +28,10 @@ export async function runBot(opts: {
   owner: Address;
   onSend?: (e: BotEvent) => void;
   stop: () => boolean;
+  stats?: BotStats;
 }) {
+  const st = opts.stats ?? { polls: 0, rpcCalls: 0, startedAt: 0, endedAt: 0 };
+  st.startedAt = Date.now();
   const w = wallet("baseline-bot.key");
   const me = w.account.address;
   const rules = new Map<bigint, Rule>();
@@ -37,15 +42,19 @@ export async function runBot(opts: {
     const started = Date.now();
     if (started - refreshedAt > 3000) {
       const ids = (await pub.readContract({ address: opts.executor, abi: executorAbi, functionName: "rulesOf", args: [opts.owner] })) as bigint[];
+      st.rpcCalls++;
       for (const id of ids) {
         if (sent.has(id)) continue;
         const [, , , v] = (await pub.readContract({ address: opts.executor, abi: executorAbi, functionName: "getRule", args: [id] })) as [Address, number, number, Rule];
+        st.rpcCalls++;
         if (v.status === 1) rules.set(id, v);
         else rules.delete(id);
       }
       refreshedAt = Date.now();
     }
     const tick = await tickOf(opts.poolId);
+    st.polls++;
+    st.rpcCalls++;
     for (const [id, r] of rules) {
       if (sent.has(id) || !holds(r, tick)) continue;
       sent.add(id);
@@ -56,10 +65,12 @@ export async function runBot(opts: {
         args: [me, ++requestId, id, r.version, 0n, tick, tick, 0],
         gas: 700_000n,
       });
+      st.rpcCalls++;
       opts.onSend?.({ ruleId: id, tick, seenAt: Date.now(), hash });
     }
     await sleep(Math.max(0, opts.pollMs - (Date.now() - started)));
   }
+  st.endedAt = Date.now();
 }
 
 // `node src/bot.ts`: run on its own against the baseline Executor and the test pool.
