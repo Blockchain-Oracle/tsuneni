@@ -146,7 +146,7 @@ A rule is one trigger and one action on a position (or a token pair), with limit
 | Action | Does | In the app's Add rule today |
 |---|---|---|
 | Re-range (Keep in range) | Burns and re-mints the same width centred on the price with one swap, or beside the price with no swap; carries every rule to the new position | ✓ |
-| Exit | Closes the position into your wallet as both tokens or one (a failed swap still pays out both) | ✓ (and trailing, and on another pool's price, either chain) |
+| Exit | Closes the position into your wallet as both tokens or one (a failed swap still pays out both) | ✓ (and trailing, and on another pool's price, either chain; **Protect all** puts one on up to four positions across both chains, all watching one price) |
 | Collect · Compound | Fees to your wallet, or back into the position, above a minimum worth acting on | ✓ |
 | Token order (Swap) | Sells a token for the pool's other token at a price, up to a limit, pulled through Permit2 | ✓ (Portfolio → New order, or as an exit's next step) |
 | Move | To another pool on the same chain, or to the other chain through Across, where it opens just beside the price from the one token that arrived (no swap) | ✓ (Add rule → Move; checked against the contracts by simulation, the live proof is scripted) |
@@ -182,8 +182,8 @@ Next.js 16, wagmi 2 + RainbowKit, TanStack Query, viem. Light and dark, phone an
 
 | Place | What you do | Where |
 |---|---|---|
-| `/` | Try it now · Watch it live (the demo wallet's rules) · Connect your own | [`ways-in.tsx`](apps/web/src/features/home/ways-in.tsx) |
-| `/account/[address]` | Portfolio: positions with their range and value (filter by chain or out of range), your Uniswap v3 positions with **Move to v4** ([`move-from-v3.tsx`](apps/web/src/features/v3/move-from-v3.tsx)), tokens, rules, activity (rule changes and budget moves too, filters, older pages), the gas budget (top up, withdraw), what's owed, **Collect all**, **Keep it**; **New order** (sell or buy at a price, [`order-dialog.tsx`](apps/web/src/features/orders/order-dialog.tsx)); any address read-only | [`account-screen.tsx`](apps/web/src/features/home/account-screen.tsx) |
+| `/` | Try it now · Watch it live (the demo wallet's rules) · Connect your own · **Fire a live loop**: one press, no wallet, the three transactions as they land ([`live-loop.tsx`](apps/web/src/features/home/live-loop.tsx)) | [`ways-in.tsx`](apps/web/src/features/home/ways-in.tsx) |
+| `/account/[address]` | Portfolio: positions with their range and value (filter by chain or out of range), your Uniswap v3 positions with **Move to v4** ([`move-from-v3.tsx`](apps/web/src/features/v3/move-from-v3.tsx)), tokens, rules, activity (rule changes and budget moves too, filters, older pages), the gas budget (top up, withdraw), what's owed, **Collect all**, **Keep it**, **Protect all** (one price, an exit on each chosen position on both chains, [`protect-all.tsx`](apps/web/src/features/position/protect-all.tsx)); **New order** (sell or buy at a price, [`order-dialog.tsx`](apps/web/src/features/orders/order-dialog.tsx)); any address read-only | [`account-screen.tsx`](apps/web/src/features/home/account-screen.tsx) |
 | `/position/[chain]/[id]` | Price chart with the range and every rule's trigger, value, fees, PnL across re-ranges, share of the pool, rules with their state (and any next step), activity including your own liquidity changes; **Add rule**, **Manage** (add liquidity, remove part, collect, re-centre, close as both tokens or one), **Move the price**; a re-ranged position points to its successor | [`position-screen.tsx`](apps/web/src/features/position/position-screen.tsx) |
 | Rule card menu | Pause · Resume · Act now · Retry now · Edit · Duplicate · Renew (a rule that stopped acting, expired or isn't watched; its card says why) · Resend to the Watcher · Delete | [`rule-controls.tsx`](apps/web/src/features/position/rule-controls.tsx) |
 | Proof sheet (`?action=`) | The swap, the Watcher's reaction and the callback with their hashes and times, what came back to the wallet, what was charged, gas used | [`proof-sheet.tsx`](apps/web/src/features/proof/proof-sheet.tsx) |
@@ -282,7 +282,7 @@ The track, verbatim: *"Low-latency DeFi on Unichain Sepolia or Base Sepolia. Bui
 | "**Usefulness:** Does it solve a problem real users have?" | LPs' out-of-range, exit and fee chores, without a bot, a backend or custody | [The problem](#the-problem) |
 | "**Craft:** Readable code, a working demo, and documentation someone else could follow." | A live app with Try, this README, focused tests on the core | [Open the app](https://app.tsuneni.84.46.247.92.sslip.io) · [code map](#code-map) |
 | "A working prototype or clear technical demo on Unichain Sepolia, Base Sepolia, or both" | Both, plus triggers and Moves across them | [Contracts](#contracts) |
-| "Latency numbers measured across the full loop, showing why the idea needs Reactive Omni" | Swap block time to callback block time, per action, from real transactions; beside a bot polling every second | [Latency](#latency) · [Status](https://app.tsuneni.84.46.247.92.sslip.io/status) |
+| "Latency numbers measured across the full loop, showing why the idea needs Reactive Omni" | Swap block time to callback block time, per action, from real transactions; beside a bot polling every second; a 30-day replay of 1-second ETH prices showing what the seconds are worth to a stop-loss; one press on the landing fires a live loop | [Latency](#latency) · [Why it needs Omni](#why-it-needs-omni) · [Status](https://app.tsuneni.84.46.247.92.sslip.io/status) |
 | "Repositories need to be public and open-source" | MIT | [LICENSE](LICENSE) |
 | "Base Sepolia now produces blocks every 200ms, so use timestamps rather than block counts for any timers, cooldowns, or deadlines there." | The Executors use `block.timestamp` for expiry, wait times, intervals and daily caps; no block-count timer runs on Base or Unichain | [`Executor.sol`](contracts/src/Executor.sol#L432-L452) |
 
@@ -337,12 +337,26 @@ Measured from the blocks, per action: the callback's block time minus the origin
 
 | Loop | Loops | Median | p90 |
 |---|---|---|---|
-| Base Sepolia swap → Base Sepolia action | 22 | **1.0 s** | 1.8 s |
+| Base Sepolia swap → Base Sepolia action | 23 | **1.0 s** | 1.8 s |
 | Unichain Sepolia swap → Unichain Sepolia action | 4 | ≈ 2 s | ≈ 3 s |
 | A rule saved past its trigger → action (Unichain) | 3 | ≈ 2 s | ≈ 2 s |
 | Base Sepolia swap → Unichain Sepolia action | 1 | ≈ 1.2 s | — |
 
 **Against a bot polling every second.** The same five swaps each set off one Reactive order and one order on a bot's own Executor instance, run from the same machine and RPC with the same action code ([`apps/baseline`](apps/baseline/src)). Reactive: median 1.2 s, p90 1.8 s. The bot: median 1.0 s, p90 2.2 s ([raw rows](packages/shared/latency/testnet-baseline.json)). The full loop passes through another chain and back, and it matches the most aggressive practical bot, with a tighter tail and no server to run, pay for or breach.
+
+**Fire one yourself.** The landing's **Fire a live loop** moves a test pool's price on Base Sepolia; the Watcher reacts to that swap and calls back the Executor, which re-ranges a position in the demo wallet, and the card shows the three transactions as they land. The first press took 800 ms ([swap](https://base-sepolia.blockscout.com/tx/0x4f01312e35e2c1c1af7554778e597781c1fd0b5b3a60110e10a26a3e16239b7c) · [reaction](https://lasna.reactscan.net/tx/0x6cb2f14cf625ec67567a9fd5ee2658fa4f2fa4c75605f07ebe52a618e702f1c4) · [callback](https://base-sepolia.blockscout.com/tx/0xd4e0224dee00495b378098bb38828b99cd9aa1cf941fa644058b246733218051)). The press is ours, from a server key; the rule it sets off runs on-chain ([`server/loop.ts`](apps/web/src/server/loop.ts), [`SeedLoop.s.sol`](contracts/script/SeedLoop.s.sol)).
+
+### Why it needs Omni
+
+A stop-loss acts when its action lands, not when the price crossed, and the market keeps moving in between. We replayed 30 days of real one-second ETH prices (Binance ETHUSDT, 3 Nov to 3 Dec 2026): for every time ETH fell through a round $5 level it had held above for an hour, how much lower was it 1, 7, 12 and 60 seconds later?
+
+| Acting after | 1 s | 7 s | 12 s | 60 s |
+|---|---|---|---|---|
+| ETH already falling fast (165 crossings): 1 in 10 sold this much lower or worse | 9.6 bp | 31.1 bp | 31.8 bp | 51.8 bp |
+| Same, 1 in 100 | 60 bp | 138 bp | 207 bp | 216 bp |
+| A re-range bound to 0.5 % drift refuses (1,386 crossings) | 0.3 % | 1.2 % | 2.2 % | 6.5 % |
+
+On $10,000, one fast-drop stop in ten sold $31 lower at seven seconds against $10 at one second. The mean is close to zero at every delay (the price comes back as often as it keeps falling): the cost of a slow loop is the tail, which is what a stop-loss is for. Reactive's earlier network made a block about every seven seconds; Omni's loop lands in about one, with no bot holding a key to your position. It's a spot-price proxy, not a modelled pool exit ([script](apps/baseline/src/replay.ts), [results](packages/shared/latency/price-replay.json), [the page](https://docs.tsuneni.84.46.247.92.sslip.io/docs/reactive/why-omni)).
 
 ### Tests
 
