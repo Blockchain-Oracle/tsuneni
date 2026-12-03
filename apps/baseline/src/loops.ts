@@ -4,7 +4,9 @@
 // path), moves the bench price past the rule's trigger with the PriceMover (the origin), and waits for the Executor's
 // Ack (the callback); the Watcher's Requested on Lasna is the reaction between them. One loop at a time, so each
 // price move sets off only its own rule. On these pools USDC is currency0, so a rising tick is ETH falling: a stop-loss
-// is ABOVE a tick, a take-profit BELOW, and a trailing stop tracks the lowest tick (trail < 0).
+// is ABOVE a tick, a take-profit BELOW, and a trailing stop tracks the lowest tick (trail < 0). Before each loop, a bench
+// whose price drifted near the edge of its seeded liquidity is moved back to the middle (outside it, a token order
+// fills nothing); a loop's rule that didn't act is deleted, so it can't fire into the next loop.
 //
 //   PLAN="base:stop:5,base:tp:5,uni:stop:5,cross:stop:3,base:trail:3,base:order:3,uni:keep:5" node src/loops.ts
 //
@@ -41,7 +43,7 @@ const CH = {
 const pub = { base: createPublicClient({ chain: baseSepolia, transport: http(CH.base.rpc) }), uni: createPublicClient({ chain: unichainSepolia, transport: http(CH.uni.rpc) }) };
 const wal = { base: createWalletClient({ account, chain: baseSepolia, transport: http(CH.base.rpc) }), uni: createWalletClient({ account, chain: unichainSepolia, transport: http(CH.uni.rpc) }) };
 
-const mover = parseAbi(["function moveTo((address,address,uint24,int24,address),int24) returns (int24)", "event Moved(bytes32 indexed poolId, int24 fromTick, int24 toTick, int24 targetTick, address indexed by)"]);
+const mover = parseAbi(["function moveTo((address,address,uint24,int24,address),int24) returns (int24)", "function maxStep() view returns (int24)", "event Moved(bytes32 indexed poolId, int24 fromTick, int24 toTick, int24 targetTick, address indexed by)"]);
 const stateView = parseAbi(["function getSlot0(bytes32) view returns (uint160, int24, uint24, uint24)"]);
 const STATE_VIEW = { base: "0x571291b572ed32ce6751a2cb2486ebee8defb9b4", uni: "0xc199f1072a74d4e905aba1a84d9a45e2546b6222" } as const;
 const ACK = parseAbiItem("event Ack(uint64 indexed requestId, uint256 indexed ruleId, uint8 status, uint8 reason, uint256 tokenId)");
@@ -72,6 +74,36 @@ async function move(s: Side, target: number) {
   const r = await pub[s].waitForTransactionReceipt({ hash });
   if (r.status !== "success") throw new Error(`move reverted on ${s}`);
   return { hash, block: r.blockNumber };
+}
+
+/**
+ * Bring a bench back inside its seeded liquidity (SeedBench's one wide position: `lower`/`upper` in the book) before a
+ * loop saves its rule. The plan's moves don't cancel out (stop, cross, trail and order loops move the price up,
+ * take-profits down: about +1,300 ticks per full plan on Base), and past the position's edge a move swaps nothing and a
+ * token order has nothing to fill against. It runs while no rule of ours watches the bench, so it sets nothing off and
+ * the Watcher (unsubscribed from a pool with no live rule) spends no lREACT on it.
+ */
+async function recentre(s: Side) {
+  const b = CH[s].cfg.bench;
+  if (typeof b.lower !== "number" || typeof b.upper !== "number") return; // an older book: no seeded range recorded
+  const sp = bench(s).spacing;
+  const margin = 8 * sp; // a loop moves the price at most d + 2 spacings = 7 spacings from where it starts
+  let t = await tickOf(s);
+  if (t >= b.lower + margin && t <= b.upper - margin) return;
+  const mid = Math.round((b.lower + b.upper) / 2 / sp) * sp;
+  const step = Number(await pub[s].readContract({ address: CH[s].cfg.priceMover, abi: mover, functionName: "maxStep" }));
+  console.log(`${s} bench at ${t}, outside ${b.lower + margin}..${b.upper - margin}: back to ${mid}`);
+  for (let i = 0; i < 4 && t !== mid; i++) {
+    await move(s, Math.abs(mid - t) > step ? t + Math.sign(mid - t) * step : mid);
+    t = await tickOf(s);
+  }
+}
+
+/** Delete a loop's rule that is still armed (no callback, or skipped: from generation 5 a token order that found
+ *  nothing to fill stays armed), so a later loop's move can't set it off. */
+async function retire(s: Side, ruleId: bigint) {
+  const { request } = await pub[s].simulateContract({ account, address: CH[s].cfg.executor, abi: executorAbi, functionName: "deleteRules", args: [[ruleId]], ...CH[s].fees });
+  await pub[s].waitForTransactionReceipt({ hash: await wal[s].writeContract(request as never) });
 }
 
 function rule(over: Record<string, unknown>) {
@@ -173,6 +205,7 @@ async function loop(kind: string, s: Side) {
   const sp = bench(s).spacing;
   const d = 5 * sp; // ≈ 1.2 % away
   const origin: Side = kind === "cross" ? "base" : s;
+  await recentre(origin);
   const t0 = await tickOf(origin);
   let ruleId: bigint;
   let firstTarget: number | null = null;
@@ -200,6 +233,7 @@ async function loop(kind: string, s: Side) {
 
   if (!(await listed(s, ruleId))) {
     rows.push({ kind, originChain: origin, actionChain: s, ruleId: ruleId.toString(), status: null, note: "not listed in 60 s", at: new Date().toISOString() });
+    await retire(s, ruleId).catch(() => {});
     return;
   }
   if (firstTarget != null) {
@@ -223,12 +257,14 @@ async function loop(kind: string, s: Side) {
     row.precision = CH[origin].ms && CH[s].ms ? "ms" : "s";
   }
   rows.push(row);
-  console.log(`${kind} ${origin}→${s} rule ${ruleId}: ${o ? `${row.latencyMs} ms (status ${o.status})` : "no callback in 45 s"}`);
+  console.log(`${kind} ${origin}→${s} rule ${ruleId}: ${o ? `${row.latencyMs} ms (status ${o.status}, reason ${o.reason})` : "no callback in 45 s"}`);
+  if (!o || o.status !== 0) await retire(s, ruleId).catch((e) => console.log(`rule ${ruleId} left armed: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}`));
 }
 
 /** Keep in range on a chain's bench: one rule that re-ranges and re-arms; each move past its far edge is one loop. */
 async function keepLoops(s: Side, n: number) {
   const sp = bench(s).spacing;
+  await recentre(s);
   const { ids } = await openWith(s, [rule({ trigger: 1, action: 1, maxPerDay: 40, options: 0 })]);
   const ruleId = ids[0]!;
   await listed(s, ruleId);
@@ -256,8 +292,7 @@ async function keepLoops(s: Side, n: number) {
     await sleep(6000); // the carried rule is mirrored before the next move
   }
   // done: delete it, so the bench's later moves don't set it off
-  const { request } = await pub[s].simulateContract({ account, address: CH[s].cfg.executor, abi: executorAbi, functionName: "deleteRules", args: [[ruleId]], ...CH[s].fees });
-  await pub[s].waitForTransactionReceipt({ hash: await wal[s].writeContract(request as never) });
+  await retire(s, ruleId);
 }
 
 const plan = (process.env.PLAN ?? "base:stop:1").split(",").map((x) => x.split(":")) as [Side | "cross", string, string][];

@@ -131,6 +131,8 @@ library Reasons {
     uint8 internal constant GAS_TOO_HIGH = 29; // the network's gas price was above the rule's ceiling
     uint8 internal constant WAIT_PRICE_RETURNED = 30; // Watcher-side: the price came back during the wait
     uint8 internal constant LEFT = 31; // arrival: the owner left this contract after registering the move
+    // generation 5
+    uint8 internal constant ORDER_NO_FILL = 32; // a token order or rebalance found no liquidity within its slippage: nothing moved, it stays armed
 }
 
 /// @notice A rule as both contracts see it. Emitted whole in `RuleSaved`, so the Watcher's mirror is exact.
@@ -352,4 +354,5 @@ error BadRule(uint8 code);
 error TooMany();
 error TransferFailed();
 error NoLiquidity();
+error NoFill(); // a caught swap filled nothing within its slippage: reverted so the pool's price is left as it was
 error Drift();

@@ -24,7 +24,8 @@ import {
     Swapped,
     Kept,
     NotPositionOwner,
-    Drift
+    Drift,
+    NoFill
 } from "../Types.sol";
 
 interface ISwapStep {
@@ -162,6 +163,8 @@ library ActionBook {
     /// @notice A token order: pull "all of it" (the smallest of the fill size, what's left of the rule's own
     ///         limit, the wallet balance and the Permit2 allowance), swap it, send the proceeds and any unsold rest
     ///         back. A price-triggered order completes after it fills; a recurring one when its limit is reached.
+    ///         If nothing fills within the slippage (no liquidity in that band), nothing moves and the order stays
+    ///         armed: the Watcher backs off and calls again while the trigger holds.
     function _order(ExecState storage s, Ctx memory c, uint256 ruleId, PoolKey memory key)
         private
         returns (uint8, uint8)
@@ -178,11 +181,11 @@ library ActionBook {
         if (allowed < have) have = allowed;
         if (have < amt) amt = have;
         if (amt == 0) return (Kinds.SKIPPED, Reasons.ORDER_FUNDS_SHORT);
-        _ran(r);
         (uint256 s0, uint256 s1) = _bal(key);
-        c.permit2.transferFrom(user, address(this), uint160(amt), tokenIn);
         bool zeroForOne = tokenIn == Currency.unwrap(key.currency0);
-        (uint256 spent, uint256 out) = _swap(c, key, zeroForOne, amt, v.slippageBps);
+        (uint256 spent, uint256 out) = _sell(s, c, user, key, zeroForOne, amt, v.slippageBps);
+        if (spent == 0) return _noFill(v);
+        _ran(r);
         emit Swapped(ruleId, zeroForOne, spent, out);
         v.spent += uint128(spent);
         _settleOut(s, c, ruleId, user, key, s0, s1, v.payout);
@@ -260,12 +263,50 @@ library ActionBook {
     // ---------------------------------------------------------------- swaps
 
     /// @notice A swap through the Executor's own unlock (the Executor's `swapStep` calls this, so a failed swap
-    ///         can be caught without undoing what came before it).
+    ///         can be caught without undoing what came before it). A swap that fills nothing reverts `NoFill`:
+    ///         through an empty band v4 still moves the price to the limit, and a caught no-fill leaves it as it was.
     function swapNow(Ctx memory c, PoolKey memory key, bool zeroForOne, uint256 amountIn, uint16 slippageBps)
         external
         returns (uint256 spent, uint256 out)
     {
-        return _swap(c, key, zeroForOne, amountIn, slippageBps);
+        (spent, out) = _swap(c, key, zeroForOne, amountIn, slippageBps);
+        if (spent == 0) revert NoFill();
+    }
+
+    /// @notice Sells `amt` of the wallet's token (a token order or a rebalance): pulled through Permit2, swapped as
+    ///         a caught self-call. If nothing fills within the slippage, the swap is undone and the tokens go
+    ///         straight back, so `spent` is 0 and the wallet is as it was. Any other swap failure reverts the action.
+    function _sell(
+        ExecState storage s,
+        Ctx memory c,
+        address user,
+        PoolKey memory key,
+        bool zeroForOne,
+        uint256 amt,
+        uint16 slippageBps
+    ) internal returns (uint256 spent, uint256 out) {
+        Currency tokenIn = zeroForOne ? key.currency0 : key.currency1;
+        uint256 before = tokenIn.balanceOfSelf();
+        c.permit2.transferFrom(user, address(this), uint160(amt), Currency.unwrap(tokenIn));
+        try ISwapStep(address(this)).swapStep(key, zeroForOne, amt, slippageBps) returns (uint256 sp, uint256 o) {
+            return (sp, o);
+        } catch (bytes memory err) {
+            if (bytes4(err) != NoFill.selector) {
+                assembly ("memory-safe") {
+                    revert(add(err, 0x20), mload(err))
+                }
+            }
+            // what arrived goes back, as it came (WETH stays WETH): never more, so nothing else held here is touched
+            _send(s, c, user, tokenIn, tokenIn.balanceOfSelf() - before, false);
+        }
+    }
+
+    /// @notice A sale that filled nothing: the rule stays armed and nothing counts as run. A scheduled one (or a
+    ///         rebalance) waits a full interval, as after any run; a price-triggered one is called again, backed
+    ///         off by the Watcher, while its trigger holds.
+    function _noFill(RuleView storage v) internal returns (uint8, uint8) {
+        if (Kinds.needsInterval(v.trigger, v.action)) v.lastAt = uint48(block.timestamp);
+        return (Kinds.SKIPPED, Reasons.ORDER_NO_FILL);
     }
 
     /// @notice The PoolManager's unlock callback: swap exact-in up to the price limit, then pay what's owed and
@@ -353,7 +394,8 @@ library ActionBook {
         } catch {}
     }
 
-    /// @notice Swaps everything into the payout's one token, if it names one. Returns true if that swap failed.
+    /// @notice Swaps everything into the payout's one token, if it names one. Returns true if that swap failed or
+    ///         filled nothing (undone, so the wallet gets both tokens and the price stays where it was).
     function _toOne(
         Ctx memory c,
         PoolKey memory key,

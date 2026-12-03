@@ -33,7 +33,7 @@ interface IERC721B {
 ///         opened at the demo pool's price, with one wide thin position), so the measured loops' price moves set off
 ///         only the rule each loop saves. Also the demo wallet's approvals the loops need (positions to the Executor,
 ///         USDC and WETH to Permit2, and Permit2 to the Executor and the PositionManager), and the PriceMover on the
-///         pool. Writes `.<chain>.bench` in the address book.
+///         pool. Writes `.<chain>.bench` in the address book, with the seeded position's `lower`/`upper`.
 /// Env: PRIVATE_KEY (the demo wallet), CHAIN_KEY, WRAP (wei of ETH to wrap), SEED_USDC, SEED_WETH.
 contract SeedBench is Script {
     using PoolIdLibrary for PoolKey;
@@ -90,7 +90,10 @@ contract SeedBench is Script {
                 '","currency1":"', vm.toString(WETH),
                 '","fee":', vm.toString(uint256(FEE)),
                 ',"tickSpacing":', vm.toString(int256(SPACING)),
-                ',"hooks":"0x0000000000000000000000000000000000000000"}'
+                ',"hooks":"0x0000000000000000000000000000000000000000"',
+                // the seeded position's range: loops.ts keeps the bench's price inside it
+                ',"lower":', vm.toString(int256(lo)),
+                ',"upper":', vm.toString(int256(hi)), "}"
             ),
             BOOK,
             string.concat(k, ".bench")

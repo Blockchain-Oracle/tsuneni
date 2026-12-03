@@ -409,10 +409,10 @@ library MoveBook {
         if (expiration < block.timestamp) allowed = 0;
         amt = _min(_min(amt, allowed), zeroForOne ? b0 : b1);
         if (amt == 0) return (Kinds.SKIPPED, Reasons.ORDER_FUNDS_SHORT);
-        ActionBook._ran(r);
         (uint256 s0, uint256 s1) = ActionBook._bal(key);
-        c.permit2.transferFrom(user, address(this), uint160(amt), tokenIn);
-        (uint256 spent, uint256 out) = ActionBook._swap(c, key, zeroForOne, amt, v.slippageBps);
+        (uint256 spent, uint256 out) = ActionBook._sell(s, c, user, key, zeroForOne, amt, v.slippageBps);
+        if (spent == 0) return ActionBook._noFill(v); // no liquidity within the slippage: the wallet is as it was
+        ActionBook._ran(r);
         emit Swapped(ruleId, zeroForOne, spent, out);
         if (zeroForOne) v.spent += uint128(spent);
         else v.spent1 += uint128(spent);

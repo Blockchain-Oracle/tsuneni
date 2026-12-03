@@ -412,7 +412,11 @@ contract Watcher is AbstractReactive {
         } else if (status == Kinds.FAILED) {
             if (m.failures < MAX_BACKOFF_SHIFT) ++m.failures;
             ++m.attempts; // auto-paused here at maxAttempts; an edit or renewal on the Executor clears it
-        } else if (reason == Reasons.UNDER_THRESHOLD) {
+        } else if (
+            reason == Reasons.UNDER_THRESHOLD
+                || (reason == Reasons.ORDER_NO_FILL && Kinds.needsInterval(m.trigger, m.action))
+        ) {
+            // checked (or no fill on a schedule): wait a full interval, as the Executor does
             m.lastAt = uint48(block.timestamp);
         } else if (reason != Reasons.RULE_CHANGED && reason != Reasons.DUPLICATE) {
             // the Executor saw it differently (price back, drift, not yet, no funds): wait longer next time

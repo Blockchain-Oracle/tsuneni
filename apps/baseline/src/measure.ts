@@ -1,10 +1,16 @@
 // The latency comparison: Reactive (the Watcher) vs a polling bot, on the same swaps.
 //
-// N matching token orders ("sell a little USDC below level i") are saved on both Executors: the Reactive one and the
-// bot's own instance. The price then steps down one level at a time; each step's swap is the origin of exactly one
-// Reactive order and one bot order. Latency for both = the action's block time − the swap's block time
-// (Base Sepolia `timestampMs`). Results: per-sample rows, median and p90 for each side, gas for each side, and every
-// skipped or missing sample, written to packages/shared/latency/testnet-baseline.json.
+// N matching token orders ("sell a little WETH once the tick falls to level i", i.e. once ETH has risen to it) are
+// saved on both Executors: the Reactive one and the bot's own instance. The price then steps down one level at a time;
+// each step's swap is the origin of exactly one Reactive order and one bot order. Latency for both = the action's block
+// time − the swap's block time (Base Sepolia `timestampMs`). Results: per-sample rows, median and p90 for each side, gas
+// for each side, and every skipped or missing sample, written to packages/shared/latency/testnet-baseline.json.
+//
+// Each order sells WETH, which pushes the tick back up through the band the PriceMover's step just crossed: that swap
+// is proof there's liquidity there. Selling USDC instead pushed the tick further down, past where the test pool's
+// liquidity ends (the demo's Keep in range re-ranges its position to just above a falling price), so 23 orders filled
+// nothing (2026-12-03); before generation 5 each of those still moved the price 3% through the empty band and set off
+// the next level's order.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,14 +23,18 @@ const STEP = Number(process.env.STEP_TICKS ?? 100); // ticks between levels
 const POLL_MS = Number(process.env.POLL_MS ?? 1000);
 // NO_BOT=1: the bot is switched off (a keeper that's down): Reactive's orders alone, and no bot action is expected
 const NO_BOT = !!process.env.NO_BOT;
-const SELL = 2_000n; // 0.002 USDC per order: small, so a fill barely moves the price
+const SELL = 500_000_000_000n; // 0.0000005 WETH per order (≈ 0.002 USDC): small, so a fill barely moves the price
 const BASE_CHAIN = 84532n;
+const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3" as Address;
 
 const deployer = wallet("testnet-deployer.key");
 const owner = deployer.account.address;
 const mover = parseAbi(["function moveTo((address,address,uint24,int24,address),int24) returns (int24)"]);
+const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)", "function allowance(address,address) view returns (uint256)", "function approve(address,uint256) returns (bool)"]);
+const permit2 = parseAbi(["function allowance(address,address,address) view returns (uint160,uint48,uint48)", "function approve(address,address,uint160,uint48)"]);
 const ackEvent = executorAbi.find((x: { type: string; name?: string }) => x.type === "event" && x.name === "Ack");
 const key = [base.testPool.currency0, base.testPool.currency1, base.testPool.fee, base.testPool.tickSpacing, base.testPool.hooks] as const;
+const WETH = key[1] as Address; // currency1 on the test pool (USDC is currency0)
 
 function order(below: number) {
   return {
@@ -32,7 +42,7 @@ function order(below: number) {
     below, above: 0, trail: 0, buffer: 0, maxDrift: 600, tokenId: 0n, triggerChainId: 0n,
     triggerPool: `0x${"0".repeat(64)}` as Hex,
     orderPool: { currency0: key[0], currency1: key[1], fee: key[2], tickSpacing: key[3], hooks: key[4] },
-    tokenIn: key[0], amount: SELL, limit: SELL, minFees: 0n, nextIndex: 0,
+    tokenIn: WETH, amount: SELL, limit: SELL, minFees: 0n, nextIndex: 0,
     destChainId: 0n, moveId: `0x${"0".repeat(64)}` as Hex, maxFeeBps: 0, targetBps: 0, driftBps: 0,
     wait: 0, maxGasPrice: 0n, // generation 4: no wait time, no gas ceiling (the bot has neither)
   };
@@ -73,28 +83,53 @@ function pct(xs: number[], p: number) {
   return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)];
 }
 
-/** This run's orders still active on an Executor, by level. */
-async function activeOrders(executor: Address): Promise<Map<number, bigint>> {
+/** This script's orders still active on an Executor (a token order below a level on the test pool), by level: those
+ *  that sell WETH as this run does (`current`), and any other (`stale`: an earlier run's USDC orders, to delete). */
+async function activeOrders(executor: Address): Promise<{ current: Map<number, bigint>; stale: bigint[] }> {
   const ids = (await pub.readContract({ address: executor, abi: executorAbi, functionName: "rulesOf", args: [owner] })) as bigint[];
-  const out = new Map<number, bigint>();
+  const current = new Map<number, bigint>();
+  const stale: bigint[] = [];
   for (const id of ids) {
     const [, , , v] = (await pub.readContract({ address: executor, abi: executorAbi, functionName: "getRule", args: [id] })) as [
-      Address, number, number, { status: number; action: number; amount: bigint; below: number },
+      Address, number, number, { status: number; trigger: number; action: number; amount: bigint; below: number; tokenIn: Address; actionPool: Hex },
     ];
-    if (v.status === 1 && v.action === 5 && v.amount === SELL) out.set(v.below, id);
+    if (v.status !== 1 || v.action !== 5 || v.trigger !== 2 || v.actionPool.toLowerCase() !== base.testPool.poolId.toLowerCase()) continue;
+    if (v.tokenIn.toLowerCase() === WETH.toLowerCase() && v.amount === SELL) current.set(v.below, id);
+    else stale.push(id);
   }
-  return out;
+  return { current, stale };
+}
+
+/** The owner's WETH and its Permit2 allowance to each Executor that sells it (the bot's had only USDC's). */
+async function wethReady(executors: Address[]) {
+  const need = SELL * BigInt(N * executors.length);
+  const have = await pub.readContract({ address: WETH, abi: erc20, functionName: "balanceOf", args: [owner] });
+  if (have < need) throw new Error(`the owner holds ${have} wei of WETH; ${N} samples need ${need}: wrap some first (WETH.deposit)`);
+  if ((await pub.readContract({ address: WETH, abi: erc20, functionName: "allowance", args: [owner, PERMIT2] })) < need) {
+    await pub.waitForTransactionReceipt({ hash: await deployer.writeContract({ address: WETH, abi: erc20, functionName: "approve", args: [PERMIT2, 2n ** 256n - 1n] }) });
+  }
+  const now = Math.floor(Date.now() / 1000);
+  for (const executor of executors) {
+    const [amount, expiration] = await pub.readContract({ address: PERMIT2, abi: permit2, functionName: "allowance", args: [owner, WETH, executor] });
+    if (amount >= need && expiration > now + 3600) continue;
+    await pub.waitForTransactionReceipt({ hash: await deployer.writeContract({ address: PERMIT2, abi: permit2, functionName: "approve", args: [WETH, executor, 2n ** 160n - 1n, 2 ** 48 - 1] }) });
+    console.log(`Permit2: WETH allowed to ${executor}`);
+  }
 }
 
 const t0 = await tickOf(base.testPool.poolId);
+await wethReady(NO_BOT ? [base.executor] : [base.executor, base.baselineExecutor]);
 let levels: number[];
 let reactiveIds: Map<number, bigint>;
 let botIds: Map<number, bigint>;
 if (process.env.RESUME) {
   // reuse a stopped run's orders (each new order costs the Watcher a mirror): pair the levels still active on both
-  // sides and below the price; delete orders already past their trigger, so they can't fire into a sample
-  const r = await activeOrders(base.executor);
-  const b = await activeOrders(base.baselineExecutor);
+  // sides and below the price; delete orders already past their trigger, and earlier runs' USDC orders, so they can't
+  // fire into a sample
+  const ra = await activeOrders(base.executor);
+  const ba = await activeOrders(base.baselineExecutor);
+  const r = ra.current;
+  const b = ba.current;
   const listed = async (id: bigint) =>
     ((await lasna.readContract({ address: book.lasna.watcher, abi: watcherAbi, functionName: "rule", args: [BASE_CHAIN, id] })) as {
       listed: boolean;
@@ -102,8 +137,8 @@ if (process.env.RESUME) {
   const candidates = [...r.keys()].filter((l) => b.has(l) && l < t0).sort((x, y) => y - x);
   levels = [];
   for (const l of candidates) if (levels.length < N && (await listed(r.get(l)!))) levels.push(l);
-  for (const [executor, m] of [[base.executor, r], [base.baselineExecutor, b]] as const) {
-    const stale = [...m.entries()].filter(([l]) => !levels.includes(l)).map(([, id]) => id);
+  for (const [executor, m, old] of [[base.executor, r, ra.stale], [base.baselineExecutor, b, ba.stale]] as const) {
+    const stale = [...[...m.entries()].filter(([l]) => !levels.includes(l)).map(([, id]) => id), ...old];
     if (stale.length) {
       const hash = await deployer.writeContract({ address: executor, abi: executorAbi, functionName: "deleteRules", args: [stale] });
       await pub.waitForTransactionReceipt({ hash });
@@ -121,7 +156,8 @@ if (process.env.RESUME) {
   }
   // orders a stopped run left active would fire into this run's samples: delete them first (RESUME reuses them instead)
   for (const executor of [base.executor, base.baselineExecutor]) {
-    const left = [...(await activeOrders(executor)).values()];
+    const { current, stale } = await activeOrders(executor);
+    const left = [...current.values(), ...stale];
     if (left.length) {
       const hash = await deployer.writeContract({ address: executor, abi: executorAbi, functionName: "deleteRules", args: [left] });
       await pub.waitForTransactionReceipt({ hash });

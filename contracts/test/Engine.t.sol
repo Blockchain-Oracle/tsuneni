@@ -3,6 +3,7 @@ pragma solidity 0.8.30;
 
 import {ReactiveTest, FeeMode, CallbackResult} from "reactive-test-lib/ReactiveTest.sol";
 import {console2} from "forge-std/console2.sol";
+import {Vm} from "forge-std/Vm.sol";
 import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
@@ -350,6 +351,74 @@ contract EngineTest is ReactiveTest {
         assertLe(v.spent, 10e18, "never more than its limit");
         assertGt(t1.balanceOf(user), a1, "proceeds in the wallet");
         assertEq(v.status, Kinds.COMPLETED);
+        _noLeftovers(executor);
+    }
+
+    /// @dev 2026-12-03: 23 evidence-pack orders acked "done" having sold nothing (no liquidity within their
+    ///      slippage), and each was used up. A no-fill now leaves the wallet, the pool's price and the rule as they
+    ///      were, and the order fills once there is liquidity.
+    function test_tokenOrder_noLiquidityNearThePrice_skipsAndStaysArmed() public {
+        PoolKey memory thin = _thinPool();
+        t0.mint(user, 100e18);
+        RuleInput memory x = _order(Kinds.BELOW, address(t0), 10e18);
+        (x.below, x.orderPool, x.triggerPool) = (-300, thin, PoolId.unwrap(key.toId())); // sells in `thin`
+        uint256 id = _create(executor, x);
+        _react(FeeMode.Metered); // mirror
+        uint256 a0 = t0.balanceOf(user);
+        uint256 a1 = t1.balanceOf(user);
+
+        _move(key, -400);
+        assertEq(_react(FeeMode.Metered).length, 1, "called back");
+        (bool found, Vm.Log memory ack) = _findEmitted(address(executor), Ack.selector);
+        assertTrue(found, "acked");
+        (uint8 status, uint8 reason,) = abi.decode(ack.data, (uint8, uint8, uint256));
+        assertEq(status, Kinds.SKIPPED, "skipped, not done");
+        assertEq(reason, Reasons.ORDER_NO_FILL);
+        RuleView memory v = _view(executor, id);
+        assertEq(v.status, Kinds.ACTIVE, "still armed");
+        assertEq(v.spent, 0, "nothing counted as sold");
+        (, uint16 doneToday,,) = executor.getRule(id);
+        assertEq(doneToday, 0, "not counted as a run");
+        assertEq(t0.balanceOf(user), a0, "wallet unchanged: token in");
+        assertEq(t1.balanceOf(user), a1, "wallet unchanged: token out");
+        (, int24 thinTick,,) = PM.getSlot0(thin.toId());
+        assertEq(thinTick, 0, "the empty band's price move was undone");
+        _noLeftovers(executor);
+        _react(FeeMode.Metered); // the Ack reaches the Watcher
+        assertEq(watcher.inFlightRules().length, 0, "ack cleared in-flight");
+
+        // liquidity arrives near the price; the next trade on the trigger pool fills the same order
+        _mint(thin, bg, -1_000, 1_000, 1_000e18);
+        vm.roll(block.number + 100); // past the Watcher's back-off after the skip
+        _move(key, -450);
+        assertEq(_react(FeeMode.Metered).length, 1, "called again while the trigger holds");
+        v = _view(executor, id);
+        assertEq(v.status, Kinds.COMPLETED, "filled, then completed");
+        assertEq(a0 - t0.balanceOf(user), v.spent, "pulled exactly what was sold");
+        assertEq(v.spent, 10e18, "the whole order filled");
+        assertGt(t1.balanceOf(user), a1, "proceeds in the wallet");
+        _noLeftovers(executor);
+    }
+
+    /// @dev Rebalance sells through the same path; on a schedule a no-fill waits a full interval like any run.
+    function test_rebalance_noLiquidityNearThePrice_skipsAndWaitsAnInterval() public {
+        PoolKey memory thin = _thinPool();
+        t0.mint(user, 100e18);
+        RuleInput memory x = _rule(Kinds.SCHEDULE, Kinds.REBALANCE);
+        (x.tokenId, x.orderPool, x.interval, x.targetBps, x.driftBps, x.amount) = (0, thin, 60, 5_000, 500, 30e18);
+        uint256 id = _create(executor, x);
+        vm.warp(block.timestamp + 61);
+        uint256 a0 = t0.balanceOf(user);
+        uint256 a1 = t1.balanceOf(user);
+        vm.expectEmit(true, true, false, true, address(executor));
+        emit Ack(82, id, Kinds.SKIPPED, Reasons.ORDER_NO_FILL, 0);
+        _exec(executor, 82, id, 1, 0, 0, 0, 0);
+        RuleView memory v = _view(executor, id);
+        assertEq(v.status, Kinds.ACTIVE, "still armed");
+        assertEq(v.spent, 0, "nothing counted as sold");
+        assertEq(v.lastAt, block.timestamp, "waits a full interval");
+        assertEq(t0.balanceOf(user), a0, "wallet unchanged: token in");
+        assertEq(t1.balanceOf(user), a1, "wallet unchanged: token out");
         _noLeftovers(executor);
     }
 
@@ -1059,6 +1128,9 @@ contract EngineTest is ReactiveTest {
         uint256 od = _create(executor, o);
         (, t,,) = PM.getSlot0(key.toId());
         console2.log("order     gas", _gas(executor, 44, od, 0, t));
+        RuleInput memory nf = _order(Kinds.BELOW, address(t0), 10e18);
+        (nf.below, nf.orderPool) = (10_000, _thinPool());
+        console2.log("order     gas (no fill: undone, tokens back)", _gas(executor, 48, _create(executor, nf), 0, 0));
 
         PoolKey memory other = PoolKey(key.currency0, key.currency1, 500, 10, IHooks(address(0)));
         PM.initialize(other, TickMath.getSqrtPriceAtTick(t));
@@ -1108,6 +1180,14 @@ contract EngineTest is ReactiveTest {
     function _order(uint8 trigger, address tokenIn, uint128 limit) internal view returns (RuleInput memory x) {
         x = _rule(trigger, Kinds.SWAP);
         (x.tokenId, x.orderPool, x.tokenIn, x.limit) = (0, key, tokenIn, limit);
+    }
+
+    /// @dev A pool at tick 0 whose only liquidity sits above the price: selling token0 (the price falls) finds
+    ///      nothing within any order's slippage.
+    function _thinPool() internal returns (PoolKey memory thin) {
+        thin = PoolKey(key.currency0, key.currency1, 900, 10, IHooks(address(0)));
+        PM.initialize(thin, TickMath.getSqrtPriceAtTick(0));
+        _mint(thin, bg, 1_000, 2_000, 1_000e18);
     }
 
     function _create(Executor ex, RuleInput memory x) internal returns (uint256) {
