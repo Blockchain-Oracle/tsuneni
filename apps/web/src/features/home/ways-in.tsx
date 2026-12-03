@@ -31,19 +31,31 @@ export function WaysIn() {
   }, [address, router]);
 
   const demo = useAccountIndex(testnet.demoWallet);
-  // the demo position to show: one with a rule on watch on the current contract
+  // the demo position to show: one with a rule on watch on the current contract, on Base first (its blocks stamp
+  // milliseconds, so its loops read exactly), a Keep in range before an exit
   const watched = useMemo(
     () =>
-      (demo.data?.rules ?? []).find(
-        (r) => stateOf(r) === "watching" && r.tokenId && r.tokenId !== "0" && r.executor.toLowerCase() === chainById(r.chainId)?.executor.toLowerCase(),
-      ),
+      (demo.data?.rules ?? [])
+        .filter((r) => stateOf(r) === "watching" && r.tokenId && r.tokenId !== "0" && r.executor.toLowerCase() === chainById(r.chainId)?.executor.toLowerCase())
+        .sort((a, b) => Number(b.chainId === testnet.chains.base.id) - Number(a.chainId === testnet.chains.base.id) || a.trigger - b.trigger)[0],
     [demo.data],
   );
   const live = useLivePosition(watched?.chainId ?? testnet.chains.base.id, watched?.tokenId ?? "0", false);
   const v = live.data && watched ? valued(live.data) : null;
   const rules = (demo.data?.rules ?? []).filter((r) => r.tokenId === watched?.tokenId && r.chainId === watched?.chainId && stateOf(r) === "watching");
-  const loops = (demo.data?.actions ?? []).filter((a) => a.kind === "reactive" && a.status === 0 && a.proof?.latencyMs).slice(0, 3);
   const byKey = new Map((demo.data?.rules ?? []).map((r) => [r.id, r]));
+  // the latest loop of each kind (a re-range, an exit, an order, a price trigger…), newest first: what rules do, not
+  // three of the same
+  const done = (demo.data?.actions ?? []).filter((a) => a.kind === "reactive" && a.status === 0 && a.proof?.latencyMs);
+  const loops = done
+    .filter((a, i) => {
+      const kind = (x: typeof a) => {
+        const r = x.ruleKey ? byKey.get(x.ruleKey) : undefined;
+        return r ? glyphOf(r) : "other";
+      };
+      return done.findIndex((b) => kind(b) === kind(a)) === i;
+    })
+    .slice(0, 3);
 
   return (
     <div className="grid gap-10 py-4 md:py-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
