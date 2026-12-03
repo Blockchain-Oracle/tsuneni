@@ -2,6 +2,7 @@
 
 import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
 import Link from "next/link";
+import { HelpMenu } from "@/components/shell/help-menu";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
@@ -106,6 +107,7 @@ export function TopBar() {
             Testnet
           </span>
           <ThemeToggle />
+          <HelpMenu />
           {address && <NotificationBell address={address} />}
           {/* no chain picker: each action asks the wallet to switch when it needs to (flows/first-run.md "The mode switch") */}
           <AccountMenu />

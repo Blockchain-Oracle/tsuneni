@@ -3,13 +3,14 @@
 // you type: an address opens its Portfolio, a number opens that position on either chain. The top bar's field and
 // the phone's Find tab open the same palette.
 
-import { ActivityIcon, BookOpenIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlusIcon, SettingsIcon, WalletIcon, PlayCircleIcon } from "lucide-react";
+import { ActivityIcon, BookOpenIcon, CompassIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlayCircleIcon, PlusIcon, SettingsIcon, WalletIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { ChainLogo, TokenLogo, TokenPair } from "@/components/marks/token-pair";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { tokenHref, tokensOf } from "@/features/tokens/tokens";
 import { knownPools } from "@/features/pools/pool-stats";
+import { TOUR_EVENT } from "@/components/shell/help-menu";
 import { frameFor } from "@/lib/price";
 import { describe, glyphOf, ruleName, stateOf } from "@/lib/rules";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/command";
@@ -137,6 +138,15 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
               <FlaskConicalIcon /> Try it now, or connect a wallet
             </CommandItem>
           )}
+          <CommandItem
+            value="tour help how it works guide"
+            onSelect={() => {
+              onClose();
+              window.dispatchEvent(new Event(TOUR_EVENT));
+            }}
+          >
+            <CompassIcon /> Take the tour
+          </CommandItem>
         </CommandGroup>
         {positions.length > 0 && (
           <>
