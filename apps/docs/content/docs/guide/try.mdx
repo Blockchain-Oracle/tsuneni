@@ -29,12 +29,13 @@ When you connect your own wallet while a test wallet is still in this browser, t
 
 | Step | What happens |
 |---|---|
-| Stop its rules and send its gas budget | `leave(your wallet)` on each chain's Executor: its rules are deleted and the budget (and any payout held for it) goes to your wallet |
-| Send each position | The position NFT, straight to your wallet |
+| Stop its rules and send its gas budget | `leave(your wallet)` on each chain's Executor: its rules are deleted and the budget (and any ETH held for it) goes to your wallet |
+| Claim what's held for it | A payout token its wallet couldn't take, and any budget or ETH on an earlier Executor, claimed straight to your wallet |
+| Send each position | The position NFT, straight to your wallet (`safeTransferFrom`: a wallet contract that can't hold one refuses it rather than losing it) |
 | Send its tokens | WETH and USDC, all of it |
 | Send its ETH | All but about 0.0002, kept so anything that lands later can be moved with **Keep it again** |
 
-The test wallet signs each step in the page, so there are no pop-ups, and a step that fails says what's already moved; **Try again** picks up there. A position that changes hands can't keep another wallet's rules, so they stop on the way: each moved position's page lists the rules it had, with **Set up again** (Add rule, prefilled, signed by your wallet) and **Dismiss**.
+The test wallet signs each step in the page, so there are no pop-ups, and a step that fails says what's already moved; **Try again** picks up there. If it can't read what the test wallet holds, it stops before moving anything. A cross-chain Move still bridging lands in the test wallet afterwards: Keep it says so, and the Portfolio offers **Keep it again** until it's moved. A position that changes hands can't keep another wallet's rules, so they stop on the way: each moved position's page lists the rules it had, with **Set up again** (Add rule, prefilled, signed by your wallet) and **Dismiss**.
 
 ## The tour
 
