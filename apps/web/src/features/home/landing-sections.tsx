@@ -189,7 +189,7 @@ function WhatASecondBuys({ medianMs }: { medianMs: number | null }) {
         <div className="mb-3 grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] gap-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_7rem]">
           <span className="label-micro">Acting after</span>
           <span />
-          <span className="label-micro text-right">Worst 1 in 10 · per $10,000</span>
+          <span className="label-micro text-right">Worst 1 in 10, per $10k</span>
         </div>
         <ul className="flex flex-col gap-3">
           {DELAYS.map((d) => {
@@ -203,7 +203,7 @@ function WhatASecondBuys({ medianMs }: { medianMs: number | null }) {
                   </span>
                   <span className="text-xs text-ink-3">
                     {d.who}
-                    {d.s === 1 && medianMs != null ? ` · median ${latency(medianMs, "ms")}, measured` : ""}
+                    {d.s === 1 && medianMs != null ? ` · measured median ${(medianMs / 1000).toFixed(1)} s` : ""}
                   </span>
                 </span>
                 <span className="num text-right">${Math.round(bps)}</span>
