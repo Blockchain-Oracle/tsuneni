@@ -13,6 +13,7 @@ import { testnet, DOCS_URL } from "@/modes/testnet";
 import { cn } from "@/lib/utils";
 import { useMounted } from "@/hooks/use-mounted";
 import { usePalette } from "@/features/palette/command-palette";
+import { NotificationBell } from "@/features/notifications/bell";
 
 /** The Testnet strip: always on top in Testnet, in its reserved colour (modes.md). */
 export function TestnetStrip() {
@@ -98,6 +99,7 @@ export function TopBar() {
             Testnet
           </span>
           <ThemeToggle />
+          {address && <NotificationBell address={address} />}
           {/* no chain picker: each action asks the wallet to switch when it needs to (flows/first-run.md "The mode switch") */}
           <AccountMenu />
         </div>
