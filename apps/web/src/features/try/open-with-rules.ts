@@ -35,6 +35,9 @@ export type OpenArgs = {
   maxDrift: number;
   /** one-token deposits: the Executor swaps the right share first (bounded by slippage, after the drift check) */
   swap?: boolean;
+  /** Move to v4: the tokens come from this Uniswap v3 position (its liquidity and fees, bounded by min0/min1),
+   *  not from the wallet; the v3 NFT is approved to the Executor first, then `moveFromV3` burns it and opens v4 */
+  fromV3?: { tokenId: bigint; min0: bigint; min1: bigint; npm: Address; approved: boolean };
   onStep?: (step: OpenStep, hash?: Hex) => void;
 };
 
@@ -42,10 +45,13 @@ export type OpenArgs = {
 export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: bigint | null; moved: Moved[] }> {
   const chainId = a.chain.id;
   await onChain(chainId);
-  const tokens = [
-    { token: a.key.currency0, amount: a.amount0 },
-    { token: a.key.currency1, amount: a.amount1 },
-  ].filter((t) => t.amount > 0n && t.token !== "0x0000000000000000000000000000000000000000");
+  // a v3 move pulls nothing from the wallet: its tokens come out of the v3 position inside the call
+  const tokens = a.fromV3
+    ? []
+    : [
+        { token: a.key.currency0, amount: a.amount0 },
+        { token: a.key.currency1, amount: a.amount1 },
+      ].filter((t) => t.amount > 0n && t.token !== "0x0000000000000000000000000000000000000000");
 
   // 1 · one-time: each token approved to Permit2 (an ERC-20 approval, not a spend)
   const short: { token: Address; amount: bigint }[] = [];
@@ -63,18 +69,18 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
   // a position with no rules needs no permission: it's minted to the wallet and stays there
   const needsPermission = !approved && a.rules.length > 0;
   const approvals: Approval[] = short.map((t) => ({ address: t.token, abi: erc20Abi as Abi, functionName: "approve", args: [PERMIT2, maxUint256] }));
+  // the v3 NFT, approved to the Executor for this one move
+  if (a.fromV3 && !a.fromV3.approved)
+    approvals.push({ address: a.fromV3.npm, abi: parseAbi(["function approve(address to, uint256 tokenId)"]) as Abi, functionName: "approve", args: [a.chain.executor, a.fromV3.tokenId] });
   // a wallet that batches signs the approvals and the position permission as one prompt (no permit signature then)
   const batched = approvals.length + (needsPermission ? 1 : 0) > 1 && (await canBatch(chainId));
   if (batched) {
     a.onStep?.("approve-token");
     if (needsPermission) approvals.push({ address: a.chain.positionManager, abi: positionManagerAbi as Abi, functionName: "setApprovalForAll", args: [a.chain.executor, true] });
     await sendApprovals(chainId, approvals);
-  } else {
-    for (const c of approvals) {
-      a.onStep?.("approve-token");
-      const hash = await writeContract(wagmiConfig, { address: c.address, abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256], chainId });
-      await waitForTransactionReceipt(wagmiConfig, { hash, chainId });
-    }
+  } else if (approvals.length) {
+    a.onStep?.("approve-token");
+    await sendApprovals(chainId, approvals);
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -115,6 +121,28 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
 
   // 4 · one call: mint in the owner's wallet, save the rules, top up the gas budget
   a.onStep?.("open");
+  const openInput = {
+    key: a.key,
+    lower: a.lower,
+    upper: a.upper,
+    amount0: a.amount0,
+    amount1: a.amount1,
+    swap: a.swap ?? false,
+    slippageBps: a.slippageBps,
+    expectedTick: a.expectedTick,
+    maxDrift: a.maxDrift,
+  };
+  if (a.fromV3) {
+    const move = { address: a.chain.executor, abi: executorAbi, functionName: "moveFromV3", args: [a.fromV3.tokenId, a.fromV3.min0, a.fromV3.min1, openInput, a.rules, permits], value: a.budget, chainId } as const;
+    const mhash = await writeContract(wagmiConfig, { ...move, gas: await executorGas(move) });
+    a.onStep?.("confirming", mhash);
+    const mreceipt = await waitForTransactionReceipt(wagmiConfig, { hash: mhash, chainId });
+    if (mreceipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing moved.");
+    const mminted = parseEventLogs({ abi: transferAbi, logs: mreceipt.logs, eventName: "Transfer" }).find(
+      (l) => l.address.toLowerCase() === a.chain.positionManager.toLowerCase() && l.args.from === zeroAddress && l.args.to.toLowerCase() === a.owner.toLowerCase(),
+    );
+    return { hash: mhash, tokenId: mminted?.args.id ?? null, moved: [] };
+  }
   const open = {
     address: a.chain.executor,
     abi: executorAbi,

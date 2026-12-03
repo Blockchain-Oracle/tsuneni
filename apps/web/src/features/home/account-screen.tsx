@@ -35,6 +35,8 @@ import { ActivityList } from "@/features/activity/activity-list";
 import { chainKeyOf, useAccountIndex, useBudgets, useLivePositions, useOwnedIds, useWallet, valued } from "@/features/data/hooks";
 import { MoneyPanel } from "@/features/home/money-panel";
 import { TokensTab } from "@/features/tokens/tokens-tab";
+import { V3List } from "@/features/v3/move-from-v3";
+import { readV3Positions } from "@/features/v3/v3";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import { PositionRow, PositionRowSkeleton, ROW_GRID, ReplacedRow } from "@/features/home/position-row";
 import { pnlOf } from "@/features/position/pnl";
@@ -142,6 +144,10 @@ export function AccountScreen({ address }: { address: string }) {
     .filter((v) => v.live.liquidity > 0n)
     .sort((a, b) => Number(!!b.frame) - Number(!!a.frame) || Number(a.inRange) - Number(b.inRange) || (b.value ?? 0) - (a.value ?? 0));
   const [outOnly, setOutOnly] = useState(false);
+  // Uniswap v3 positions this wallet holds in our tokens: each can move to v4 with rules
+  const v3 = useQueries({
+    queries: chainList.map((c) => ({ queryKey: ["v3", c.id, address.toLowerCase()], queryFn: () => readV3Positions(c, address as Address), staleTime: 30_000 })),
+  });
   const shown = open.filter((v) => (chainFilter === "all" || v.live.chain.key === chainFilter) && (!outOnly || (v.frame && !v.inRange)));
   const emptied = rows.filter((v) => v.live.liquidity === 0n);
   const replaced = (idx.data?.positions ?? []).filter((p) => p.state === "replaced" && p.replacedBy);
@@ -544,6 +550,7 @@ export function AccountScreen({ address }: { address: string }) {
                   </Empty>
                 )}
               </div>
+              <V3List positions={v3.flatMap((q) => q.data ?? [])} mine={mine} />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Lookup />
                 {outOfRange.length > 0 && (
