@@ -1,0 +1,69 @@
+{
+  "_note": "Mainnet (live beta). Every address below was checked for code on 2026-12-03; executor and watcher stay empty until the deploy. pools = the Watcher's allowlist (native ETH/USDC; quiet pools first, see the plan's S08).",
+  "reactive": {
+    "chainId": 1597,
+    "watcher": ""
+  },
+  "base": {
+    "chainId": 8453,
+    "executor": "",
+    "callbackProxy": "0xCc780DdE33f56f55dE778D42c930959374a4a068",
+    "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b",
+    "positionManager": "0x7c5f5a4bbd8fd63184577525326123b519429bdc",
+    "stateView": "0xa3c0c9b65bad0b08107aa264b0f3db444b867a71",
+    "weth": "0x4200000000000000000000000000000000000006",
+    "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "spokePool": "0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64",
+    "v3PositionManager": "0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1",
+    "pools": [
+      {
+        "poolId": "0x96d4b53a38337a5733179751781178a2613306063c511b78cd02684739288c0a",
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "poolId": "0xe070797535b13431808f8fc81fdbe7b41362960ed0b55bc2b6117c49c51b7eb9",
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    ]
+  },
+  "unichain": {
+    "chainId": 130,
+    "executor": "",
+    "callbackProxy": "0x754120EC7a6eF81E4c5c835AA603C63Da64693E6",
+    "poolManager": "0x1f98400000000000000000000000000000000004",
+    "positionManager": "0x4529a01c7a0410167c5740c487a8de60232617bf",
+    "stateView": "0x86e8631a016f9068c3f085faf484ee3f5fdee8f2",
+    "weth": "0x4200000000000000000000000000000000000006",
+    "usdc": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+    "spokePool": "0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64",
+    "v3PositionManager": "0x943e6e07a7E8E791dAFC44083e54041D743C46E9",
+    "pools": [
+      {
+        "poolId": "0x25939956ef14a098d95051d86c75890cfd623a9eeba055e46d8dd9135980b37c",
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    ],
+    "laterPools": [
+      {
+        "poolId": "0x3258f413c7a88cda2fa8709a589d221a80f6574f63df5a5b6774485d8acc39d9",
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    ]
+  }
+}
