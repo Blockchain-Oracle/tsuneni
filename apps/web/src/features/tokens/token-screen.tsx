@@ -1,5 +1,5 @@
 "use client";
-// Token home (surfaces/web.md "Token home"): a token on one chain, laid out like a position's home. Left: WETH's price
+// Token home (the app spec "Token home"): a token on one chain, laid out like a position's home. Left: WETH's price
 // on the pool your orders trade in, with each order's level drawn on it. Right: your balance and its worth, your
 // orders as cards (a waiting next step says what it waits for), the allowances, and Wrap / Unwrap for ETH and WETH.
 

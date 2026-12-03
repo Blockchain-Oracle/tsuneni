@@ -1,5 +1,5 @@
 "use client";
-// /pitch (surfaces/web.md): the case for Tsuneni in ten short sections, each a screen tall, with live numbers from the
+// /pitch (the app spec): the case for Tsuneni in ten short sections, each a screen tall, with live numbers from the
 // indexer and links to the proof. Arrow keys and Page Up/Down move between sections.
 
 import { useQuery } from "@tanstack/react-query";

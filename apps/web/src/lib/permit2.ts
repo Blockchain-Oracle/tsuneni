@@ -42,7 +42,7 @@ const MAX_UINT160 = (1n << 160n) - 1n;
  * One PermitBatch entry per token that *adds* `amount` to what the spender may still pull, keeping the later expiry.
  * A Permit2 permit replaces the allowance outright: signing only the new amount would shrink (or, once it's pulled,
  * zero) the allowance an open order on the same token still relies on, and that order would then skip with
- * "balance or allowance short" (flows/transaction.md: raise it, never lower what's pending).
+ * "balance or allowance short" (the transaction flow: raise it, never lower what's pending).
  */
 export async function permit2Details(chainId: ChainId, owner: Address, spender: Address, tokens: { token: Address; amount: bigint }[], expiresAt: number): Promise<PermitDetail[]> {
   const now = Math.floor(Date.now() / 1000);

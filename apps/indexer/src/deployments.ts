@@ -60,7 +60,7 @@ export const deployments = {
     [BASE]: "0x05e73354cfdd6745c338b50bcfdfa3aa6fa03408",
     [UNI]: "0x00b036b58a818b1bc34d502d3fe730db729e62ac",
   } as ByChain<Hex>,
-  /** Uniswap's StateView lens (context/04-unichain-and-base-sepolia/dex-and-defi-deployments.md, code checked). */
+  /** Uniswap's StateView lens (address from Uniswap's v4 deployments page, code checked on-chain). */
   stateView: {
     [BASE]: "0x571291b572ed32ce6751a2cb2486ebee8defb9b4",
     [UNI]: "0xc199f1072a74d4e905aba1a84d9a45e2546b6222",

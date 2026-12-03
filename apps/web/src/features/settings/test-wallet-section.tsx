@@ -1,5 +1,5 @@
 "use client";
-// Settings → Test wallet (flows/first-run.md "Persistence and loss"): this browser's test wallet, its key to take
+// Settings → Test wallet (the first-run flow "Persistence and loss"): this browser's test wallet, its key to take
 // elsewhere, a key from another browser, and Start over. A key replaced here would strand that wallet's positions
 // and tokens, so both Import and Start over ask for the current key's export first.
 
@@ -348,7 +348,7 @@ export function TestWalletSection() {
               </Button>
             </div>
           )}
-          {/* Keep it: everything it holds into your own wallet (flows/first-run.md "Keep it") */}
+          {/* Keep it: everything it holds into your own wallet (the first-run flow "Keep it") */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted px-3 py-2.5 text-sm">
             <span className="min-w-0 flex-1 text-balance">
               {stored?.keptAt

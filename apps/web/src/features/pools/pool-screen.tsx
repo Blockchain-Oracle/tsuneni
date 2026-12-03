@@ -1,5 +1,5 @@
 "use client";
-// The pool home (surfaces/web.md § Pool home): the pool's price (live from the chain), TVL, volume, fees and fee APR for
+// The pool home (the app spec § Pool home): the pool's price (live from the chain), TVL, volume, fees and fee APR for
 // a window, its price over time and its liquidity by price, the positions open in it (yours first), the live rules that
 // watch it, recent swaps, and Open a position (`?create=1` opens it straight away, so a link from Pools lands there).
 

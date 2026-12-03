@@ -73,7 +73,7 @@ export function Gallery() {
         <Seal size={32} />
         <div>
           <h1 className="text-2xl font-semibold">Components</h1>
-          <p className="text-sm text-ink-3">Every piece of the look in its states (context/design/components.md)</p>
+          <p className="text-sm text-ink-3">Every piece of the look in its states</p>
         </div>
       </div>
 

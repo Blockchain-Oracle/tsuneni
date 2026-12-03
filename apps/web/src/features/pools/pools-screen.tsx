@@ -1,5 +1,5 @@
 "use client";
-// Pools (surfaces/web.md § Pools): every pool Tsuneni watches on Testnet, both chains, with its price, TVL, volume,
+// Pools (the app spec § Pools): every pool Tsuneni watches on Testnet, both chains, with its price, TVL, volume,
 // fees and fee APR for a window, how many live rules watch it, and a way to open a position in it. Filters and the
 // window live in the URL. The price is read live from the chain, so a row still says something while the index
 // catches up (`pool-stats-unavailable`).

@@ -1,5 +1,5 @@
 "use client";
-// Send from the test wallet (surfaces/web.md Settings → Test wallet: "Send (to any address, Testnet)"). Signed with
+// Send from the test wallet (the app spec Settings → Test wallet: "Send (to any address, Testnet)"). Signed with
 // the test wallet's own key, as Keep it is, so it works whichever wallet is connected. One token, one transfer, with
 // the read-back every action has: what leaves, to whom, the fee, then the hash.
 

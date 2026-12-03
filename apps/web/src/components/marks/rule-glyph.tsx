@@ -1,4 +1,4 @@
-// A 20 × 14 line diagram of what a rule does (context/design/look.md §Rule glyphs). Drawn in the signal colour.
+// A 20 × 14 line diagram of what a rule does. Drawn in the signal colour.
 import type { GlyphKind } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 

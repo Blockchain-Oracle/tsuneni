@@ -1,5 +1,5 @@
 "use client";
-// Keep it (flows/first-run.md "Keep it"): move everything a test wallet holds into your own wallet, on both Testnet
+// Keep it (the first-run flow "Keep it"): move everything a test wallet holds into your own wallet, on both Testnet
 // chains. The test wallet signs each step in this page (its key is in this browser): stop its rules and send its gas
 // budget, then its positions, its tokens and its ETH (≈ 0.0002 kept for gas, so anything that lands later can be
 // moved with Keep it again). Its rules are remembered per position, so each one can be set up again in your wallet.

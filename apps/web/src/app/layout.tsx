@@ -10,7 +10,7 @@ import { Providers } from "./providers";
 import "./globals.css";
 
 // Instrument Sans for UI and every number (tabular figures on request, a width axis for display numerals);
-// JetBrains Mono for hashes, addresses and ticks (slashed zero). context/design/DESIGN.md §Type.
+// JetBrains Mono for hashes, addresses and ticks (slashed zero).
 const instrument = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument", axes: ["wdth"], display: "swap" });
 const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" });
 

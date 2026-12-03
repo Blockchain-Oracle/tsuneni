@@ -1,4 +1,4 @@
-// Uniswap v3 positions a wallet holds on our chains, for "Move to v4" (surfaces/web.md Position: "Move to v4 (v3
+// Uniswap v3 positions a wallet holds on our chains, for "Move to v4" (the app spec Position: "Move to v4 (v3
 // positions)"; Executor.moveFromV3). The v3 NonfungiblePositionManager is enumerable, so the wallet's positions are
 // read straight from it; each one's amounts come from its pool's price. Addresses: refs/uniswap-sdks sdk-core
 // addresses.ts (v3CoreFactoryAddress, nonfungiblePositionManagerAddress), the same as the address book's.

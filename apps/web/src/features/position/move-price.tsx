@@ -44,7 +44,7 @@ const moverAbi = parseAbi([
 /** Wall-clock time, read in event handlers only (the swap's landing, for the live wait counter). */
 const clock = () => Date.now();
 
-/** How far past a trigger the move goes ("a few ticks past", flows/first-run.md J10). */
+/** How far past a trigger the move goes ("a few ticks past", the first-run flow J10). */
 const PAST_TICKS = 5;
 
 /** The contract's own trigger test (Kinds.triggered in contracts/src/Types.sol), for price triggers. */

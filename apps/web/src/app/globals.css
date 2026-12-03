@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Tsuneni's tokens (context/design/DESIGN.md). Light is washi paper, dark is sumi ink. Every component reads the
+/* Tsuneni's tokens. Light is washi paper, dark is sumi ink. Every component reads the
    semantic roles below; our own roles (signal, up, down, wait, testnet, seal, sunken, ink-2, ink-3) sit beside
    shadcn's. */
 

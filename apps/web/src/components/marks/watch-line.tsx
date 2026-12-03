@@ -1,4 +1,4 @@
-// The watch line (context/design/look.md): the range as a band, the live price as a needle, and each rule's trigger as
+// The watch line: the range as a band, the live price as a needle, and each rule's trigger as
 // a notch in the signal colour. One component at three sizes: row, kpi, full.
 import type { GlyphKind } from "@/lib/rules";
 import { price as fmtPrice } from "@/lib/format";

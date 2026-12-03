@@ -1,6 +1,6 @@
 "use client";
-// The rule card's owner controls (flows/rule.md "active": Pause · Resume · Act now · Delete). Each is one transaction
-// on the Executor and goes through the same steps as every other action (flows/transaction.md): a read-back of what
+// The rule card's owner controls (the rule flow "active": Pause · Resume · Act now · Delete). Each is one transaction
+// on the Executor and goes through the same steps as every other action (the transaction flow): a read-back of what
 // it will do and what it costs, signing, confirming, and a done state that says what's in place, with its hash.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";

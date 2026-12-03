@@ -1,4 +1,4 @@
-// The availability graph's conditions (context/product-fidelity/capability-graph.yaml): each one's line of copy and
+// The availability graph's conditions: each one's line of copy and
 // its fix, so every surface says the same words and every "can't" links to its fix. Grows as each place renders from it.
 
 import { testnet } from "@/modes/testnet";

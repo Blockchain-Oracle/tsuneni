@@ -1,5 +1,5 @@
 "use client";
-// Manage a position by hand (flows/position.md, the owner's actions): Collect fees, Re-centre the range on the price
+// Manage a position by hand (the position flow, the owner's actions): Collect fees, Re-centre the range on the price
 // (its rules carry to the new position) and Close (paid out as both tokens or one). Each shows what it will do before
 // it's signed and what happened after. Collect goes straight to the PositionManager; Re-centre and Close run in the
 // Executor (one call each, the rules moved or stopped in the same transaction).
@@ -70,7 +70,7 @@ type Snap = { live: LivePosition; frame: PriceFrame };
 
 const titles: Record<ManageKind, string> = { collect: "Collect fees", recenter: "Re-centre the range", close: "Close the position" };
 const doneTitles: Record<ManageKind, string> = { collect: "Fees collected", recenter: "Range re-centred", close: "Position closed" };
-const SLIPPAGES = [50, 100, 200]; // bps; 0.5 % by default (flows/position.md)
+const SLIPPAGES = [50, 100, 200]; // bps; 0.5 % by default (the position flow)
 const FAR_DEADLINE = 0xffffffffffn; // only for estimating Collect's fee; the real call sets ten minutes
 
 function explain(e: unknown) {

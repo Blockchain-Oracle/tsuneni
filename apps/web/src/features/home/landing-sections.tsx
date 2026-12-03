@@ -1,5 +1,5 @@
 "use client";
-// The landing below the hero (surfaces/web.md "Landing"): how the loop works, the latency measured live from the
+// The landing below the hero (the app spec "Landing"): how the loop works, the latency measured live from the
 // blocks beside a polling bot, and why the position stays yours. Every number comes from the indexer.
 
 import { useQuery } from "@tanstack/react-query";

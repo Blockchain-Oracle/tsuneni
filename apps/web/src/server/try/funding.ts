@@ -55,7 +55,7 @@ async function reserveOf(c: ChainConfig) {
   return { eth, weth, usdc };
 }
 
-/** Public Try stops while the reserve holds only the judge link's wallets (flows/first-run.md "The reserve"), and a
+/** Public Try stops while the reserve holds only the judge link's wallets (the first-run flow "The reserve"), and a
  *  grant is queued only when what's left above that floor covers it (else `try-reserve-empty`, never a failed send). */
 function covers(r: { eth: bigint; weth: bigint; usdc: bigint } | null, need: { eth: bigint; weth: bigint; usdc: bigint; budget: bigint }, judge = false) {
   if (!r) return false;

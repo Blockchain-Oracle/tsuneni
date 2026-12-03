@@ -1,5 +1,5 @@
 // The tokens a wallet holds on each Testnet chain (ETH, WETH, USDC), how they're priced, and the orders that trade
-// them (surfaces/web.md "Tokens" and "Token home"). Orders trade WETH and USDC in our pools; ETH wraps into WETH first.
+// them (the app spec "Tokens" and "Token home"). Orders trade WETH and USDC in our pools; ETH wraps into WETH first.
 import { parseAbi, zeroAddress } from "viem";
 import type { RuleRow } from "@/lib/indexer";
 import { type PriceFrame, frameFor } from "@/lib/price";

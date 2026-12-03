@@ -1,4 +1,4 @@
-/** The docs site's own constants: where things live, and the words used everywhere (context/brand/lines.md). */
+/** The docs site's own constants: where things live, and the words used everywhere. */
 
 export const SITE = {
   name: "Tsuneni",

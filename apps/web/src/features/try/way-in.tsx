@@ -1,5 +1,5 @@
 "use client";
-// Connect or Try (flows/first-run.md "First visit" 3): offered at the first commitment (Add rule, Open position, "Try
+// Connect or Try (the first-run flow "First visit" 3): offered at the first commitment (Add rule, Open position, "Try
 // it now"), never before. Try makes a test wallet in this browser and funds it on both Testnet chains; Connect opens
 // the wallet list. One provider, so any button can ask for a wallet and continue where it was.
 

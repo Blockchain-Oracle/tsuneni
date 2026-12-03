@@ -1,5 +1,5 @@
 "use client";
-// Create position (surfaces/web.md § Create position; S07): open a position in a chosen pool, with a range from
+// Create position (the app spec § Create position; S07): open a position in a chosen pool, with a range from
 // presets and ±1% nudges drawn on the pool's liquidity, an amount in both tokens (the second follows the range's ratio)
 // or in one (the Executor swaps the right share first, after checking the price hasn't moved past the reviewed tick),
 // a backtest condition, then rules (Keep in range, an Exit) saved in the same call. One `openWithRules` after the

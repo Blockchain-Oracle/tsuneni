@@ -2,7 +2,7 @@
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
-/* The app's design (context/design/DESIGN.md, apps/web/src/app/globals.css): warm paper or near-black, ink text,
+/* The app's design (apps/web/src/app/globals.css): warm paper or near-black, ink text,
    one signal blue for what acts, green for done, amber for waiting, red for down. Instrument Sans, JetBrains Mono
    for hashes. The signature is the watch line (a range with the price on it) and the proof's three legs. */
 

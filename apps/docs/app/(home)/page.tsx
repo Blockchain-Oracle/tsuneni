@@ -28,7 +28,7 @@ const FEATURES = [
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-24 px-5 pt-16 pb-24 md:pt-24">
-      {/* the hero: the agreed lines (context/brand/lines.md) and the real product */}
+      {/* the hero: the agreed lines and the real product */}
       <section className="flex flex-col items-center gap-6 text-center">
         <span className="flex items-center gap-2 text-[13px] text-fd-muted-foreground">
           <Seal size={20} /> {SITE.name} · 常に · {SITE.motto}

@@ -1,4 +1,4 @@
-// Create's backtest (surfaces/web.md "Create position": "backtester or its condition"): replay the pool's indexed
+// Create's backtest (the app spec "Create position": "backtester or its condition"): replay the pool's indexed
 // price history against the range you chose, the same width centred on the price at the start, and against the rules
 // you're adding. Only what the history shows: time in range, how often Keep in range would have re-ranged, and
 // whether the exit would have fired. No fee or PnL estimate (that needs every position's liquidity over time).

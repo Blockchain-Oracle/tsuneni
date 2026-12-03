@@ -1,5 +1,5 @@
 "use client";
-// ⌘K (Ctrl K): go anywhere from the keyboard (flows/first-run.md, the shell). Places, your open positions, and what
+// ⌘K (Ctrl K): go anywhere from the keyboard (the first-run flow, the shell). Places, your open positions, and what
 // you type: an address opens its Portfolio, a number opens that position on either chain. The top bar's field and
 // the phone's Find tab open the same palette.
 

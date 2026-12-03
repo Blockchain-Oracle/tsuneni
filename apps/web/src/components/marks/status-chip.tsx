@@ -1,5 +1,5 @@
 // Status chips for rules, ranges and actions. Indigo only for "the rules are on it"; green/red only for range and
-// gains; amber for waiting, mirroring and skips (context/design/look.md).
+// gains; amber for waiting, mirroring and skips.
 import { cn } from "@/lib/utils";
 
 export type Tone = "signal" | "up" | "down" | "wait" | "muted";

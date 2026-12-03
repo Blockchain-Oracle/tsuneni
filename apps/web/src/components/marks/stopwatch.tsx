@@ -1,4 +1,4 @@
-// The loop stopwatch (context/design/look.md): latency in condensed numerals with a dot per leg beneath (origin ·
+// The loop stopwatch: latency in condensed numerals with a dot per leg beneath (origin ·
 // Reactive · callback for a reactive loop; two for a bot's poll or an Across fill), filled as each leg is known.
 import { latency } from "@/lib/format";
 import { cn } from "@/lib/utils";

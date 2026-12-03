@@ -1,5 +1,5 @@
 "use client";
-// The help menu and the tour (flows/first-run.md "First visit" 2): a one-time, skippable tour in three steps
+// The help menu and the tour (the first-run flow "First visit" 2): a one-time, skippable tour in three steps
 // (position → rule → proof), shown once on your first visit to your own Portfolio and replayable from here anytime.
 
 import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, PresentationIcon, StethoscopeIcon } from "lucide-react";

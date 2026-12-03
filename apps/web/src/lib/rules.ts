@@ -275,7 +275,7 @@ export const stateTone: Record<RuleState, "signal" | "wait" | "down" | "muted"> 
 /** Order for lists: what acts now first, what no longer acts last. */
 export const stateRank: Record<RuleState, number> = { failing: 0, unlisted: 0, expired: 0, stopped: 0, watching: 1, mirroring: 2, waiting: 3, arrival: 4, paused: 5, completed: 6, retired: 7, deleted: 8 };
 
-/** Skip and failure reasons (contracts/src/Types.sol `Reasons`), in the product's words (flows/rule.md). */
+/** Skip and failure reasons (contracts/src/Types.sol `Reasons`), in the product's words (the rule flow). */
 export const reasonText: Record<number, string> = {
   1: "rule not active",
   2: "rule changed since the trigger",

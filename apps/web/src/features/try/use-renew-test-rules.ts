@@ -1,5 +1,5 @@
 "use client";
-// A test wallet's rules expire a week after its last visit (flows/first-run.md "Persistence and loss"): on a visit,
+// A test wallet's rules expire a week after its last visit (the first-run flow "Persistence and loss"): on a visit,
 // rules with less than six days left are renewed to seven, once per chain per browser session. The test wallet signs
 // silently. Renewing moves only the expiry (`renewExpiry`: same version and status, so an action in flight still
 // runs); each renewal is a rule event the Watcher mirrors, which costs its fuel, hence "near expiry only".

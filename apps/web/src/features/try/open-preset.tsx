@@ -1,5 +1,5 @@
 "use client";
-// "Open with rules" (J10 step 2, flows/first-run.md): a small WETH/USDC position on the least busy Try pool, centred
+// "Open with rules" (J10 step 2, the first-run flow): a small WETH/USDC position on the least busy Try pool, centred
 // on the price (±5%), with Keep in range and Exit below, both acting at once (wait 0), opened in one Executor call
 // after the signatures it needs. A test wallet signs with no pop-ups; your own wallet sees each prompt as a step.
 // The plan and the view are plain (the /dev gallery renders every state from the same code); the dialog drives them.
@@ -32,7 +32,7 @@ import { type ChainConfig, type Pool, chainList, explorerTx } from "@/modes/test
 import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
 import { type OpenStep, openWithRules } from "./open-with-rules";
 
-/** The preset: how wide, how much, where the exit sits, and the price tolerance (flows/first-run.md J10). */
+/** The preset: how wide, how much, where the exit sits, and the price tolerance (the first-run flow J10). */
 export const PRESET = {
   widthPct: 5,
   exitBelowPct: 10,

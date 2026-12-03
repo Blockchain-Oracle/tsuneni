@@ -1,4 +1,4 @@
-// One way to write every number (context/design/look.md §Number formatting).
+// One way to write every number.
 
 const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
 

@@ -1,5 +1,5 @@
 "use client";
-// Collect all (surfaces/web.md Home: "uncollected fees with Collect all (one step per chain)"): every position with
+// Collect all (the app spec Home: "uncollected fees with Collect all (one step per chain)"): every position with
 // fees on a chain is settled and paid out in one PositionManager call (a DECREASE of 0 and a TAKE_PAIR per position),
 // signed by the owner; one transaction per chain. The positions and their rules stay as they are.
 

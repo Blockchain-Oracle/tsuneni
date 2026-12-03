@@ -1,5 +1,5 @@
 "use client";
-// The first-run checklist (flows/first-run.md, J10 and J2): ETH · WETH · USDC · gas budget on each Testnet chain,
+// The first-run checklist (the first-run flow, J10 and J2): ETH · WETH · USDC · gas budget on each Testnet chain,
 // ticking itself as the grant lands. A test wallet is funded on its own; your own wallet asks with a button. Every
 // line the route can't fill says why and links its fix.
 

@@ -354,7 +354,7 @@ export function AccountScreen({ address }: { address: string }) {
           </Button>
         </div>
       )}
-      {/* your own wallet, with a test wallet still in this browser that was never kept (flows/first-run.md "Keep it" 1) */}
+      {/* your own wallet, with a test wallet still in this browser that was never kept (the first-run flow "Keep it" 1) */}
       {mine && !testWallet && strayTest && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
           <span className="min-w-0 flex-1">

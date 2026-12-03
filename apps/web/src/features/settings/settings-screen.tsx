@@ -51,7 +51,7 @@ function Mode() {
   );
 }
 
-/** What's kept where (surfaces/web.md Settings "About data"), and where every contract is listed. */
+/** What's kept where (the app spec Settings "About data"), and where every contract is listed. */
 function AboutData() {
   return (
     <section aria-labelledby="data" className="flex flex-col gap-3 rounded-xl border bg-card p-5 text-sm">

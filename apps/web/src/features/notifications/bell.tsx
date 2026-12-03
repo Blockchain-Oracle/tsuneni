@@ -1,5 +1,5 @@
 "use client";
-// The bell (flows/first-run.md, the shell's notification centre): what your rules did while you were away, newest
+// The bell (the first-run flow, the shell's notification centre): what your rules did while you were away, newest
 // first. Each line opens its proof; a rule that stopped on an open position says so. Unread = since you last opened
 // it in this browser.
 

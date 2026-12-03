@@ -1,5 +1,5 @@
 "use client";
-// Move a Uniswap v3 position to v4 (surfaces/web.md Position: "Move to v4"): one Executor call (`moveFromV3`) takes
+// Move a Uniswap v3 position to v4 (the app spec Position: "Move to v4"): one Executor call (`moveFromV3`) takes
 // the v3 position's liquidity and fees (bounded by a 1% minimum), burns the empty v3 NFT, swaps to the new range's
 // ratio, mints the v4 position to your wallet and saves its rules, after the v3 NFT is approved for this one move.
 

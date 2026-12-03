@@ -1,4 +1,4 @@
-/* The product's marks: the 常 seal (context/brand/seal.svg) and Reactive's own mark, as in the app. */
+/* The product's marks: the 常 seal and Reactive's own mark, as in the app. */
 
 export function Seal({ size = 24, className = "" }: { size?: number; className?: string }) {
   // biome-ignore lint/performance/noImgElement: a static export

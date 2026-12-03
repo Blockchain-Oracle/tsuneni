@@ -1,5 +1,5 @@
 // The seal: 常 ("always", from 常に) cut into a vermilion square, outlined from Shippori Mincho Bold (SIL OFL 1.1).
-// The only vermilion on screen; it never means a state (context/design/look.md).
+// The only vermilion on screen; it never means a state.
 export function Seal({ size = 22, className }: { size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 1000 1000" width={size} height={size} className={className} role="img" aria-label="Tsuneni">

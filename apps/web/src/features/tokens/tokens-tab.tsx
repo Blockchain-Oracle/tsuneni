@@ -1,5 +1,5 @@
 "use client";
-// The Portfolio's Tokens tab (surfaces/web.md "Tokens"): each chain's ETH, WETH and USDC with balance, worth and the
+// The Portfolio's Tokens tab (the app spec "Tokens"): each chain's ETH, WETH and USDC with balance, worth and the
 // orders on it; each row opens the token's home, and its menu adds an order or wraps / unwraps.
 
 import { useQueries } from "@tanstack/react-query";

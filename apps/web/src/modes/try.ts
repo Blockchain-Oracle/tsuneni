@@ -1,5 +1,5 @@
-// Try on Testnet: what a test wallet is given, when it's topped up, and the limits that keep the reserve alive
-// (context/product-fidelity/flows/first-run.md). Shared by the funding route and the checklist card.
+// Try on Testnet: what a test wallet is given, when it's topped up, and the limits that keep the reserve alive.
+// Shared by the funding route and the checklist card.
 import { parseEther, parseUnits } from "viem";
 
 /** Per chain, per test wallet: the first grant, and the level below which a visit tops it up to the grant again. */

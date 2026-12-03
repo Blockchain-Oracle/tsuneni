@@ -1,5 +1,5 @@
 "use client";
-// The account menu (flows/first-run.md "Keep it" 1 and "Try"): the wallet in use, named as what it is (a test wallet
+// The account menu (the first-run flow "Keep it" 1 and "Try"): the wallet in use, named as what it is (a test wallet
 // made in this browser, or your own), and both ways to switch when this browser holds a test wallet next to yours.
 // Disconnecting a test wallet keeps its key ("Use my test wallet" brings it back); only Start over makes a new one.
 

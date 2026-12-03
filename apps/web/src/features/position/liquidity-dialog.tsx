@@ -1,5 +1,5 @@
 "use client";
-// Add to a position, or take part of it out (Manage → Add liquidity · Remove part; flows/position.md).
+// Add to a position, or take part of it out (Manage → Add liquidity · Remove part; the position flow).
 // Both go straight to Uniswap's PositionManager from the wallet that owns the position: Remove is DECREASE_LIQUIDITY
 // with minimum outs, then TAKE_PAIR to the wallet; Add is a Permit2 batch and INCREASE_LIQUIDITY with maximum ins in
 // one multicall, then CLOSE_CURRENCY for each token (an increase also collects the position's fees into the same

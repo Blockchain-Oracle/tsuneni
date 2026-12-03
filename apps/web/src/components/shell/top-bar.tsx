@@ -136,7 +136,7 @@ export function TopBar() {
           <ThemeToggle />
           <HelpMenu />
           {address && <NotificationBell address={address} />}
-          {/* no chain picker: each action asks the wallet to switch when it needs to (flows/first-run.md "The mode switch") */}
+          {/* no chain picker: each action asks the wallet to switch when it needs to (the first-run flow "The mode switch") */}
           <AccountMenu />
         </div>
       </div>

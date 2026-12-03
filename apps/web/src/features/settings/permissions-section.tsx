@@ -1,5 +1,5 @@
 "use client";
-// Settings → Permissions and gas budgets (flows/money.md: "Allowances" and "Executor", each with its way out) and
+// Settings → Permissions and gas budgets (the money flow: "Allowances" and "Executor", each with its way out) and
 // Leave cleanly (J9). Every Executor this wallet has dealt with, current and earlier, on both chains: whether it may
 // act on your positions (revoke it), your gas budget there (withdraw it), and one flow that undoes all of it.
 

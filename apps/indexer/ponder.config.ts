@@ -1,5 +1,5 @@
 // Tsuneni's indexer (Testnet). Read-only: it never sends anything, so "no backend in the loop" stays true.
-// RPCs follow context/product-fidelity/integrations/wallets-chains-indexer.md: PublicNode HTTPS + WebSocket on Base
+// RPCs: PublicNode HTTPS + WebSocket on Base
 // Sepolia; Unichain Sepolia's official RPC for history (PublicNode keeps too little) + PublicNode WebSocket for new
 // blocks; Lasna has no WebSocket and has blocked bursts, so it's polled slowly.
 import { createConfig } from "ponder";
