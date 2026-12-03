@@ -83,6 +83,9 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
           <CommandItem value="portfolio home" onSelect={() => go(address ? `/account/${address}` : `/account/${testnet.demoWallet}`)}>
             <HomeIcon /> {address ? "Your portfolio" : "The demo wallet's portfolio"}
           </CommandItem>
+          <CommandItem value="pools liquidity tvl volume open position" onSelect={() => go("/pools")}>
+            <LayersIcon /> Pools
+          </CommandItem>
           <CommandItem value="status latency watcher contracts" onSelect={() => go("/status")}>
             <ActivityIcon /> Status
           </CommandItem>

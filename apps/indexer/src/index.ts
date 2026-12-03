@@ -4,7 +4,7 @@
 // Chains index independently ("multichain"), so either leg may come first; whichever completes the pair computes the
 // latency. Charges, payouts, swaps and lineage attach to their action by transaction hash.
 import { ponder } from "ponder:registry";
-import { action, budget, cashFlow, grant, mirror, move, pool, poolPrice, position, priceMove, proof, rule, ruleWait } from "ponder:schema";
+import { action, budget, cashFlow, grant, mirror, move, pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait } from "ponder:schema";
 import { amountsForDelta } from "@tsuneni/shared";
 import { type Hex, decodeAbiParameters, decodeFunctionData } from "viem";
 import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
@@ -555,6 +555,9 @@ ponder.on("PoolManager:Swap", async ({ event, context }) => {
     poolId: event.args.id,
     tick: event.args.tick,
     sqrtPriceX96: event.args.sqrtPriceX96,
+    amount0: event.args.amount0,
+    amount1: event.args.amount1,
+    fee: event.args.fee,
     tx: event.transaction.hash,
     block: event.block.number,
     time: event.block.timestamp,
@@ -574,6 +577,23 @@ ponder.on("PoolManager:ModifyLiquidity", async ({ event, context }) => {
     blockNumber: event.block.number,
   });
   const { amount0, amount1 } = amountsForDelta(tick, sqrtPriceX96, tickLower, tickUpper, liquidityDelta);
+  // the range's net liquidity (TVL and liquidity by price), and the pool row even before its first swap
+  const rangeId = `${chainId}-${poolId}-${tickLower}-${tickUpper}`;
+  const range = await context.db.find(poolRange, { id: rangeId });
+  if (range) await context.db.update(poolRange, { id: rangeId }).set({ liquidity: range.liquidity + liquidityDelta });
+  else await context.db.insert(poolRange).values({ id: rangeId, chainId, poolId, lower: tickLower, upper: tickUpper, liquidity: liquidityDelta });
+  const active = await context.client.readContract({
+    abi: StateViewAbi,
+    address: deployments.stateView[chainId]!,
+    functionName: "getLiquidity",
+    args: [poolId],
+    blockNumber: event.block.number,
+  });
+  const poolValues = { tick, sqrtPriceX96, liquidity: active, updatedAt: event.block.timestamp };
+  await context.db
+    .insert(pool)
+    .values({ id: `${chainId}-${poolId}`, chainId, poolId, ...poolValues })
+    .onConflictDoUpdate(poolValues);
   await context.db.insert(cashFlow).values({
     id: event.id,
     chainId,

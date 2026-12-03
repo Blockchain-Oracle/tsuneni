@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityIcon, SearchIcon, WalletIcon } from "lucide-react";
+import { ActivityIcon, LayersIcon, SearchIcon, WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { usePalette } from "@/features/palette/command-palette";
@@ -8,7 +8,7 @@ import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { cn } from "@/lib/utils";
 import { testnet } from "@/modes/testnet";
 
-/** Phone navigation at the thumb: Portfolio, Status, and Find (the same palette as ⌘K on a desktop). */
+/** Phone navigation at the thumb: Portfolio, Pools, Status, and Find (the same palette as ⌘K on a desktop). */
 export function BottomTabs() {
   const { address } = useConnectedWallet();
   const pathname = usePathname();
@@ -17,9 +17,12 @@ export function BottomTabs() {
   const onHome = pathname.startsWith("/account") || pathname === "/";
   return (
     <nav aria-label="Places" className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
-      <div className="grid grid-cols-3">
+      <div className="grid grid-cols-4">
         <Link href={home} aria-current={onHome ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", onHome ? "text-foreground" : "text-ink-3")}>
           <WalletIcon className="size-5" /> Portfolio
+        </Link>
+        <Link href="/pools" aria-current={pathname.startsWith("/pool") ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", pathname.startsWith("/pool") ? "text-foreground" : "text-ink-3")}>
+          <LayersIcon className="size-5" /> Pools
         </Link>
         <Link href="/status" aria-current={pathname === "/status" ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", pathname === "/status" ? "text-foreground" : "text-ink-3")}>
           <ActivityIcon className="size-5" /> Status

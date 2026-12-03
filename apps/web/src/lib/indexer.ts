@@ -174,7 +174,36 @@ export type LatencyData = {
   pairedWithBot: { measuredAt: string; method: string; botPollMs: number; reactive: BotRun; bot: BotRun } | null;
 };
 
+/** One pool's volume and fees over a window (raw token units, one side per swap: the input). */
+export type PoolWindow = { swaps: number; in0: string; in1: string; fee0: string; fee1: string };
+export type PoolWindowKey = "1d" | "1w" | "1m";
+/** A pool as the indexer sees it: price, active liquidity, what its ranges hold now, activity by window. */
+export type PoolStats = {
+  chainId: number;
+  poolId: string;
+  tick: number;
+  sqrtPriceX96: string;
+  liquidity: string;
+  updatedAt: string;
+  tvl0: string;
+  tvl1: string;
+  windows: Record<PoolWindowKey, PoolWindow>;
+  historySince: string | null;
+  rulesWatching?: number;
+};
+export type PoolsData = { now: number; pools: PoolStats[] };
+export type PoolData = {
+  now: number;
+  pool: PoolStats;
+  ranges: { lower: number; upper: number; liquidity: string }[];
+  swaps: { time: string; tx: string; tick: number; amount0: string | null; amount1: string | null }[];
+  positions: { tokenId: string; owner: string | null; lower: number | null; upper: number | null }[];
+  rules: RuleRow[];
+};
+
 export const indexer = {
+  pools: () => get<PoolsData>(`/pools`),
+  pool: (chainId: number, poolId: string) => get<PoolData>(`/pool/${chainId}/${poolId}`),
   account: (address: string) => get<AccountData>(`/account/${address}`),
   position: (chainId: number, tokenId: string) => get<PositionData>(`/position/${chainId}/${tokenId}`),
   action: (id: string) => get<ActionData>(`/action/${id}`),

@@ -82,6 +82,13 @@ export function TopBar() {
             Portfolio
           </Link>
           <Link
+            href="/pools"
+            className={cn("rounded-md px-2.5 py-1.5 text-sm font-medium", pathname.startsWith("/pool") ? "text-foreground" : "text-ink-2 hover:text-foreground")}
+            aria-current={pathname.startsWith("/pool") ? "page" : undefined}
+          >
+            Pools
+          </Link>
+          <Link
             href="/status"
             className={cn("rounded-md px-2.5 py-1.5 text-sm font-medium", pathname === "/status" ? "text-foreground" : "text-ink-2 hover:text-foreground")}
             aria-current={pathname === "/status" ? "page" : undefined}

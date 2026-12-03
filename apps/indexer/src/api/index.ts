@@ -5,6 +5,7 @@ import schema from "ponder:schema";
 import { Hono } from "hono";
 import { and, asc, client, desc, eq, gte, inArray, isNotNull, or } from "ponder";
 import { SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
+import { amountsForLiquidity } from "@tsuneni/shared";
 
 const app = new Hono();
 
@@ -313,6 +314,149 @@ app.get("/pool/:chainId/:poolId/prices", async (c) => {
     .orderBy(asc(schema.poolPrice.block))
     .limit(5000);
   return c.body(json(rows), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
+});
+
+// ---------------------------------------------------------------- pools (S07)
+
+const WINDOWS = { "1d": 86_400, "1w": 7 * 86_400, "1m": 30 * 86_400 } as const;
+type Swap = { poolId: `0x${string}`; chainId: number; amount0: bigint | null; amount1: bigint | null; fee: number | null; time: bigint };
+
+/** Volume and fees per window, counting one side per swap: the input (negative in v4's Swap event), with the
+ *  fee taken on it at the event's rate (pips). */
+function windows(swaps: Swap[], now: number) {
+  const out: Record<string, { swaps: number; in0: bigint; in1: bigint; fee0: bigint; fee1: bigint }> = {};
+  for (const [w, secs] of Object.entries(WINDOWS)) {
+    const since = BigInt(now - secs);
+    const acc = { swaps: 0, in0: 0n, in1: 0n, fee0: 0n, fee1: 0n };
+    for (const x of swaps) {
+      if (x.time < since || x.amount0 == null || x.amount1 == null) continue;
+      acc.swaps++;
+      const rate = BigInt(x.fee ?? 0);
+      if (x.amount0 < 0n) {
+        acc.in0 += -x.amount0;
+        acc.fee0 += (-x.amount0 * rate) / 1_000_000n;
+      } else if (x.amount1 < 0n) {
+        acc.in1 += -x.amount1;
+        acc.fee1 += (-x.amount1 * rate) / 1_000_000n;
+      }
+    }
+    out[w] = acc;
+  }
+  return out;
+}
+
+/** What every range holds at the pool's current price (rounded down, like a withdrawal). */
+function holdings(p: { tick: number; sqrtPriceX96: bigint }, ranges: { lower: number; upper: number; liquidity: bigint }[]) {
+  let tvl0 = 0n;
+  let tvl1 = 0n;
+  for (const r of ranges) {
+    if (r.liquidity <= 0n) continue;
+    const a = amountsForLiquidity(p.tick, p.sqrtPriceX96, r.lower, r.upper, r.liquidity);
+    tvl0 += a.amount0;
+    tvl1 += a.amount1;
+  }
+  return { tvl0, tvl1 };
+}
+
+const LIVE = [1, 3]; // active, or a next step waiting: what the Watcher is (or will be) watching
+
+/** Every pool we index, both chains: price, active liquidity, TVL from its ranges, volume and fees by window, how much
+ *  history there is, and the live rules that watch it or act in it. */
+app.get("/pools", async (c) => {
+  const now = Math.floor(Date.now() / 1000);
+  const [pools, ranges, swaps, rules] = await Promise.all([
+    db.select().from(schema.pool),
+    db.select().from(schema.poolRange),
+    db
+      .select({ poolId: schema.poolPrice.poolId, chainId: schema.poolPrice.chainId, amount0: schema.poolPrice.amount0, amount1: schema.poolPrice.amount1, fee: schema.poolPrice.fee, time: schema.poolPrice.time })
+      .from(schema.poolPrice)
+      .where(gte(schema.poolPrice.time, BigInt(now - WINDOWS["1m"])))
+      .limit(100_000),
+    db.select({ chainId: schema.rule.chainId, executor: schema.rule.executor, triggerPool: schema.rule.triggerPool, actionPool: schema.rule.actionPool, status: schema.rule.status }).from(schema.rule).where(inArray(schema.rule.status, LIVE)),
+  ]);
+  const first = await db
+    .select({ chainId: schema.poolPrice.chainId, poolId: schema.poolPrice.poolId, time: schema.poolPrice.time })
+    .from(schema.poolPrice)
+    .orderBy(asc(schema.poolPrice.block))
+    .limit(100_000);
+  const firstSeen = new Map<string, bigint>();
+  for (const f of first) {
+    const k = `${f.chainId}-${f.poolId}`;
+    if (!firstSeen.has(k)) firstSeen.set(k, f.time);
+  }
+  const current = (chainId: number, executor: string) => (deployments.executors.v4[chainId] ?? []).includes(executor.toLowerCase() as `0x${string}`);
+  const rows = pools.map((p) => {
+    const k = `${p.chainId}-${p.poolId}`;
+    const mine = ranges.filter((r) => r.chainId === p.chainId && r.poolId === p.poolId);
+    const watching = rules.filter(
+      (r) => r.chainId != null && current(r.chainId, r.executor) && (r.triggerPool?.toLowerCase() === p.poolId || r.actionPool?.toLowerCase() === p.poolId),
+    ).length;
+    return {
+      chainId: p.chainId,
+      poolId: p.poolId,
+      tick: p.tick,
+      sqrtPriceX96: p.sqrtPriceX96,
+      liquidity: p.liquidity,
+      updatedAt: p.updatedAt,
+      ...holdings(p, mine),
+      windows: windows(swaps.filter((x) => x.chainId === p.chainId && x.poolId === p.poolId), now),
+      historySince: firstSeen.get(k) ?? null,
+      rulesWatching: watching,
+    };
+  });
+  return c.body(json({ now, pools: rows }), 200, { "content-type": "application/json", "cache-control": "max-age=10" });
+});
+
+/** One pool: everything /pools has, plus its liquidity by range, recent swaps, open positions and watching rules. */
+app.get("/pool/:chainId/:poolId", async (c) => {
+  const chainId = Number(c.req.param("chainId"));
+  const poolId = c.req.param("poolId").toLowerCase() as `0x${string}`;
+  const now = Math.floor(Date.now() / 1000);
+  const [[p], ranges, swaps, positions, rules, [first]] = await Promise.all([
+    db.select().from(schema.pool).where(and(eq(schema.pool.chainId, chainId), eq(schema.pool.poolId, poolId))),
+    db.select().from(schema.poolRange).where(and(eq(schema.poolRange.chainId, chainId), eq(schema.poolRange.poolId, poolId))),
+    db
+      .select()
+      .from(schema.poolPrice)
+      .where(and(eq(schema.poolPrice.chainId, chainId), eq(schema.poolPrice.poolId, poolId), gte(schema.poolPrice.time, BigInt(now - WINDOWS["1m"]))))
+      .orderBy(desc(schema.poolPrice.block))
+      .limit(20_000),
+    db.select().from(schema.position).where(and(eq(schema.position.chainId, chainId), eq(schema.position.pool, poolId), eq(schema.position.state, "open"))),
+    db
+      .select()
+      .from(schema.rule)
+      .where(and(eq(schema.rule.chainId, chainId), inArray(schema.rule.status, LIVE), or(eq(schema.rule.triggerPool, poolId), eq(schema.rule.actionPool, poolId)))),
+    db
+      .select({ time: schema.poolPrice.time })
+      .from(schema.poolPrice)
+      .where(and(eq(schema.poolPrice.chainId, chainId), eq(schema.poolPrice.poolId, poolId)))
+      .orderBy(asc(schema.poolPrice.block))
+      .limit(1),
+  ]);
+  if (!p) return c.json({ error: "not indexed" }, 404);
+  const current = deployments.executors.v4[chainId] ?? [];
+  return c.body(
+    json({
+      now,
+      pool: {
+        chainId,
+        poolId,
+        tick: p.tick,
+        sqrtPriceX96: p.sqrtPriceX96,
+        liquidity: p.liquidity,
+        updatedAt: p.updatedAt,
+        ...holdings(p, ranges),
+        windows: windows(swaps, now),
+        historySince: first?.time ?? null,
+      },
+      ranges: ranges.filter((r) => r.liquidity > 0n).map((r) => ({ lower: r.lower, upper: r.upper, liquidity: r.liquidity })),
+      swaps: swaps.slice(0, 25).map((x) => ({ time: x.time, tx: x.tx, tick: x.tick, amount0: x.amount0, amount1: x.amount1 })),
+      positions: positions.map((x) => ({ tokenId: x.tokenId, owner: x.owner, lower: x.lower, upper: x.upper })),
+      rules: rules.filter((r) => current.includes(r.executor.toLowerCase() as `0x${string}`)),
+    }),
+    200,
+    { "content-type": "application/json", "cache-control": "max-age=5" },
+  );
 });
 
 /** JSON with bigints as strings (block numbers, ids and times are bigints in the schema). */

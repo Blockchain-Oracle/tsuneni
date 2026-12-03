@@ -94,6 +94,7 @@ export const PoolManagerAbi = parseAbi([
 /** Uniswap v4 StateView (v4-periphery lens): the pool's price at a block. */
 export const StateViewAbi = parseAbi([
   "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
+  "function getLiquidity(bytes32 poolId) view returns (uint128 liquidity)",
 ]);
 
 /**

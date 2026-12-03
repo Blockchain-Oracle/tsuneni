@@ -228,11 +228,29 @@ export const poolPrice = onchainTable(
     poolId: t.hex().notNull(),
     tick: t.integer().notNull(),
     sqrtPriceX96: t.bigint().notNull(),
+    // the swapper's deltas (v4's Swap event, PoolManager._swap): the input is negative, the output positive
+    amount0: t.bigint(),
+    amount1: t.bigint(),
+    fee: t.integer(), // the swap's fee rate in hundredths of a bip (pips), protocol fee included
     tx: t.hex().notNull(),
     block: t.bigint().notNull(),
     time: t.bigint().notNull(), // seconds
   }),
   (p) => ({ poolTimeIdx: index().on(p.chainId, p.poolId, p.block) }),
+);
+
+/** Net liquidity per range in a pool (every ModifyLiquidity, withdrawals subtracting): TVL and liquidity by price. */
+export const poolRange = onchainTable(
+  "pool_range",
+  (t) => ({
+    id: t.text().primaryKey(), // chainId-poolId-lower-upper
+    chainId: t.integer().notNull(),
+    poolId: t.hex().notNull(),
+    lower: t.integer().notNull(),
+    upper: t.integer().notNull(),
+    liquidity: t.bigint().notNull(),
+  }),
+  (p) => ({ poolIdx: index().on(p.chainId, p.poolId) }),
 );
 
 /** Generation 4: a crossed trigger holding for its wait time (Waiting), and how it ended (cleared or sent). */

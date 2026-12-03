@@ -27,6 +27,8 @@ export type OpenArgs = {
   slippageBps: number;
   expectedTick: number;
   maxDrift: number;
+  /** one-token deposits: the Executor swaps the right share first (bounded by slippage, after the drift check) */
+  swap?: boolean;
   onStep?: (step: OpenStep, hash?: Hex) => void;
 };
 
@@ -59,7 +61,8 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
     args: [a.owner, a.chain.executor],
     chainId,
   });
-  if (!approved) {
+  // a position with no rules needs no permission: it's minted to the wallet and stays there
+  if (!approved && a.rules.length > 0) {
     a.onStep?.("allow-positions");
     const nonce = BigInt(Math.floor(Math.random() * 2 ** 48)) * 256n + BigInt(Math.floor(Math.random() * 256)); // unordered
     const deadline = BigInt(now + 30 * 60);
@@ -104,7 +107,7 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
         upper: a.upper,
         amount0: a.amount0,
         amount1: a.amount1,
-        swap: false,
+        swap: a.swap ?? false,
         slippageBps: a.slippageBps,
         expectedTick: a.expectedTick,
         maxDrift: a.maxDrift,
