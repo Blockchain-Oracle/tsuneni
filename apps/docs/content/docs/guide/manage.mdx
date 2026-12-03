@@ -1,6 +1,6 @@
 ---
 title: Manage a position
-description: Collect fees, re-centre the range or close it by hand, with every number read back before you sign.
+description: Add to it, take part out, collect fees, re-centre the range or close it by hand, with every number read back before you sign.
 icon: SlidersHorizontal
 ---
 
@@ -10,11 +10,13 @@ The **Manage** menu on a position you own:
 
 | Action | What it does | The read-back |
 |---|---|---|
+| **Add liquidity** | Puts more in at the range's ratio at today's price; type one token, the other follows. Straight to Uniswap's PositionManager: a Permit2 signature and one transaction. | What it takes, at most 1% more if the price moves while you sign |
+| **Remove part** | Takes 25, 50, 75 or 100% out to your wallet, with its share of the fees; the rest stays in range with its rules. | What you get, and the least you get (1% under today's amounts) |
 | **Collect fees** | Takes the fees it has earned to your wallet; the position stays. | Each token's fees, their worth, the network fee |
 | **Re-centre the range** | A new position the same width, centred on the price, with one swap; its rules move to it. | Now and after on one scale, what it takes out, the rules it carries, slippage (0.5, 1 or 2%), the network fee |
 | **Close the position** | Everything out to your wallet, fees included; its rules stop. | Both tokens or all in one, the minimum out, the rules it stops, slippage, the network fee |
 
-The done state lists what reached your wallet, token by token, with the transaction. If a one-token payout's swap can't fill within its slippage, the rest comes as it was and the done state says so. After the last close on a chain, it offers to take your gas budget back or revoke the permission in Settings.
+Rules keep running through Add and Remove: they act on whatever the position holds. The done state lists what went in or reached your wallet, token by token, from the transaction's receipt. If a one-token payout's swap can't fill within its slippage, the rest comes as it was and the done state says so. After the last close on a chain, it offers to take your gas budget back or revoke the permission in Settings.
 
 A position without rules asks for a one-position approval; rules need approve-for-all, because a re-range mints a new token the one-position approval wouldn't cover.
 

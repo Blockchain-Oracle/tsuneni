@@ -1,5 +1,6 @@
 "use client";
 import { LReact } from "@/components/marks/lreact";
+import Link from "next/link";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNow } from "@/hooks/use-now";
@@ -56,6 +57,12 @@ export function StatusBar() {
           );
         })}
         <span className="ml-auto">{dataUpdatedAt && now ? `Read ${Math.max(0, Math.round((now - dataUpdatedAt) / 1000))} s ago` : ""}</span>
+        <Link href="/terms" className="hover:text-foreground">
+          Terms
+        </Link>
+        <Link href="/privacy" className="hover:text-foreground">
+          Privacy
+        </Link>
       </div>
     </footer>
   );
