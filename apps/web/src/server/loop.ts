@@ -154,7 +154,7 @@ async function readState(): Promise<LoopState> {
   const [lastRaw] = await sql`select * from try_ledger.loops where status <> 'failed' or created_at > now() - interval '10 minutes' order by id desc limit 1`;
   const [{ n }] = await sql`select count(*)::int as n from try_ledger.loops where day = (now() at time zone 'utc')::date and status <> 'failed'`;
   let last = lastRaw ? toRow(lastRaw as Raw) : null;
-  if (last && (last.status === "sent" || last.status === "slow")) last = await settle(last.id);
+  if (last && (last.status === "sent" || last.status === "slow" || (last.status === "done" && !last.reactiveTx))) last = await settle(last.id);
   const [rule, fuel] = await Promise.all([ruleNow().catch(() => null), lasna.getBalance({ address: testnet.reactive.watcher }).catch(() => null)]);
   const cap = Math.min(LOOP_LIMITS.perDay, n + (rule?.left ?? 0));
   const common = { usedToday: n, cap, last };
@@ -230,6 +230,13 @@ export async function settle(id: number): Promise<LoopRow | null> {
   const [raw] = await sql`select * from try_ledger.loops where id = ${id}`;
   if (!raw) return null;
   const row = raw as Raw;
+  // a press settled while Lasna's logs couldn't be read has its callback but not its reaction: look again for a while
+  if (row.status === "done" && !row.reactive_tx && row.request_id != null && Date.now() - new Date(row.created_at as string).getTime() < 2 * 3_600_000) {
+    const tx = await requestTx(BigInt(row.request_id as string));
+    if (!tx) return toRow(row);
+    const [r] = await sql`update try_ledger.loops set reactive_tx = ${tx}, updated_at = now() where id = ${id} returning *`;
+    return toRow(r as Raw);
+  }
   if ((row.status !== "sent" && row.status !== "slow") || row.block == null) return toRow(row);
   const from = BigInt(row.block as string);
   // presses are one at a time, and each moves the price past the rule's trigger once: the first Ack after the move is
@@ -264,12 +271,22 @@ export async function settle(id: number): Promise<LoopRow | null> {
     return toRow(row);
   }
   const callbackMs = await blockMs(ack.blockNumber);
-  const head = await lasna.getBlockNumber();
-  const req = await lasna
-    .getLogs({ address: testnet.reactive.watcher, event: REQUESTED, args: { chainId: BigInt(base.id), ruleId: LIVE_LOOP.ruleId, requestId: ack.args.requestId }, fromBlock: head - 3_000n, toBlock: head })
-    .catch(() => []);
+  // the request this callback answers; a Lasna read that fails keeps the reaction already found (never null over it)
+  const reactive = (await requestTx(ack.args.requestId!)) ?? ((row.reactive_tx as Hex | null) || null);
   const [r] = await sql`update try_ledger.loops set status = 'done', callback_tx = ${ack.transactionHash}, callback_ms = ${callbackMs},
     latency_ms = ${callbackMs - Number(row.origin_ms)}, request_id = ${ack.args.requestId!.toString()}, outcome = ${ack.args.status ?? null},
-    reactive_tx = ${req[0]?.transactionHash ?? null}, updated_at = now() where id = ${id} returning *`;
+    reactive_tx = ${reactive}, updated_at = now() where id = ${id} returning *`;
   return toRow(r as Raw);
+}
+
+/** The Watcher's request on Lasna for the loop rule's callback `requestId` (its Reactive transaction); null when Lasna
+ *  can't be read right now. */
+async function requestTx(requestId: bigint): Promise<Hex | null> {
+  if (!LIVE_LOOP) return null;
+  const head = await lasna.getBlockNumber().catch(() => null);
+  if (head == null) return null;
+  const logs = await lasna
+    .getLogs({ address: testnet.reactive.watcher, event: REQUESTED, args: { chainId: BigInt(base.id), ruleId: LIVE_LOOP.ruleId, requestId }, fromBlock: head - 3_000n, toBlock: head })
+    .catch(() => []);
+  return logs[0]?.transactionHash ?? null;
 }
