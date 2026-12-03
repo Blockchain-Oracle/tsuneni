@@ -380,7 +380,9 @@ export function AccountScreen({ address }: { address: string }) {
       )}
       {keeping && <KeepItDialog to={address as Address} onClose={() => setKeeping(false)} />}
       {collecting && <CollectAllDialog positions={open.map((v) => v.live)} onClose={() => setCollecting(false)} />}
-      {protecting && <ProtectAllDialog owner={address as Address} positions={open.map((v) => v.live)} rules={idx.data?.rules ?? []} onClose={() => setProtecting(false)} />}
+      {protecting && (
+        <ProtectAllDialog owner={address as Address} positions={open.map((v) => v.live)} rules={idx.data?.rules ?? []} rulesKnown={!!idx.data} onClose={() => setProtecting(false)} />
+      )}
       {/* what needs the person, on top */}
       {(stoppedNeedingYou.length > 0 || owing.length > 0 || unguarded.length > 0) && (
         <div className="flex flex-col gap-2">

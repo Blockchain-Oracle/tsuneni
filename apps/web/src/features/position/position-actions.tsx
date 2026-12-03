@@ -145,6 +145,8 @@ export function ManageDialog({
     const [b, q] = frame.inverted ? [x1, x0] : [x0, x1];
     return q + b * px;
   };
+  // the network fee in the quote token (an ETH pair only), so it can be set against what the fees are worth
+  const feeQuoteOf = (wei: bigint | undefined) => (wei != null && /^W?ETH$/.test(frame.base.symbol) ? toNumber(wei, 18) * priceAt(frame, live.tick) : null);
   // Collect and Compound touch only the fees, straight through the PositionManager (no Executor, no permission)
   const feesOnly = kind === "collect" || kind === "compound";
   const worth = feesOnly ? inQuote(live.fees0, live.fees1) : inQuote(live.amount0 + live.fees0, live.amount1 + live.fees1);
@@ -183,6 +185,8 @@ export function ManageDialog({
     phase.at !== "idle" && phase.at !== "error" ? null : feesOnly ? (address && !noFees ? collect(address, FAR_DEADLINE) : null) : needsAllow || (kind === "recenter" && next.already) ? null : executorCall,
     address,
   );
+
+  const feeQuote = feeQuoteOf(fee.data ?? undefined);
 
   const run = async () => {
     if (!address) return;
@@ -268,7 +272,11 @@ export function ManageDialog({
             {(phase.back[0] > 0n || phase.back[1] > 0n) && (
               <ul className="flex flex-col gap-1">
                 {kind === "recenter" && <li className="text-xs text-ink-2">Back in your wallet: what the swap couldn&apos;t fit in the new range</li>}
-                {kind === "compound" && <li className="text-xs text-ink-2">Back in your wallet: what didn&apos;t fit the range at today&apos;s price</li>}
+                {kind === "compound" && (
+                  <li className="text-xs text-ink-2 num">
+                    Added ≈ {units(live.fees0 > phase.back[0] ? live.fees0 - phase.back[0] : 0n, dec[0]!, 4)} {sym[0]} + {units(live.fees1 > phase.back[1] ? live.fees1 - phase.back[1] : 0n, dec[1]!, 4)} {sym[1]}. Back in your wallet: what didn&apos;t fit the range at today&apos;s price
+                  </li>
+                )}
                 {kind === "close" && payout !== "both" && phase.back[0] > 0n && phase.back[1] > 0n && (
                   <li className="text-xs text-ink-2">The swap to one token filled only partly within {slip / 100}%, so the rest came as it was</li>
                 )}
@@ -423,10 +431,14 @@ export function ManageDialog({
                   <dt className="text-ink-3">Network fee</dt>
                   <dd className="num">
                     {needsAllow ? "shown after the approval" : fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH` : fee.isError ? "can't estimate right now" : "…"}
+                    {feeQuote != null && <span className="text-ink-3"> · ≈ {feeQuote < 0.01 ? amount(feeQuote, 2) : quoteValue(feeQuote)} {frame.quote.symbol}</span>}
                   </dd>
                 </>
               )}
             </dl>
+            {feesOnly && !noFees && feeQuote != null && feeQuote > worth && (
+              <p className="text-sm text-wait">The network fee is more than these fees are worth: waiting for more fees costs less.</p>
+            )}
             {needsAllow && (
               <p className="text-sm text-ink-2">
                 {allowOne
@@ -437,7 +449,7 @@ export function ManageDialog({
             {noFees && (
               <p className="text-sm text-ink-2">
                 {kind === "compound" && (live.fees0 > 0n || live.fees1 > 0n)
-                  ? "These fees are too small to add any liquidity at today's price. Collect them instead, or wait for more."
+                  ? "These fees are too small to add any liquidity at today's price. Wait for more, or take them with Manage → Collect fees."
                   : `No fees to ${kind === "compound" ? "compound" : "collect"} right now.`}
               </p>
             )}

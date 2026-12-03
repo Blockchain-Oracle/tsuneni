@@ -32,7 +32,7 @@ import { isTestWallet } from "@/features/try/way-in";
 import { type Approval, sendApprovals } from "@/lib/batch";
 import { type LivePosition, poolLoad, positionManagerAbi, readSlot0 } from "@/lib/chain";
 import { amount as fmt, price as fmtPrice, shortHash } from "@/lib/format";
-import type { RuleRow } from "@/lib/indexer";
+import { type RuleRow, indexer } from "@/lib/indexer";
 import { type PriceFrame, directionOf, frameFor, priceAt, tickCondition } from "@/lib/price";
 import { ACTION, TRIGGER, stateOf } from "@/lib/rules";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
@@ -74,7 +74,20 @@ async function listed(chainId: number, ruleId: bigint): Promise<boolean> {
   return m.listed;
 }
 
-export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: Address; positions: LivePosition[]; rules: RuleRow[]; onClose: () => void }) {
+export function ProtectAllDialog({
+  owner,
+  positions,
+  rules,
+  rulesKnown,
+  onClose,
+}: {
+  owner: Address;
+  positions: LivePosition[];
+  rules: RuleRow[];
+  /** the index answered, so the stop-losses already there are known (else no save: it could add a duplicate) */
+  rulesKnown: boolean;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const { connector } = useAccount();
   const testWallet = isTestWallet(connector);
@@ -143,6 +156,13 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
     return { chain: c, mine, current, topUp, eth, allow, noGas: !!mine.length && eth != null && eth < topUp + GAS_RESERVE };
   });
   const budgetsKnown = plan.every((p) => !p.mine.length || !!p.current);
+  const charges = useQuery({ queryKey: ["account", owner.toLowerCase()], queryFn: () => indexer.account(owner), staleTime: 30_000 });
+  const perAction = (chainId: number) => {
+    const xs = (charges.data?.actions ?? []).filter((a) => a.chainId === chainId && a.charged && a.charged !== "0").map((a) => BigInt(a.charged!));
+    if (!xs.length) return null;
+    xs.sort((a, b) => (a < b ? -1 : 1));
+    return xs[Math.floor(xs.length / 2)]!;
+  };
 
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -163,7 +183,7 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
   // a fresh price and the pool's room, both read: saving on a failed read could save an exit that fires at once, or one
   // the Watcher can't list
   const ready =
-    !!trigger && nowPrice != null && !!snapped && !levelError && chosen.length > 0 && chosen.length <= PER_SWAP && !!load.data && !full && budgetsKnown && !plan.some((p) => p.noGas);
+    rulesKnown && !!trigger && nowPrice != null && !!snapped && !levelError && chosen.length > 0 && chosen.length <= PER_SWAP && !!load.data && !full && budgetsKnown && !plan.some((p) => p.noGas);
 
   const run = async () => {
     if (!ready || !watched || !wFrame || snapped == null) return;
@@ -235,12 +255,13 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
   const leftOut = eligible.length - chosen.length;
   // the read-back, in one sentence: which positions, where, at what, paid how
   const ids = (c: ChainConfig) => chosen.filter((r) => r.l.chain.id === c.id).map((r) => `#${r.l.tokenId}`).join(", ");
+  const short = (c: ChainConfig) => c.name.replace(" Sepolia", "");
   const sentence =
     watched && snapped
       ? `Closes ${plan
           .filter((p) => p.mine.length)
-          .map((p) => `${ids(p.chain)} on ${p.chain.name}`)
-          .join(" and ")} if ${base} on ${watched.chain.name}'s ${watched.pool.label} pool falls to ${fmtPrice(snapped)} ${wFrame?.quote.symbol} · pays ${pays}`
+          .map((p) => `${ids(p.chain)} (${short(p.chain)})`)
+          .join(" and ")} if ${base} falls to ${fmtPrice(snapped)} ${wFrame?.quote.symbol} on ${short(watched.chain)}'s ${watched.pool.label} pool · pays ${pays}`
       : null;
   const stepFor = (c: ChainConfig) => steps?.find((x) => x.chain.id === c.id);
   const fundsFix = (c: ChainConfig) =>
@@ -260,7 +281,8 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
 
   return (
     <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]">
+      {/* no field takes focus on open: a phone would raise its keyboard over the read-back */}
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldIcon className="size-4 text-signal" aria-hidden /> {finished ? `${savedCount} position${savedCount === 1 ? "" : "s"} protected` : "Protect all"}
@@ -337,7 +359,7 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={!!levelError}>
                 <FieldLabel htmlFor="protect-level">Close all if {base} falls to</FieldLabel>
-                <Input id="protect-level" inputMode="decimal" autoFocus value={fallsTo} onChange={(e) => setFallsTo(e.target.value)} disabled={running} className="num" />
+                <Input id="protect-level" inputMode="decimal" value={fallsTo} onChange={(e) => setFallsTo(e.target.value)} disabled={running} className="num" />
                 {levelError ? (
                   <FieldError>{levelError}</FieldError>
                 ) : snapped && nowPrice ? (
@@ -415,7 +437,12 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
               </ul>
             </fieldset>
 
-            {rows.length > 0 && eligible.length === 0 && <p className="text-sm text-ink-2">Every position here already has a stop-loss watching.</p>}
+            {!rulesKnown && (
+              <Alert>
+                <AlertDescription>Can&apos;t check which positions already have a stop-loss (the index isn&apos;t answering). Saving waits, so nothing gets a second one; try again in a moment.</AlertDescription>
+              </Alert>
+            )}
+            {rulesKnown && rows.length > 0 && eligible.length === 0 && <p className="text-sm text-ink-2">Every position here already has a stop-loss watching.</p>}
 
             {chosen.length > 0 && (
               <div className="flex flex-col gap-3 rounded-lg border p-4">
@@ -446,6 +473,9 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
                               <>
                                 Save {p.mine.length} stop-loss{p.mine.length === 1 ? "" : "es"} on {p.chain.name}
                                 {p.topUp > 0n && <span className="text-ink-2"> · adds {fmt(Number(formatEther(p.topUp)), 4)} ETH to its gas budget</span>}
+                                {perAction(p.chain.id) != null && (
+                                  <span className="text-ink-2"> · each ≈ {fmt(Number(formatEther(perAction(p.chain.id)!)), 2)} ETH when it fires</span>
+                                )}
                               </>
                             )}
                             {state === "active" && <span className="text-ink-2"> · {testWallet ? "signing…" : "confirm in your wallet"}</span>}
@@ -514,7 +544,7 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
                 disabled={!ready || running}
               >
                 {running ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <ShieldIcon data-icon="inline-start" />}
-                {error ? "Try again" : leftOut > 0 ? `Protect ${chosen.length} of ${eligible.length}` : `Protect ${chosen.length}`}
+                {error ? "Try again" : leftOut > 0 ? `Protect ${chosen.length} of ${eligible.length}` : `Protect ${chosen.length} position${chosen.length === 1 ? "" : "s"}`}
               </Button>
             </>
           )}
