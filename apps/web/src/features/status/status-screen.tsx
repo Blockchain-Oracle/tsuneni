@@ -249,7 +249,7 @@ export function StatusScreen() {
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Status</h1>
-        <p className="mt-1 text-sm text-ink-2">Everything that runs your rules on Testnet, read live from the chains.</p>
+        <p className="mt-1 text-sm text-ink-2">Everything that runs your rules on Testnet, as our indexer reads it from the chains.</p>
       </div>
       <Watcher />
       <Latency />

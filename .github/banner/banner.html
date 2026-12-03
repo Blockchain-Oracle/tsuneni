@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* The README banner (2560x1280) and demo cover (2560x1440), light and dark: ?theme=dark|light&kind=banner|cover */
+  :root { --bg:#F5F3EE; --card:#FFFFFF; --ink:#16140F; --ink2:#5B574D; --ink3:#6C675B; --line:#E3DED3; --signal:#2D4BD6; --up:#1A7447; }
+  .dark { --bg:#11100E; --card:#181715; --ink:#F2EFE8; --ink2:#ABA698; --ink3:#8F8A7E; --line:#2A2824; --signal:#8197FF; --up:#45C27F; }
+  * { margin:0; box-sizing:border-box; }
+  body { width:2560px; height:1280px; background:var(--bg); color:var(--ink); font-family:"Instrument Sans",sans-serif; overflow:hidden; position:relative; }
+  body.cover { height:1440px; }
+  .left { position:absolute; left:170px; top:150px; width:1420px; }
+  .brand { display:flex; align-items:center; gap:32px; }
+  .brand img { width:116px; height:116px; }
+  .brand .name { font-size:84px; font-weight:600; letter-spacing:-1.5px; }
+  .brand .jp { font-size:52px; color:var(--ink3); margin-left:6px; }
+  .motto { margin-top:110px; font-size:158px; line-height:1.0; font-weight:600; letter-spacing:-4px; font-stretch:92%; }
+  .head { margin-top:70px; font-size:60px; line-height:1.22; color:var(--ink2); max-width:1360px; }
+  .chips { position:absolute; left:170px; bottom:140px; display:flex; gap:22px; }
+  .chip { display:flex; align-items:center; gap:16px; border:2px solid var(--line); border-radius:999px; padding:16px 30px 16px 20px; font-size:36px; color:var(--ink2); background:var(--card); }
+  .chip img { width:44px; height:44px; border-radius:10px; }
+  .sheet { position:absolute; right:150px; top:90px; height:1100px; border-radius:34px; border:2px solid var(--line); box-shadow:0 40px 120px rgba(0,0,0,.18); overflow:hidden; background:var(--card); }
+  .sheet img { height:100%; display:block; }
+  .cover .sheet { top:120px; height:1200px; }
+  .play { display:none; position:absolute; left:170px; bottom:300px; align-items:center; gap:34px; font-size:54px; font-weight:600; }
+  .cover .play { display:flex; }
+  .play .btn { width:150px; height:150px; border-radius:999px; background:var(--signal); display:grid; place-items:center; }
+  .play .btn::after { content:""; border-left:52px solid #fff; border-top:32px solid transparent; border-bottom:32px solid transparent; margin-left:14px; }
+  .play small { display:block; font-size:36px; font-weight:400; color:var(--ink3); margin-top:6px; }
+  .cover .chips { bottom:150px; }
+  .cover .motto { margin-top:90px; font-size:140px; }
+  .cover .head { display:none; }
+</style>
+</head>
+<body>
+  <div class="left">
+    <div class="brand"><img src="seal.svg" alt=""><span class="name">Tsuneni</span><span class="jp">常に</span></div>
+    <div class="motto">Always on.<br>Nothing to run.</div>
+    <div class="head">Your own rules for your Uniswap positions, run on-chain in about a second.</div>
+  </div>
+  <div class="play"><div class="btn"></div><div>Watch a rule fire, swap to callback<small>Try it on Testnet with nothing installed</small></div></div>
+  <div class="chips">
+    <span class="chip"><img src="uniswap.svg" alt="">Uniswap v4</span>
+    <span class="chip"><img src="reactive-mark.svg" alt="">Reactive</span>
+    <span class="chip"><img src="base.svg" alt="">Base</span>
+    <span class="chip"><img src="unichain.svg" alt="">Unichain</span>
+  </div>
+  <div class="sheet"><img id="shot" alt=""></div>
+  <script>
+    const q = new URLSearchParams(location.search);
+    const theme = q.get("theme") || "dark";
+    document.body.classList.add(theme, q.get("kind") || "banner");
+    document.documentElement.classList.add(theme);
+    document.getElementById("shot").src = `sheet-${theme}.png`;
+  </script>
+</body>
+</html>

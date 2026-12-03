@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  participant P as Uniswap v4 pool (Base Sepolia)
+  participant W as Watcher (Reactive Lasna)
+  participant R as Reactive callback proxy
+  participant E as Executor (Base Sepolia)
+  participant U as Your wallet
+
+  P->>W: Swap: tick crosses your rule's edge
+  Note over W: react(): nearest trigger per pool in one slot,<br/>rule mirrored and in date, nothing in flight
+  W->>R: Callback(Executor, ruleId, version, tick seen)
+  R->>E: execute(...)
+  Note over E: re-checks on-chain, never reverts on a check:<br/>owner, permission, version, drift, trigger, cap, budget
+  E->>U: burn, swap, mint the new range to you, carry the rules
+  E-->>W: Ack(requestId, done | skipped | failed, reason)
+  R->>E: pay(): charged to your gas budget
+  Note over P,U: live on Testnet: origin swap → callback in 800 ms (Base), ≈ 2 s (Unichain)

@@ -32,6 +32,7 @@ function order(below: number) {
     orderPool: { currency0: key[0], currency1: key[1], fee: key[2], tickSpacing: key[3], hooks: key[4] },
     tokenIn: key[0], amount: SELL, limit: SELL, minFees: 0n, nextIndex: 0,
     destChainId: 0n, moveId: `0x${"0".repeat(64)}` as Hex, maxFeeBps: 0, targetBps: 0, driftBps: 0,
+    wait: 0, maxGasPrice: 0n, // generation 4: no wait time, no gas ceiling (the bot has neither)
   };
 }
 const noPermits = {

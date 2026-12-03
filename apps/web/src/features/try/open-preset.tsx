@@ -87,7 +87,7 @@ export function planPreset(chain: ChainConfig, pool: Pool, tick: number, bal: Ba
   const upper = Math.ceil((tick + w) / sp) * sp;
   const p = priceAt(frame, tick);
   const [low, high] = rangeAt(frame, lower, upper);
-  // WETH up to the preset, USDC to match it at today's price; the Executor swaps to the range's ratio and returns the rest
+  // WETH up to the preset, USDC to match it at today's price; no swap: what doesn't fit the range stays in the wallet
   const weth = bal.weth < PRESET.weth ? bal.weth : PRESET.weth;
   const usdcWanted = parseUnits((Number(formatEther(weth || PRESET.weth)) * p).toFixed(6), 6);
   const usdc = bal.usdc < usdcWanted ? bal.usdc : usdcWanted;

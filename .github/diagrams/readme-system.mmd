@@ -1,0 +1,15 @@
+flowchart TB
+  you["You<br/>your own wallet, or a Try test wallet"]
+  exec["Executor on Base Sepolia and on Unichain Sepolia<br/>your rules + your gas budget"]
+  pool["Uniswap v4 pools<br/>Base Sepolia, Unichain Sepolia"]
+  watcher["Watcher on Reactive Lasna<br/>mirrors every rule, decides in react()"]
+  pos["Your position NFT<br/>in your wallet"]
+  across["Across<br/>to the other chain"]
+  idx["Indexer + web app<br/>read-only, never in the loop"]
+
+  you -- "save rules, top up the budget" --> exec
+  pool -- "every Swap" --> watcher
+  exec <-- "rules and acks up · callback down, about 1 s" --> watcher
+  exec -- "re-range, exit, collect, order" --> pos
+  exec -- "Move" --> across
+  exec -. "events" .-> idx

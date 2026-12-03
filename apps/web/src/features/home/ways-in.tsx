@@ -55,7 +55,7 @@ export function WaysIn() {
           </span>
         </p>
         <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-5xl">Your rules for your Uniswap positions, always on.</h1>
-        <p className="mt-4 max-w-[46ch] text-lg text-ink-2">Each rule runs on-chain in about a second. No bot, no backend, and the position stays in your wallet.</p>
+        <p className="mt-4 max-w-[46ch] text-lg text-ink-2">Each rule runs on-chain in about a second, with no bot or backend in the loop, and the position stays in your wallet.</p>
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <Button size="lg" onClick={() => wayIn.open()}>
             <FlaskConicalIcon data-icon="inline-start" /> Try it now

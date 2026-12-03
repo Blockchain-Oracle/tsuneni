@@ -117,7 +117,9 @@ export function AddRuleDialog({
       const edge = v.price! - lo < hi - v.price! ? { at: lo, word: "low" } : { at: hi, word: "high" };
       now = v.inRange
         ? `Nothing now · ${fmtPrice(v.price!)} is in range, ${pct((Math.abs(v.price! - edge.at) / v.price!) * 100)} from the ${edge.word}.`
-        : "Acts on the next swap: the price is already outside the range.";
+        : draft.waitS > 0
+          ? `Acts after its ${draft.waitS} s wait: the price is already outside the range.`
+          : "Acts at once: the price is already outside the range.";
     } else if (draft.kind === "exit") {
       // the levels the pool can actually trigger on (snapped to its tick spacing), as the read-back says them
       const at = (dir: "falls" | "rises", p: string) => priceAt(frame, tickCondition(frame, dir, parsePrice(p), live.poolKey.tickSpacing).tick);
