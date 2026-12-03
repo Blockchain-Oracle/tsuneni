@@ -40,6 +40,8 @@ export type Draft = {
   then: boolean;
   thenWhen: "falls" | "rises";
   thenAt: string;
+  /** how long it lasts, in days (0 = until you delete it); a test wallet's rules renew weekly instead */
+  endsDays: number;
 };
 
 /** A price trigger on another pool: its chain, id, and the frame and tick spacing its levels are read in. */
@@ -69,6 +71,7 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     then: false,
     thenWhen: "falls",
     thenAt: "",
+    endsDays: 0,
   };
 }
 

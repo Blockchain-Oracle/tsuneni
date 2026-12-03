@@ -310,7 +310,7 @@ export function AddRuleDialog({
       }
       // a test wallet's rules expire in 7 days (renewed on each visit), like every other way of saving one; an exit
       // with a next step ends with that step's token allowance (90 days), so it never starts an order that can't fill
-      const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : thenOn ? nowS() + THEN_PERMIT_S : 0;
+      const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : thenOn ? nowS() + THEN_PERMIT_S : draft.endsDays ? nowS() + draft.endsDays * 86_400 : 0;
       const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl), nextIndex: thenOn ? 2 : 0 }];
       let permits = emptyPermits;
       if (thenOn && tt) {
@@ -675,6 +675,19 @@ export function AddRuleDialog({
                     {err("waitS") ? <FieldError>{err("waitS")}</FieldError> : <FieldDescription>The price must stay past the trigger this long; if it comes back, nothing happens.</FieldDescription>}
                   </Field>
                 )}
+                {/* when it stops: a test wallet's rules renew weekly, a next step ends with its allowance, an edit keeps its own */}
+                {!editing && !thenOn && !isTestWallet(connector) && (
+                  <Field>
+                    <FieldLabel>Ends</FieldLabel>
+                    <ToggleGroup type="single" variant="outline" size="sm" value={String(draft.endsDays)} onValueChange={(x) => x && set("endsDays", Number(x))} className="w-full">
+                      {[0, 7, 30, 90].map((d) => (
+                        <ToggleGroupItem key={d} value={String(d)} className="flex-1 text-xs">
+                          {d ? `${d} days` : "Never"}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </Field>
+                )}
                 <Field data-invalid={!!err("maxGasGwei") || undefined}>
                   <FieldLabel htmlFor="gas">Gas ceiling (gwei)</FieldLabel>
                   <Input id="gas" inputMode="decimal" placeholder="No ceiling" value={draft.maxGasGwei} onChange={(e) => set("maxGasGwei", e.target.value)} className="num" aria-invalid={!!err("maxGasGwei") || undefined} />
@@ -731,6 +744,12 @@ export function AddRuleDialog({
               <dd className="num">
                 {isOwner ? "your" : "the owner\u2019s"} gas budget on {chain.name}: {current ? `${fmt(Number(formatEther(current.balance)), 4)} ETH` : "…"}
                 {perAction ? ` · ≈\u00a0${fmt(Number(formatEther(perAction)), 3)}\u00a0ETH per\u00a0action` : ""}
+                {/* a rule that acts again and again: the most it can cost in a day, at its daily cap */}
+                {perAction && (draft.kind === "keep" || draft.kind === "fees") && (
+                  <span className="block text-xs text-ink-2">
+                    At most ≈&nbsp;{fmt(Number(formatEther(perAction * BigInt(draft.maxPerDay))), 3)}&nbsp;ETH a day ({draft.maxPerDay} actions)
+                  </span>
+                )}
                 <span className="block text-xs text-ink-3">Skips are charged too: the callback is paid either way.</span>
               </dd>
             </dl>

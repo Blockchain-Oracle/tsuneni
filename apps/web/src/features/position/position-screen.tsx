@@ -414,7 +414,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
               mine={mine && !!live?.owner}
               tick={live?.tick}
               dueAt={idx.data?.waits?.find((w) => w.id === r.id)?.dueAt ?? null}
-              onPick={(call) => (call === "edit" ? setEditingRule(r) : setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] }))}
+              onPick={(call) => (call === "edit" ? setEditingRule(r) : call === "duplicate" ? setSettingUp(r) : setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] }))}
             />
           ))}
         </ul>

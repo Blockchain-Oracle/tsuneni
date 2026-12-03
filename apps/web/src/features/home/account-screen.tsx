@@ -16,6 +16,7 @@ import { OrderDialog } from "@/features/orders/order-dialog";
 import { type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
 import { useRenewTestRules } from "@/features/try/use-renew-test-rules";
 import { KeepItDialog } from "@/features/try/keep-it";
+import { CollectAllDialog } from "@/features/position/collect-all";
 import { useMounted } from "@/hooks/use-mounted";
 import { readTestWallet, testWalletAddress } from "@/lib/test-wallet";
 import { isTestWallet } from "@/features/try/way-in";
@@ -113,6 +114,7 @@ export function AccountScreen({ address }: { address: string }) {
   const storedTest = mountedHere ? readTestWallet() : null;
   const strayTest = storedTest && !storedTest.keptAt ? testWalletAddress() : null;
   const [keeping, setKeeping] = useState(false);
+  const [collecting, setCollecting] = useState(false);
   const [ordering, setOrdering] = useState(false);
   // a token order's Pause / Resume / Delete, kept with the page so its done state outlives the row
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
@@ -359,6 +361,7 @@ export function AccountScreen({ address }: { address: string }) {
         </div>
       )}
       {keeping && <KeepItDialog to={address as Address} onClose={() => setKeeping(false)} />}
+      {collecting && <CollectAllDialog positions={open.map((v) => v.live)} onClose={() => setCollecting(false)} />}
       {/* what needs the person, on top */}
       {(stoppedNeedingYou.length > 0 || owing.length > 0 || unguarded.length > 0) && (
         <div className="flex flex-col gap-2">
@@ -627,6 +630,7 @@ export function AccountScreen({ address }: { address: string }) {
               moves={idx.data?.moves ?? []}
               loading={positionsLoading}
               actionsKnown={!!idx.data}
+              onCollectAll={() => setCollecting(true)}
             />
           </div>
         </aside>

@@ -27,6 +27,8 @@ type Props = {
   loading: boolean;
   /** false with the index down: the actions left are unknown, not "none yet" */
   actionsKnown: boolean;
+  /** Collect all: shown when you own the wallet and there are fees */
+  onCollectAll?: () => void;
 };
 
 function Line({ label, value, sub }: { label: React.ReactNode; value: React.ReactNode; sub?: React.ReactNode }) {
@@ -139,7 +141,19 @@ export function MoneyPanel(p: Props) {
           sub={p.unpriced ? `${p.positionsCount} priced · ${p.unpriced} unpriced` : `${p.positionsCount}`}
           value={p.loading ? <Skeleton className="h-4 w-16" /> : p.positionsValue != null ? quoteValue(p.positionsValue) : "—"}
         />
-        <Line label="Uncollected fees" value={p.loading ? <Skeleton className="h-4 w-12" /> : p.fees != null ? quoteValue(p.fees) : "—"} />
+        <Line
+          label={
+            <span className="inline-flex items-center gap-2">
+              Uncollected fees
+              {p.mine && p.onCollectAll && (p.fees ?? 0) > 0 && (
+                <Button variant="outline" size="xs" onClick={p.onCollectAll}>
+                  Collect all
+                </Button>
+              )}
+            </span>
+          }
+          value={p.loading ? <Skeleton className="h-4 w-12" /> : p.fees != null ? quoteValue(p.fees) : "—"}
+        />
         <div className="flex flex-col gap-1.5 py-2.5">
           <span className="text-sm text-ink-2">Wallet</span>
           {p.wallets.some((w) => w === undefined) ? (

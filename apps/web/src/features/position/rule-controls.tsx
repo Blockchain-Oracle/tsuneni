@@ -5,7 +5,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { ArrowRightIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PencilIcon, PlayIcon, RadioTowerIcon, RefreshCwIcon, RotateCcwIcon, Trash2Icon, ZapIcon } from "lucide-react";
+import { ArrowRightIcon, CopyIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PencilIcon, PlayIcon, RadioTowerIcon, RefreshCwIcon, RotateCcwIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -28,7 +28,7 @@ import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { chainById, explorerTx } from "@/modes/testnet";
 import { TRY_RULE_TTL_S } from "@/modes/try";
 
-export type RuleCall = "pause" | "resume" | "act" | "retry" | "delete" | "renew" | "resend" | "edit";
+export type RuleCall = "pause" | "resume" | "act" | "retry" | "delete" | "renew" | "resend" | "edit" | "duplicate";
 type Call = RuleCall;
 
 type Phase =
@@ -103,6 +103,11 @@ export function RuleControls({ r, name, onPick, canAct = true, canEdit = false }
             {canEdit && ["watching", "mirroring", "paused", "failing", "unlisted"].includes(st) && [ACTION.RERANGE, ACTION.EXIT, ACTION.COLLECT, ACTION.COMPOUND].includes(r.action as 1) && (
               <DropdownMenuItem onSelect={() => setOpen("edit")}>
                 <PencilIcon /> Edit
+              </DropdownMenuItem>
+            )}
+            {canEdit && [ACTION.RERANGE, ACTION.EXIT, ACTION.COLLECT, ACTION.COMPOUND].includes(r.action as 1) && (
+              <DropdownMenuItem onSelect={() => setOpen("duplicate")}>
+                <CopyIcon /> Duplicate
               </DropdownMenuItem>
             )}
           </DropdownMenuGroup>
@@ -291,8 +296,8 @@ export function RuleTxDialog({
     }
   };
 
-  const titles: Record<Call, string> = { pause: `Pause ${name}?`, resume: `Resume ${name}?`, act: `${name}: act now?`, retry: `${name}: retry now?`, delete: `Delete ${name}?`, renew: `Renew ${name}?`, resend: `Resend ${name} to the Watcher?`, edit: `Edit ${name}` };
-  const doneTitles: Record<Call, string> = { pause: `${name} paused`, resume: `${name} resumed`, act: `${name} acted`, retry: `${name} acted`, delete: `${name} deleted`, renew: `${name} renewed`, resend: `${name} sent again`, edit: `${name} saved` };
+  const titles: Record<Call, string> = { pause: `Pause ${name}?`, resume: `Resume ${name}?`, act: `${name}: act now?`, retry: `${name}: retry now?`, delete: `Delete ${name}?`, renew: `Renew ${name}?`, resend: `Resend ${name} to the Watcher?`, edit: `Edit ${name}`, duplicate: `Duplicate ${name}` };
+  const doneTitles: Record<Call, string> = { pause: `${name} paused`, resume: `${name} resumed`, act: `${name} acted`, retry: `${name} acted`, delete: `${name} deleted`, renew: `${name} renewed`, resend: `${name} sent again`, edit: `${name} saved`, duplicate: `${name} saved` };
   const title = titles[call];
   const doneTitle = doneTitles[call];
   const what =
@@ -309,7 +314,7 @@ export function RuleTxDialog({
             : call === "resend"
               ? "Saved, but the Watcher hasn't copied it yet. This sends the rule's event again so it can; it changes nothing else."
               : `It stops watching for good.${r.next ? " Its next step, if still waiting, is deleted with it." : ""}${position ? " The position stays in your wallet." : ""}`;
-  const labels: Record<Call, string> = { pause: "Pause", resume: "Resume", act: "Act now", retry: "Retry now", delete: "Delete", renew: renewPlan.data && !renewPlan.data.allowed ? "Allow and renew" : "Renew", resend: "Resend", edit: "Save" };
+  const labels: Record<Call, string> = { pause: "Pause", resume: "Resume", act: "Act now", retry: "Retry now", delete: "Delete", renew: renewPlan.data && !renewPlan.data.allowed ? "Allow and renew" : "Renew", resend: "Resend", edit: "Save", duplicate: "Save" };
   const label = labels[call];
   const signing = testWallet ? "Signing with your test wallet…" : "Confirm in your wallet";
   const blocked = call === "renew" && (!renewPlan.data || renewPlan.data.lapsed);

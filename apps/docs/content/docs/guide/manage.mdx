@@ -30,6 +30,7 @@ A position without rules asks for a one-position approval; rules need approve-fo
 | **Act now** | Runs its action now, whatever the price (not on a Move: its action needs the other pool's live price) |
 | **Retry now** | Runs it now only if its trigger still holds, signed by you (no Reactive call, no gas budget); if the price came back, nothing changes and it says why |
 | **Edit** | Opens Add rule on the rule as saved: change its levels, payout, buffer, schedule, slippage, drift, wait or gas ceiling. Its type, the pool it watches and its next step stay. A new version: a callback already on its way for the old one skips as "rule changed" |
+| **Duplicate** | Opens Add rule with the same settings, for a second rule like it (another level, another payout) |
 | **Renew** | For a rule that no longer acts: stopped acting after 3 failed attempts, expired, not watched because its pool was full, or stopped because its permission was revoked. Starts it again as it was, with the failure count cleared (asking for the permission again when it was revoked). An order renews no later than its token allowance |
 | **Resend to the Watcher** | For a rule still "Mirroring": sends its event again so the Watcher can copy it |
 | **Delete** | Stops it for good (a waiting next step goes with it); the position stays in your wallet. **Pause instead** is offered beside it |
