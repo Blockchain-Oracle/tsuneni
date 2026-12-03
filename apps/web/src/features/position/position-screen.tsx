@@ -38,6 +38,8 @@ import { wagmiConfig } from "@/lib/wagmi";
 import { switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { chainById, chainList, poolOn, testnet } from "@/modes/testnet";
 import { useNow } from "@/hooks/use-now";
+import { useMounted } from "@/hooks/use-mounted";
+import { forgetKept, keptFor } from "@/lib/kept";
 import { useOnline } from "@/hooks/use-online";
 import Image from "next/image";
 
@@ -87,6 +89,11 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   // Edit opens Add rule on the rule as saved
   const [editingRule, setEditingRule] = useState<RuleRow | null>(null);
+  // Keep it moved this position from a test wallet: its rules, to set up again in this wallet (`position-kept`)
+  const [settingUp, setSettingUp] = useState<RuleRow | null>(null);
+  const mounted = useMounted();
+  const [keptVersion, setKeptVersion] = useState(0);
+  const kept = mounted && keptVersion >= 0 ? keptFor(chain.id, tokenId) : [];
   const [managing, setManaging] = useState<{ kind: ManageKind; opened: { live: LivePosition; frame: PriceFrame } } | null>(null);
   const [liquidity, setLiquidity] = useState<{ kind: "add" | "remove"; live: LivePosition; frame: PriceFrame } | null>(null);
   const wayIn = useWayIn();
@@ -452,6 +459,38 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       </Link>
       {header}
 
+      {/* moved here from a test wallet (Keep it): its rules stopped on the way; set them up again in this wallet */}
+      {mine && kept.length > 0 && (
+        <Alert>
+          <AlertTitle>Moved from your test wallet · set its rules up again</AlertTitle>
+          <AlertDescription className="flex flex-col gap-2">
+            <span>It had {kept.length} rule{kept.length === 1 ? "" : "s"}. A position that changes hands can&apos;t keep another wallet&apos;s rules: each one below opens Add rule with the same settings, signed by this wallet.</span>
+            <ul className="flex flex-col gap-1.5">
+              {kept.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-foreground">{describe(r, frame ?? undefined)}</span>
+                  <span className="flex gap-2">
+                    <Button size="xs" onClick={() => setSettingUp(r)} disabled={!live || !frame}>
+                      Set up again
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        forgetKept(chain.id, tokenId, r.id);
+                        setKeptVersion((n) => n + 1);
+                      }}
+                    >
+                      Dismiss
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {(into || (empty && !burned)) && (
         <Alert>
           <AlertTitle>{into ? `Re-ranged into #${into}` : "This position is empty"}</AlertTitle>
@@ -522,16 +561,23 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
 
       {live && frame && (
         <AddRuleDialog
-          open={adding || !!editingRule}
+          open={adding || !!editingRule || !!settingUp}
           onOpenChange={(o) => {
             if (o) return;
             setAdding(false);
             setEditingRule(null);
+            setSettingUp(null);
           }}
           live={live}
           frame={frame}
           existing={onCurrent.filter((r) => r.id !== editingRule?.id)}
           editing={editingRule}
+          prefill={settingUp}
+          onSaved={() => {
+            if (!settingUp) return;
+            forgetKept(chain.id, tokenId, settingUp.id);
+            setKeptVersion((n) => n + 1);
+          }}
           onMove={() => {
             setAdding(false);
             setMovingRule(true);

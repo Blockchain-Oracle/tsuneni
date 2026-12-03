@@ -15,6 +15,9 @@ import { OpenPresetDialog } from "@/features/try/open-preset";
 import { OrderDialog } from "@/features/orders/order-dialog";
 import { type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
 import { useRenewTestRules } from "@/features/try/use-renew-test-rules";
+import { KeepItDialog } from "@/features/try/keep-it";
+import { useMounted } from "@/hooks/use-mounted";
+import { readTestWallet, testWalletAddress } from "@/lib/test-wallet";
 import { isTestWallet } from "@/features/try/way-in";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
@@ -106,6 +109,10 @@ export function AccountScreen({ address }: { address: string }) {
   const notable = (idx.data?.actions ?? []).filter(isNotable);
   const away = mine ? notable.filter((a) => Number(a.callbackTimeMs ?? 0) > seen) : [];
   const testWallet = isTestWallet(connector);
+  const mountedHere = useMounted();
+  const storedTest = mountedHere ? readTestWallet() : null;
+  const strayTest = storedTest && !storedTest.keptAt ? testWalletAddress() : null;
+  const [keeping, setKeeping] = useState(false);
   const [ordering, setOrdering] = useState(false);
   // a token order's Pause / Resume / Delete, kept with the page so its done state outlives the row
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
@@ -338,6 +345,18 @@ export function AccountScreen({ address }: { address: string }) {
           </Button>
         </div>
       )}
+      {/* your own wallet, with a test wallet still in this browser that was never kept (flows/first-run.md "Keep it" 1) */}
+      {mine && !testWallet && strayTest && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
+          <span className="min-w-0 flex-1">
+            Your test wallet <span className="font-mono">{shortHash(strayTest)}</span> is still in this browser · Keep it moves its positions, tokens and gas budget here.
+          </span>
+          <Button size="sm" onClick={() => setKeeping(true)}>
+            Keep it
+          </Button>
+        </div>
+      )}
+      {keeping && <KeepItDialog to={address as Address} onClose={() => setKeeping(false)} />}
       {/* what needs the person, on top */}
       {(stoppedNeedingYou.length > 0 || owing.length > 0 || unguarded.length > 0) && (
         <div className="flex flex-col gap-2">

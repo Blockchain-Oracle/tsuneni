@@ -75,6 +75,8 @@ export function AddRuleDialog({
   existing,
   onMove,
   editing = null,
+  prefill = null,
+  onSaved,
 }: {
   /** Move has its own flow (two chains, two steps): picking it hands over to that dialog */
   onMove?: () => void;
@@ -85,6 +87,10 @@ export function AddRuleDialog({
   existing: RuleRow[];
   /** Edit: the rule to change (its type, watched pool and next step stay as saved; updateRule) */
   editing?: RuleRow | null;
+  /** Set up again: a new rule drafted from one this position had in a test wallet (Keep it), saved with createRules */
+  prefill?: RuleRow | null;
+  /** after a save lands (Set up again forgets the kept rule) */
+  onSaved?: () => void;
 }) {
   const { address, chainId, connector } = useAccount();
   const wayIn = useWayIn();
@@ -106,10 +112,11 @@ export function AddRuleDialog({
   );
   // Edit opens on the rule as saved, at its settings (the type can't change: updateRule keeps the action)
   const [editingFor, setEditingFor] = useState<string | null>(null);
-  if (open && editing && editingFor !== editing.id) {
-    const w = others.find((o) => editing.triggerPool && o.value.toLowerCase() === `${editing.triggerChainId}:${editing.triggerPool}`.toLowerCase());
-    const d = draftFrom(editing, frame, w ? frameFor(w.chain, w.pool.key.currency0, w.pool.key.currency1) : frame, w ? w.pool.key.tickSpacing : live.poolKey.tickSpacing);
-    setEditingFor(editing.id);
+  const source = editing ?? prefill;
+  if (open && source && editingFor !== source.id) {
+    const w = others.find((o) => source.triggerPool && o.value.toLowerCase() === `${source.triggerChainId}:${source.triggerPool}`.toLowerCase());
+    const d = draftFrom(source, frame, w ? frameFor(w.chain, w.pool.key.currency0, w.pool.key.currency1) : frame, w ? w.pool.key.tickSpacing : live.poolKey.tickSpacing);
+    setEditingFor(source.id);
     if (d) {
       setDraft(d);
       setSeededFor(d.watch);
@@ -340,6 +347,7 @@ export function AddRuleDialog({
         } catch {}
       }
       setPhase({ at: "saved", hash, ruleId });
+      onSaved?.();
       qc.invalidateQueries({ queryKey: ["position-index"] });
       qc.invalidateQueries({ queryKey: ["position-live"] });
       qc.invalidateQueries({ queryKey: ["budgets"] });

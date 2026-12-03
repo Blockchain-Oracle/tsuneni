@@ -17,6 +17,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAccountIndex, useBudgets } from "@/features/data/hooks";
 import { StepDot } from "@/features/position/add-rule/sign-step";
+import { KeepItDialog } from "@/features/try/keep-it";
 import { isTestWallet, useWayIn } from "@/features/try/way-in";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
@@ -260,7 +261,7 @@ export function TestWalletSection() {
   // localStorage is this section's store: read after mount (server and client render the same), again after changes
   const stored = mounted ? readTestWallet() : null;
   const refresh = () => setVersion((n) => n + 1);
-  const [dialog, setDialog] = useState<"export" | "import" | "start-over" | null>(null);
+  const [dialog, setDialog] = useState<"export" | "import" | "start-over" | "keep" | null>(null);
   const wallet = stored ? privateKeyToAccount(stored.key).address : null;
   const inUse = !!wallet && isTestWallet(connector) && address?.toLowerCase() === wallet.toLowerCase();
   const switchToTest = () => {
@@ -307,6 +308,23 @@ export function TestWalletSection() {
               </Button>
             </div>
           )}
+          {/* Keep it: everything it holds into your own wallet (flows/first-run.md "Keep it") */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted px-3 py-2.5 text-sm">
+            <span className="min-w-0 flex-1">
+              {stored?.keptAt
+                ? `Kept ${new Date(stored.keptAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · anything that lands here later can be moved again.`
+                : "Keep it: move its positions, tokens and gas budget into your own wallet, and set its rules up again there."}
+            </span>
+            {address && !inUse ? (
+              <Button size="sm" onClick={() => setDialog("keep")}>
+                {stored?.keptAt ? "Keep it again" : "Keep it"}
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => wayIn.connectOwn()}>
+                Connect your wallet to keep it
+              </Button>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2">
             {stored?.exportedAt && (
               <Button variant="outline" onClick={() => setDialog("export")}>
@@ -347,6 +365,15 @@ export function TestWalletSection() {
             if (isTestWallet(connector)) disconnect();
             switchToTest();
             qc.invalidateQueries();
+          }}
+        />
+      )}
+      {dialog === "keep" && address && (
+        <KeepItDialog
+          to={address}
+          onClose={() => {
+            setDialog(null);
+            refresh();
           }}
         />
       )}
