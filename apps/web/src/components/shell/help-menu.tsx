@@ -2,7 +2,7 @@
 // The help menu and the tour (the first-run flow "First visit" 2): a one-time, skippable tour in three steps
 // (position → rule → proof), shown once on your first visit to your own Portfolio and replayable from here anytime.
 
-import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, PresentationIcon, StethoscopeIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, BugIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, PresentationIcon, StethoscopeIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -12,7 +12,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
-import { DOCS_URL } from "@/modes/testnet";
+import { DOCS_URL, MODE_NAME } from "@/modes/testnet";
+
+const REPO = "https://github.com/Blockchain-Oracle/tsuneni";
+/** A new issue, prefilled with the page, the mode and the build (no wallet address: that's yours to add or not). */
+function reportUrl() {
+  const page = typeof window === "undefined" ? "" : window.location.pathname;
+  const build = process.env.NEXT_PUBLIC_BUILD ?? "";
+  const body = `**What happened**\n\n\n**What you expected**\n\n\n---\nPage: ${page}\nMode: ${MODE_NAME}${build ? `\nBuild: ${build}` : ""}`;
+  return `${REPO}/issues/new?title=${encodeURIComponent(`[${MODE_NAME}] `)}&body=${encodeURIComponent(body)}`;
+}
 
 const SEEN = "tsuneni.tour.v1";
 export const TOUR_EVENT = "tsuneni:tour";
@@ -98,6 +107,12 @@ export function HelpMenu() {
               <Link href="/status">
                 <StethoscopeIcon /> Status
               </Link>
+            </DropdownMenuItem>
+            {/* the beta's bug report: a GitHub issue that already says where, in which mode and on which build */}
+            <DropdownMenuItem asChild>
+              <a href={reportUrl()} target="_blank" rel="noreferrer">
+                <BugIcon /> Report a problem
+              </a>
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
