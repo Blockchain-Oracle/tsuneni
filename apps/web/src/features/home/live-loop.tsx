@@ -24,10 +24,13 @@ type Fire = { ok: true; loop: LoopRow } | { ok: false; condition: string; error?
 function useNow(on: boolean) {
   const [now, setNow] = useState(0);
   useEffect(() => {
-    setNow(Date.now());
-    if (!on) return;
-    const t = setInterval(() => setNow(Date.now()), 100);
-    return () => clearInterval(t);
+    // first reading on the next frame (a set inside the effect body would cascade a render)
+    const first = requestAnimationFrame(() => setNow(Date.now()));
+    const t = on ? setInterval(() => setNow(Date.now()), 100) : undefined;
+    return () => {
+      cancelAnimationFrame(first);
+      if (t) clearInterval(t);
+    };
   }, [on]);
   return now;
 }
@@ -151,7 +154,8 @@ export function LiveLoopView(p: LiveLoopViewProps) {
         </h2>
         <p className="text-sm text-ink-2">One press moves a test pool&apos;s price on Base Sepolia. Watch Reactive answer. No wallet needed.</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <Button size="lg" onClick={p.onFire} disabled={!ready || p.pressing || p.running}>
+          {/* a refusal that holds for the rest of the day (or until the Watcher is funded) keeps the button off too */}
+          <Button size="lg" onClick={p.onFire} disabled={!ready || p.pressing || p.running || ["ip-capped", "capped", "low-fuel", "off"].includes(p.refused ?? "")}>
             {p.pressing ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
             {p.pressing ? "Moving the price…" : p.running ? "Waiting for the callback…" : "Fire a live loop"}
           </Button>
@@ -260,7 +264,7 @@ function ConditionLine({ condition, waitS, mine, onTry }: { condition: string; w
     case "low-fuel":
       return <span>Paused to keep the Watcher&apos;s fuel for everyone&apos;s rules; {status} shows its balance. {tryIt} still works.</span>;
     case "off":
-      return <span>The live loop is off right now. Every recorded loop is on {status}.</span>;
+      return <span>The live loop is off right now (its rule isn&apos;t being watched, or the server&apos;s key isn&apos;t set). Every recorded loop is on {status}.</span>;
     default:
       return null;
   }

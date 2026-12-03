@@ -170,7 +170,8 @@ function WhatASecondBuys({ medianMs }: { medianMs: number | null }) {
   const per = replay.fastDrops.perL as unknown as Record<string, { p90Bps: number; p99Bps: number }>;
   const max = Math.max(...DELAYS.map((d) => per[d.s]?.p90Bps ?? 0));
   // 1 bp of $10,000 is $1
-  const gap = Math.round((per[7]?.p90Bps ?? 0) - (per[1]?.p90Bps ?? 0));
+  // from the rounded figures the rows show, so the sentence and the table agree ($31 − $10 reads as $21, not $22)
+  const gap = Math.round(per[7]?.p90Bps ?? 0) - Math.round(per[1]?.p90Bps ?? 0);
   return (
     <section aria-labelledby="second" className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
