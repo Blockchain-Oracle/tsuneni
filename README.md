@@ -147,7 +147,7 @@ A rule is one trigger and one action on a position (or a token pair), with limit
 |---|---|---|
 | Re-range (Keep in range) | Burns and re-mints the same width centred on the price with one swap, or beside the price with no swap; carries every rule to the new position | ✓ |
 | Exit | Closes the position into your wallet as both tokens or one (a failed swap still pays out both) | ✓ (and trailing, and on another pool's price, either chain; **Protect all** puts one on up to four positions across both chains, all watching one price) |
-| Collect · Compound | Fees to your wallet, or back into the position, above a minimum worth acting on | ✓ |
+| Collect · Compound | Fees to your wallet, or back into the position, above a minimum worth acting on | ✓ (the minimum in USDC; by hand too: **Manage → Compound fees**) |
 | Token order (Swap) | Sells a token for the pool's other token at a price, up to a limit, pulled through Permit2 | ✓ (Portfolio → New order, or as an exit's next step) |
 | Move | To another pool on the same chain, or to the other chain through Across, where it opens just beside the price from the one token that arrived (no swap) | ✓ (Add rule → Move; checked against the contracts by simulation, the live proof is scripted) |
 | Rebalance | Keeps the wallet's two tokens at a target share of value, within a drift band, up to a cap per token | ✓ (Portfolio → Rebalance) |
@@ -437,7 +437,9 @@ Without the Try settings below, Try says its faucet is down and offers public fa
 - **The app has its own helpers:** the Try funding route and the indexer. Neither takes part in a rule's loop: if both are down, rules still fire.
 - **A test wallet's key lives unencrypted in the browser** that made it. It's for Testnet funds only, and the app says so.
 - **The Watcher counts its ack timeout and backoff in Lasna blocks;** every timer on Base and Unichain uses timestamps.
-- **One swap triggers at most four callbacks.** If a single swap crosses more rules than that, the rest act on the pool's next swap; they aren't queued.
+- **One swap triggers at most four callbacks.** If a single swap crosses more rules than that, the rest act on the pool's next swap; they aren't queued. That's why **Protect all** covers up to four positions per price.
+- **Add and Remove use both tokens.** Adding or taking out a part as one token would need a swap through Uniswap's router, which the app doesn't route; **Close** can pay out as one token.
+- **The landing's live loop is pressed by our server**, from its own key, with a daily cap; the rule it sets off runs on-chain like any other.
 - **The house float must stay funded.** A callback no user can pay for is paid from the Executor's float; if both the user's budget and the float were empty, the Executor would fall into debt at Reactive's proxy and its callbacks would stop until `coverDebt`. We fund the float and watch it.
 - **A top-up doesn't re-check rules already past their trigger:** a rule skipped for an empty budget acts on the pool's next swap after you top up.
 - **PnL is reconstructed from indexed liquidity changes,** each valued at its block's price: a re-centre inside one transaction, and fees collected outside a rule, make it approximate.

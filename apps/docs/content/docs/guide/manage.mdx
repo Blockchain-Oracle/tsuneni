@@ -13,6 +13,7 @@ The **Manage** menu on a position you own:
 | **Add liquidity** | Puts more in at the range's ratio at today's price; type one token, the other follows. Straight to Uniswap's PositionManager: a Permit2 signature and one transaction. | What it takes, at most 1% more if the price moves while you sign |
 | **Remove part** | Takes 25, 50, 75 or 100% out to your wallet, with its share of the fees; the rest stays in range with its rules. | What you get, and the least you get (1% under today's amounts) |
 | **Collect fees** | Takes the fees it has earned to your wallet; the position stays. | Each token's fees, their worth, the network fee |
+| **Compound fees** | Adds the fees it has earned back into the same range, in one transaction from your wallet to Uniswap's PositionManager; what doesn't fit at today's price comes to your wallet. Sized with 1 % to spare, so a price move before it lands can't pull anything from your wallet (the add reverts instead). | Each token's fees, their worth, the network fee |
 | **Re-centre the range** | A new position the same width, centred on the price, with one swap; its rules move to it. | Now and after on one scale, what it takes out, the rules it carries, slippage (0.5, 1 or 2%), the network fee |
 | **Close the position** | Everything out to your wallet, fees included; its rules stop. | Both tokens or all in one, the minimum out, the rules it stops, slippage, the network fee |
 
