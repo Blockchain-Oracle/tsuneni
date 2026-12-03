@@ -12,26 +12,30 @@ icon: Send
 
 - **From Tsuneni:** Settings → Telegram → **Get alerts in Telegram** makes a one-time link (10 minutes). Open it, press **Start**, and the page says **On**. No signature: the bot only reads public data.
 - **Any address:** send the bot `/watch 0x…`, or paste an address. A watched wallet that isn't linked to you sends only what its rules did.
-- **The demo wallet:** **Watch the demo wallet** on the first screen shows Tsuneni's own wallet, with 20 positions and live rules.
+- **The demo wallet:** **See the demo wallet** on the first screen shows Tsuneni's own wallet, with 20 positions and live rules.
 
-It watches five wallets per chat at most; **Wallets** lists them, sets the one Home shows, and copies, renames or stops each.
+It watches five wallets per chat at most; **Settings → Wallets** lists them, sets the one Home shows, and copies, renames or stops each.
 
 ## One panel
 
-Home is one message, pinned and edited in place as you tap: nothing piles up in the chat. Every screen has a picture and a caption with the same numbers (Telegram shows the caption in notifications and search), and **Refresh** reads it again.
+Home is one message, pinned and edited in place as you tap: nothing piles up in the chat. Every screen is a picture with the numbers and a caption of a line or two that adds only what the picture lacks, usually what needs you. Lists have a button per row, links are buttons, and **Refresh** reads it again (it answers *Up to date* with the time).
 
 | Screen | Shows | Buttons |
 |---|---|---|
-| **Home** | Value and PnL, positions in and out of range, rules watching and when one last acted (a link to its proof), what needs you first (each `#id` opens its position) | The fix for the first thing that needs you, Positions, Rules, Activity, Wallets, Settings, Status, **Open Tsuneni** |
-| **Positions** | Every open position, four to a page, what needs you first: range, value, PnL and the next trigger with its rule | One per position, ◀ ▶ |
-| **A position** | Range and where the price sits, value, fees waiting, PnL since it opened, each rule in words with how far its trigger is, the last action with its swap, Reactive's reaction and callback, and the price over 7 days with the range and every trigger drawn | Each rule, **Add a rule** (or **Keep it in range** when nothing watches it), **Share PnL**, **Silence** |
-| **Rules** | Grouped: needs you, watching, waiting, paused or done, each with its next trigger | One per rule, a red **Fix** for the first that needs you |
-| **A rule** | Its words, how far to its trigger, when it last acted (with proof), its gas budget on that chain in actions left | **Edit**, **Pause** or **Resume**, **Delete**: each opens that step in Tsuneni, where you sign |
-| **Activity** | What the rules did, newest first: what, which position and chain, how fast, and its proof | All, Acted, Skipped, Failed |
+| **Home** | Value and PnL, positions in and out of range, rules watching, the first two positions; the caption says what needs you first, or when a rule last acted and how fast | The fix for the first thing that needs you, Positions, Rules, Activity, Settings, Refresh, **Open Tsuneni** |
+| **Positions** | Every open position, four to a page, what needs you first: range, value, PnL and the next trigger with its rule | One per position (🔕 when silenced), ◀ ▶ |
+| **A position** | Value, PnL since it opened, the price over 7 days with the range and every trigger drawn, its rules, the last action's time; the caption says how far the price is from an edge and the fees waiting, or what needs you | Each rule, **Add a rule** (or **Keep it in range** when nothing watches it), **Last proof**, **Share PnL**, **Silence** |
+| **Rules** | Five to a page, what needs you first: each with its next trigger, how far away it is, and its state | One per rule, a red **Fix** for the first that needs you |
+| **A rule** | Its words, its state, how far to its trigger, its gas budget on that chain in actions left, when it last acted | **Edit**, **Pause** or **Resume**, **Delete** (each opens that step in Tsuneni, where you sign), **Last proof** |
+| **Activity** | What the rules did, five to a page, newest first: what, which rule and chain, when, how fast | All, Acted, Skipped, Failed, and a proof per row |
+
+<Shot src="/shots/telegram/activity.webp" alt="The bot's Activity picture for the demo wallet, page 1 of 6: Re-ranged #34623 to #34638 by Keep in range on Base in 1.0 s, two token orders sold in 1.2 and 0.8 s, and two skipped because the price moved past the order's limit, each marked Acted or Skipped" caption="Activity: five to a page, what happened, its rule, chain and time, and how fast. Each row's proof is a button under the picture." />
 
 <Shot src="/shots/telegram/position.webp" alt="The bot's picture for position #34637: 0.91 USDC, PnL +0.02 (+2.3%) since 2 Dec, in range, the WETH price over 7 days against the shaded range with Keep in range's trigger levels dashed, and its last action timed at 1.0 s" caption="A position: the week's price against its range, where its rules act, and the last action's time from swap to callback." />
 
 ## Alerts
+
+An alert's caption is the notification you see: one line with what happened, how fast, and the wallet's tag. The picture and the buttons carry the rest.
 
 | Alert | When | Starts |
 |---|---|---|
@@ -52,7 +56,7 @@ A Keep in range set to re-range without a swap says **Beside the price**: the ne
 
 - **Each alert kind:** ✅ with sound, 🔕 silent, ⬜ off. One tap moves it along.
 - **Silence a position:** **Silence** on a position or its alert sends that position's alerts without sound. Nothing is dropped.
-- **Mute:** 1 hour, 8 hours, until 08:00, or until you unmute. Alerts still arrive, without sound.
+- **Mute** (in Settings, or `/mute`): 1 hour, 8 hours, until 08:00, or until you unmute. Alerts still arrive, without sound.
 - **Quiet hours:** 22:00 to 07:00 on your clock, without sound.
 - **Your time:** Telegram doesn't tell a bot your time zone, so you tap the time on your clock; if its minutes differ (a half- or quarter-hour zone), **Times at :mm** shows them. Times, quiet hours and the summary follow it.
 - **Forget me:** deletes the wallets it watches for you, your settings and its log of what it sent. The messages stay in the chat.
@@ -60,7 +64,7 @@ A Keep in range set to re-range without a swap says **Beside the price**: the ne
 ## Share, the live loop and status
 
 - **Share PnL** sends a card to forward: the position's PnL, value, range, its rule, how many actions its rules took and their median time, and a QR code to the position in Tsuneni.
-- **Run the live loop** (Testnet) presses the same loop as the app's landing: a real swap moves the demo pool out of range, Reactive's Watcher reacts and the callback re-ranges the position. The panel fills in the three transactions as they land. Presses count per chat, within the app's daily limit.
+- **Live loop** (Testnet) presses the same loop as the app's landing: a real swap moves the demo pool out of range, Reactive's Watcher reacts and the callback re-ranges the position. Its caption follows the press to *Re-ranged in 1.0 s*, and **Swap**, **Reactive** and **Callback** open each transaction. Presses count per chat, within the app's daily limit.
 - **Status** shows the measured swap → Reactive → callback time (p90 and median), a polling bot on the same swaps beside it, the Watcher's state and fuel, and when the bot last read Tsuneni's index.
 
 <Shot src="/shots/telegram/share.webp" alt="The Share PnL card for WETH/USDC #34595 on Base Sepolia: +0.5% since 2 Dec, +0.06 USDC worth 12.38 USDC, its Exit rule watching, the range line with the price marker, and a QR code labelled Open in Tsuneni" caption="Share PnL: a receipt, not an ad. The QR opens the position in Tsuneni." />
@@ -71,7 +75,7 @@ A Keep in range set to re-range without a swap says **Beside the price**: the ne
 |---|---|
 | `/start` | Home (a link from Tsuneni links the wallet first) |
 | `/positions` · `/rules` · `/activity` | Those screens |
-| `/settings` | What it sends you, quiet hours, your time, wallets |
+| `/settings` | What it sends you, mute, quiet hours, your time, wallets |
 | `/mute` · `/unmute` | Mute for a while, or now |
 | `/status` | The measured latency and the Watcher |
 | `/help` | What it does, and what it can't |
