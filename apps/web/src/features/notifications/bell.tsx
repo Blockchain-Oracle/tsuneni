@@ -3,18 +3,19 @@
 // first. Each line opens its proof; a rule that stopped on an open position says so. Unread = since you last opened
 // it in this browser.
 
-import { BellIcon } from "lucide-react";
+import { BellIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { isNotable, useSeen } from "./seen";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAccountIndex } from "@/features/data/hooks";
+import { useAccountIndex, useBudgets } from "@/features/data/hooks";
+import { TRY_GRANT } from "@/modes/try";
 import { useNow } from "@/hooks/use-now";
 import { ago, amount as fmtAmount, latency, toNumber } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
-import { ACTION, glyphOf, OUTCOME, reasonText, ruleName } from "@/lib/rules";
+import { ACTION, glyphOf, OUTCOME, reasonText, ruleName, stateOf } from "@/lib/rules";
 import { frameFor } from "@/lib/price";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { chainById, poolOn } from "@/modes/testnet";
@@ -77,7 +78,17 @@ export function NotificationBell({ address }: { address: string }) {
   const actions = (idx.data?.actions ?? [])
     .filter(isNotable)
     .sort((x, y) => Number(y.callbackTimeMs ?? 0) - Number(x.callbackTimeMs ?? 0));
-  const unread = actions.filter((a) => Number(a.callbackTimeMs ?? 0) > seen).length;
+  // what needs you, above what happened: a rule that stopped (on a position), a chain's gas budget running low
+  // while rules run there (Try's top-up threshold), each with its fix
+  const budgets = useBudgets(address);
+  const live = (idx.data?.rules ?? []).filter((r) => stateOf(r) === "watching" || stateOf(r) === "mirroring");
+  // a rule stops when its position closes too: only those on a position still open need you
+  const open = new Set((idx.data?.positions ?? []).filter((p) => p.state === "open").map((p) => `${p.chainId}-${p.tokenId}`));
+  const stopped = (idx.data?.rules ?? []).filter((r) => stateOf(r) === "stopped" && open.has(`${r.chainId}-${r.tokenId}`)).slice(0, 3);
+  const low = budgets
+    .flatMap((q) => q.data ?? [])
+    .filter((b) => b.current && b.balance < TRY_GRANT.budget.below && live.some((r) => r.chainId === b.chain.id));
+  const unread = actions.filter((a) => Number(a.callbackTimeMs ?? 0) > seen).length + stopped.filter((r) => Number(r.updatedAt) * 1000 > seen).length;
 
   return (
     <Popover
@@ -101,6 +112,35 @@ export function NotificationBell({ address }: { address: string }) {
           <p className="text-sm font-medium">What your rules did</p>
           <p className="text-xs text-ink-3">Each opens its proof.</p>
         </div>
+        {(stopped.length > 0 || low.length > 0) && (
+          <ul className="divide-y border-b bg-wait-soft/40">
+            {stopped.map((r) => {
+              const c = chainById(r.chainId);
+              return (
+                <li key={r.id}>
+                  <Link href={`/position/${c?.key}/${r.tokenId}`} className="flex items-start gap-2 px-4 py-2.5 text-sm hover:bg-muted/50">
+                    <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-down" aria-hidden />
+                    <span>
+                      <span className="block text-down">{ruleName[glyphOf(r)]} stopped on #{r.tokenId}</span>
+                      <span className="block text-xs text-ink-3">{c?.name} · see why and resume it</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+            {low.map((b) => (
+              <li key={b.executor}>
+                <Link href={`/account/${address}`} className="flex items-start gap-2 px-4 py-2.5 text-sm hover:bg-muted/50">
+                  <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-wait" aria-hidden />
+                  <span>
+                    <span className="block">Gas budget low on {b.chain.name}</span>
+                    <span className="block text-xs text-ink-3">Your rules there skip when it runs out · Top up</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
         {idx.isLoading ? (
           <div className="flex flex-col gap-3 px-4 py-4" aria-label="Loading">
             <Skeleton className="h-9 w-full" />
