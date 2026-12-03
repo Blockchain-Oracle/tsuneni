@@ -65,7 +65,10 @@ export function AddRuleDialog({
   live,
   frame,
   existing,
+  onMove,
 }: {
+  /** Move has its own flow (two chains, two steps): picking it hands over to that dialog */
+  onMove?: () => void;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   live: LivePosition;
@@ -296,6 +299,21 @@ export function AddRuleDialog({
                 </button>
               );
             })}
+            {onMove && (
+              <button
+                type="button"
+                onClick={onMove}
+                className="flex items-start gap-3 rounded-lg border p-3 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card">
+                  <RuleGlyph kind="move" />
+                </span>
+                <span>
+                  <span className="block text-sm font-medium">Move</span>
+                  <span className="block text-xs text-ink-2">Moves the position to another pool at a price, here or on the other chain</span>
+                </span>
+              </button>
+            )}
             {existing.length > 0 && (
               <p className="text-xs text-ink-3 sm:col-span-2">
                 Already on this position: {existing.map((r) => describe(r, frame)).join(" · ")}

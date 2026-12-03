@@ -86,7 +86,19 @@ export function watchedPoolName(r: Pick<RuleRow, "chainId" | "triggerChainId" | 
   return chain ? `${chain.name}'s ${pool?.label ?? "other"} pool` : "another pool";
 }
 
+/** Where a Move goes: "to Unichain Sepolia's USDC/WETH 0.25% pool". */
+function moveDestination(r: RuleRow): string {
+  const chain = chainById(r.destChainId ?? r.chainId);
+  const pool = chain && r.targetPool ? poolOn(chain, r.targetPool) : undefined;
+  return chain ? ` to ${chain.name}'s ${pool?.label ?? "other"} pool` : "";
+}
+
 export function describe(r: RuleRow, frame?: PriceFrame): string {
+  const text = describeTrigger(r, frame);
+  return r.action === ACTION.MOVE ? text + moveDestination(r) : text;
+}
+
+function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
   const q = frame ? `\u00a0${frame.quote.symbol}` : "";
   const b = (frame?.base.symbol ?? "the price") + (watchesElsewhere(r) ? ` on ${watchedPoolName(r)}` : "");
   const p = (t: number | null) => (frame && t != null ? fmtPrice(priceAt(frame, t)) + q : `tick ${t}`);

@@ -23,6 +23,7 @@ import { notchesFor } from "@/features/home/position-row";
 import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
 import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
 import { type ManageKind, ManageDialog, PositionActions } from "@/features/position/position-actions";
+import { MoveRuleDialog } from "@/features/position/move-rule-dialog";
 import { PausedNote, type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
 import { useWayIn } from "@/features/try/way-in";
 import { pnlOf } from "@/features/position/pnl";
@@ -77,6 +78,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const [moving, setMoving] = useQueryFlag("move");
   // the dialog keeps the position as it opened, so its done state survives the position being burned
   // a rule action's dialog keeps the rule as it was opened: it outlives the card (a deleted rule leaves the list)
+  const [movingRule, setMovingRule] = useState(false);
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   const [managing, setManaging] = useState<{ kind: ManageKind; opened: { live: LivePosition; frame: PriceFrame } } | null>(null);
   const wayIn = useWayIn();
@@ -483,7 +485,20 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
         </TabsContent>
       </Tabs>
 
-      {live && frame && <AddRuleDialog open={adding} onOpenChange={setAdding} live={live} frame={frame} existing={onCurrent} />}
+      {live && frame && (
+        <AddRuleDialog
+          open={adding}
+          onOpenChange={setAdding}
+          live={live}
+          frame={frame}
+          existing={onCurrent}
+          onMove={() => {
+            setAdding(false);
+            setMovingRule(true);
+          }}
+        />
+      )}
+      {movingRule && live?.owner && frame && <MoveRuleDialog live={live} frame={frame} onClose={() => setMovingRule(false)} />}
       {ruleTx && live && (
         <RuleTxDialog
           key={`${ruleTx.r.id}-${ruleTx.call}`}

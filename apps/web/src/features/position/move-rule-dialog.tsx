@@ -1,0 +1,332 @@
+"use client";
+// A Move rule (the track's "liquidity that moves to wherever it's needed"): when the price reaches a level, the
+// position moves to another pool, on this chain or on the other one through Across. Same chain: one call saves the
+// rule; when it fires, the Executor burns, rebalances and mints in the target pool, and the position's rules follow.
+// The other chain: first the arrival is registered there (where it opens, and a Keep in range rule that waits for
+// it, which also has the Watcher watch that pool), then the rule is saved here. When it fires, the Executor burns,
+// swaps everything into the route's token and deposits on Across with you as the depositor (a refund comes to you);
+// the other Executor opens the position on arrival. Any mismatch on arrival sends the tokens to your wallet.
+
+import { useQueryClient } from "@tanstack/react-query";
+import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { CheckIcon, Loader2Icon } from "lucide-react";
+import { useState } from "react";
+import { type Address, type Hex, parseEther, toHex, zeroAddress } from "viem";
+import { useAccount, useReadContract } from "wagmi";
+import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { NetworkLogo } from "@/components/marks/token-pair";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useBudgets } from "@/features/data/hooks";
+import { refreshWhenIndexed } from "@/features/data/when-indexed";
+import { emptyPermits, parsePrice, pctToTicks, type RuleInputArg, seedPrice } from "@/features/position/add-rule/encode";
+import { isTestWallet } from "@/features/try/way-in";
+import type { LivePosition } from "@/lib/chain";
+import { amount as fmtAmount, pct, price as fmtPrice, shortHash, toNumber, units } from "@/lib/format";
+import { type PriceFrame, frameFor, priceAt, tickCondition } from "@/lib/price";
+import { ACTION, OPT, TRIGGER } from "@/lib/rules";
+import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
+import { chainList, explorerTx } from "@/modes/testnet";
+import { TRY_RULE_TTL_S } from "@/modes/try";
+
+const ZERO32 = `0x${"0".repeat(64)}` as Hex;
+const FEES = [50, 100, 200]; // bps: Across's fee cap for the move (the contract allows at most 3 %)
+const SHORT_BUDGET = parseEther("0.0001");
+const TOP_UP = parseEther("0.0003");
+const nowS = () => Math.floor(Date.now() / 1000);
+const randomId = () => toHex(crypto.getRandomValues(new Uint8Array(32)));
+
+type Step = "register" | "save";
+type Phase = { at: "idle" } | { at: "running"; step: Step; hash?: Hex } | { at: "done"; hash: Hex; registerHash?: Hex } | { at: "error"; text: string; done: Step[] };
+
+function words(e: unknown) {
+  const m = e instanceof Error ? e.message : String(e);
+  if (/reject|denied|declined/i.test(m)) return "You declined in your wallet.";
+  if (/BadRule\(29\)/.test(m)) return "There's no Across route between these chains for this token yet.";
+  return m.split("\n")[0]!.slice(0, 200);
+}
+
+/** The base of a rule input: every field explicit, as the contract's RuleInput. */
+function blank(): RuleInputArg {
+  return {
+    trigger: 0, action: 0, payout: 0, options: 0, slippageBps: 100, maxPerDay: 6, interval: 0, expiresAt: 0, below: 0, above: 0, trail: 0, buffer: 0,
+    maxDrift: pctToTicks(1), tokenId: 0n, triggerChainId: 0n, triggerPool: ZERO32,
+    orderPool: { currency0: zeroAddress, currency1: zeroAddress, fee: 0, tickSpacing: 0, hooks: zeroAddress },
+    tokenIn: zeroAddress, amount: 0n, limit: 0n, minFees: 0n, nextIndex: 0, destChainId: 0n, moveId: ZERO32, maxFeeBps: 0, targetBps: 0, driftBps: 0, wait: 0, maxGasPrice: 0n,
+  };
+}
+
+export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; frame: PriceFrame; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { address, connector } = useAccount();
+  const chain = live.chain;
+  const other = chainList.find((c) => c.id !== chain.id)!;
+  const targets = chainList.flatMap((c) =>
+    [...c.pools, ...c.tryPools]
+      .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i && p.id.toLowerCase() !== live.poolId.toLowerCase())
+      .map((p) => ({ value: `${c.id}:${p.id}`, chain: c, pool: p })),
+  );
+  const [dest, setDest] = useState(targets.find((t) => t.chain.id === other.id)?.value ?? targets[0]!.value);
+  const target = targets.find((t) => t.value === dest)!;
+  const cross = target.chain.id !== chain.id;
+  const [when, setWhen] = useState<"falls" | "rises">("falls");
+  const px = priceAt(frame, live.tick);
+  const [level, setLevel] = useState(() => seedPrice(px * 0.97));
+  const [fee, setFee] = useState(FEES[1]!);
+  const [keepThere, setKeepThere] = useState(true);
+  const [phase, setPhase] = useState<Phase>({ at: "idle" });
+
+  // the bridge: the token this chain's route carries, and its limits (Across's testnet route)
+  const route0 = useReadContract({ address: chain.executor, abi: executorAbi, functionName: "route", args: [BigInt(other.id), live.poolKey.currency0], chainId: chain.id });
+  const route1 = useReadContract({ address: chain.executor, abi: executorAbi, functionName: "route", args: [BigInt(other.id), live.poolKey.currency1], chainId: chain.id });
+  const route = [
+    { token: live.poolKey.currency0, r: route0.data, dec: frame.inverted ? frame.quote.decimals : frame.base.decimals },
+    { token: live.poolKey.currency1, r: route1.data, dec: frame.inverted ? frame.base.decimals : frame.quote.decimals },
+  ].find((x) => x.r && x.r.outToken !== zeroAddress);
+  const routeSym = route ? (route.token.toLowerCase() === frame.base.address.toLowerCase() ? frame.base.symbol : frame.quote.symbol) : "";
+  // the whole position in the route's token, at today's price
+  const worthQuote = (() => {
+    const [x0, x1] = [toNumber(live.amount0 + live.fees0, frame.dec0), toNumber(live.amount1 + live.fees1, frame.dec1)];
+    const [b, q] = frame.inverted ? [x1, x0] : [x0, x1];
+    return q + b * px;
+  })();
+  const worthInRoute = route ? (route.token.toLowerCase() === frame.base.address.toLowerCase() ? worthQuote / px : worthQuote) : 0;
+  const routeMax = route?.r ? toNumber(route.r.max, route.dec) : 0;
+  const routeMin = route?.r ? toNumber(route.r.min, route.dec) : 0;
+
+  const budgets = useBudgets(address ?? "");
+  const destBudget = budgets.find((q) => q.data?.[0]?.chain.id === target.chain.id)?.data?.find((b) => b.current);
+  const destTopUp = cross && destBudget && destBudget.balance < SHORT_BUDGET ? TOP_UP : 0n;
+
+  const lvl = parsePrice(level);
+  const levelError = !(lvl > 0) ? "Enter a price" : when === "falls" && lvl >= px ? "Below the price now, or it acts at once" : when === "rises" && lvl <= px ? "Above the price now, or it acts at once" : null;
+  const routeError = cross && !route ? "No Across route from this chain yet" : cross && worthInRoute > routeMax ? `Across's test route carries at most ${fmtAmount(routeMax)} ${routeSym}; this position is worth ≈ ${fmtAmount(worthInRoute)}` : cross && worthInRoute < routeMin ? `Across's test route needs at least ${fmtAmount(routeMin)} ${routeSym}` : null;
+  const fires = lvl > 0 ? tickCondition(frame, when, lvl, live.poolKey.tickSpacing) : null;
+  const busy = phase.at === "running";
+  const targetFrame = frameFor(target.chain, target.pool.key.currency0, target.pool.key.currency1);
+
+  const run = async () => {
+    if (!fires || !address || levelError || routeError) return;
+    const done: Step[] = [];
+    const now = nowS();
+    const ttl = isTestWallet(connector) ? now + TRY_RULE_TTL_S : 0;
+    const moveId = cross ? randomId() : ZERO32;
+    try {
+      let registerHash: Hex | undefined;
+      if (cross) {
+        // 1 · on the other chain: where it opens, and the Keep in range rule that waits for it
+        setPhase({ at: "running", step: "register" });
+        await onChain(target.chain.id);
+        const spacing = target.pool.key.tickSpacing;
+        const width = Math.max(spacing, Math.round((live.tickUpper - live.tickLower) / spacing) * spacing);
+        const arrival = { ...blank(), trigger: TRIGGER.OUT_OF_RANGE, action: ACTION.RERANGE, options: OPT.SWAP, wait: 60, expiresAt: ttl };
+        const reg = {
+          address: target.chain.executor,
+          abi: executorAbi,
+          functionName: "registerMove",
+          args: [
+            moveId,
+            { pool: target.pool.key, width, maxDrift: pctToTicks(2), token: route!.r!.outToken as Address, minAmount: 1n, expiresAt: now + 3 * 86_400, options: 0 },
+            keepThere ? [arrival] : [],
+            emptyPermits,
+          ],
+          value: destTopUp,
+          chainId: target.chain.id,
+        } as const;
+        registerHash = await writeContract(wagmiConfig, { ...reg, gas: await executorGas(reg) });
+        setPhase({ at: "running", step: "register", hash: registerHash });
+        const r = await waitForTransactionReceipt(wagmiConfig, { hash: registerHash, chainId: target.chain.id });
+        if (r.status !== "success") throw new Error("Registering the arrival reverted. Nothing was saved.");
+        done.push("register");
+      }
+      // 2 · here: the Move rule on this position
+      setPhase({ at: "running", step: "save" });
+      await onChain(chain.id);
+      const input: RuleInputArg = {
+        ...blank(),
+        trigger: fires.trigger === "BELOW" ? TRIGGER.BELOW : TRIGGER.ABOVE,
+        below: fires.trigger === "BELOW" ? fires.tick : 0,
+        above: fires.trigger === "ABOVE" ? fires.tick : 0,
+        action: ACTION.MOVE,
+        options: cross ? 0 : OPT.SWAP,
+        tokenId: live.tokenId,
+        orderPool: target.pool.key,
+        destChainId: cross ? BigInt(target.chain.id) : 0n,
+        tokenIn: cross ? route!.token : zeroAddress,
+        maxFeeBps: cross ? fee : 0,
+        moveId,
+        maxDrift: pctToTicks(2),
+        expiresAt: ttl,
+      };
+      const save = { address: chain.executor, abi: executorAbi, functionName: "createRules", args: [[input], emptyPermits], chainId: chain.id } as const;
+      const hash = await writeContract(wagmiConfig, { ...save, gas: await executorGas(save) });
+      setPhase({ at: "running", step: "save", hash });
+      const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
+      if (receipt.status !== "success") throw new Error("Saving the rule reverted.");
+      await refreshWhenIndexed(qc, chain.id, receipt.blockNumber, [["position-index"], ["account"], ["budgets"]]);
+      setPhase({ at: "done", hash, registerHash });
+    } catch (e) {
+      setPhase({ at: "error", text: `${words(e)}${done.includes("register") ? ` The arrival on ${target.chain.name} was registered but the rule wasn't saved; trying again registers a fresh one.` : " Nothing was saved."}`, done });
+    }
+  };
+
+  const sentence = `When ${frame.base.symbol} ${when === "falls" ? "falls to" : "rises to"} ${fires ? fmtPrice(priceAt(frame, fires.tick)) : "…"} ${frame.quote.symbol}, move #${live.tokenId} to ${target.chain.name}'s ${target.pool.label} pool`;
+  const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
+  const steps: { step: Step; label: string }[] = [
+    ...(cross ? [{ step: "register" as const, label: `Register the arrival on ${target.chain.name}${keepThere ? ", with Keep in range" : ""}` }] : []),
+    { step: "save", label: `Save the Move rule on ${chain.name}` },
+  ];
+  const stepState = (s: Step) =>
+    phase.at === "done" ? "done" : phase.at === "running" ? (phase.step === s ? "active" : steps.findIndex((x) => x.step === s) < steps.findIndex((x) => x.step === phase.step) ? "done" : "todo") : phase.at === "error" ? (phase.done.includes(s) ? "done" : "todo") : "todo";
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]">
+        <DialogHeader>
+          <DialogTitle>{phase.at === "done" ? "Move rule saved" : "Move the position at a price"}</DialogTitle>
+          <DialogDescription>{phase.at === "done" ? `${sentence}.` : "To another pool here, or to the other chain through Across."}</DialogDescription>
+        </DialogHeader>
+
+        {phase.at === "done" ? (
+          <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
+            <p className="font-medium text-up">Watching from the next swap of this pool</p>
+            {phase.registerHash && (
+              <a href={explorerTx(target.chain.id, phase.registerHash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+                Arrival registered · <span className="font-mono">{shortHash(phase.registerHash)}</span> on {target.chain.name}&apos;s explorer
+              </a>
+            )}
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+              Rule saved · <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
+            </a>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel>Move to</FieldLabel>
+              <Select value={dest} onValueChange={setDest}>
+                <SelectTrigger className="w-full" aria-label="Move to">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {chainList.map((c) => (
+                    <SelectGroup key={c.id}>
+                      <SelectLabel>{c.id === chain.id ? `${c.name} (here)` : c.name}</SelectLabel>
+                      {targets
+                        .filter((t) => t.chain.id === c.id)
+                        .map((t) => (
+                          <SelectItem key={t.value} value={t.value}>
+                            <NetworkLogo chain={t.chain} size={12} /> {t.pool.label}
+                          </SelectItem>
+                        ))}
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                {cross ? `Across bridges it as ${routeSym || "the route's token"}; it opens beside the price there.` : "It reopens around that pool's price, the same width, and its rules follow."}
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel>When {frame.base.symbol}</FieldLabel>
+              <ToggleGroup type="single" variant="outline" size="sm" value={when} onValueChange={(v) => { if (!v) return; setWhen(v as typeof when); setLevel(seedPrice(px * (v === "falls" ? 0.97 : 1.03))); }} className="w-full">
+                <ToggleGroupItem value="falls" className="flex-1 text-xs">
+                  falls to
+                </ToggleGroupItem>
+                <ToggleGroupItem value="rises" className="flex-1 text-xs">
+                  rises to
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+            <Field data-invalid={!!levelError || undefined}>
+              <FieldLabel htmlFor="move-level">Price ({frame.quote.symbol})</FieldLabel>
+              <Input id="move-level" inputMode="decimal" value={level} onChange={(e) => setLevel(e.target.value)} className="num" aria-invalid={!!levelError || undefined} />
+              {levelError ? <FieldError>{levelError}</FieldError> : <FieldDescription className="num">{`${pct(((lvl - px) / px) * 100, true)} from ${fmtPrice(px)} now`}</FieldDescription>}
+            </Field>
+            {cross && (
+              <>
+                <Field>
+                  <FieldLabel>Most it pays Across</FieldLabel>
+                  <ToggleGroup type="single" variant="outline" size="sm" value={String(fee)} onValueChange={(v) => v && setFee(Number(v))} className="w-full">
+                    {FEES.map((b) => (
+                      <ToggleGroupItem key={b} value={String(b)} className="flex-1 text-xs">
+                        {b / 100}%
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                  <FieldDescription>If Across can&apos;t fill it, it refunds you on {chain.name}.</FieldDescription>
+                </Field>
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  Keep it in range on {target.chain.name}
+                  <Switch checked={keepThere} onCheckedChange={setKeepThere} />
+                </label>
+              </>
+            )}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border p-4 text-sm">
+              <dt className="text-ink-3">Rule</dt>
+              <dd>{sentence}</dd>
+              <dt className="text-ink-3">Moves</dt>
+              <dd className="num">
+                ≈ {fmtAmount(worthQuote, 4)} {frame.quote.symbol}
+                {targetFrame && cross ? ` · as ${routeSym}` : ""}
+              </dd>
+              {cross && destTopUp > 0n && (
+                <>
+                  <dt className="text-ink-3">Gas there</dt>
+                  <dd>Tops up your gas budget on {target.chain.name} with {units(destTopUp, 18, 3)} ETH</dd>
+                </>
+              )}
+            </dl>
+            {routeError && (
+              <Alert variant="destructive">
+                <AlertDescription>{routeError}</AlertDescription>
+              </Alert>
+            )}
+            {(phase.at === "running" || phase.at === "error") && (
+              <ol className="flex flex-col gap-2 text-sm">
+                {steps.map((s, i) => {
+                  const st = stepState(s.step);
+                  return (
+                    <li key={s.step} className="flex items-center gap-3">
+                      <span className={st === "done" ? "flex size-5 items-center justify-center rounded-full bg-up text-white" : "flex size-5 items-center justify-center rounded-full border text-[11px] text-ink-2"}>
+                        {st === "done" ? <CheckIcon className="size-3" /> : st === "active" ? <Loader2Icon className="size-3 animate-spin" /> : i + 1}
+                      </span>
+                      {s.label}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
+        )}
+
+        {phase.at === "error" && (
+          <Alert variant="destructive">
+            <AlertDescription>{phase.text}</AlertDescription>
+          </Alert>
+        )}
+
+        <DialogFooter>
+          {phase.at === "done" ? (
+            <Button onClick={onClose}>Done</Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={onClose} disabled={busy}>
+                Back
+              </Button>
+              <Button onClick={run} disabled={busy || !!levelError || !!routeError || !fires || (cross && !route)}>
+                {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
+                {busy ? signing : phase.at === "error" ? "Try again" : cross ? "Register and save · 2 steps" : "Save rule"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
