@@ -1,0 +1,7 @@
+{
+  "title": "How it works",
+  "description": "The loop, the checks, the money and the speed",
+  "icon": "Cpu",
+  "root": true,
+  "pages": ["index", "safety", "payment", "watcher", "latency"]
+}

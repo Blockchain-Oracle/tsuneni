@@ -1,0 +1,14 @@
+---
+title: Honest limits
+description: What isn't done, and what to know before you rely on it.
+icon: TriangleAlert
+---
+
+- **Testnet only.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet contracts are not deployed.
+- **Chained steps and Rebalance** run on-chain (with proof) but aren't in the app yet; they were saved with `contracts/script/Scenario.s.sol`.
+- **Test pools are thin.** Your own position can be most of a test pool's liquidity, so a re-centre's or a one-token payout's price-limited swap can fill only part; the rest comes back to your wallet, and the app says so.
+- **The bot comparison is five pairs,** from the previous generation's contracts.
+- **The Watcher's fuel is ours.** Each reaction costs about 0.05 lREACT; Status shows the balance. Rules on a schedule keep a cron subscription alive while they exist.
+- **The app has helpers:** Try's funding route and the indexer. Neither is in a rule's loop: if both are down, rules still fire.
+- **A test wallet's key lives unencrypted** in the browser that made it, for Testnet funds only.
+- **The Watcher counts its ack timeout and backoff in Lasna blocks;** every timer on Base and Unichain uses timestamps.

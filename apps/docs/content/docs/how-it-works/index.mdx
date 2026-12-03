@@ -1,0 +1,40 @@
+---
+title: The loop
+description: "A swap, a Reactive reaction, a callback: three contracts and no server between your rule and your position."
+icon: Repeat
+---
+
+<Diagram name="system" alt="System: you save rules on the Executor on Base Sepolia and Unichain Sepolia; the Watcher on Reactive Lasna mirrors every rule and gets every Swap from the Uniswap v4 pools; it calls the Executor back in about a second; the Executor re-ranges, exits, collects or trades on the position NFT in your wallet, or moves it through Across; an indexer and the web app read events, never in the loop" caption="The system. The indexer and the app only read; if both were down, rules would still fire." />
+
+| Part | Where | What it does |
+|---|---|---|
+| **Executor** | One on Base Sepolia, one on Unichain Sepolia | Holds your rules and your gas budget. Announces every rule change. Receives the callback, re-checks everything against the live pool, acts in one atomic self-call, acknowledges the outcome and charges your budget. |
+| **Watcher** | One reactive contract on Reactive Lasna, for both chains | Mirrors every rule from the Executors' events, subscribes to the `Swap` events of every pool a rule depends on, and decides in `react()` whether a trigger holds. If it does, it requests the callback. |
+| **Your position** | Your wallet | Minted to you, never to the Executor. The Executor holds only approve-for-all on the PositionManager. |
+
+## One rule firing
+
+<Diagram name="loop" alt="Sequence: a swap crosses the rule's edge on a Uniswap v4 pool on Base Sepolia; the Watcher's react() requests a callback; the Reactive callback proxy calls the Executor's execute; the Executor re-checks and acts, minting the new range to your wallet; it emits an Ack the Watcher reads; the proxy calls pay(), charged to your gas budget" caption="Origin swap → callback in 800 ms on Base, ≈ 2 s on Unichain." />
+
+<Steps>
+<Step>
+
+**The swap.** Someone swaps in the pool. Its `Swap` event carries the new tick.
+
+</Step>
+<Step>
+
+**The reaction.** Reactive delivers the event to the Watcher's `react()`. Each pool keeps a quiet band between its nearest triggers, so most swaps end there. When a trigger holds, the Watcher requests a callback with the rule's id, version and the tick it saw, and a gas limit for that action.
+
+</Step>
+<Step>
+
+**The callback.** Reactive's proxy calls the Executor's `execute`. The Executor checks every condition again ([the checks](/docs/how-it-works/safety)), acts, and emits an `Ack` with the outcome and its reason.
+
+</Step>
+<Step>
+
+**The payment.** The proxy calls `pay()`; the Executor charges the rule's owner ([payment](/docs/how-it-works/payment)). The Watcher reads the `Ack` and clears the request.
+
+</Step>
+</Steps>

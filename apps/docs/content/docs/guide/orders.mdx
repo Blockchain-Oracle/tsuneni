@@ -1,0 +1,26 @@
+---
+title: Orders
+description: Sell or buy a token at a price. The tokens stay in your wallet until it fills.
+icon: ArrowLeftRight
+---
+
+<Shot src="/shots/wide/new-order.webp" alt="New order: Base, pool USDC/WETH 0.30%, sell WETH when WETH falls to 4,088.7 USDC, 0.0005 WETH; fills all at once within 1% slippage" caption="Portfolio → New order." />
+
+An order is a rule without a position: **Sell WETH** (a stop-loss or take-profit on a holding) or **Buy WETH** with USDC (a buy on a dip), when WETH falls to or rises to a price, in any pool we index on either chain.
+
+| Step | What happens |
+|---|---|
+| Once per token | An approval to Permit2 (an approval, not a spend) |
+| Save | One signature lets the Executor pull up to your amount through Permit2 for 30 days, and one transaction saves the order |
+| Fills | When a swap crosses the level, the Executor pulls the amount, swaps it within 1% slippage, and sends the proceeds and anything unsold to your wallet |
+
+Orders appear under **Rules** on your Portfolio with Pause, Resume and Delete.
+
+<Proof
+  title="Token order, Unichain"
+  result="Sold WETH when it fell 1%: pulled through Permit2, filled within its limit; the rest stayed in the wallet"
+  latency="≈ 2 s"
+  origin={{ chain: "unichain", hash: "0xc3bf06a3b4202bd7aa0d28050f062806ece09f7a28ff537fd450c979c03d9ca6" }}
+  reactive="0xaadbc5ca4c52ca5559b57dbbf6c831b0cf282881b703c5b9494436fbd056b46b"
+  callback={{ chain: "unichain", hash: "0xcccba741658fb064af02773c5c2200455045e852988933d71529fc11f8267eb1" }}
+/>

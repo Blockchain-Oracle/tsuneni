@@ -1,0 +1,7 @@
+{
+  "title": "Guide",
+  "description": "Every screen, in the order you'd use them",
+  "icon": "Compass",
+  "root": true,
+  "pages": ["index", "try", "---Rules---", "rules", "price-triggers", "orders", "move", "---Your positions---", "manage", "proof", "status", "settings"]
+}

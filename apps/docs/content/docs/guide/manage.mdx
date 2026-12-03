@@ -1,0 +1,21 @@
+---
+title: Manage a position
+description: Collect fees, re-centre the range or close it by hand, with every number read back before you sign.
+icon: SlidersHorizontal
+---
+
+<Shot src="/shots/wide/manage-close.webp" alt="Close the position: all USDC, about 7.68 USDC, at least 7.65 USDC within 0.5%; its 2 rules (Keep in range, Exit) stop; network fee" caption="Manage → Close the position, paid out in one token." />
+
+The **Manage** menu on a position you own:
+
+| Action | What it does | The read-back |
+|---|---|---|
+| **Collect fees** | Takes the fees it has earned to your wallet; the position stays. | Each token's fees, their worth, the network fee |
+| **Re-centre the range** | A new position the same width, centred on the price, with one swap; its rules move to it. | Now and after on one scale, what it takes out, the rules it carries, slippage (0.5, 1 or 2%), the network fee |
+| **Close the position** | Everything out to your wallet, fees included; its rules stop. | Both tokens or all in one, the minimum out, the rules it stops, slippage, the network fee |
+
+The done state lists what reached your wallet, token by token, with the transaction. If a one-token payout's swap can't fill within its slippage, the rest comes as it was and the done state says so. After the last close on a chain, it offers to take your gas budget back or revoke the permission in Settings.
+
+A position without rules asks for a one-position approval; rules need approve-for-all, because a re-range mints a new token the one-position approval wouldn't cover.
+
+<Shot src="/shots/wide/rule-menu.webp" alt="A rule card's menu: Pause, Act now, Delete" caption="Each rule's menu: Pause or Resume, Act now (runs its action now, whatever the price), Delete. Each goes through a review with its network fee." />

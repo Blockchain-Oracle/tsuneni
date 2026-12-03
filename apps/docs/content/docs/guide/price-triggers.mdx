@@ -1,0 +1,22 @@
+---
+title: Price triggers
+description: An exit that watches another pool's price, on the same chain or the other one, and acts here.
+icon: Crosshair
+---
+
+<Shot src="/shots/wide/add-rule-price-trigger.webp" alt="Add rule, Exit settings: Watch the price on Unichain Sepolia's USDC/WETH 0.25% pool; a price trigger, WETH is 2,643.6 USDC there now, it acts here on Base Sepolia" caption="Exit → Watch the price on: any pool we index, on either chain." />
+
+An exit normally watches its own pool. **Watch the price on** lets it watch another: a deeper pool's price, or a pool on the other chain. The levels are read in that pool's own price and snapped to its tick spacing, and the rule card names it: "Exits if WETH on Unichain Sepolia's USDC/WETH 0.25% pool falls to 2,716.2 USDC".
+
+The Watcher subscribes to the watched pool's swaps on its chain and calls back the Executor where the position lives. Walked in the app on 3 Dec 2026: a swap on Unichain closed a position on Base in **1.4 s**.
+
+<Proof
+  title="Price trigger, cross-chain"
+  result="#34604 on Base closed when WETH fell on Unichain's 0.25% pool"
+  latency="1.4 s"
+  origin={{ chain: "unichain", hash: "0x6294386aa84333b9c6ffa8babbbc61b9d121e2953adb3cff90365f2b260b7b7a" }}
+  reactive="0xc8344d4a3bcfd68d3d0190d584e233cebaf46108aa819de096adccce381e11cb"
+  callback={{ chain: "base", hash: "0x0e7fb5705d54c4e971fd267105ad8ff23f2715a5f71f6ce37401b5e044a3f63f" }}
+/>
+
+<Callout>A rule that watches another pool isn't drawn on this position's chart (its prices belong to that pool), and **Move the price** doesn't offer it: moving this pool wouldn't fire it.</Callout>

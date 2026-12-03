@@ -1,0 +1,24 @@
+---
+title: Try it, nothing installed
+description: A funded test wallet in your browser, on both test chains, in about five seconds.
+icon: FlaskConical
+---
+
+<Shot src="/shots/wide/try.webp" alt="The way-in dialog: Try with a test wallet (nothing to install, funded for you on Base and Unichain) or connect your own wallet" caption="Try, or connect your own wallet." />
+
+**Try with a test wallet** makes a private key in your browser and keeps it there. Signing happens in the page, so there are no wallet pop-ups. The app then funds it on both chains:
+
+| On each chain | Granted | Topped up when below |
+|---|---|---|
+| ETH for gas | 0.0003 | 0.0001 |
+| WETH | 0.0012 | 0.0004 |
+| USDC | 4 | 1 |
+| Gas budget for your rules (held by the Executor) | 0.0002 ETH | 0.00004 ETH |
+
+Funding comes from our TestnetFunder contract on each chain, sent in batches from a queue so visitors arriving together don't collide. Limits keep the reserve for everyone: three top-ups a day per chain per wallet, and 25 new wallets a day per IP. If the reserve runs low, the app says so and offers public faucets.
+
+<Shot src="/shots/wide/open-with-rules.webp" alt="Open a position with rules: a WETH/USDC 0.35% position ±5% around 4,251.7 USDC, with Keep in range and an exit, signed by the test wallet" caption="Open a position with rules: one transaction mints it to your wallet, saves its rules and tops up the gas budget." />
+
+<Callout title="Testnet only">
+A test wallet's key lives unencrypted in the browser that made it. Export it from **Settings** to use it elsewhere; never send it real funds. Test rules expire seven days after your last visit, and a visit renews them.
+</Callout>

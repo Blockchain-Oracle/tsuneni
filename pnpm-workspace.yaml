@@ -6,6 +6,8 @@ packages:
 # In pnpm 11, `false` records the decision (don't build), so installs don't fail on undecided builds.
 allowBuilds:
   bufferutil: false
+  # apps/docs (fumadocs-mdx): the binary comes from its @esbuild/<platform> package; the install script only checks it
+  esbuild: false
   keccak: false
   utf-8-validate: false
 

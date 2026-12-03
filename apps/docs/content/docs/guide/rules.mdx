@@ -1,0 +1,24 @@
+---
+title: Rules on a position
+description: Keep it in range, exit at a price or trailing, collect or compound fees, each with its own limits.
+icon: ListChecks
+---
+
+<Shot src="/shots/wide/add-rule-types.webp" alt="Add a rule, step 1 of 4: Keep in range, Exit, Trailing exit, Fees and Move" caption="Add rule: Type, Settings, Preview, Sign." />
+
+| Rule | What it does | Settings |
+|---|---|---|
+| **Keep in range** | When the price leaves the range (past a buffer you choose), re-centres it with one swap, or opens just beside the price with no swap. Every rule on the old position moves to the new one. | Centred or beside the price · buffer % · fees to the wallet or kept in |
+| **Exit** | Closes the position into your wallet when the price falls to a level, rises to one, or whichever comes first. | Levels · pay out both tokens, all in one, or the other |
+| **Trailing exit** | Tracks the best price since you saved it and exits when the price turns back by your amount. | Trail % |
+| **Fees** | Collects the fees to your wallet, or adds them back in, on a schedule. | Every 10 min, 1 h, 6 h or 24 h |
+| **Move** | Moves the position to another pool at a price. [Its own page](/docs/guide/move). | Destination · level · Across fee cap |
+
+**Limits on every rule:** actions per day (default 6), slippage, and how far the price may drift between the Watcher seeing it and the Executor acting. Keep in range waits 60 s past an edge before acting, so a brief poke doesn't re-range you.
+
+The **Preview** step says what would happen now ("Nothing now · 4,251.7 is in range, 5.0% from the low") and where each level sits; **Sign** saves the rule. A saved rule reads **Mirroring** until the Watcher on Reactive has its copy, then **Watching**.
+
+<Phones>
+  <Phone src="/shots/phone/rules.webp" alt="The Rules tab on a phone: Keep in range and Exit, both watching" caption="Rules on a phone, each with its state." />
+  <Phone src="/shots/phone/landing.webp" alt="The app's home on a phone" caption="The home, with the demo wallet's live position." />
+</Phones>

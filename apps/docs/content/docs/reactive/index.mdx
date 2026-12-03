@@ -1,0 +1,28 @@
+---
+title: Reactive in Tsuneni
+description: "The Watcher is a reactive contract: it decides on every swap, on-chain, with no server watching anything."
+icon: Zap
+---
+
+Reactive Network runs contracts that react to events on other chains and call back contracts there. Tsuneni's whole decision layer is one such contract, the **Watcher**, on Reactive Lasna. Nothing off-chain decides when a rule fires.
+
+| What Reactive does here | How Tsuneni uses it |
+|---|---|
+| **Subscriptions** to other chains' events | The Watcher subscribes to each Executor's rule, ack, budget and charge events on Base Sepolia and Unichain Sepolia, and to the `Swap` of every pool a rule depends on, filtered by pool id, subscribing and unsubscribing as rules come and go. |
+| **`react()`** on each event | Rule events update its mirror of every rule; swap events move each pool's tick and check the nearest triggers; acks clear in-flight requests. |
+| **Callbacks** with a gas limit | When a trigger holds, it requests a callback to the right chain's Executor with a gas limit per action (1.3M for a re-range, 0.9M for an exit). |
+| **Cron** | Only while something waits on it: ack timeouts, wait times and schedules. |
+| **The callback proxy and `pay()`** | Delivers the callback and charges the Executor, which charges the rule's owner ([payment](/docs/how-it-works/payment)). |
+
+Built with `reactive-lib-omni` (the system contract at `0x8888…8888`, `requestCallbackV_1_0`, `onlySystem`) and tested with Reactive's `reactive-test-lib` (omni) under its metered fee mode: every rule type in the test suite runs through Reactive's real fee path.
+
+**One Watcher serves both chains.** A rule on Base can watch a pool on Unichain (a [price trigger](/docs/guide/price-triggers)), and a [Move](/docs/guide/move) can send a position from one chain to the other: the Watcher sees both chains' swaps and calls back whichever Executor holds the position.
+
+<Proof
+  title="The Watcher's reaction, as Reactive records it"
+  result="The Lasna transaction in the middle is the Watcher reacting to that exact swap"
+  latency="800 ms"
+  origin={{ chain: "base", hash: "0xf380b3682fc0e5923b1e664c5c087cd765f64550afcac438b3406e49e4b3ce5a" }}
+  reactive="0x7f16151b067f35e621f3b8a8aeb32154ca7a8682015e478bfb28df7e7a219dff"
+  callback={{ chain: "base", hash: "0xe31f799c5d58a01588f3dac290750bbbf399fbd176e35e798345e5b02ccf6dac" }}
+/>

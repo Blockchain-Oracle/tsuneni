@@ -1,0 +1,45 @@
+---
+title: The code
+description: Two Solidity contracts and their libraries, a Next.js app, a Ponder indexer and a bot baseline, in one repository.
+icon: FolderTree
+---
+
+<Stats
+  items={[
+    { value: "44", label: "contract tests, all passing, on a Base Sepolia fork" },
+    { value: "≈ 4,000", label: "lines of Solidity" },
+    { value: "≈ 12,500", label: "lines of TypeScript in the app" },
+    { value: "2", label: "action chains, one Watcher" },
+  ]}
+/>
+
+<Files>
+  <Folder name="contracts" defaultOpen>
+    <File name="src/Executor.sol · rules, budgets, the callback, pay(), owner actions" />
+    <File name="src/Watcher.sol · the reactive contract: mirror, subscriptions, react(), cron" />
+    <File name="src/Types.sol · triggers, actions, statuses, reasons" />
+    <Folder name="src/libraries">
+      <File name="RuleBook.sol · save, edit, carry rules" />
+      <File name="ActionBook.sol · act, swap, close" />
+      <File name="MoveBook.sol · Move, Across, Rebalance" />
+      <File name="PositionLib.sol · v4 liquidity" />
+    </Folder>
+    <File name="src/testnet · PriceMover, TestnetFunder, DemoMover" />
+    <File name="test/Engine.t.sol · 44 fork tests through Reactive's metered harness" />
+    <File name="script · deploys, Try's pools, live loops, proof.py" />
+  </Folder>
+  <Folder name="apps">
+    <File name="web · the app (Next.js 16, wagmi, viem, TanStack Query)" />
+    <File name="indexer · Ponder 0.18.9: our contracts and pools only" />
+    <File name="baseline · the polling bot and the paired measurement" />
+    <File name="docs · this site" />
+  </Folder>
+  <Folder name="packages/shared">
+    <File name="addresses/testnet.json · every address" />
+    <File name="src/abis · generated from the contracts" />
+  </Folder>
+</Files>
+
+**Read first:** `contracts/src/Watcher.sol` (`react`), `contracts/src/Executor.sol` (`execute`), `contracts/src/libraries/ActionBook.sol`, `contracts/test/Engine.t.sol`, `apps/web/src/features/position/position-screen.tsx`, `apps/web/src/features/proof/proof-sheet.tsx`.
+
+The tests run every rule type end to end through Reactive's metered harness: skips charged without debt, a rule edited mid-flight, a revoked permission, a short float that never spends another user's budget, wait times on cron, a v3 → v4 move, Try's funder, and a full pool under a reaction's gas.

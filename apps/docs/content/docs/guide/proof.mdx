@@ -1,0 +1,32 @@
+---
+title: The proof sheet
+description: Every action Reactive triggered, with the swap, the Watcher's reaction and the callback, each on its own explorer.
+icon: Receipt
+---
+
+<Shot src="/shots/wide/proof.webp" alt="The proof sheet: Re-ranged #34597 → #34598 in 800 ms; swap crossed the trigger on Base Sepolia, Watcher reacted on Reactive Lasna, Executor acted on Base Sepolia +800 ms; returned to wallet, charged, gas used" caption="The proof sheet for a Keep in range re-range on Base: 800 ms from the swap to the callback." />
+
+Open it from any activity row (**See the proof**), or share its link: it's the position's URL with `?action=`. It shows:
+
+| Part | What it is |
+|---|---|
+| The latency | Callback block time minus the swap's block time (milliseconds on Base Sepolia, whole seconds on Unichain Sepolia) |
+| 1 · Swap crossed the trigger | The swap that moved the price past the rule's level, with the price and tick it reached |
+| 2 · Watcher reacted | The Watcher's transaction on Reactive Lasna that requested the callback |
+| 3 · Executor acted | The Executor's callback on the action chain |
+| Returned to wallet | What the action sent to the wallet, token by token |
+| Charged | What the callback cost, paid from the rule's gas budget |
+| Gas used | The callback's gas |
+
+<Proof
+  title="Keep in range · Base Sepolia"
+  result="#34597 → #34598, centred on 2,233.9 USDC; its rules carried"
+  latency="800 ms"
+  origin={{ chain: "base", hash: "0xf380b3682fc0e5923b1e664c5c087cd765f64550afcac438b3406e49e4b3ce5a" }}
+  reactive="0x7f16151b067f35e621f3b8a8aeb32154ca7a8682015e478bfb28df7e7a219dff"
+  callback={{ chain: "base", hash: "0xe31f799c5d58a01588f3dac290750bbbf399fbd176e35e798345e5b02ccf6dac" }}
+/>
+
+<Phones>
+  <Phone src="/shots/phone/proof.webp" alt="The proof sheet on a phone" caption="The same proof on a phone." />
+</Phones>

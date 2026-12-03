@@ -1,0 +1,36 @@
+---
+title: Latency
+description: Measured from the blocks, per action, from the swap that crossed the trigger to the callback that acted.
+icon: Timer
+---
+
+**The method.** For every action Reactive triggered, latency is the callback's block time minus the origin swap's block time, on the action chain. Base Sepolia stamps milliseconds (`timestampMs`, 200 ms blocks); Unichain Sepolia and Lasna stamp whole seconds, so loops that touch them read in seconds. The indexer computes it for every action, live at [`/latency`](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency); `contracts/script/proof.py` does the same for one action from the command line.
+
+<Stats
+  items={[
+    { value: "1.0 s", label: "median, Base swap → Base action (22 loops)" },
+    { value: "1.8 s", label: "p90, same loops" },
+    { value: "≈ 2 s", label: "Unichain swap → Unichain action" },
+    { value: "1.2–1.4 s", label: "a trigger on one chain acting on the other" },
+  ]}
+/>
+
+| Loop | Loops | Median | p90 |
+|---|---|---|---|
+| Base Sepolia swap → Base Sepolia action | 22 | 1.0 s | 1.8 s |
+| Unichain Sepolia swap → Unichain Sepolia action | 4 | ≈ 2 s | ≈ 3 s |
+| A rule saved past its trigger → action (Unichain) | 3 | ≈ 2 s | ≈ 2 s |
+| Base Sepolia swap → Unichain Sepolia action | 1 | ≈ 1.2 s | — |
+
+## Against a bot polling every second
+
+The same five swaps each set off one Reactive order and one order on a bot's own Executor instance, from the same machine and RPC, with the same action code (`apps/baseline`).
+
+| | Samples | Median | p90 | Range |
+|---|---|---|---|---|
+| **Reactive** | 5 | 1,200 ms | 1,800 ms | 1,000–1,800 ms |
+| **Bot, 1 s polling** | 5 | 1,000 ms | 2,200 ms | 600–2,200 ms |
+
+The full loop passes through another chain and back, and it matches the most aggressive practical bot, with a tighter tail and no server to run, pay for or breach. A bot that polls faster spends more and still needs a server running.
+
+<Callout>The paired run is five swaps, on the previous generation of contracts; the 22-loop figures above are from every generation on record.</Callout>

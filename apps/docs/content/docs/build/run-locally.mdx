@@ -1,0 +1,54 @@
+---
+title: Run it locally
+description: The contract tests need no account; the app runs against the live Testnet indexer.
+icon: Terminal
+---
+
+<Steps>
+<Step>
+
+### The contracts and their tests
+
+```bash
+git clone --recurse-submodules https://github.com/Blockchain-Oracle/tsuneni && cd tsuneni
+cd contracts && forge build && forge test
+```
+
+44 tests on a Base Sepolia fork, through Reactive's metered harness, over a public RPC.
+
+</Step>
+<Step>
+
+### The app
+
+```bash
+pnpm install
+pnpm --filter @tsuneni/web dev
+```
+
+It opens at `http://localhost:3000` against the live Testnet indexer. Without the Try settings below, Try says its faucet is down and offers public faucets; connecting your own wallet works.
+
+</Step>
+<Step>
+
+### The indexer (optional)
+
+```bash
+pnpm --filter @tsuneni/indexer dev
+```
+
+An embedded database and public RPCs; point the app at it with `NEXT_PUBLIC_INDEXER_URL`.
+
+</Step>
+</Steps>
+
+| Variable | Turns on |
+|---|---|
+| `NEXT_PUBLIC_INDEXER_URL` | Another indexer (default: the live Testnet one) |
+| `NEXT_PUBLIC_WC_PROJECT_ID` | WalletConnect wallets |
+| `TRY_DATABASE_URL` · `TRY_OPERATOR_KEY` | Try's funding queue and the funder's operator |
+| `TRY_RESERVE_FLOOR` | Wallets' worth of reserve held back from public Try |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` · `TURNSTILE_SECRET` | A bot check before funding (both or neither) |
+| `PONDER_RPC_URL_84532` · `PONDER_RPC_URL_1301` · `PONDER_RPC_URL_5318007` | The indexer's RPCs |
+
+Deploying contracts and firing live loops need a funded testnet key; see the scripts' headers in `contracts/script`.

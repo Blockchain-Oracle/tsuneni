@@ -1,0 +1,7 @@
+{
+  "title": "Reactive",
+  "description": "What Reactive Network does in Tsuneni",
+  "icon": "Zap",
+  "root": true,
+  "pages": ["index", "costs"]
+}

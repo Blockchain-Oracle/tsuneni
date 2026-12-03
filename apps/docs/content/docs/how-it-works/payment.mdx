@@ -1,0 +1,26 @@
+---
+title: Who pays, and how
+description: Each callback is charged to the rule's owner, the Executor never goes into debt, and only your gas budget is ever held.
+icon: Coins
+---
+
+Reactive's callback proxy charges the destination contract after each call, through `pay()`, and any debt stops delivery. So the Executor implements Reactive's `IPayer` itself:
+
+| Rule | How |
+|---|---|
+| The owner pays | While a rule's callback runs, its owner is held in transient storage; `pay()` charges that owner's gas budget. |
+| Never someone else | A shortfall comes from a house float and is recorded as owed by that owner; another user's budget is never touched. |
+| Skips are paid too | A skipped callback still cost gas, so it's charged like any other. |
+| No debt | Anyone can call `coverDebt`, which pays any debt from the float only. |
+
+**Where your money is:**
+
+| Place | What's there | Way out |
+|---|---|---|
+| Your wallet | Tokens, position NFTs, every payout | It's yours |
+| Uniswap pool | Your liquidity, owned by your NFT | Manage → Close, or any Uniswap app |
+| Executor | Only your gas budget (ETH), plus any payout your wallet refused, to claim | Withdraw in Settings or on the Portfolio |
+| Permissions | Approve-for-all on the PositionManager; Permit2 for orders | Revoke in Settings |
+| In transit | A cross-chain Move on Across | Arrives, or is refunded to you |
+
+The Watcher's own fuel on Reactive Lasna is ours: each reaction costs it about 0.05 lREACT, paid from its balance, which Status shows.

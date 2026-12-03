@@ -1,0 +1,26 @@
+---
+title: The indexer API
+description: Ponder indexes only Tsuneni's contracts and pools; the app reads it, and so can you.
+icon: Database
+---
+
+Ponder 0.18.9 indexes both Executors, the Watcher, the PriceMovers, the funders and our test pools into Postgres (13 tables). It's read-only and never in the loop. Live at [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency).
+
+| Route | Returns |
+|---|---|
+| `GET /latency` | Median, p90, min and max per chain pair from completed proofs, and the bot comparison |
+| `GET /proof/:chainId/:requestId` | One action's three legs with explorer links |
+| `GET /account/:address` | An address's rules, mirrors, positions, recent actions with proofs, budgets and moves |
+| `GET /position/:chainId/:tokenId` | A position's lineage, rules, actions and cash flows |
+| `GET /action/:id` | One action with its proof, its rule and the positions before and after |
+| `GET /flows/:chainId?ids=` | Cash flows per position across its lineage (for PnL) |
+| `GET /pool/:chainId/:poolId/prices` | A pool's price history |
+| `GET /watcher` | The Watcher's lREACT balance, debt and paused state, read from Lasna |
+| `GET /summary` | Counts of actions by outcome, moves, positions and rules |
+| `GET /status` | Ponder's own: the latest block indexed on each chain |
+
+```bash
+curl https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency
+```
+
+Latency per action is the callback's block time minus the origin swap's, where the origin is read from the Watcher's reactive transaction; Base Sepolia gives milliseconds, the other chains whole seconds.

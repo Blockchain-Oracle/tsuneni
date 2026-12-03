@@ -1,0 +1,27 @@
+---
+title: The callback's checks
+description: The Executor re-checks every condition on-chain and never reverts on a rule check, so every outcome is acknowledged and paid.
+icon: ShieldCheck
+---
+
+`execute` accepts only Reactive's callback proxy, and only for the Watcher's ID; anything else is rejected without an acknowledgement. Then, in this order, each check ends in an acknowledged skip with its reason, never a revert:
+
+| # | Check | Skips with |
+|---|---|---|
+| 1 | The request isn't a repeat | Duplicate |
+| 2 | The Executor isn't paused | Paused |
+| 3 | The rule's version is the one the Watcher saw | Rule changed |
+| 4 | The rule is active and bound to this position | Rule inactive · Rule moved |
+| 5 | It hasn't expired (by timestamp) | Expired |
+| 6 | The network's gas price is under the rule's ceiling | Gas too high |
+| 7 | The owner's budget covers the worst-case fee | Budget empty |
+| 8 | The owner still holds the position, and it's still approved | Not owner · Not allowed |
+| 9 | The price hasn't drifted from the Watcher's tick | Drift |
+| 10 | The trigger still holds (and the interval has passed) | Price returned · Not yet |
+| 11 | The daily cap isn't reached | Daily cap |
+
+Then the action runs as one self-call inside `try`, with gas held back for the acknowledgement: done, or failed with its reason. There are 31 reasons in all, from "rule changed" to "the network's gas price was above the rule's ceiling", and each reaches the app's activity list and proof sheet.
+
+**When a position is closed or sold elsewhere,** its rules stop at once: the Executor subscribes to each position on the PositionManager and hears `notifyBurn` and `notifyUnsubscribe`.
+
+**Prices are bounded** by a price limit on every swap (slippage) and by the rule's drift; nothing uses a caller-chosen router or calldata. New positions are always minted to the owner.

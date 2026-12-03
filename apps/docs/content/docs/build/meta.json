@@ -1,0 +1,7 @@
+{
+  "title": "Build",
+  "description": "Contracts, proof, the indexer and the code",
+  "icon": "Wrench",
+  "root": true,
+  "pages": ["index", "contracts", "proof", "indexer-api", "run-locally", "limits"]
+}

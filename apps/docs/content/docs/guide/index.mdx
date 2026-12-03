@@ -1,0 +1,53 @@
+---
+title: Start here
+description: Set your own rules on a Uniswap position and watch the chain run them, in about a second, with nothing installed.
+icon: Compass
+---
+
+Tsuneni (常に, "always") runs your rules for Uniswap v4 positions on-chain. A Reactive contract watches every swap on the pools your rules depend on; when a rule's trigger holds, Reactive calls back an Executor on Base Sepolia or Unichain Sepolia, which acts on your position while it stays in your wallet. There's no bot, no backend and no operator holding your position.
+
+<Shot src="/shots/wide/position.webp" alt="A WETH/USDC position on Base Sepolia with its Keep in range and Exit rules watching: the chart shows each rule's level, the panel its value, fees and share of the pool" caption="A position with two rules on watch. Every level a rule acts at is drawn on the chart." />
+
+## The two-minute path
+
+<Steps>
+<Step>
+
+### Try it now
+
+[Open the app](https://app.tsuneni.84.46.247.92.sslip.io) and press **Try it now**. It makes a test wallet in your browser and funds it on Base Sepolia and Unichain Sepolia. [More on Try](/docs/guide/try).
+
+</Step>
+<Step>
+
+### Open a position with rules
+
+One step opens a small WETH/USDC position centred on the price, with **Keep in range** and an **Exit**, minted to your wallet.
+
+</Step>
+<Step>
+
+### Move the price
+
+On Testnet you can push the pool past your range yourself: **Move the price** swaps from our reserve, never your tokens.
+
+</Step>
+<Step>
+
+### See the proof
+
+The rule acts about a second after the swap. Its activity row shows the time; **See the proof** shows the swap, Reactive's reaction and the callback, each linked to its explorer. [The proof sheet](/docs/guide/proof).
+
+</Step>
+</Steps>
+
+## What you can do
+
+<Cards>
+  <Card title="Rules on a position" href="/docs/guide/rules" description="Keep in range, exit at a price or trailing, collect or compound fees." />
+  <Card title="Price triggers" href="/docs/guide/price-triggers" description="An exit that watches another pool, even on the other chain." />
+  <Card title="Orders" href="/docs/guide/orders" description="Sell or buy a token at a price; it stays in your wallet until it fills." />
+  <Card title="Move" href="/docs/guide/move" description="Move a position to another pool, here or across chains through Across." />
+  <Card title="Manage" href="/docs/guide/manage" description="Collect, re-centre or close by hand; rules follow the position." />
+  <Card title="Settings" href="/docs/guide/settings" description="Permissions, gas budgets and leaving cleanly in one step." />
+</Cards>

@@ -1,0 +1,27 @@
+---
+title: Move
+description: At a price, move a position to another pool here, or to the other chain through Across.
+icon: MoveRight
+---
+
+<Shot src="/shots/wide/move-rule.webp" alt="Move the position at a price: to Unichain Sepolia's USDC/WETH 0.30% pool when WETH falls to 4,129.8 USDC; Across bridges it as WETH, at most 1% fee, with Keep in range on Unichain" caption="Add rule → Move." />
+
+| Destination | When it fires |
+|---|---|
+| **Another pool here** | The Executor takes the position out, rebalances it for the target pool's price, and mints the same width there. Its rules follow it to the new position. |
+| **The other chain** | Before saving, the app registers the arrival there: where it opens and a Keep in range rule that waits for it. When the rule fires, the Executor takes the position out, swaps everything into the route's token, and deposits on Across **with you as the depositor**. The Executor on the other chain opens the position beside the price on arrival, and the waiting rule becomes active. |
+
+**If something goes wrong:** an Across deposit nobody fills is refunded to you on the origin chain; an arrival that doesn't match (owner, token, minimum, expiry, or the price moved too far) sends the tokens to your wallet.
+
+Across's testnet routes carry WETH from Base to Unichain and USDC from Unichain to Base, within their limits (WETH 0.000004–0.0047, USDC 0.5–8); the dialog checks your position against them and lets you cap the bridge fee at 0.5, 1 or 2%.
+
+<Proof
+  title="Move, cross-chain through Across"
+  result="Bridged 0.000501 WETH, 0.000496 arrived; #8146 opened on Unichain with its rule active (≈ 3.8 s to the open position)"
+  latency="1.4 s"
+  origin={{ chain: "base", hash: "0x9848b9fc3cb59ea8038448b1cf50fadabae2dae232a4c4e1897f149143d36090" }}
+  reactive="0x4161184bed2f34d193482b0aabff39854655a32d12a02ca9e1e322ef79c782c4"
+  callback={{ chain: "base", hash: "0xb0a4052a7dda1b6b06574ff9addecaa15fee8f817a047e1033d58d1f62b88108" }}
+/>
+
+<Callout>The proof above was fired with a script on the previous generation of contracts. The Move dialog in the app builds the same calls; they were checked against the current contracts by simulation.</Callout>

@@ -1,0 +1,18 @@
+---
+title: The Watcher's discipline
+description: How one reactive contract watches every rule on two chains and stays inside a reaction's gas.
+icon: Eye
+---
+
+| Kept | How |
+|---|---|
+| **Most swaps cost almost nothing** | Each pool keeps a quiet band between its nearest lower and upper trigger; a swap inside it returns early. |
+| **Exits go first** | Two passes per reaction, exits first; an exit locks its position so nothing acts on it in the same reaction. |
+| **Bounded work** | At most 4 callbacks per reaction and 24 rules per pool (a full pool crossed at once measured 857k of the 900k gas a reaction gets). |
+| **One request at a time** | One in flight per rule and per position, cleared by the Executor's `Ack`; a timeout on a cron if none comes. |
+| **Failures back off** | Exponential backoff, and a rule stops after 3 failed attempts until it's edited. |
+| **Gas per action** | Re-range 1.3M, exit 0.9M, collect 0.7M, compound 0.9M, order 0.7M, move 1.3M, rebalance 0.7M. |
+| **Already past the trigger** | A rule saved when the price is already past its trigger acts at once, without waiting for a swap. |
+| **Wait times** | A rule with a wait (Keep in range's 60 s) records when the price first crossed, then confirms on a cron or the next swap; if the price comes back, the wait clears. |
+
+It subscribes to each Executor's `RuleSaved`, `Ack`, `BudgetChanged` and `Charged`, and to each watched pool's `Swap` filtered by pool id. Its cron subscriptions (ack timeouts, schedules, wait times) are live only while something is waiting on them.
