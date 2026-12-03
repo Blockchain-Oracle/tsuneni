@@ -49,6 +49,10 @@ type SignProps = {
   phase: Phase;
   /** a chained next step, saved with the rule: its words, the token it sells and how much at most */
   then?: { words: string; symbol: string; spend: string; needsApprove: boolean };
+  /** what saving costs now, in wei (null: can't estimate yet, e.g. before an approval) */
+  fee?: bigint | null;
+  /** how long it stays active, in words */
+  active?: string;
 };
 
 // the order the steps run in, so each dot knows whether it's done, running or still to come
@@ -87,9 +91,19 @@ export function SignStep(p: SignProps) {
           </p>
         )}
         <p className="mt-1 text-xs text-ink-3">
-          On {p.chainName} · position #{p.tokenId} stays in {p.viewer === "owner" ? "your" : "the owner's"} wallet
+          Testnet · on {p.chainName} · position #{p.tokenId} stays in {p.viewer === "owner" ? "your" : "the owner's"} wallet
           {p.value > 0n ? ` · adds ${fmt(Number(formatEther(p.value)), 4)} ETH to the gas budget` : ""}
         </p>
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">
+          <dt className="text-ink-3">Network fee</dt>
+          <dd className="num">{p.fee != null ? `≈ ${fmt(Number(formatEther(p.fee)), 3)} ETH, from your wallet` : "estimated when you sign"}</dd>
+          {p.active && (
+            <>
+              <dt className="text-ink-3">Active</dt>
+              <dd>{p.active}</dd>
+            </>
+          )}
+        </dl>
       </div>
       <ol className="flex flex-col gap-2 text-sm">
         {[

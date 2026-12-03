@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { ChevronDownIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, erc20Abi, formatEther, formatUnits, parseEther } from "viem";
+import { type Abi, type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, erc20Abi, formatEther, formatUnits, parseEther } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -31,6 +31,7 @@ import { useNow } from "@/hooks/use-now";
 import { priceAt as displayPrice } from "@/lib/price";
 import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, emptyPermits, encode, encodeThen, exitLevel, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
 import { isTestWallet } from "@/features/try/way-in";
+import { useNetworkFee } from "@/features/data/use-network-fee";
 import { TRY_RULE_TTL_S } from "@/modes/try";
 import { PERMIT2, approvePermit2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
 import { type Phase, SavedView, SignStep, signLabel } from "./sign-step";
@@ -220,6 +221,11 @@ export function AddRuleDialog({
   })();
 
   const needsAllow = !live.executorApproved;
+  // the save's own network fee, for the read-back (before the permission exists it would revert: shown at signing)
+  const saveFee = useNetworkFee(
+    step === 4 && input && !needsAllow ? { address: chain.executor, abi: executorAbi as Abi, functionName: "createRules", args: [[input], emptyPermits], value, chainId: chain.id } : null,
+    address,
+  );
 
   async function sign() {
     if (!input || !address) return;
@@ -679,6 +685,8 @@ export function AddRuleDialog({
             needsAllow={needsAllow}
             phase={phase}
             then={thenOn && tt && thenWords ? { words: thenWords, symbol: tt.sell.symbol, spend: spendText, needsApprove } : undefined}
+            fee={saveFee.data ?? null}
+            active={isTestWallet(connector) ? "7 days, renewed each time you visit (a test wallet's rules)" : "until you pause or delete it"}
           />
         )}
 

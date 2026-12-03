@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
-import { type Address, type Hex, erc20Abi, formatUnits, parseEther, parseUnits } from "viem";
+import { type Abi, type Address, type Hex, erc20Abi, formatUnits, parseEther, parseUnits } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { NetworkLogo, TokenLogo } from "@/components/marks/token-pair";
@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useBudgets, usePoolPrice } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
+import { useNetworkFee } from "@/features/data/use-network-fee";
 import { emptyPermits, pctToTicks, seedPrice, parsePrice, type RuleInputArg } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { amount as fmtAmount, pct, price as fmtPrice, shortHash, units } from "@/lib/format";
@@ -125,6 +126,16 @@ export function OrderDialog({ owner, onClose }: { owner: Address; onClose: () =>
   const firesAt = fires ? priceAt(frame, fires.tick) : null;
   const firesAt2 = fires2 ? priceAt(frame, fires2.tick) : null;
   const ready = !levelError && !level2Error && !amountError && (when === "trailing" || (!!fires && (when !== "either" || !!fires2)));
+  // the save's own network fee for the read-back, estimated without the Permit2 signature (it adds little)
+  const feeInput = ready && fires
+    ? ({
+        trigger: fires.trigger === "BELOW" ? TRIGGER.BELOW : TRIGGER.ABOVE, action: ACTION.SWAP, payout: 0, options: 0, slippageBps: 100, maxPerDay: 6, interval: 0, expiresAt: 0,
+        below: fires.trigger === "BELOW" ? fires.tick : 0, above: fires.trigger === "ABOVE" ? fires.tick : 0, trail: 0, buffer: 0, maxDrift: pctToTicks(1), tokenId: 0n, triggerChainId: 0n,
+        triggerPool: ZERO32, orderPool: pool.key, tokenIn: tokenIn.address, amount: 0n, limit: amt > 0n ? amt : 1n, minFees: 0n, nextIndex: 0, destChainId: 0n, moveId: ZERO32, maxFeeBps: 0,
+        targetBps: 0, driftBps: 0, wait: 0, maxGasPrice: 0n,
+      } satisfies RuleInputArg)
+    : null;
+  const saveFee = useNetworkFee(feeInput ? { address: chain.executor, abi: executorAbi as Abi, functionName: "createRules", args: [[feeInput], emptyPermits], value: topUp, chainId: chain.id } : null, owner);
   const busy = phase.at === "approving" || phase.at === "signing" || phase.at === "saving" || phase.at === "confirming";
 
   const run = async () => {
@@ -386,6 +397,8 @@ export function OrderDialog({ owner, onClose }: { owner: Address; onClose: () =>
               </dd>
               <dt className="text-ink-3">Gas</dt>
               <dd>{topUp > 0n ? `Tops up your gas budget on ${chain.name} with ${units(topUp, 18, 3)} ETH` : `From your gas budget on ${chain.name}`}</dd>
+              <dt className="text-ink-3">Network fee</dt>
+              <dd className="num">{saveFee.data != null ? `≈ ${units(saveFee.data, 18, 2)} ETH, from your wallet · Testnet` : "estimated when you sign · Testnet"}</dd>
             </dl>
           </div>
         )}
