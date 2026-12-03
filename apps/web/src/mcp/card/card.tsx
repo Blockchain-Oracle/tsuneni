@@ -1038,7 +1038,7 @@ function LoopView({ d }: { d: LoopData }) {
           <Stopwatch ms={done ? last!.latencyMs : (d.median?.ms ?? null)} precision="ms" legs={done ? [!!last!.swap, !!last!.reaction, !!last!.callback] : [true, true, true]} names={["swap", "Reactive", "callback"]} size="lg" />
           {d.median && (
             <span className="text-[11px] text-ink-3 num">
-              median {(d.median.ms / 1000).toFixed(1)} s · p90 {(d.median.p90 / 1000).toFixed(1)} s · {d.median.samples} loops
+              {done ? `median ${(d.median.ms / 1000).toFixed(1)} s · ` : ""}p90 {(d.median.p90 / 1000).toFixed(1)} s · {d.median.samples} loops measured
             </span>
           )}
         </div>
