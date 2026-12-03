@@ -148,8 +148,8 @@ function Latency() {
                 <tr key={r.pair}>
                   <td className="py-2 pr-4">{label(r.pair)}</td>
                   <td className="num py-2 pr-4 text-right">{r.samples}</td>
-                  <td className="num py-2 pr-4 text-right">{latency(r.medianMs, r.precision)}</td>
-                  <td className="num py-2 text-right">{latency(r.p90Ms, r.precision)}</td>
+                  <td className="num py-2 pr-4 text-right whitespace-nowrap">{latency(r.medianMs, r.precision)}</td>
+                  <td className="num py-2 text-right whitespace-nowrap">{latency(r.p90Ms, r.precision)}</td>
                 </tr>
               ))}
             </tbody>
