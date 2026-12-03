@@ -41,7 +41,7 @@ import type { BudgetLine } from "@/lib/chain";
 import { amount as fmt, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import { type ActionRow, indexer, type RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
-import { describe, glyphOf, NEEDS_YOU, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
+import { describe, glyphOf, NEEDS_YOU, outcome, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { chainById, chainList, explorerAddress, testnet, poolOn } from "@/modes/testnet";
 
@@ -207,6 +207,8 @@ export function AccountScreen({ address }: { address: string }) {
   const actions = idx.data?.actions ?? [];
   // Activity's older pages (the index sends the latest 40 with the account; the totals say how many there are)
   const totalActions = idx.data?.totals ? idx.data.totals.reduce((n, t) => n + t.count, 0) : actions.length;
+  const [actKind, setActKind] = useState<"all" | "acted" | "skipped" | "yours">("all");
+  const [actChain, setActChain] = useState("all");
   const [older, setOlder] = useState<{ rows: ActionRow[]; loading: boolean; end: boolean; error: boolean }>({ rows: [], loading: false, end: false, error: false });
   const showOlder = async () => {
     const all = actions.concat(older.rows);
@@ -568,7 +570,36 @@ export function AccountScreen({ address }: { address: string }) {
             </TabsContent>
 
             <TabsContent value="activity" className="mt-4">
-              <ActivityList actions={actions.concat(older.rows)} rules={idx.data?.rules ?? []} unavailable={indexDown} />
+              {/* filters: what kind of entry, which chain */}
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <ToggleGroup type="single" size="sm" variant="outline" value={actKind} onValueChange={(v) => v && setActKind(v as typeof actKind)} aria-label="Show">
+                  <ToggleGroupItem value="all">All</ToggleGroupItem>
+                  <ToggleGroupItem value="acted">Rules acted</ToggleGroupItem>
+                  <ToggleGroupItem value="skipped">Skipped or failed</ToggleGroupItem>
+                  <ToggleGroupItem value="yours">Yours</ToggleGroupItem>
+                </ToggleGroup>
+                <ToggleGroup type="single" size="sm" variant="outline" value={actChain} onValueChange={(v) => v && setActChain(v)} aria-label="Network">
+                  <ToggleGroupItem value="all">Both chains</ToggleGroupItem>
+                  {chainList.map((c) => (
+                    <ToggleGroupItem key={c.key} value={c.key}>
+                      {c.name.replace(" Sepolia", "")}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+              <ActivityList
+                actions={actions.concat(older.rows).filter((a) => {
+                  const o = outcome(a.status, a.kind);
+                  if (actChain !== "all" && chainById(a.chainId)?.key !== actChain) return false;
+                  if (actKind === "acted") return a.kind === "reactive" && o === "done";
+                  if (actKind === "skipped") return o === "skipped" || o === "failed";
+                  if (actKind === "yours") return a.kind === "owner-run";
+                  return true;
+                })}
+                rules={idx.data?.rules ?? []}
+                unavailable={indexDown}
+                empty={actKind === "all" && actChain === "all" ? undefined : "nothing matches these filters"}
+              />
               {/* the index sends the latest 40; older ones page in, 40 at a time, until there are none */}
               {totalActions > actions.length + older.rows.length && !older.end && (
                 <div className="mt-3 flex justify-center">

@@ -318,6 +318,21 @@ app.get("/watcher", async (c) => {
   }
 });
 
+/** The latest reactions anyone's rules got, newest first, each with its proof (Status: "Latest reactions"). */
+app.get("/recent", async (c) => {
+  const rows = await db
+    .select()
+    .from(schema.action)
+    .where(eq(schema.action.kind, "reactive"))
+    .orderBy(desc(schema.action.callbackTimeMs))
+    .limit(12);
+  const keys = rows.map((a) => a.ruleKey).filter((k): k is string => !!k);
+  const rules = keys.length ? await db.select().from(schema.rule).where(inArray(schema.rule.id, keys)) : [];
+  const byKey = new Map(rules.map((r) => [r.id, r]));
+  const out = (await withProofs(rows)).map((a) => ({ ...a, rule: a.ruleKey ? (byKey.get(a.ruleKey) ?? null) : null }));
+  return c.body(json(out), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
+});
+
 /** Older actions for an address (Activity's "Show older"): the next page before a callback time (ms; both chains
  *  share the clock, unlike block numbers), newest first. */
 app.get("/account/:address/actions", async (c) => {

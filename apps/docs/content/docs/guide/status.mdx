@@ -8,8 +8,9 @@ icon: Activity
 
 | Card | What it shows |
 |---|---|
-| **The Watcher on Reactive** | Active, paused or in debt; its fuel in lREACT and about how many reactions it covers (amber when low; the footer says so on every page); each Executor's **house float**, red at zero; each chain's latest block and how fresh the index is |
+| **The Watcher on Reactive** | Active, paused or in debt; its fuel in lREACT and about how many reactions it covers (amber when low; the footer says so on every page); each Executor's **house float**, red at zero, and whether the guardian has **paused** its actions (withdrawals, claims and leaving always work); each chain's latest block and how fresh the index is |
 | **How fast** | The paired run against a bot polling every second, and every loop on record by chain pair, with median and p90 ([the method](/docs/how-it-works/latency)) |
+| **Latest reactions** | The last dozen rules Reactive acted on, anyone's, with their latency; each opens its proof |
 | **Try's reserve** | How many new test wallets each chain's funder can still fund, what limits it, and the gas left for sending grants |
 | **The price mover** | What Move the price swaps from on each chain, token by token. A move that would draw one side too low stops short and says it's refilling, with a link here |
 | **Contracts** | Each Executor, price mover and funder, the Watcher and the demo mover, linked to its explorer and its verified source on Sourcify (the linked libraries are on [Contracts](/docs/build/contracts)) |

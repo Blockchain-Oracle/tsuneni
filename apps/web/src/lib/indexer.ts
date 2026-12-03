@@ -231,4 +231,6 @@ export const indexer = {
   watcher: () => get<{ watcher: string; state: "active" | "in-debt" | "paused" | "unknown"; balance?: string; debt?: string; lastMirrorBlock?: string | null }>(`/watcher`),
   status: () => get<Record<string, { id: number; block: { number: number; timestamp: number } }>>(`/status`),
   latency: () => get<LatencyData>(`/latency`),
+  /** the latest reactions anyone's rules got, with proof and rule */
+  recent: () => get<(ActionRow & { rule: RuleRow | null })[]>(`/recent`),
 };

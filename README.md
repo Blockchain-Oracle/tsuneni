@@ -207,6 +207,7 @@ Ponder 0.18.9 indexes only our contracts (both Executors, the Watcher, the Price
 | `/proof/:chainId/:requestId` | One action's three legs with explorer links |
 | `/account/:address` · `/position/:chainId/:tokenId` · `/action/:id` | What the app's pages read (with each rule's failed attempts and stop reason, and per-chain action totals) |
 | `/account/:address/actions?before=` | Older actions, 40 at a time (Activity's Show older) |
+| `/recent` | The latest reactions anyone's rules got, with proof and rule (Status) |
 | `/watcher` | The Watcher's lREACT balance, debt and paused state, read from Lasna |
 | `/summary` | Counts of actions by outcome, positions and rules, and the cross-chain moves themselves |
 

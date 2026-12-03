@@ -15,8 +15,12 @@ import { type Address, erc20Abi, getAddress } from "viem";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FaucetHelp } from "@/features/try/faucet-help";
 import { useNow } from "@/hooks/use-now";
-import { latency, shortHash, units } from "@/lib/format";
+import { ago, latency, shortHash, units } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
+import Link from "next/link";
+import { glyphOf } from "@/lib/rules";
+import { actionTitle } from "@/features/activity/activity-list";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { cn } from "@/lib/utils";
 import { chainById, chainList, explorerAddress, testnet, WATCHER_LOW } from "@/modes/testnet";
 import book from "@tsuneni/shared/addresses/testnet.json";
@@ -37,6 +41,17 @@ function Card({ title, line, children }: { title: string; line?: string; childre
 
 /** Each Executor's house float: the ETH beyond users' budgets that pays callbacks no user can be charged for. If it
  *  and a user's budget were both empty, the Executor would fall into debt at Reactive's proxy and stop. */
+/** Each Executor's guardian pause (actions stop; withdrawals, claims and leaving always work). */
+function usePaused() {
+  return useQueries({
+    queries: chainList.map((c) => ({
+      queryKey: ["executor-paused", c.id],
+      queryFn: () => clientFor(c.id).readContract({ address: c.executor, abi: executorAbi, functionName: "paused" }) as Promise<boolean>,
+      refetchInterval: 60_000,
+    })),
+  });
+}
+
 function useFloats() {
   return useQueries({
     queries: chainList.map((c) => ({
@@ -50,6 +65,7 @@ function useFloats() {
 function Watcher() {
   const w = useQuery({ queryKey: ["watcher"], queryFn: indexer.watcher, refetchInterval: 30_000 });
   const floats = useFloats();
+  const paused = usePaused();
   const heads = useQuery({ queryKey: ["indexer-status"], queryFn: indexer.status, refetchInterval: 10_000 });
   const now = useNow();
   const d = w.data;
@@ -88,6 +104,16 @@ function Watcher() {
               </div>
             </div>
           )}
+          <div>
+            <div className="label-micro" title="The guardian can pause actions; withdrawals, claims and leaving always work">Executors</div>
+            <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+              {chainList.map((c, i) => (
+                <span key={c.id} className={`inline-flex items-center gap-1 ${paused[i]?.data ? "text-down" : ""}`}>
+                  <NetworkLogo chain={c} size={12} /> {paused[i]?.data == null ? "…" : paused[i]!.data ? "paused" : "acting"}
+                </span>
+              ))}
+            </div>
+          </div>
           <div>
             <div className="label-micro" title="Pays callbacks no user can be charged for; it must never run dry">House float</div>
             <div className="flex flex-wrap items-baseline gap-x-3 text-sm num">
@@ -303,6 +329,47 @@ function Contracts() {
   );
 }
 
+/** The latest reactions anyone's rules got, each opening its proof: the loop, live. */
+function Recent() {
+  const q = useQuery({ queryKey: ["recent"], queryFn: indexer.recent, refetchInterval: 30_000 });
+  const now = useNow();
+  return (
+    <Card title="Latest reactions" line="The last rules Reactive acted on, anyone's. Each opens its three transactions.">
+      {q.data ? (
+        q.data.length ? (
+          <ul className="divide-y rounded-lg border">
+            {q.data.map((a) => {
+              const chain = chainById(a.chainId);
+              const rule = a.rule ?? undefined;
+              const p = a.proof;
+              return (
+                <li key={a.id}>
+                  <Link href={`/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
+                    <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm">{actionTitle(a, rule)}</span>
+                      <span className="block text-xs text-ink-3 num">
+                        {[chain?.name, a.owner ? shortHash(a.owner) : null, a.callbackTimeMs && now ? ago(Number(a.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    {p?.latencyMs ? <Stopwatch ms={Number(p.latencyMs)} precision={p.precision} legs={[true, true, true]} className="items-end" /> : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-ink-2">No reactions yet.</p>
+        )
+      ) : q.isError ? (
+        <p className="text-sm text-ink-2">Can&apos;t reach the index right now · retrying</p>
+      ) : (
+        <Skeleton className="h-40 w-full" />
+      )}
+    </Card>
+  );
+}
+
 /** Below this the key that sends Try's grants can pay for only a few more. */
 const OPERATOR_LOW = 200_000_000_000_000n; // 0.0002 ETH
 
@@ -365,6 +432,7 @@ export function StatusScreen() {
       </div>
       <Watcher />
       <Latency />
+      <Recent />
       <TryReserve />
       <MoverReserve />
       <Contracts />
