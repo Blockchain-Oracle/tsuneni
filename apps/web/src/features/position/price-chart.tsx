@@ -12,6 +12,9 @@ type Props = {
   live?: number | null;
   lines: ChartLine[];
   height?: number;
+  /** the window asked for (seconds): when the history starts well after it, the chart says so rather than stretching
+   *  a few hours across a "1W" */
+  windowStart?: number;
 };
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -38,7 +41,7 @@ export function evenly(points: { time: number; price: number }[], end: number) {
 }
 
 /** The pool's price over time with the range edges and every rule's trigger as price lines (lightweight-charts 5). */
-export function PriceChart({ points, live, lines, height = 300 }: Props) {
+export function PriceChart({ points, live, lines, height = 300, windowStart }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Area"> | null>(null);
@@ -132,5 +135,17 @@ export function PriceChart({ points, live, lines, height = 300 }: Props) {
     };
   }, [points, live, lines, resolvedTheme]);
 
-  return <div ref={box} className="w-full" style={{ height }} role="img" aria-label="Price chart with the range and rule triggers" />;
+  const first = points.length ? Math.min(...points.map((p) => p.time)) : null;
+  const short = windowStart != null && windowStart > 0 && first != null && first - windowStart > 3_600;
+  return (
+    <div className="flex w-full flex-col gap-1">
+      <div ref={box} className="w-full" style={{ height }} role="img" aria-label="Price chart with the range and rule triggers" />
+      {short && (
+        <p className="text-xs text-ink-3">
+          This pool&apos;s history starts{" "}
+          {new Date(first * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}: nothing earlier to show.
+        </p>
+      )}
+    </div>
+  );
 }

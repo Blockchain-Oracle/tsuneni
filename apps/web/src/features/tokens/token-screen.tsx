@@ -173,8 +173,8 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                 {chartPool && (
                   <>
                     {" · "}
-                    <Link href={`/pool/${chain.key}/${chartPool.id}`} className="text-signal hover:underline">
-                      open the {chartPool.label} pool
+                    <Link href={`/pool/${chain.key}/${chartPool.id}`} className="whitespace-nowrap text-signal hover:underline">
+                      {chartPool.label}
                     </Link>
                   </>
                 )}
@@ -189,7 +189,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
             </ToggleGroup>
           </div>
           {points.length >= 2 ? (
-            <PriceChart height={280} points={points} live={wethPrice} lines={lines} />
+            <PriceChart height={280} points={points} live={wethPrice} lines={lines} windowStart={windowStart} />
           ) : prices.isLoading ? (
             <Skeleton className="h-[280px] w-full" />
           ) : (

@@ -374,7 +374,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
         ) : points.length < 2 ? (
           <div className="flex h-[300px] items-center justify-center text-sm text-ink-3">Not enough swaps in this window · try All</div>
         ) : (
-          <PriceChart points={points} live={v?.price} lines={lines} />
+          <PriceChart points={points} live={v?.price} lines={lines} windowStart={windowStart} />
         )}
       </div>
     </div>
