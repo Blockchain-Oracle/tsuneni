@@ -1,6 +1,6 @@
 {
   "method": "Each loop opens a fresh position on its chain's bench pool with one rule (Executor.openWithRules), moves the bench price past the trigger with the PriceMover (origin), and waits for the Executor's Ack (callback); the Watcher's Requested on Lasna is the reaction. Latency = callback block time − origin block time: milliseconds on Base Sepolia (timestampMs), whole seconds when an end is on Unichain Sepolia. Misses and skips are kept.",
-  "updatedAt": "2026-12-03T14:56:12.515Z",
+  "updatedAt": "2026-12-03T14:56:20.502Z",
   "loops": 17,
   "done": 17,
   "summary": [
