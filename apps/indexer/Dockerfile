@@ -10,9 +10,12 @@ COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile --prod --filter "@tsuneni/indexer..."
 
 FROM node:22.21-alpine
+# STALL_RESTART_MINUTES: src/api/watchdog.ts shuts Ponder down when a chain's indexed block stops that far behind its
+# head, and the container's restart policy (unless-stopped) starts it again. 0 turns it off.
 ENV NODE_ENV=production \
     NODE_OPTIONS=--max-old-space-size=768 \
-    BASELINE_JSON=/repo/packages/shared/latency/testnet-baseline.json
+    BASELINE_JSON=/repo/packages/shared/latency/testnet-baseline.json \
+    STALL_RESTART_MINUTES=5
 WORKDIR /repo/apps/indexer
 COPY --from=deps /repo/node_modules /repo/node_modules
 COPY --from=deps /repo/apps/indexer/node_modules ./node_modules

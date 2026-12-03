@@ -6,6 +6,9 @@ import { Hono } from "hono";
 import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, or, sum } from "ponder";
 import { LASNA, MAINNET, SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
+import { startStallWatchdog } from "./watchdog";
+
+startStallWatchdog();
 
 const app = new Hono();
 
