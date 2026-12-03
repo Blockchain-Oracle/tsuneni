@@ -10,13 +10,13 @@ Tsuneni is also an MCP server. Add its address to an AI app, and you can ask abo
 
 <Shot src="/shots/wide/ai-page.webp" alt="Use Tsuneni in your AI app: the connector address with a copy button, and a card for each AI app (Claude, ChatGPT, VS Code, Cursor, Goose with cards; Claude Code, Codex, Gemini CLI with text) with its one-click link or command" caption="The app's Use in your AI app page." />
 
-The address is the app's own, with `/mcp`: on Testnet, `https://app.tsuneni.84.46.247.92.sslip.io/mcp`. The app's **Use in your AI app** page (help menu, footer or ⌘K) has it with a copy button and one-click links.
+The address is the app's own, with `/mcp`: on Testnet, `https://app.tsuneni.84.46.247.92.sslip.io/mcp`. The app's [**Use in your AI app**](https://app.tsuneni.84.46.247.92.sslip.io/ai) page (help menu, footer or ⌘K) has it with a copy button and one-click links.
 
-<Shot src="/shots/wide/ai-positions.webp" alt="The Tsuneni card listing the demo wallet's positions: WETH/USDC pairs on Base Sepolia and Unichain Sepolia, each with its value, In range or Out of range, and its rules (Keep in range · Watching, Exit · Watching)" caption="Positions in the card: each with its range and its rules; tap one to open it." />
+<Shot src="/shots/wide/ai-positions.webp" alt="The Tsuneni card listing the demo wallet: a summary of value, how many are out of range and how many have no rule watching, then each position with its watch line and rules, the ones needing attention first" caption="Positions in the card: what needs you first, each with its range and rules; tap one to open it." />
 
 | App | Shows | How |
 |---|---|---|
-| Claude (web, desktop) | Cards | A custom connector: the **Add to Claude** link on `/ai`, or Settings → Connectors → Add custom connector |
+| Claude (web, desktop) | Cards | A custom connector: the **Add to Claude** link on [`/ai`](https://app.tsuneni.84.46.247.92.sslip.io/ai), or Settings → Connectors → Add custom connector |
 | ChatGPT | Cards | Settings → Apps → Create, in developer mode (Business and Enterprise plans) |
 | VS Code (Copilot Chat) | Cards | One click from `/ai` |
 | Cursor | Cards | One click from `/ai` |
@@ -43,14 +43,14 @@ The connector sets up **Keep in range** (with an optional stop-loss beside it), 
 
 One card, four views, in Tsuneni's theme and following the chat app's light or dark:
 
-<Shot src="/shots/wide/ai-position.webp" alt="The Tsuneni card for position #34623: 0.87 USDC, out of range, a note that #34618 was re-ranged by its rule into #34623, its Keep in range rule watching with the next trigger, and two Re-ranged actions with their swap, reaction and callback hashes, 1.4 s and 800 ms" caption="A position in the card: its rule, and each action with the swap, Reactive's reaction and the callback." />
+<Shot src="/shots/wide/ai-position.webp" alt="The Tsuneni card for position #34637: 0.91 USDC, in range, its watch line with Keep in range's two levels marked, the rule watching with its next trigger at 4,518.7 USDC, and its re-ranges with the swap, Reactive's reaction and the callback, each timed from swap to callback" caption="A position in the card: its range, where its rule acts, and each action with the swap, Reactive's reaction and the callback." />
 
 - **Positions**: tap one to open it in the card.
 - **A position**: its rules and latest actions with the three transactions; **Set up a rule** drafts one right there.
 - **A rule**: what it will do, in words, with its prices editable in place and checked again on the server; **Review and sign in Tsuneni** opens Add rule filled in (`/position/base/34622?add=exit&falls=3900`).
 - **The live loop**: **Run it now** presses the loop from your own browser, so your network's daily presses count, not the chat app's servers. The swap, the reaction and the callback fill in as they land.
 
-<Shot src="/shots/wide/ai-rule.webp" alt="A rule drafted in the card: Exit whichever first on #34595, exits if WETH falls to 3,904.9 or rises to 4,783.7 USDC, the two prices editable, paid out in USDC, with Review and sign in Tsuneni and Copy link" caption="A rule drafted from a sentence, checked on the server; Review and sign opens Add rule filled in." />
+<Shot src="/shots/wide/ai-rule.webp" alt="A rule drafted in the card: Exit whichever first on #34637, exits if WETH falls to 3,912.7 or rises to 4,393.9 USDC, both levels marked on the position's line, each field saying how far from now and where the pool fires, paid out in USDC, with Review and sign in Tsuneni" caption="A rule drafted from a sentence: each price as the pool will fire on it, checked on the server; Review and sign opens Add rule filled in." />
 
 A **Testnet / Mainnet** switch sits in the card's corner. Each mode is its own deployment (Reactive keeps mainnet and testnet chains apart), so the switch asks the other mode's connector through this one. Until the Mainnet beta is deployed, it says so and stays on Testnet.
 

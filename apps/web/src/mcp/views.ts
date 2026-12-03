@@ -102,6 +102,8 @@ export type PositionsData = {
   more: number;
   /** what couldn't be read, said plainly (the list may be short) */
   partial: string | null;
+  /** position NFTs the wallet holds that weren't read (past the read cap), so the counts may be short */
+  unread: number;
   /** across every open position read: what needs the person, at a glance */
   summary: { open: number; outOfRange: number; unwatched: number; watching: number; value: number; quote: string };
   accountUrl: string;
@@ -146,6 +148,8 @@ export type LoopData = {
   positionUrl: string;
   /** measured swap → callback on Base Sepolia, over every indexed loop */
   median: { ms: number; p90: number; samples: number } | null;
+  /** the chain the loop runs on (its explorer and logo, for the transactions a press adds) */
+  chain: { id: number; name: string; explorer: string; logo: string; reactiveExplorer: string; reactiveLogo: string };
   /** the demo position the loop re-ranges now, with its Keep in range notches */
   position: PositionV | null;
   /** the latest press's proof in the app */
@@ -175,6 +179,8 @@ export type RuleDraftV = {
   /** each typed price as the pool will see it: the level it fires at (snapped to the pool's spacing) and how far
    *  from the price now, the way Add rule says it under each field */
   levels: Partial<Record<"fallsTo" | "risesTo" | "stopAt", { fires: number; pct: number }>>;
+  /** Keep in range: the two prices it re-ranges past (the range's edges past the buffer) */
+  keepAt: [number, number] | null;
 };
 
 export type RuleData = {

@@ -18,10 +18,19 @@ import type { ActionV, Frame, Hash, LoopData, LoopRowV, PositionData, PositionV,
 
 /** Positions a list reads live (each is two multicall rounds on its chain). */
 export const LIST_MAX = 8;
+/** Position NFTs a list reads at most (each read is batched into its chain's multicall). */
+const READ_MAX = 40;
 
 const KNOWN_LOGOS: Record<string, string> = { ETH: "/logos/eth.png", WETH: "/logos/weth.png", USDC: "/logos/usdc.png" };
 
 export class NotFound extends Error {}
+
+/** No such position here: say so, and point at the other chain (ids are per chain). */
+export function notThere(tokenId: string, chainId: number): string {
+  const here = chainById(chainId);
+  const other = chainList.find((c) => c.id !== chainId);
+  return `There's no position #${tokenId} on ${here?.name ?? "that chain"}.${other ? ` Position ids are per chain: it may be on ${other.name}.` : ""}`;
+}
 
 export function frameOf(app: string): Frame {
   const other = MODE === "testnet" ? "mainnet" : "testnet";
@@ -202,8 +211,9 @@ export async function positionsData(address: string | undefined, app: string): P
   // the ones with rules first, then the newest: a long-used wallet's list starts with what Tsuneni does for it
   const ruled = new Set(rules.filter(current).map((r) => `${r.chainId}:${r.tokenId}`));
   const order = [...keys.entries()].sort(([a, x], [b, y]) => Number(ruled.has(b)) - Number(ruled.has(a)) || (y.tokenId > x.tokenId ? 1 : -1));
-  // read twice the list's length at most: a wallet's NFTs include closed positions (no liquidity), which aren't shown
-  const candidates = order.slice(0, LIST_MAX * 2);
+  // read them all (to a cap), so the summary and the "needs you" order cover the whole wallet: its NFTs include closed
+  // positions (no liquidity), which aren't counted or shown
+  const candidates = order.slice(0, READ_MAX);
   const read = await Promise.all(candidates.map(([, k]) => readPosition(k.chainId, k.tokenId).catch(() => null)));
   const lives = read.filter((l): l is LivePosition => !!l && !l.missing && l.liquidity > 0n && l.owner?.toLowerCase() === who.toLowerCase());
   // what needs the person first (out of range, nothing watching), then out of range, then what rules watch, then value
@@ -218,7 +228,8 @@ export async function positionsData(address: string | undefined, app: string): P
     demo,
     positions: all.slice(0, LIST_MAX),
     // open positions past the list, and position NFTs not read here at all (some may be closed)
-    more: Math.max(0, all.length - LIST_MAX) + Math.max(0, order.length - candidates.length),
+    more: Math.max(0, all.length - LIST_MAX),
+    unread: Math.max(0, order.length - candidates.length),
     partial: problems.length ? `${problems.join("; ")}.` : null,
     summary: {
       open: all.length,
@@ -255,7 +266,7 @@ export async function positionData(chainId: number, tokenId: string, app: string
     idx = await read(id);
   }
   const [live, poolMap] = await Promise.all([readPosition(chainId, BigInt(id)).catch(() => null), pools()]);
-  if (!live || live.missing) throw new NotFound(`There's no position #${tokenId} on ${chain.name}.`);
+  if (!live || live.missing) throw new NotFound(notThere(tokenId, chain.id));
   const position = positionV(live, idx?.rules ?? [], app, poolMap);
   const rulesById = new Map((idx?.rules ?? []).map((r) => [`${r.chainId}:${r.ruleId}`, r]));
   const actions = (idx?.actions ?? [])
@@ -317,6 +328,7 @@ export async function loopData(app: string): Promise<LoopData> {
     loopPosition(app).catch(() => null),
   ]);
   const chainId = LIVE_LOOP?.chainId ?? 84532;
+  const lc = chainById(chainId);
   return {
     view: "loop",
     frame: frameOf(app),
@@ -326,6 +338,14 @@ export async function loopData(app: string): Promise<LoopData> {
     cap: st?.cap ?? LOOP_LIMITS.perDay,
     last: st?.last ? loopRowV(st.last, app) : null,
     api: `${app}/api/loop`,
+    chain: {
+      id: chainId,
+      name: lc?.name ?? "Base Sepolia",
+      explorer: lc?.explorer ?? "",
+      logo: abs(app, lc?.logo ?? "/logos/base.svg"),
+      reactiveExplorer: testnet.reactive.explorer,
+      reactiveLogo: abs(app, "/logos/reactive-mark.svg"),
+    },
     positionUrl: position?.url ?? `${app}/account/${testnet.demoWallet}`,
     median,
     position,

@@ -10,7 +10,7 @@ import { StatusChip } from "@/components/marks/status-chip";
 import { Button } from "@/components/ui/button";
 import { useMounted } from "@/hooks/use-mounted";
 import { cn } from "@/lib/utils";
-import { DOCS_URL, IS_TESTNET, MODE_NAME, OTHER_MODE_URL } from "@/modes/testnet";
+import { DOCS_URL, IS_TESTNET, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
 
 type AiApp = { id: string; name: string; logo: string; mono?: boolean; shows: "card" | "text"; how: string; add?: (url: string) => string; command?: (url: string) => string; paste?: boolean };
 
@@ -30,7 +30,7 @@ const APPS: AiApp[] = [
 ];
 
 const ASKS = [
-  { q: "What are 0x…'s positions doing on Tsuneni?", a: "Every position on both chains, what needs attention first, and each rule in plain words." },
+  { q: `What are ${testnet.demoWallet}'s positions doing on Tsuneni?`, a: "Tsuneni's demo wallet: every position on both chains, what needs attention first, and each rule in plain words. Put your own address in to see yours." },
   { q: "Show me Tsuneni position 34622 on Base and its last actions.", a: "Its rules on the price line, and each action's swap, Reactive reaction and callback, with the latency." },
   { q: "Protect it: exit if WETH falls to 3,900.", a: "The rule drafted and checked like Add rule does, with the level the pool will fire at. You sign it in your own wallet." },
   ...(IS_TESTNET ? [{ q: "Show me a Tsuneni rule firing.", a: "The live loop: press Run it now in the card and the three transactions land in about a second." }] : []),
@@ -153,7 +153,7 @@ export function AiScreen() {
           {ASKS.map((x) => (
             <li key={x.q} className="flex items-start gap-2 px-4 py-3">
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-sm font-medium">“{x.q}”</span>
+                <span className="text-sm font-medium break-words">“{x.q}”</span>
                 <span className="text-xs text-ink-2">{x.a}</span>
               </span>
               <Copy text={x.q} label="Copy this question" className="shrink-0" />

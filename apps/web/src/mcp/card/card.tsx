@@ -169,6 +169,27 @@ function Line({ p, size }: { p: PositionV; size: "row" | "full" }) {
   return <WatchLine low={p.low} high={p.high} price={p.price} notches={size === "full" ? [...p.notches, ...p.keepNotches] : p.notches} inRange={p.inRange} size={size} />;
 }
 
+/** The price under a watch line; when it prints the same as an edge, which side it's on (it's out of range there). */
+function PriceNow({ p }: { p: PositionV }) {
+  const at = p.price == null ? "—" : `${fmtPrice(p.price)} ${p.quoteSymbol}`;
+  const edge =
+    p.price != null && !p.inRange && p.low != null && p.high != null
+      ? fmtPrice(p.price) === fmtPrice(p.low)
+        ? "on the range's low edge"
+        : fmtPrice(p.price) === fmtPrice(p.high)
+          ? "on the range's high edge"
+          : p.price < p.low
+            ? "below the range"
+            : "above the range"
+      : null;
+  return (
+    <span className="flex justify-center text-xs text-ink-2 num">
+      {p.baseSymbol} now {at}
+      {edge ? ` · ${edge}` : ""}
+    </span>
+  );
+}
+
 function HashPill({ label, h, pending }: { label: string; h: Hash | null; pending?: boolean }) {
   if (!h)
     return (
@@ -220,9 +241,10 @@ function ModeSwitch({ d }: { d: CardData }) {
         const on = f.mode === m;
         const later = m === f.other.mode && soon;
         return (
-          <button key={m} type="button" onClick={() => pick(m)} aria-pressed={on} className={cn("inline-flex items-center gap-1.5 rounded-[5px] px-2 py-1", on ? "bg-card text-foreground shadow-sm" : later ? "text-ink-3" : "text-ink-2 hover:text-foreground")}>
+          <button key={m} type="button" onClick={() => pick(m)} aria-pressed={on} className={cn("inline-flex items-center gap-1 rounded-[5px] px-2 py-1", on ? "bg-card text-foreground shadow-sm" : later ? "text-ink-3 dark:text-ink-2" : "text-ink-2 hover:text-foreground")}>
             {on && <span className={cn("size-1.5 rounded-full", m === "testnet" ? "bg-testnet" : "bg-up")} aria-hidden />}
-            {m === "testnet" ? "Testnet" : later ? "Mainnet · soon" : "Mainnet"}
+            {m === "testnet" ? "Testnet" : "Mainnet"}
+            {later && <span className="hidden min-[440px]:inline">· soon</span>}
           </button>
         );
       })}
@@ -335,8 +357,10 @@ function PositionsView({ d }: { d: PositionsData }) {
                     </span>
                     <span className="block truncate text-xs text-ink-3 num">
                       <span className="font-mono">#{p.tokenId}</span>
-                      {SEP}
-                      {p.chainName}
+                      <span className="max-[439px]:hidden">
+                        {SEP}
+                        {p.chainName}
+                      </span>
                       {p.value != null && (
                         <>
                           {SEP}
@@ -352,7 +376,7 @@ function PositionsView({ d }: { d: PositionsData }) {
                   <Line p={p} size="row" />
                 </span>
                 <span className="flex flex-wrap gap-1 pl-[54px]">
-                  {p.needsYou && <span className="text-[11px] font-medium text-down">Out of range, nothing watching it</span>}
+                  {p.needsYou && <span className="text-[11px] font-medium text-down">Nothing watching it</span>}
                   {p.rules.length
                     ? p.rules.slice(0, 3).map((r) => (
                         <StatusChip key={r.key} tone={TONE[r.tone] ?? "muted"} className="h-5 gap-1 text-[11px]">
@@ -368,9 +392,10 @@ function PositionsView({ d }: { d: PositionsData }) {
           ))}
         </ul>
       )}
-      {d.more > 0 && (
+      {(d.more > 0 || d.unread > 0) && (
         <p className="text-xs text-ink-3">
-          …and {d.more} more in <Ext url={d.accountUrl}>the app</Ext>
+          {d.more > 0 ? `…and ${d.more} more` : "More"}
+          {d.unread > 0 ? ` (plus ${d.unread} position NFT${d.unread === 1 ? "" : "s"} not read here)` : ""} in <Ext url={d.accountUrl}>the app</Ext>
         </p>
       )}
     </Frame>
@@ -450,11 +475,17 @@ function PositionView({ d }: { d: PositionData }) {
       </div>
       <div className="flex flex-col gap-3">
         <Line p={p} size="full" />
-        <span className="flex justify-center pt-1 text-xs text-ink-2 num">
-          {p.baseSymbol} now {p.price != null ? `${fmtPrice(p.price)} ${p.quoteSymbol}` : "—"}
-        </span>
+        <PriceNow p={p} />
       </div>
-      {d.from && <p className="rounded-md bg-signal-soft px-2.5 py-1.5 text-xs text-signal">Re-ranged from #{d.from} by its rule: this is the position now.</p>}
+      {d.from && (
+        <p className="rounded-md bg-signal-soft px-2.5 py-1.5 text-xs text-signal">
+          Re-ranged from{" "}
+          <button type="button" className="font-mono underline-offset-2 hover:underline" onClick={() => open(p.url.replace(/\/[^/]+$/, `/${d.from}`))}>
+            #{d.from}
+          </button>{" "}
+          by its rule: this is the position now.
+        </p>
+      )}
       {d.partial && <p className="rounded-md bg-wait-soft px-2.5 py-1.5 text-xs text-wait">{d.partial}</p>}
 
       <section className="flex flex-col gap-1.5">
@@ -591,10 +622,12 @@ type SignPhase =
 /** After a save: the new rule's state on the position, until the Watcher has it (Mirroring → Watching). */
 function Following({ d }: { d: RuleData }) {
   const [st, setSt] = useState<{ state: string; tone: string } | null>(null);
+  const [late, setLate] = useState(false);
   useEffect(() => {
     let stop = false;
     void (async () => {
       for (let i = 0; i < 30 && !stop; i++) {
+        if (i === 29) setLate(true);
         const r = await app.callServerTool({ name: "tsuneni_position", arguments: { chain: d.position.chainKey, tokenId: d.position.tokenId } }).catch(() => null);
         const pos = (r?.structuredContent as PositionData | undefined)?.position;
         // the newest rule of this kind on the position is the one just saved
@@ -608,6 +641,7 @@ function Following({ d }: { d: RuleData }) {
       stop = true;
     };
   }, [d]);
+  if (late && st?.state !== "Watching") return <span className="text-xs text-ink-2">Saved; still {st ? st.state.toLowerCase() : "waiting for the index"} after 90 s. Check the position in a minute.</span>;
   if (!st)
     return (
       <span className="flex items-center gap-1.5 text-xs text-ink-3">
@@ -727,14 +761,34 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
 // ── a rule to review ──
 type FormKey = "fallsTo" | "risesTo" | "bufferPct" | "stopAt" | "trailPct" | "every" | "minFees";
 
-function PriceField({ id, label, value, onChange, suffix, level, error }: { id: string; label: string; value: string; onChange: (v: string) => void; suffix?: string; level?: { fires: number; pct: number }; error?: string }) {
+function PriceField({
+  id,
+  label,
+  value,
+  onChange,
+  suffix,
+  level,
+  error,
+  placeholder,
+  hint,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  suffix?: string;
+  level?: { fires: number; pct: number };
+  error?: string;
+  placeholder?: string;
+  hint?: string;
+}) {
   return (
     <Field data-invalid={!!error || undefined} className="gap-1">
       <FieldLabel htmlFor={id} className="text-xs font-normal text-ink-2">
         {label}
       </FieldLabel>
       <span className="relative">
-        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} inputMode="decimal" aria-invalid={!!error || undefined} className={cn("h-8 num", suffix && "pr-7")} />
+        <Input id={id} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} inputMode="decimal" aria-invalid={!!error || undefined} className={cn("h-8 num", suffix && "pr-7")} />
         {suffix && <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] text-ink-3">{suffix}</span>}
       </span>
       {error ? (
@@ -743,6 +797,8 @@ function PriceField({ id, label, value, onChange, suffix, level, error }: { id: 
         <FieldDescription className="text-[11px] num">
           {pctText(level.pct)} from now · fires at {fmtPrice(level.fires)}, the nearest level the pool can trigger on
         </FieldDescription>
+      ) : hint ? (
+        <FieldDescription className="text-[11px] num">{hint}</FieldDescription>
       ) : null}
     </Field>
   );
@@ -799,7 +855,7 @@ function RuleView({ d }: { d: RuleData }) {
           <span className="num">
             {p.chainName}
             {SEP}
-            {p.baseSymbol} now {p.price != null ? `${fmtPrice(p.price)} ${q}` : "—"}
+            {p.pair} {p.feeTier}
           </span>
         </>
       }
@@ -808,6 +864,22 @@ function RuleView({ d }: { d: RuleData }) {
         <RuleGlyph kind={d.draft.glyph} className="mt-0.5 size-4 shrink-0" />
         {d.draft.words}
       </p>
+      {p.low != null && p.high != null && (
+        <div className="flex flex-col gap-3">
+          <WatchLine
+            low={p.low}
+            high={p.high}
+            price={p.price}
+            inRange={p.inRange}
+            size="full"
+            notches={[
+              ...(dirty ? [] : Object.values(d.draft.levels).filter((l): l is { fires: number; pct: number } => !!l).map((l) => ({ price: l.fires, kind: d.draft.glyph }))),
+              ...(!dirty && d.draft.keepAt ? d.draft.keepAt.map((x) => ({ price: x, kind: d.draft.glyph })) : []),
+            ]}
+          />
+          <PriceNow p={p} />
+        </div>
+      )}
       {general.length > 0 && (
         <ul className="flex flex-col gap-0.5 text-xs text-down">
           {general.map((x) => (
@@ -824,7 +896,16 @@ function RuleView({ d }: { d: RuleData }) {
         )}
         {k === "keep" && (
           <>
-            <PriceField id="buffer" label="Past an edge by" value={form.bufferPct} onChange={put("bufferPct")} suffix="%" error={errorOf("bufferPct")} />
+            <PriceField
+              id="buffer"
+              label="Past an edge by"
+              value={form.bufferPct}
+              onChange={put("bufferPct")}
+              suffix="%"
+              placeholder="0"
+              error={errorOf("bufferPct")}
+              hint={!dirty && d.draft.keepAt ? `re-ranges past ${fmtPrice(d.draft.keepAt[0])} or ${fmtPrice(d.draft.keepAt[1])}` : undefined}
+            />
             <PriceField id="stop" label={`Also stop-loss at (${q})`} value={form.stopAt} onChange={put("stopAt")} level={levelOf("stopAt")} error={errorOf("stopAt")} />
           </>
         )}
@@ -837,7 +918,9 @@ function RuleView({ d }: { d: RuleData }) {
         )}
       </div>
       {k === "fees" && (
-        <ToggleGroup type="single" variant="outline" size="sm" value={form.feeMode} onValueChange={(v) => v && put("feeMode")(v)} aria-label="Fees" className="self-start">
+        <div className="flex items-center gap-2 text-xs text-ink-2">
+          With the fees
+        <ToggleGroup type="single" variant="outline" size="sm" value={form.feeMode} onValueChange={(v) => v && put("feeMode")(v)} aria-label="With the fees">
           <ToggleGroupItem value="collect" className="px-3 text-xs">
             Collect to wallet
           </ToggleGroupItem>
@@ -845,6 +928,7 @@ function RuleView({ d }: { d: RuleData }) {
             Compound
           </ToggleGroupItem>
         </ToggleGroup>
+        </div>
       )}
       {(k === "exit" || k === "trailing") && (
         <div className="flex items-center gap-2 text-xs text-ink-2">
@@ -930,7 +1014,8 @@ function LoopView({ d }: { d: LoopData }) {
   }, []);
   const left = nextAt ? Math.max(0, Math.ceil((nextAt - now) / 1000)) : 0;
   const ready = st === "ready" || (st === "cooldown" && left === 0);
-  const pos = d.position;
+  const [pos, setPos] = useState(d.position);
+  const before = d.position?.tokenId ?? null;
 
   const follow = async (id: number) => {
     setPressing("following");
@@ -943,25 +1028,31 @@ function LoopView({ d }: { d: LoopData }) {
       if (!r) continue;
       const row = r as { status: LoopRowV["status"]; latencyMs: number | null; outcome: number | null; tx: string | null; reactiveTx: string | null; callbackTx: string | null; error: string | null; at: number };
       const h = (label: string, chain: string, logo: string, hash: string | null, url: string) => (hash ? { label, chain, logo, hash, url: url + hash } : null);
-      const baseLogo = `${d.frame.app}/logos/base.svg`;
+      const c = d.chain;
       setLast({
         id,
         status: row.status,
         at: row.at,
         latencyMs: row.latencyMs,
         outcome: row.outcome,
-        swap: h("Swap", "Base Sepolia", baseLogo, row.tx, "https://base-sepolia.blockscout.com/tx/"),
-        reaction: h("Reaction", "Lasna", `${d.frame.app}/logos/reactive-mark.svg`, row.reactiveTx, "https://lasna.reactscan.net/tx/"),
-        callback: h("Callback", "Base Sepolia", baseLogo, row.callbackTx, "https://base-sepolia.blockscout.com/tx/"),
+        swap: h("Swap", c.name, c.logo, row.tx, `${c.explorer}/tx/`),
+        reaction: h("Reaction", "Reactive Lasna", c.reactiveLogo, row.reactiveTx, `${c.reactiveExplorer}/tx/`),
+        callback: h("Callback", c.name, c.logo, row.callbackTx, `${c.explorer}/tx/`),
         error: row.error,
       });
-      if (row.callbackTx && pos?.owner) setProofUrl(`${d.frame.app}/account/${pos.owner}?action=84532-${row.callbackTx}`);
+      if (row.callbackTx && pos?.owner) setProofUrl(`${d.frame.app}/account/${pos.owner}?action=${c.id}-${row.callbackTx}`);
       if (row.status === "done" || row.status === "failed") {
         settled = true;
         break;
       }
     }
     if (!settled) setSlow(true);
+    // the rule moved to a new position: read the loop again so the line, the sentence and the link name it
+    if (settled && canCall()) {
+      const again = await app.callServerTool({ name: "tsuneni_live_loop", arguments: {} }).catch(() => null);
+      const next = (again?.structuredContent as LoopData | undefined)?.position;
+      if (next) setPos(next);
+    }
     setPressing("idle");
     setSt("cooldown");
     setNextAt(Date.now() + d.limits.cooldownS * 1000);
@@ -1007,7 +1098,7 @@ function LoopView({ d }: { d: LoopData }) {
         : slow
           ? "Slower than usual: no callback after 90 s. It's still on its way; its transactions fill in when it lands."
           : mine && done
-            ? `Re-ranged in ${(last!.latencyMs! / 1000).toFixed(1)} s, with no bot and no server in between.`
+            ? `Re-ranged${before && pos && pos.tokenId !== before ? ` #${before} → #${pos.tokenId}` : ""} in ${(last!.latencyMs! / 1000).toFixed(1)} s, with no bot and no server in between.`
             : st === "capped"
               ? `Today's presses are used; it opens again at ${reopens()}.`
               : st === "low-fuel"
@@ -1038,7 +1129,7 @@ function LoopView({ d }: { d: LoopData }) {
           <Stopwatch ms={done ? last!.latencyMs : (d.median?.ms ?? null)} precision="ms" legs={done ? [!!last!.swap, !!last!.reaction, !!last!.callback] : [true, true, true]} names={["swap", "Reactive", "callback"]} size="lg" />
           {d.median && (
             <span className="text-[11px] text-ink-3 num">
-              {done ? `median ${(d.median.ms / 1000).toFixed(1)} s · ` : ""}p90 {(d.median.p90 / 1000).toFixed(1)} s · {d.median.samples} loops measured
+              {done ? `median ${d.median.ms.toLocaleString("en-US")} ms · ` : ""}p90 {d.median.p90.toLocaleString("en-US")} ms · {d.median.samples} loops measured
             </span>
           )}
         </div>
@@ -1056,7 +1147,10 @@ function LoopView({ d }: { d: LoopData }) {
             </button>{" "}
             out of range; its rule re&#8209;ranges it.
           </p>
-          <Line p={pos} size="row" />
+          <div className="flex flex-col gap-3">
+            <Line p={pos} size="full" />
+            <PriceNow p={pos} />
+          </div>
         </div>
       )}
       {sentence && (
@@ -1109,7 +1203,7 @@ function Card() {
             </header>
             <p className="text-sm text-ink-2">{s.error ?? "This chat app didn't send Tsuneni's answer to the card."}</p>
             <span className="flex flex-wrap items-center gap-3">
-              {s.first && canCall() && (
+              {s.first && canCall() && !/^There's no position/.test(s.error ?? "") && (
                 <Button size="sm" variant="outline" disabled={!!s.busy} onClick={() => void ask(s.first!, "push", "load")}>
                   {s.busy ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
                   Retry

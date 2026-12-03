@@ -13,7 +13,7 @@ import { priceAt, tickCondition } from "@/lib/price";
 import { type GlyphKind, TRIGGER, describe, glyphOf, ruleName, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { valued } from "@/lib/valued";
 import { MODE_NAME, chainById, chainList } from "@/modes/testnet";
-import { NotFound, frameOf, positionV } from "./data";
+import { NotFound, frameOf, notThere, positionV } from "./data";
 import type { RuleData, RuleDraftV, RuleKind, Step } from "./views";
 
 export type RuleAsk = {
@@ -94,7 +94,7 @@ export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
   const chain = chainById(ask.chainId);
   if (!chain) throw new NotFound(`Tsuneni on ${MODE_NAME} runs on ${chainList.map((c) => c.name).join(" and ")}.`);
   const [live, idx] = await Promise.all([readPosition(chain.id, BigInt(ask.tokenId)).catch(() => null), indexer.position(chain.id, ask.tokenId).catch(() => null)]);
-  if (!live || live.missing) throw new NotFound(`There's no position #${ask.tokenId} on ${chain.name}.`);
+  if (!live || live.missing) throw new NotFound(notThere(ask.tokenId, chain.id));
   const v = valued(live);
   if (!v.frame) throw new NotFound(`#${ask.tokenId} is in a pool Tsuneni doesn't price (its tokens aren't in the ${MODE_NAME} list).`);
   const frame = v.frame;
@@ -163,20 +163,29 @@ export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
   if (draft.kind === "keep" && live_rules.some((r) => r.trigger === TRIGGER.OUT_OF_RANGE)) problems.push({ field: "kind", text: "This position already has a Keep in range rule" });
   const row = input ? asRow(input, chain.id, live.tickLower, live.tickUpper, live.poolId) : null;
   if (row && !problems.length) {
-    const have = live_rules.filter((r) => !watchesElsewhere(r)).flatMap(triggerTicks);
-    if (triggerTicks(row).some((t) => have.includes(t))) problems.push({ field: draft.kind === "exit" ? sideOf(input!.trigger === TRIGGER.ABOVE ? "ABOVE" : "BELOW") : "kind", text: "You already have a rule at that price on this position" });
+    const same = live_rules.find((r) => !watchesElsewhere(r) && triggerTicks(r).some((t) => triggerTicks(row).includes(t)));
+    if (same) {
+      const t = triggerTicks(same).find((x) => triggerTicks(row).includes(x))!;
+      problems.push({
+        field: draft.kind === "exit" ? sideOf(input!.trigger === TRIGGER.ABOVE ? "ABOVE" : "BELOW") : "kind",
+        text: `This position already has ${ruleName[glyphOf(same, frame)]} (watching) at ${fmtPrice(priceAt(frame, t))} ${frame.quote.symbol}: pick another price, or edit that rule in Tsuneni`,
+      });
+    }
   }
   const minimum = draft.kind === "fees" && parsePrice(draft.minFeesQuote) > 0 ? `, when they're worth at least ${draft.minFeesQuote} ${frame.quote.symbol}` : "";
   const words = row
     ? describe(row, frame) + minimum + (alsoExit && parsePrice(draft.alsoExitAt) > 0 ? `, and exits if ${frame.base.symbol} falls to ${fmtPrice(levels.stopAt?.fires ?? parsePrice(draft.alsoExitAt))} ${frame.quote.symbol}` : "")
     : `${KIND_NAME[ask.kind]}: enter a price`;
   const glyph: GlyphKind = row ? glyphOf(row, frame) : GLYPH[ask.kind];
+  // Keep in range acts past the range's edges plus its buffer: the two prices, low first
+  const keepAt: [number, number] | null =
+    row && draft.kind === "keep" ? (triggerTicks(row).map((t) => priceAt(frame, t)).sort((a, b) => a - b) as [number, number]) : null;
   const settings = Object.fromEntries(Object.entries(seed).filter(([, x]) => x !== undefined)) as Record<string, string | number | boolean>;
   const base: RuleData = {
     view: "rule",
     frame: frameOf(app),
     position,
-    draft: { kind: ask.kind, glyph, settings, name: ruleName[glyph], words, problems, levels },
+    draft: { kind: ask.kind, glyph, settings, name: ruleName[glyph], words, problems, levels, keepAt },
     openUrl: `${position.url}?${seedQuery(seed)}`,
     owner: null,
     steps: null,
