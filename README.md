@@ -414,7 +414,9 @@ Without the Try settings below, Try says its faucet is down and offers public fa
 ## Honest limits
 
 - **Testnet only.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet contracts are not deployed.
-- **Rebalance and the v3 → v4 Move are on-chain but not yet in the app:** they were saved with [`Scenario.s.sol`](contracts/script/Scenario.s.sol) and fired with the proof above. The app's Move and an exit's next step build the same calls as their scripted proofs, checked against the current contracts by simulation.
+- **Rebalance is on-chain but not in the app:** it was saved with [`Scenario.s.sol`](contracts/script/Scenario.s.sol) and fired with the proof above; a schedule keeps the Watcher's cron running, which costs fuel every few minutes, so we hold it back. The v3 → v4 Move is in the app and was walked live (v3 #86214 → v4 #34616).
+- **A next step can only be added with its exit:** the contract links a step to the exit saved in the same call, so an existing exit can be edited but not given a new next step.
+- **A registered cross-chain arrival can't be cancelled:** if the Move's save on the first chain never happens, its registration on the other chain lapses when it expires (30 days).
 - **Test pools are thin.** In our test pools, your own position can be most of the liquidity, so a re-centre's or a one-token payout's price-limited swap can fill only part; the rest comes back to your wallet and the app says so.
 - **The bot comparison is five pairs,** from generation 3's contracts; re-running it needs a bot Executor of the current generation.
 - **The Watcher's own fuel is ours.** Each reaction cost about 0.05 lREACT on Lasna in our testing, paid from the Watcher's balance, which Status shows; users pay only the callback's gas on the action chain.
