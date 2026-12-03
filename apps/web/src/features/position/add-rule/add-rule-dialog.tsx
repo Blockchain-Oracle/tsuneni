@@ -108,7 +108,7 @@ export function AddRuleDialog({
   const [editingFor, setEditingFor] = useState<string | null>(null);
   if (open && editing && editingFor !== editing.id) {
     const w = others.find((o) => editing.triggerPool && o.value.toLowerCase() === `${editing.triggerChainId}:${editing.triggerPool}`.toLowerCase());
-    const d = draftFrom(editing, frame, w ? frameFor(w.chain, w.pool.key.currency0, w.pool.key.currency1) : frame);
+    const d = draftFrom(editing, frame, w ? frameFor(w.chain, w.pool.key.currency0, w.pool.key.currency1) : frame, w ? w.pool.key.tickSpacing : live.poolKey.tickSpacing);
     setEditingFor(editing.id);
     if (d) {
       setDraft(d);

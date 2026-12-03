@@ -5,7 +5,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { ArrowRightIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PencilIcon, PlayIcon, RadioTowerIcon, RotateCcwIcon, Trash2Icon, ZapIcon } from "lucide-react";
+import { ArrowRightIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PencilIcon, PlayIcon, RadioTowerIcon, RefreshCwIcon, RotateCcwIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -28,7 +28,7 @@ import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { chainById, explorerTx } from "@/modes/testnet";
 import { TRY_RULE_TTL_S } from "@/modes/try";
 
-export type RuleCall = "pause" | "resume" | "act" | "delete" | "renew" | "resend" | "edit";
+export type RuleCall = "pause" | "resume" | "act" | "retry" | "delete" | "renew" | "resend" | "edit";
 type Call = RuleCall;
 
 type Phase =
@@ -91,6 +91,12 @@ export function RuleControls({ r, name, onPick, canAct = true, canEdit = false }
             {canAct && (
               <DropdownMenuItem onSelect={() => setOpen("act")} disabled={st !== "watching" || r.action === ACTION.MOVE}>
                 <ZapIcon /> Act now
+              </DropdownMenuItem>
+            )}
+            {/* the trigger must hold: for a rule whose last try skipped or failed while the price is still past it */}
+            {canAct && (st === "watching" || st === "failing") && r.action !== ACTION.MOVE && (
+              <DropdownMenuItem onSelect={() => setOpen("retry")}>
+                <RefreshCwIcon /> Retry now
               </DropdownMenuItem>
             )}
             {/* a live or paused rule Add rule makes can be changed in place (a new version) */}
@@ -211,11 +217,11 @@ export function RuleTxDialog({
   });
 
   const toggle = { address: chain.executor, abi: executorAbi, functionName: "setRuleActive", args: [id, call === "resume"], chainId: chain.id } as const;
-  const act = { address: chain.executor, abi: executorAbi, functionName: "actNow", args: [id, true, tick], chainId: chain.id } as const;
+  const act = { address: chain.executor, abi: executorAbi, functionName: "actNow", args: [id, call !== "retry", tick], chainId: chain.id } as const;
   const remove = { address: chain.executor, abi: executorAbi, functionName: "deleteRules", args: [[id]], chainId: chain.id } as const;
   const renew = { address: chain.executor, abi: executorAbi, functionName: "renewRules", args: [[id], renewPlan.data?.until ?? 0], chainId: chain.id } as const;
   const resend = { address: chain.executor, abi: executorAbi, functionName: "reannounce", args: [[id]], chainId: chain.id } as const;
-  const feeCall = call === "act" ? act : call === "delete" ? remove : call === "renew" ? (renewPlan.data && !renewPlan.data.lapsed ? renew : null) : call === "resend" ? resend : toggle;
+  const feeCall = call === "act" || call === "retry" ? act : call === "delete" ? remove : call === "renew" ? (renewPlan.data && !renewPlan.data.lapsed ? renew : null) : call === "resend" ? resend : toggle;
   // a renewal needs the position's permission first: its fee is the next step's, estimated once allowed
   const fee = useNetworkFee(phase.at === "idle" && (call !== "renew" || renewPlan.data?.allowed) ? feeCall : null, address);
 
@@ -232,7 +238,7 @@ export function RuleTxDialog({
         setPhase({ at: "signing" });
       }
       const hash =
-        call === "act"
+        call === "act" || call === "retry"
           ? // the Executor catches a failed action, so never less than the gas the Watcher gives it
             await writeContract(wagmiConfig, { ...act, gas: await executorGas(act, (ACTION_GAS[r.action] ?? 1_300_000n) + OWNER_CALL_OVERHEAD) })
           : call === "delete"
@@ -255,7 +261,7 @@ export function RuleTxDialog({
       }
       // done when the card can show it (a few seconds), not when the receipt lands
       await refreshWhenIndexed(qc, chain.id, receipt.blockNumber, [["position-index"], ["account"], ["position-live"]]);
-      if (call !== "act") {
+      if (call !== "act" && call !== "retry") {
         const until = renewPlan.data?.until ? new Date(renewPlan.data.until * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
         const text =
           call === "pause"
@@ -285,8 +291,8 @@ export function RuleTxDialog({
     }
   };
 
-  const titles: Record<Call, string> = { pause: `Pause ${name}?`, resume: `Resume ${name}?`, act: `${name}: act now?`, delete: `Delete ${name}?`, renew: `Renew ${name}?`, resend: `Resend ${name} to the Watcher?`, edit: `Edit ${name}` };
-  const doneTitles: Record<Call, string> = { pause: `${name} paused`, resume: `${name} resumed`, act: `${name} acted`, delete: `${name} deleted`, renew: `${name} renewed`, resend: `${name} sent again`, edit: `${name} saved` };
+  const titles: Record<Call, string> = { pause: `Pause ${name}?`, resume: `Resume ${name}?`, act: `${name}: act now?`, retry: `${name}: retry now?`, delete: `Delete ${name}?`, renew: `Renew ${name}?`, resend: `Resend ${name} to the Watcher?`, edit: `Edit ${name}` };
+  const doneTitles: Record<Call, string> = { pause: `${name} paused`, resume: `${name} resumed`, act: `${name} acted`, retry: `${name} acted`, delete: `${name} deleted`, renew: `${name} renewed`, resend: `${name} sent again`, edit: `${name} saved` };
   const title = titles[call];
   const doneTitle = doneTitles[call];
   const what =
@@ -296,12 +302,14 @@ export function RuleTxDialog({
         ? "It watches again from the next swap. If the price is already past its trigger, it acts at once."
         : call === "act"
           ? `${actNowText[r.action] ?? "Runs its action now."} It doesn't wait for the trigger.`
+          : call === "retry"
+            ? "Checks its trigger now, yourself, and acts only if the price is still past it (no Reactive call, no gas budget). If it isn't, nothing changes and it says why."
           : call === "renew"
             ? `${stopWhy(r) ?? ""} Renewing starts it again as it was set, with its failure count cleared${thenWaiting ? ", and its next step ends with it" : ""}.`
             : call === "resend"
               ? "Saved, but the Watcher hasn't copied it yet. This sends the rule's event again so it can; it changes nothing else."
               : `It stops watching for good.${r.next ? " Its next step, if still waiting, is deleted with it." : ""}${position ? " The position stays in your wallet." : ""}`;
-  const labels: Record<Call, string> = { pause: "Pause", resume: "Resume", act: "Act now", delete: "Delete", renew: renewPlan.data && !renewPlan.data.allowed ? "Allow and renew" : "Renew", resend: "Resend", edit: "Save" };
+  const labels: Record<Call, string> = { pause: "Pause", resume: "Resume", act: "Act now", retry: "Retry now", delete: "Delete", renew: renewPlan.data && !renewPlan.data.allowed ? "Allow and renew" : "Renew", resend: "Resend", edit: "Save" };
   const label = labels[call];
   const signing = testWallet ? "Signing with your test wallet…" : "Confirm in your wallet";
   const blocked = call === "renew" && (!renewPlan.data || renewPlan.data.lapsed);

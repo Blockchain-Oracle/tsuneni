@@ -297,7 +297,7 @@ export const emptyPermits = {
 /** The other way round: a saved position rule as a draft, so Edit opens on what it does now. `tf` is the frame its
  *  levels are read in (the watched pool's, for a price trigger). Null for rules Add rule doesn't make (orders, Move,
  *  Rebalance). */
-export function draftFrom(r: RuleRow, frame: PriceFrame, tf: PriceFrame = frame): Draft | null {
+export function draftFrom(r: RuleRow, frame: PriceFrame, tf: PriceFrame = frame, spacing = 1): Draft | null {
   const pctOf = (ticks: number) => Number(((1.0001 ** ticks - 1) * 100).toPrecision(3)).toString();
   const common = {
     ...defaultDraft("keep", null),
@@ -320,15 +320,45 @@ export function draftFrom(r: RuleRow, frame: PriceFrame, tf: PriceFrame = frame)
   const watch = own ? "" : `${r.triggerChainId}:${r.triggerPool}`;
   if (r.trigger === TRIGGER.TRAILING) {
     const ticks = Math.abs(r.trail ?? 0);
-    return { ...common, kind: "trailing", payout, trailPct: Number(((1 - 1.0001 ** -ticks) * 100).toPrecision(3)).toString() };
+    const exact = (1 - 1.0001 ** -ticks) * 100;
+    // the fewest figures that convert back to the same ticks
+    let trailPct = Number(exact.toPrecision(3)).toString();
+    for (let k = 2; k <= 8; k++) {
+      const text = Number(exact.toPrecision(k)).toString();
+      if (pctFallToTicks(Number(text)) === ticks) {
+        trailPct = text;
+        break;
+      }
+    }
+    return { ...common, kind: "trailing", payout, trailPct };
   }
   // a falling tick is a falling price unless the frame is inverted
-  const at = (t: number | null) => (t == null ? "" : seedPrice(priceAt(tf, t)));
   const belowIsFall = !tf.inverted;
+  // the level as people read it, with just enough figures that saving it unchanged lands on the same tick (five
+  // figures can round past it, and the snap then moves the level one spacing)
+  const at = (t: number | null, dir: "falls" | "rises") => {
+    if (t == null) return "";
+    // a price a quarter tick inside the level's snapping side, so float error in log() can't round it past
+    const down = tf.inverted ? dir === "rises" : dir === "falls";
+    const p = priceAt(tf, down ? t - 0.25 : t + 0.25);
+    for (let k = 5; k <= 12; k++) {
+      const text = p.toLocaleString("en-US", { maximumSignificantDigits: k, useGrouping: true });
+      if (tickCondition(tf, dir, parsePrice(text), spacing).tick === t) return text;
+    }
+    return seedPrice(p);
+  };
   if (r.trigger === TRIGGER.EITHER) {
-    return { ...common, kind: "exit", payout, watch, exitMode: "either", fallsTo: at(belowIsFall ? r.below : r.above), risesTo: at(belowIsFall ? r.above : r.below) };
+    return {
+      ...common,
+      kind: "exit",
+      payout,
+      watch,
+      exitMode: "either",
+      fallsTo: at(belowIsFall ? r.below : r.above, "falls"),
+      risesTo: at(belowIsFall ? r.above : r.below, "rises"),
+    };
   }
   const tick = r.trigger === TRIGGER.BELOW ? r.below : r.above;
   const falls = (r.trigger === TRIGGER.BELOW) === belowIsFall;
-  return { ...common, kind: "exit", payout, watch, exitMode: falls ? "falls" : "rises", fallsTo: falls ? at(tick) : "", risesTo: falls ? "" : at(tick) };
+  return { ...common, kind: "exit", payout, watch, exitMode: falls ? "falls" : "rises", fallsTo: falls ? at(tick, "falls") : "", risesTo: falls ? "" : at(tick, "rises") };
 }

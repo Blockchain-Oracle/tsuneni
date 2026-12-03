@@ -3,11 +3,14 @@
 // made in this browser, or your own), and both ways to switch when this browser holds a test wallet next to yours.
 // Disconnecting a test wallet keeps its key ("Use my test wallet" brings it back); only Start over makes a new one.
 
-import { BookOpenIcon, ChevronDownIcon, CopyIcon, FlaskConicalIcon, HomeIcon, LogOutIcon, SettingsIcon, WalletIcon } from "lucide-react";
+import { BookOpenIcon, ChevronDownIcon, CopyIcon, FlaskConicalIcon, HomeIcon, LogOutIcon, QrCodeIcon, SettingsIcon, WalletIcon } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { useConnect, useDisconnect } from "wagmi";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { QrCode } from "@/features/try/faucet-help";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +34,7 @@ export function AccountMenu() {
   const { disconnect } = useDisconnect();
   const wayIn = useWayIn();
   const test = isTestWallet(connector);
+  const [receiving, setReceiving] = useState(false);
   // a test wallet this browser holds, when your own wallet is the one in use
   const otherTest = mounted && !test ? testWalletAddress() : null;
 
@@ -47,7 +51,9 @@ export function AccountMenu() {
   };
 
   return (
+    <>
     <AccountMenuView
+      onReceive={() => setReceiving(true)}
       address={address}
       test={test}
       otherTest={otherTest}
@@ -56,6 +62,24 @@ export function AccountMenu() {
       onUseTest={switchToTest}
       onDisconnect={() => disconnect()}
     />
+    <Dialog open={receiving} onOpenChange={setReceiving}>
+      <DialogContent className="sm:max-w-[380px]">
+        <DialogHeader>
+          <DialogTitle>Receive</DialogTitle>
+          <DialogDescription>
+            The same address on Base Sepolia and Unichain Sepolia. {test ? "Testnet only: never send real funds to a test wallet." : "Send only test funds here while you're on Testnet."}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col items-center gap-3">
+          <QrCode value={address} size={176} label="QR code of this wallet's address" />
+          <p className="break-all text-center font-mono text-sm">{address}</p>
+          <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(address).then(() => toast.success("Address copied"))}>
+            <CopyIcon data-icon="inline-start" /> Copy address
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
@@ -68,12 +92,14 @@ type ViewProps = {
   onUseOwn: () => void;
   onUseTest: () => void;
   onDisconnect: () => void;
+  /** the address with its QR code, to receive test funds from another wallet or a faucet */
+  onReceive?: () => void;
   /** the /dev gallery holds it open */
   open?: boolean;
 };
 
 /** The menu as a plain view of its state (the /dev gallery renders each state from it). */
-export function AccountMenuView({ address, test, otherTest, onCopy, onUseOwn, onUseTest, onDisconnect, open }: ViewProps) {
+export function AccountMenuView({ address, test, otherTest, onCopy, onUseOwn, onUseTest, onDisconnect, onReceive, open }: ViewProps) {
   return (
     <DropdownMenu open={open} modal={open === undefined}>
       <DropdownMenuTrigger asChild>
@@ -92,6 +118,11 @@ export function AccountMenuView({ address, test, otherTest, onCopy, onUseOwn, on
           <DropdownMenuItem onSelect={onCopy}>
             <CopyIcon /> Copy address
           </DropdownMenuItem>
+          {onReceive && (
+            <DropdownMenuItem onSelect={onReceive}>
+              <QrCodeIcon /> Receive
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem asChild>
             <Link href={`/account/${address}`}>
               <HomeIcon /> Portfolio
