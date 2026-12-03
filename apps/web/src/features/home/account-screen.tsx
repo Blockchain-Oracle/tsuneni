@@ -21,6 +21,7 @@ import { LiveDot, StatusChip } from "@/components/marks/status-chip";
 import { ChainLogo } from "@/components/marks/token-pair";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -34,9 +35,9 @@ import { PositionRow, PositionRowSkeleton, ROW_GRID, ReplacedRow } from "@/featu
 import { pnlOf } from "@/features/position/pnl";
 import type { BudgetLine } from "@/lib/chain";
 import { amount as fmt, quoteValue, shortHash, signedQuote } from "@/lib/format";
-import { indexer, type RuleRow } from "@/lib/indexer";
+import { type ActionRow, indexer, type RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
-import { describe, glyphOf, stateLabel, stateOf, stateRank, stateTone } from "@/lib/rules";
+import { describe, glyphOf, NEEDS_YOU, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { chainById, chainList, explorerAddress, testnet, poolOn } from "@/modes/testnet";
 
@@ -91,7 +92,14 @@ export function AccountScreen({ address }: { address: string }) {
   const [opening, setOpening] = useQueryFlag("open");
   // ?tab=rules|activity opens that tab (the bell's "All activity" lands here); the "away" line switches it too
   const tabParam = useSearchParams().get("tab");
-  const [tab, setTab] = useState(["rules", "activity"].includes(tabParam ?? "") ? tabParam! : "positions");
+  const tabFor = (p: string | null) => (p === "rules" || p === "activity" ? p : "positions");
+  const [tab, setTab] = useState(tabFor(tabParam));
+  // a link to this page with another ?tab (the bell, ⌘K) switches it while the page stays open
+  const [tabFrom, setTabFrom] = useState(tabParam);
+  if (tabParam !== tabFrom) {
+    setTabFrom(tabParam);
+    setTab(tabFor(tabParam));
+  }
   // what your rules did since you last looked (the bell's mark): on top, for a returning visitor (J7)
   const [seen, markSeen] = useSeen(address);
   const notable = (idx.data?.actions ?? []).filter(isNotable);
@@ -149,7 +157,10 @@ export function AccountScreen({ address }: { address: string }) {
   const pnls = open.map((v) => pnlFor(v));
   // no open positions: nothing gained or lost (once we know there are none); one without its flows yet: unknown
   const totalPnl = !positionsLoading && open.length === 0 ? 0 : pnls.length && pnls.every((x) => x) ? pnls.reduce((sum, x) => sum + x!.pnl, 0) : null;
-  const gasSpent = (idx.data?.actions ?? []).reduce((sum, a) => sum + (a.charged ? BigInt(a.charged) : 0n), 0n);
+  // every action's cost (the indexer's totals), not only the latest 40 listed
+  const gasSpent = idx.data?.totals
+    ? idx.data.totals.reduce((sum, t) => sum + BigInt(t.charged || "0"), 0n)
+    : (idx.data?.actions ?? []).reduce((sum, a) => sum + (a.charged ? BigInt(a.charged) : 0n), 0n);
 
   // the index down with nothing cached: rules, activity and PnL are unknown, never "none"
   const indexDown = !idx.data && (idx.isError || idx.failureCount > 0);
@@ -161,8 +172,16 @@ export function AccountScreen({ address }: { address: string }) {
   // rules stopped because their position was closed on purpose stay in the Rules tab, not in red on top
   // "open" means the wallet holds it now (the live reads behind the table), not the index's last word
   const openHere = new Set(open.map((v) => `${v.live.chain.id}-${v.live.tokenId}`));
-  const stopped = rules.filter((r) => stateOf(r) === "stopped");
-  const stoppedNeedingYou = stopped.filter((r) => openHere.has(`${r.chainId}-${r.tokenId}`));
+  // every rule that no longer acts and needs its owner: stopped on a position still held, or one the Watcher stopped
+  // calling (failed too often, expired, its pool's list full), position or order
+  const isOrder = (r: RuleRow) => !r.tokenId || r.tokenId === "0";
+  const stoppedNeedingYou = rules.filter((r) => {
+    const st = stateOf(r);
+    if (!NEEDS_YOU.includes(st)) return false;
+    return st !== "stopped" ? isOrder(r) || openHere.has(`${r.chainId}-${r.tokenId}`) : openHere.has(`${r.chainId}-${r.tokenId}`);
+  });
+  // the Rules tab: everything that isn't over (live, paused, needing you), and stops on closed positions for the record
+  const listedRules = rules.filter((r) => !["completed", "retired"].includes(stateOf(r)));
   const frameOf = (r: RuleRow) => {
     const chain = chainById(r.chainId);
     const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
@@ -178,6 +197,22 @@ export function AccountScreen({ address }: { address: string }) {
   const unguarded = indexDown ? [] : outOfRange.filter((v) => !rulesFor(v.live.chain.id, v.live.tokenId).some((r) => stateOf(r) === "watching"));
   const owing = budgets.flatMap((q) => q.data ?? []).filter((b) => b.owed > 0n);
   const actions = idx.data?.actions ?? [];
+  // Activity's older pages (the index sends the latest 40 with the account; the totals say how many there are)
+  const totalActions = idx.data?.totals ? idx.data.totals.reduce((n, t) => n + t.count, 0) : actions.length;
+  const [older, setOlder] = useState<{ rows: ActionRow[]; loading: boolean; end: boolean; error: boolean }>({ rows: [], loading: false, end: false, error: false });
+  const showOlder = async () => {
+    const all = actions.concat(older.rows);
+    // by callback time: the two chains' block numbers don't compare
+    const before = all.reduce((m, a) => (a.callbackTimeMs && BigInt(a.callbackTimeMs) < m ? BigInt(a.callbackTimeMs) : m), BigInt(all[0]?.callbackTimeMs ?? "0"));
+    setOlder((o) => ({ ...o, loading: true, error: false }));
+    try {
+      const rows = await indexer.actionsBefore(address, before.toString());
+      const seenIds = new Set(all.map((a) => a.id));
+      setOlder((o) => ({ rows: o.rows.concat(rows.filter((a) => !seenIds.has(a.id))), loading: false, end: rows.length === 0, error: false }));
+    } catch {
+      setOlder((o) => ({ ...o, loading: false, error: true }));
+    }
+  };
   const perAction = Object.fromEntries(
     chainList.map((c) => [c.id, median(actions.filter((a) => a.chainId === c.id && a.charged && a.charged !== "0").map((a) => BigInt(a.charged!)))]),
   );
@@ -201,11 +236,24 @@ export function AccountScreen({ address }: { address: string }) {
             <Button variant="ghost" size="icon-sm" aria-label="Copy address" onClick={() => navigator.clipboard.writeText(address).then(() => toast.success("Address copied"))}>
               <CopyIcon />
             </Button>
-            <Button variant="ghost" size="icon-sm" asChild>
-              <a href={explorerAddress(testnet.chains.base.id, address)} target="_blank" rel="noreferrer" aria-label="Open on the explorer">
-                <ExternalLinkIcon />
-              </a>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Open on an explorer">
+                  <ExternalLinkIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuGroup>
+                  {chainList.map((c) => (
+                    <DropdownMenuItem key={c.id} asChild>
+                      <a href={explorerAddress(c.id, address)} target="_blank" rel="noreferrer" className="font-sans">
+                        <ChainLogo chain={c} size={14} /> {c.name} explorer
+                      </a>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </h1>
         </div>
         <dl className="grid w-full grid-cols-3 gap-x-4 gap-y-3 md:flex md:w-auto md:gap-x-8">
@@ -295,14 +343,20 @@ export function AccountScreen({ address }: { address: string }) {
           {stoppedNeedingYou.length > 0 && (
             <Alert variant="destructive">
               <AlertTitle>
-                {stoppedNeedingYou.length} rule{stoppedNeedingYou.length > 1 ? "s" : ""} stopped on an open position
+                {stoppedNeedingYou.length} rule{stoppedNeedingYou.length > 1 ? "s" : ""} no longer acting
               </AlertTitle>
               <AlertDescription>
-                {stoppedNeedingYou.slice(0, 3).map((r) => (
-                  <Link key={r.id} href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="block underline-offset-2 hover:underline">
-                    {describe(r, frameOf(r))} · #{r.tokenId}
-                  </Link>
-                ))}
+                {stoppedNeedingYou.slice(0, 3).map((r) =>
+                  isOrder(r) ? (
+                    <button key={r.id} type="button" onClick={() => setTab("rules")} className="block text-left underline-offset-2 hover:underline">
+                      {describe(r, frameOf(r))} · {stateLabel[stateOf(r)].toLowerCase()}
+                    </button>
+                  ) : (
+                    <Link key={r.id} href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="block underline-offset-2 hover:underline">
+                      {describe(r, frameOf(r))} · #{r.tokenId} · {stateLabel[stateOf(r)].toLowerCase()}
+                    </Link>
+                  ),
+                )}
               </AlertDescription>
             </Alert>
           )}
@@ -485,11 +539,20 @@ export function AccountScreen({ address }: { address: string }) {
             </TabsContent>
 
             <TabsContent value="rules" className="mt-4">
-              {indexDown ? <IndexDown /> : <RulesList rules={liveRules.concat(stopped)} mine={mine} onPick={(call, r, name) => setRuleTx({ call, r, name })} />}
+              {indexDown ? <IndexDown /> : <RulesList rules={listedRules} mine={mine} onPick={(call, r, name) => setRuleTx({ call, r, name })} />}
             </TabsContent>
 
             <TabsContent value="activity" className="mt-4">
-              <ActivityList actions={actions} rules={idx.data?.rules ?? []} unavailable={indexDown} />
+              <ActivityList actions={actions.concat(older.rows)} rules={idx.data?.rules ?? []} unavailable={indexDown} />
+              {/* the index sends the latest 40; older ones page in, 40 at a time, until there are none */}
+              {totalActions > actions.length + older.rows.length && !older.end && (
+                <div className="mt-3 flex justify-center">
+                  <Button variant="outline" size="sm" disabled={older.loading} onClick={showOlder}>
+                    {older.loading ? "Loading…" : `Show older · ${totalActions - actions.length - older.rows.length} more`}
+                  </Button>
+                </div>
+              )}
+              {older.error && <p className="mt-2 text-center text-xs text-down">Can&apos;t load older activity right now. Try again.</p>}
             </TabsContent>
           </Tabs>
         </div>
@@ -532,7 +595,7 @@ function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; o
     return (
       <Empty className="border border-dashed py-10">
         <EmptyHeader>
-          <EmptyTitle>No rules on watch</EmptyTitle>
+          <EmptyTitle>No rules yet</EmptyTitle>
         </EmptyHeader>
       </Empty>
     );
@@ -565,6 +628,7 @@ function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; o
                     "order"
                   )}
                 </span>
+                {NEEDS_YOU.includes(st) && <span className="mt-0.5 block text-xs text-down">{stopWhy(r)}</span>}
               </span>
               <StatusChip tone={stateTone[st]} live={st === "watching"}>
                 {stateLabel[st]}
@@ -584,6 +648,7 @@ function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; o
                   {chain && <ChainLogo chain={chain} size={12} />}
                   {chain?.name} · <span className="font-mono">#{r.tokenId}</span>
                 </span>
+                {NEEDS_YOU.includes(st) && st !== "stopped" && <span className="mt-0.5 block text-xs text-down">{stopWhy(r)}</span>}
               </span>
               <StatusChip tone={stateTone[st]} live={st === "watching"}>
                 {stateLabel[st]}

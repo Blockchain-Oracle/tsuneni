@@ -3,7 +3,8 @@
 import type { Address, Hex } from "viem";
 import { zeroAddress } from "viem";
 import type { LivePosition } from "@/lib/chain";
-import { type PriceFrame, tickCondition } from "@/lib/price";
+import { type PriceFrame, priceAt, tickCondition } from "@/lib/price";
+import type { RuleRow } from "@/lib/indexer";
 import { ACTION, OPT, TRIGGER } from "@/lib/rules";
 
 /** A typed price: thousands separators allowed ("3,006.7"). */
@@ -150,6 +151,8 @@ export function check(d: Draft, price: number | null): Problem[] {
       if (d.thenWhen === "rises" && t <= Math.max(...levels)) out.push({ field: "thenAt", text: "Above the exit's price, or it trades as soon as the exit is done" });
     }
   }
+  if (!(d.waitS >= 0 && d.waitS <= 86_400)) out.push({ field: "waitS", text: "Between 0 and 86,400 seconds (a day)" });
+  if (d.maxGasGwei.trim() && !(Number(d.maxGasGwei) > 0)) out.push({ field: "maxGasGwei", text: "A positive number, or empty for no ceiling" });
   if (d.kind === "trailing" && !(num(d.trailPct) >= 0.1 && num(d.trailPct) <= 50)) out.push({ field: "trailPct", text: "Between 0.1% and 50%" });
   if (d.kind === "fees" && d.intervalS < 60) out.push({ field: "intervalS", text: "At least a minute" });
   return out;
@@ -290,3 +293,42 @@ export const emptyPermits = {
   batch: { details: [] as { token: Address; amount: bigint; expiration: number; nonce: number }[], spender: zeroAddress as Address, sigDeadline: 0n },
   batchSig: "0x" as Hex,
 };
+
+/** The other way round: a saved position rule as a draft, so Edit opens on what it does now. `tf` is the frame its
+ *  levels are read in (the watched pool's, for a price trigger). Null for rules Add rule doesn't make (orders, Move,
+ *  Rebalance). */
+export function draftFrom(r: RuleRow, frame: PriceFrame, tf: PriceFrame = frame): Draft | null {
+  const pctOf = (ticks: number) => Number(((1.0001 ** ticks - 1) * 100).toPrecision(3)).toString();
+  const common = {
+    ...defaultDraft("keep", null),
+    slippagePct: ((r.slippageBps ?? 50) / 100).toString(),
+    maxDriftPct: pctOf(r.maxDrift ?? 100),
+    maxPerDay: r.maxPerDay ?? 6,
+    waitS: r.wait ?? 0,
+    maxGasGwei: r.maxGasPrice && r.maxGasPrice !== "0" ? (Number(r.maxGasPrice) / 1e9).toString() : "",
+  };
+  if (r.action === ACTION.RERANGE) {
+    return { ...common, kind: "keep", bufferPct: r.buffer ? pctOf(r.buffer) : "0", centred: !!((r.options ?? 0) & OPT.SWAP), feesToWallet: !!((r.options ?? 0) & OPT.FEES_TO_WALLET) };
+  }
+  if (r.action === ACTION.COLLECT || r.action === ACTION.COMPOUND) {
+    return { ...common, kind: "fees", feeMode: r.action === ACTION.COMPOUND ? "compound" : "collect", intervalS: r.interval ?? 3600 };
+  }
+  if (r.action !== ACTION.EXIT) return null;
+  const quoteIs0 = frame.inverted;
+  const payout: Draft["payout"] = !r.payout ? "both" : (r.payout === 1) === quoteIs0 ? "quote" : "base";
+  const own = !r.triggerPool || (r.triggerChainId === r.chainId && r.triggerPool.toLowerCase() === (r.actionPool ?? "").toLowerCase());
+  const watch = own ? "" : `${r.triggerChainId}:${r.triggerPool}`;
+  if (r.trigger === TRIGGER.TRAILING) {
+    const ticks = Math.abs(r.trail ?? 0);
+    return { ...common, kind: "trailing", payout, trailPct: Number(((1 - 1.0001 ** -ticks) * 100).toPrecision(3)).toString() };
+  }
+  // a falling tick is a falling price unless the frame is inverted
+  const at = (t: number | null) => (t == null ? "" : seedPrice(priceAt(tf, t)));
+  const belowIsFall = !tf.inverted;
+  if (r.trigger === TRIGGER.EITHER) {
+    return { ...common, kind: "exit", payout, watch, exitMode: "either", fallsTo: at(belowIsFall ? r.below : r.above), risesTo: at(belowIsFall ? r.above : r.below) };
+  }
+  const tick = r.trigger === TRIGGER.BELOW ? r.below : r.above;
+  const falls = (r.trigger === TRIGGER.BELOW) === belowIsFall;
+  return { ...common, kind: "exit", payout, watch, exitMode: falls ? "falls" : "rises", fallsTo: falls ? at(tick) : "", risesTo: falls ? "" : at(tick) };
+}

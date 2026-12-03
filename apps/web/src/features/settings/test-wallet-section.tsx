@@ -4,12 +4,11 @@
 // and tokens, so both Import and Start over ask for the current key's export first.
 
 import { useQueryClient } from "@tanstack/react-query";
-import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { CheckIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FlaskConicalIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { type Address, type Hex, isHex } from "viem";
 import { useConnect, useDisconnect } from "wagmi";
-import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { waitForTransactionReceipt } from "wagmi/actions";
 import { ChainLogo } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,7 +23,7 @@ import { useMounted } from "@/hooks/use-mounted";
 import { shortHash } from "@/lib/format";
 import { stateOf } from "@/lib/rules";
 import { exportTestWalletKey, forgetTestWallet, importTestWalletKey, readTestWallet, testWallet } from "@/lib/test-wallet";
-import { onChain, wagmiConfig } from "@/lib/wagmi";
+import { onChain, wagmiConfig, writeLeave } from "@/lib/wagmi";
 import { chainList, explorerAddress } from "@/modes/testnet";
 import { privateKeyToAccount } from "viem/accounts";
 
@@ -188,7 +187,7 @@ function StartOverDialog({
       setLegs((l) => l!.map((x, j) => (j === i ? { ...x, state: "active" } : x)));
       try {
         await onChain(c.id);
-        const hash = await writeContract(wagmiConfig, { address: c.executor, abi: executorAbi, functionName: "leave", args: [address], chainId: c.id });
+        const hash = await writeLeave(c.id, c.executor, address);
         await waitForTransactionReceipt(wagmiConfig, { hash, chainId: c.id });
         setLegs((l) => l!.map((x, j) => (j === i ? { ...x, state: "done" } : x)));
       } catch (e) {

@@ -15,7 +15,7 @@ import { TRY_GRANT } from "@/modes/try";
 import { useNow } from "@/hooks/use-now";
 import { ago, amount as fmtAmount, latency, toNumber } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
-import { ACTION, glyphOf, OUTCOME, reasonText, ruleName, stateOf } from "@/lib/rules";
+import { ACTION, canRenew, glyphOf, NEEDS_YOU, OUTCOME, reasonText, ruleName, stateOf } from "@/lib/rules";
 import { frameFor } from "@/lib/price";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { chainById, poolOn } from "@/modes/testnet";
@@ -84,7 +84,15 @@ export function NotificationBell({ address }: { address: string }) {
   const live = (idx.data?.rules ?? []).filter((r) => stateOf(r) === "watching" || stateOf(r) === "mirroring");
   // a rule stops when its position closes too: only those on a position still open need you
   const open = new Set((idx.data?.positions ?? []).filter((p) => p.state === "open").map((p) => `${p.chainId}-${p.tokenId}`));
-  const stopped = (idx.data?.rules ?? []).filter((r) => stateOf(r) === "stopped" && open.has(`${r.chainId}-${r.tokenId}`)).slice(0, 3);
+  // stopped on a position still open, or one the Watcher stopped calling (failed, expired, pool full): order or position
+  const stopped = (idx.data?.rules ?? [])
+    .filter((r) => {
+      const st = stateOf(r);
+      if (!NEEDS_YOU.includes(st)) return false;
+      const order = !r.tokenId || r.tokenId === "0";
+      return st === "stopped" ? !order && open.has(`${r.chainId}-${r.tokenId}`) : order || open.has(`${r.chainId}-${r.tokenId}`);
+    })
+    .slice(0, 3);
   const low = budgets
     .flatMap((q) => q.data ?? [])
     .filter((b) => b.current && b.balance < TRY_GRANT.budget.below && live.some((r) => r.chainId === b.chain.id));
@@ -116,13 +124,20 @@ export function NotificationBell({ address }: { address: string }) {
           <ul className="divide-y border-b bg-wait-soft/40">
             {stopped.map((r) => {
               const c = chainById(r.chainId);
+              const order = !r.tokenId || r.tokenId === "0";
+              const st = stateOf(r);
               return (
                 <li key={r.id}>
-                  <Link href={`/position/${c?.key}/${r.tokenId}`} className="flex items-start gap-2 px-4 py-2.5 text-sm hover:bg-muted/50">
+                  <Link href={order ? `/account/${address}?tab=rules` : `/position/${c?.key}/${r.tokenId}`} className="flex items-start gap-2 px-4 py-2.5 text-sm hover:bg-muted/50">
                     <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-down" aria-hidden />
                     <span>
-                      <span className="block text-down">{ruleName[glyphOf(r)]} stopped on #{r.tokenId}</span>
-                      <span className="block text-xs text-ink-3">{c?.name} · see why and resume it</span>
+                      <span className="block text-down">
+                        {order ? "Order" : ruleName[glyphOf(r)]} {st === "expired" ? "expired" : st === "unlisted" ? "isn't watched" : "stopped"}
+                        {order ? "" : ` on #${r.tokenId}`}
+                      </span>
+                      <span className="block text-xs text-ink-3">
+                        {c?.name} · {canRenew(r) ? "see why and renew it" : "see why"}
+                      </span>
                     </span>
                   </Link>
                 </li>

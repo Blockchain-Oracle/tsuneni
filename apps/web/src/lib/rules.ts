@@ -169,15 +169,38 @@ export function triggerTicks(r: RuleRow): number[] {
   return [];
 }
 
-export type RuleState = "watching" | "mirroring" | "paused" | "waiting" | "completed" | "deleted" | "stopped" | "arrival" | "retired";
+export type RuleState =
+  | "watching"
+  | "mirroring"
+  | "paused"
+  | "waiting"
+  | "completed"
+  | "deleted"
+  | "stopped"
+  | "arrival"
+  | "retired"
+  | "expired"
+  | "failing"
+  | "unlisted";
+
+/** The Watcher stops calling a rule after this many failed attempts in a row (Watcher.maxAttempts); an edit or a
+ * renewal clears the count. */
+export const MAX_ATTEMPTS = 3;
+
+const nowS = () => Math.floor(Date.now() / 1000);
 
 /** A rule's state as the product shows it. A rule saved on an older contract no longer acts: the mode's Watcher
- * watches only the current Executor on each chain, so it's "retired" whatever its stored status. */
+ * watches only the current Executor on each chain, so it's "retired" whatever its stored status. A live rule the
+ * Watcher no longer acts on says why: it expired, it failed MAX_ATTEMPTS times, or its pool's list was full. */
 export function stateOf(r: RuleRow): RuleState {
   const terminal = r.status === STATUS.DELETED || r.status === STATUS.COMPLETED;
   if (!terminal && r.executor.toLowerCase() !== chainById(r.chainId)?.executor.toLowerCase()) return "retired";
+  const live = r.status === STATUS.ACTIVE || r.status === STATUS.PAUSED || r.status === STATUS.WAITING;
+  if (live && (r.expired || (r.expiresAt != null && Number(r.expiresAt) > 0 && Number(r.expiresAt) <= nowS()))) return "expired";
   switch (r.status) {
     case STATUS.ACTIVE:
+      if ((r.attempts ?? 0) >= MAX_ATTEMPTS) return "failing";
+      if (r.poolFull) return "unlisted";
       return r.mirroredVersion != null && r.mirroredVersion >= r.version ? "watching" : "mirroring";
     case STATUS.PAUSED:
       return "paused";
@@ -205,7 +228,33 @@ export const stateLabel: Record<RuleState, string> = {
   stopped: "Stopped",
   arrival: "Waiting for arrival",
   retired: "Older contract",
+  expired: "Expired",
+  failing: "Stopped acting",
+  unlisted: "Not watched",
 };
+
+/** States where the rule no longer acts and needs its owner (shown in red, counted by the bell and the Portfolio). */
+export const NEEDS_YOU: RuleState[] = ["stopped", "failing", "expired", "unlisted"];
+
+/** Why a rule that needs you stopped, in a sentence for its card. */
+export function stopWhy(r: RuleRow): string | null {
+  const st = stateOf(r);
+  if (st === "failing") return `Its action failed ${r.attempts ?? MAX_ATTEMPTS} times in a row, so the Watcher stopped calling it.`;
+  if (st === "expired") return "It reached its end date, so the Watcher dropped it.";
+  if (st === "unlisted") return "Its pool already has the most rules the Watcher checks on one swap, so this one isn't watched.";
+  if (st === "stopped") return r.stopReason ? `Stopped: ${reasonText[r.stopReason] ?? `reason ${r.stopReason}`}.` : "Stopped.";
+  return null;
+}
+
+/** A rule that needs you can start again (renewRules) unless its position is gone or it's a Move (its arrival on
+ * the other chain has its own lifetime: set the Move up again). */
+export function canRenew(r: RuleRow): boolean {
+  const st = stateOf(r);
+  if (r.action === ACTION.MOVE) return false;
+  if (st === "failing" || st === "expired" || st === "unlisted") return r.status !== STATUS.WAITING;
+  // stopped: only when the position may still be the owner's (permission removed, or it came back)
+  return st === "stopped" && (r.stopReason === 6 || r.stopReason === 7);
+}
 
 /** The chip colour for each state: live ones in the signal colour, trouble in down, the rest quiet. */
 export const stateTone: Record<RuleState, "signal" | "wait" | "down" | "muted"> = {
@@ -218,10 +267,13 @@ export const stateTone: Record<RuleState, "signal" | "wait" | "down" | "muted"> 
   completed: "muted",
   deleted: "muted",
   retired: "muted",
+  expired: "down",
+  failing: "down",
+  unlisted: "down",
 };
 
 /** Order for lists: what acts now first, what no longer acts last. */
-export const stateRank: Record<RuleState, number> = { stopped: 0, watching: 1, mirroring: 2, waiting: 3, arrival: 4, paused: 5, completed: 6, retired: 7, deleted: 8 };
+export const stateRank: Record<RuleState, number> = { failing: 0, unlisted: 0, expired: 0, stopped: 0, watching: 1, mirroring: 2, waiting: 3, arrival: 4, paused: 5, completed: 6, retired: 7, deleted: 8 };
 
 /** Skip and failure reasons (contracts/src/Types.sol `Reasons`), in the product's words (flows/rule.md). */
 export const reasonText: Record<number, string> = {

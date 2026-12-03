@@ -15,6 +15,7 @@ export async function GET() {
       eth: r.eth.toString(),
       weth: r.weth.toString(),
       usdc: r.usdc.toString(),
+      operatorEth: r.operatorEth?.toString() ?? null,
       wallets: Number(wallets),
       /** public Try stops here: the rest is held back for the judge link */
       openWallets: Number(wallets > floor ? wallets - floor : 0n),

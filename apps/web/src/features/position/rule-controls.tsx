@@ -3,15 +3,15 @@
 // on the Executor and goes through the same steps as every other action (flows/transaction.md): a read-back of what
 // it will do and what it costs, signing, confirming, and a done state that says what's in place, with its hash.
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { ArrowRightIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PlayIcon, Trash2Icon, ZapIcon } from "lucide-react";
+import { ArrowRightIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PencilIcon, PlayIcon, RadioTowerIcon, RotateCcwIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { type Hex, parseEventLogs } from "viem";
+import { type Address, type Hex, parseEventLogs } from "viem";
 import { useAccount } from "wagmi";
-import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { readContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -19,13 +19,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useNetworkFee } from "@/features/data/use-network-fee";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { isTestWallet } from "@/features/try/way-in";
+import { positionManagerAbi } from "@/lib/chain";
 import { shortHash, units } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
-import { ACTION, ACTION_GAS, OUTCOME, OWNER_CALL_OVERHEAD, reasonText, stateOf } from "@/lib/rules";
+import { permit2Allowance } from "@/lib/permit2";
+import { ACTION, ACTION_GAS, canRenew, OUTCOME, OWNER_CALL_OVERHEAD, reasonText, STATUS, stateOf, stopWhy } from "@/lib/rules";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { chainById, explorerTx } from "@/modes/testnet";
+import { TRY_RULE_TTL_S } from "@/modes/try";
 
-export type RuleCall = "pause" | "resume" | "act" | "delete";
+export type RuleCall = "pause" | "resume" | "act" | "delete" | "renew" | "resend" | "edit";
 type Call = RuleCall;
 
 type Phase =
@@ -52,7 +55,7 @@ function words(e: unknown) {
 }
 
 /** The card's menu. The dialog it opens lives with the page (it must outlive the card: a deleted rule leaves the list). */
-export function RuleControls({ r, name, onPick, canAct = true }: { r: RuleRow; name: string; onPick: (c: Call) => void; canAct?: boolean }) {
+export function RuleControls({ r, name, onPick, canAct = true, canEdit = false }: { r: RuleRow; name: string; onPick: (c: Call) => void; canAct?: boolean; canEdit?: boolean }) {
   const setOpen = onPick;
   const st = stateOf(r);
   return (
@@ -63,9 +66,19 @@ export function RuleControls({ r, name, onPick, canAct = true }: { r: RuleRow; n
             <MoreHorizontalIcon />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuGroup>
-            {st === "paused" ? (
+            {canRenew(r) && (
+              <DropdownMenuItem onSelect={() => setOpen("renew")}>
+                <RotateCcwIcon /> Renew
+              </DropdownMenuItem>
+            )}
+            {st === "mirroring" && (
+              <DropdownMenuItem onSelect={() => setOpen("resend")}>
+                <RadioTowerIcon /> Resend to the Watcher
+              </DropdownMenuItem>
+            )}
+            {canRenew(r) ? null : st === "paused" ? (
               <DropdownMenuItem onSelect={() => setOpen("resume")}>
                 <PlayIcon /> Resume
               </DropdownMenuItem>
@@ -80,6 +93,12 @@ export function RuleControls({ r, name, onPick, canAct = true }: { r: RuleRow; n
                 <ZapIcon /> Act now
               </DropdownMenuItem>
             )}
+            {/* a live or paused rule Add rule makes can be changed in place (a new version) */}
+            {canEdit && ["watching", "mirroring", "paused", "failing", "unlisted"].includes(st) && [ACTION.RERANGE, ACTION.EXIT, ACTION.COLLECT, ACTION.COMPOUND].includes(r.action as 1) && (
+              <DropdownMenuItem onSelect={() => setOpen("edit")}>
+                <PencilIcon /> Edit
+              </DropdownMenuItem>
+            )}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
@@ -91,6 +110,43 @@ export function RuleControls({ r, name, onPick, canAct = true }: { r: RuleRow; n
       </DropdownMenu>
     </>
   );
+}
+
+/** A rule that no longer acts says why on its card, with the fix beside it: Renew when it can start again. */
+export function StoppedNote({ r, mine, onRenew }: { r: RuleRow; mine: boolean; onRenew?: () => void }) {
+  const why = stopWhy(r);
+  if (!why) return null;
+  const renewable = canRenew(r);
+  return (
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-down-soft px-3 py-2 text-sm">
+      <span className="text-ink-2">
+        {why}
+        {!renewable && r.action === ACTION.MOVE && " Set the Move up again to start it."}
+        {!renewable && r.action !== ACTION.MOVE && (r.stopReason === 21 || r.stopReason === 22) && " Its position is closed: nothing left to act on."}
+      </span>
+      {mine && renewable && onRenew && (
+        <Button size="sm" variant="outline" onClick={onRenew}>
+          <RotateCcwIcon data-icon="inline-start" /> Renew
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** The day a renewed rule ends: a test wallet's week; an order (or an exit with a buy-back after it) no later than
+ * its token allowance, capped at 30 days; a rule that never ended still never ends; otherwise 30 days. 0 = never. */
+async function renewUntil(r: RuleRow, then: RuleRow | undefined, owner: Address, testWallet: boolean): Promise<{ until: number; lapsed: boolean }> {
+  const now = Math.floor(Date.now() / 1000);
+  const month = now + 30 * 86_400;
+  const swap = r.action === ACTION.SWAP ? r : then?.action === ACTION.SWAP ? then : null;
+  let cap = testWallet ? now + TRY_RULE_TTL_S : r.expiresAt && Number(r.expiresAt) > 0 ? month : 0;
+  if (swap?.tokenIn) {
+    const chain = chainById(r.chainId)!;
+    const a = await permit2Allowance(chain.id, owner, swap.tokenIn as Address, chain.executor);
+    if (a.amount === 0n || a.expiration <= now + 3600) return { until: 0, lapsed: true };
+    cap = Math.min(cap || month, a.expiration);
+  }
+  return { until: cap, lapsed: false };
 }
 
 /** A paused rule's card says so, with the fix beside it (graph `rule-paused` → Resume). */
@@ -107,7 +163,24 @@ export function PausedNote({ mine, onResume }: { mine: boolean; onResume?: () =>
   );
 }
 
-export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call: Call; r: RuleRow; tick: number; name: string; onSwitch: (c: Call) => void; onClose: () => void }) {
+export function RuleTxDialog({
+  call,
+  r,
+  then,
+  tick,
+  name,
+  onSwitch,
+  onClose,
+}: {
+  call: Call;
+  r: RuleRow;
+  /** its chained next step, if any (Renew renews a waiting one with it) */
+  then?: RuleRow;
+  tick: number;
+  name: string;
+  onSwitch: (c: Call) => void;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const router = useRouter();
   const { address, connector } = useAccount();
@@ -115,30 +188,85 @@ export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call:
   const chain = chainById(r.chainId)!;
   const id = BigInt(r.ruleId);
   const busy = phase.at === "signing" || phase.at === "confirming";
+  const testWallet = isTestWallet(connector);
+  const position = r.tokenId && r.tokenId !== "0" ? `#${r.tokenId}` : null;
+  const thenWaiting = then && then.status === STATUS.WAITING ? then : undefined;
+
+  // Renew: until when, and whether Tsuneni still has the position's permission (renewRules checks both)
+  const renewPlan = useQuery({
+    queryKey: ["renew-plan", r.id, address],
+    enabled: call === "renew" && !!address,
+    queryFn: async () => {
+      const { until, lapsed } = await renewUntil(r, then, address!, testWallet);
+      let allowed = true;
+      if (position && r.action !== ACTION.SWAP) {
+        const [all, one] = await Promise.all([
+          readContract(wagmiConfig, { address: chain.positionManager, abi: positionManagerAbi, functionName: "isApprovedForAll", args: [address!, chain.executor], chainId: chain.id }),
+          readContract(wagmiConfig, { address: chain.positionManager, abi: positionManagerAbi, functionName: "getApproved", args: [BigInt(r.tokenId!)], chainId: chain.id }).catch(() => "0x"),
+        ]);
+        allowed = all || String(one).toLowerCase() === chain.executor.toLowerCase();
+      }
+      return { until, lapsed, allowed };
+    },
+  });
 
   const toggle = { address: chain.executor, abi: executorAbi, functionName: "setRuleActive", args: [id, call === "resume"], chainId: chain.id } as const;
   const act = { address: chain.executor, abi: executorAbi, functionName: "actNow", args: [id, true, tick], chainId: chain.id } as const;
   const remove = { address: chain.executor, abi: executorAbi, functionName: "deleteRules", args: [[id]], chainId: chain.id } as const;
-  const fee = useNetworkFee(phase.at === "idle" ? (call === "act" ? act : call === "delete" ? remove : toggle) : null, address);
+  const renew = { address: chain.executor, abi: executorAbi, functionName: "renewRules", args: [[id], renewPlan.data?.until ?? 0], chainId: chain.id } as const;
+  const resend = { address: chain.executor, abi: executorAbi, functionName: "reannounce", args: [[id]], chainId: chain.id } as const;
+  const feeCall = call === "act" ? act : call === "delete" ? remove : call === "renew" ? (renewPlan.data && !renewPlan.data.lapsed ? renew : null) : call === "resend" ? resend : toggle;
+  // a renewal needs the position's permission first: its fee is the next step's, estimated once allowed
+  const fee = useNetworkFee(phase.at === "idle" && (call !== "renew" || renewPlan.data?.allowed) ? feeCall : null, address);
 
   const run = async () => {
     try {
       await onChain(chain.id);
       setPhase({ at: "signing" });
+      if (call === "renew" && renewPlan.data && !renewPlan.data.allowed) {
+        // the permission it lost (or never had on this position), then the renewal
+        const h = await writeContract(wagmiConfig, { address: chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [chain.executor, true], chainId: chain.id });
+        setPhase({ at: "confirming", hash: h });
+        const rc = await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: chain.id });
+        if (rc.status !== "success") throw new Error("The permission didn't go through. Nothing changed.");
+        setPhase({ at: "signing" });
+      }
       const hash =
         call === "act"
           ? // the Executor catches a failed action, so never less than the gas the Watcher gives it
             await writeContract(wagmiConfig, { ...act, gas: await executorGas(act, (ACTION_GAS[r.action] ?? 1_300_000n) + OWNER_CALL_OVERHEAD) })
           : call === "delete"
-            ? await writeContract(wagmiConfig, remove)
-            : await writeContract(wagmiConfig, toggle);
+            ? await writeContract(wagmiConfig, { ...remove, gas: await executorGas(remove) })
+            : call === "renew"
+              ? await writeContract(wagmiConfig, { ...renew, gas: await executorGas(renew) })
+              : call === "resend"
+                ? await writeContract(wagmiConfig, { ...resend, gas: await executorGas(resend) })
+                : await writeContract(wagmiConfig, { ...toggle, gas: await executorGas(toggle) });
       setPhase({ at: "confirming", hash });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
       if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing changed.");
+      if (call === "renew" && thenWaiting) {
+        // its next step waits for it: it ends together with it (an expired step would never start)
+        const extend = { address: chain.executor, abi: executorAbi, functionName: "renewExpiry", args: [[BigInt(thenWaiting.ruleId)], renewPlan.data?.until ?? 0], chainId: chain.id } as const;
+        setPhase({ at: "signing" });
+        const h2 = await writeContract(wagmiConfig, { ...extend, gas: await executorGas(extend) });
+        setPhase({ at: "confirming", hash: h2 });
+        await waitForTransactionReceipt(wagmiConfig, { hash: h2, chainId: chain.id });
+      }
       // done when the card can show it (a few seconds), not when the receipt lands
       await refreshWhenIndexed(qc, chain.id, receipt.blockNumber, [["position-index"], ["account"], ["position-live"]]);
       if (call !== "act") {
-        const text = call === "pause" ? "Paused. It won't act until you resume it." : call === "resume" ? "Watching again, from the next swap." : "Deleted. It won't act again; the position stays in your wallet.";
+        const until = renewPlan.data?.until ? new Date(renewPlan.data.until * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
+        const text =
+          call === "pause"
+            ? "Paused. It won't act until you resume it."
+            : call === "resume"
+              ? "Watching again, from the next swap."
+              : call === "renew"
+                ? `Renewed${until ? ` until ${until}` : ""}. The Watcher picks it up in a few seconds; if the price is already past its trigger, it acts at once.`
+                : call === "resend"
+                  ? "Sent again. The Watcher picks it up from this event within a few seconds."
+                  : "Deleted. It won't act again; the position stays in your wallet.";
         setPhase({ at: "done", hash, newId: null, text });
         return;
       }
@@ -157,8 +285,10 @@ export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call:
     }
   };
 
-  const title = call === "pause" ? `Pause ${name}?` : call === "resume" ? `Resume ${name}?` : call === "act" ? `${name}: act now?` : `Delete ${name}?`;
-  const doneTitle = call === "pause" ? `${name} paused` : call === "resume" ? `${name} resumed` : call === "act" ? `${name} acted` : `${name} deleted`;
+  const titles: Record<Call, string> = { pause: `Pause ${name}?`, resume: `Resume ${name}?`, act: `${name}: act now?`, delete: `Delete ${name}?`, renew: `Renew ${name}?`, resend: `Resend ${name} to the Watcher?`, edit: `Edit ${name}` };
+  const doneTitles: Record<Call, string> = { pause: `${name} paused`, resume: `${name} resumed`, act: `${name} acted`, delete: `${name} deleted`, renew: `${name} renewed`, resend: `${name} sent again`, edit: `${name} saved` };
+  const title = titles[call];
+  const doneTitle = doneTitles[call];
   const what =
     call === "pause"
       ? "It stops watching until you resume it. The position, its other rules and your gas budget stay as they are."
@@ -166,10 +296,15 @@ export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call:
         ? "It watches again from the next swap. If the price is already past its trigger, it acts at once."
         : call === "act"
           ? `${actNowText[r.action] ?? "Runs its action now."} It doesn't wait for the trigger.`
-          : `It stops watching for good.${r.next ? " Its next step, if still waiting, is deleted with it." : ""}${r.tokenId && r.tokenId !== "0" ? " The position stays in your wallet." : ""}`;
-  const label = call === "pause" ? "Pause" : call === "resume" ? "Resume" : call === "act" ? "Act now" : "Delete";
-  const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
-  const position = r.tokenId && r.tokenId !== "0" ? `#${r.tokenId}` : null;
+          : call === "renew"
+            ? `${stopWhy(r) ?? ""} Renewing starts it again as it was set, with its failure count cleared${thenWaiting ? ", and its next step ends with it" : ""}.`
+            : call === "resend"
+              ? "Saved, but the Watcher hasn't copied it yet. This sends the rule's event again so it can; it changes nothing else."
+              : `It stops watching for good.${r.next ? " Its next step, if still waiting, is deleted with it." : ""}${position ? " The position stays in your wallet." : ""}`;
+  const labels: Record<Call, string> = { pause: "Pause", resume: "Resume", act: "Act now", delete: "Delete", renew: renewPlan.data && !renewPlan.data.allowed ? "Allow and renew" : "Renew", resend: "Resend", edit: "Save" };
+  const label = labels[call];
+  const signing = testWallet ? "Signing with your test wallet…" : "Confirm in your wallet";
+  const blocked = call === "renew" && (!renewPlan.data || renewPlan.data.lapsed);
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
@@ -196,9 +331,42 @@ export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call:
                 </dd>
               </>
             )}
+            {call === "renew" && renewPlan.data && !renewPlan.data.lapsed && (
+              <>
+                <dt className="text-ink-3">Ends</dt>
+                <dd className="num">
+                  {renewPlan.data.until ? new Date(renewPlan.data.until * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Never"}
+                  {r.action === ACTION.SWAP || thenWaiting ? <span className="text-ink-3"> · with its token allowance</span> : testWallet ? <span className="text-ink-3"> · renewed on each visit</span> : null}
+                </dd>
+                {!renewPlan.data.allowed && (
+                  <>
+                    <dt className="text-ink-3">First</dt>
+                    <dd>Allow Tsuneni on your positions again (one approval)</dd>
+                  </>
+                )}
+              </>
+            )}
             <dt className="text-ink-3">Network fee</dt>
-            <dd className="num">{fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH, from your wallet` : fee.isError ? "can't estimate right now" : "…"}</dd>
+            <dd className="num">
+              {call === "renew" && renewPlan.data && !renewPlan.data.allowed
+                ? "two small transactions, from your wallet"
+                : fee.data != null
+                  ? `≈ ${units(fee.data, 18, 2)} ETH, from your wallet`
+                  : fee.isError
+                    ? "can't estimate right now"
+                    : "…"}
+            </dd>
           </dl>
+        )}
+        {call === "renew" && renewPlan.data?.lapsed && (
+          <Alert>
+            <AlertDescription>Its token allowance has ended, so it couldn&apos;t fill. Delete it and place the order again.</AlertDescription>
+          </Alert>
+        )}
+        {call === "renew" && renewPlan.isError && (
+          <Alert variant="destructive">
+            <AlertDescription>Can&apos;t read its permission and allowance right now. Try again in a moment.</AlertDescription>
+          </Alert>
         )}
 
         {phase.at === "confirming" && (
@@ -247,7 +415,7 @@ export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call:
                   <PauseIcon data-icon="inline-start" /> Pause instead
                 </Button>
               )}
-              <Button onClick={run} disabled={busy} variant={call === "delete" ? "destructive" : "default"}>
+              <Button onClick={run} disabled={busy || blocked} variant={call === "delete" ? "destructive" : "default"}>
                 {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
                 {phase.at === "signing" ? signing : phase.at === "confirming" ? "Confirming…" : phase.at === "error" && !phase.hash ? "Try again" : label}
               </Button>

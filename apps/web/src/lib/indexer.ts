@@ -40,6 +40,18 @@ export type RuleRow = {
   driftBps: number | null;
   seq: string | null;
   mirroredVersion: number | null;
+  /** seconds a crossing must hold before it acts (0 = at once) */
+  wait?: number | null;
+  /** wei per gas: above it, the action skips (0 = no ceiling) */
+  maxGasPrice?: string | null;
+  /** the Watcher dropped it after its expiry */
+  expired?: boolean | null;
+  /** the Watcher couldn't list it: its pool was at the rule cap */
+  poolFull?: boolean | null;
+  /** failed attempts in a row as the Watcher counts them; it stops calling at MAX_ATTEMPTS */
+  attempts?: number | null;
+  /** why the Executor stopped it (Reasons) */
+  stopReason?: number | null;
   savedTx: string;
   updatedAt: string;
 };
@@ -142,6 +154,10 @@ export type AccountData = {
   actions: ActionRow[];
   budgets: BudgetRow[];
   moves: MoveRow[];
+  /** every action's count and cost per chain (the actions above are only the latest 40) */
+  totals?: { chainId: number; count: number; charged: string }[];
+  /** crossings the Watcher is holding before acting (a rule's wait) */
+  waits?: { id: string; chainId: number; ruleId: string; tick: number; dueAt: string | null }[];
 };
 
 export type PositionData = {
@@ -153,6 +169,7 @@ export type PositionData = {
   mirrors: MirrorRow[];
   actions: ActionRow[];
   cashFlows: CashFlowRow[];
+  waits?: { id: string; chainId: number; ruleId: string; tick: number; dueAt: string | null }[];
 };
 
 export type ActionData = { action: ActionRow; rule: RuleRow | null; before: PositionRow | null; after: PositionRow | null; move: MoveRow | null };
@@ -205,6 +222,8 @@ export const indexer = {
   pools: () => get<PoolsData>(`/pools`),
   pool: (chainId: number, poolId: string) => get<PoolData>(`/pool/${chainId}/${poolId}`),
   account: (address: string) => get<AccountData>(`/account/${address}`),
+  /** older actions, before a callback time in ms (Activity's Show older) */
+  actionsBefore: (address: string, beforeMs: string) => get<ActionRow[]>(`/account/${address}/actions?before=${beforeMs}`),
   position: (chainId: number, tokenId: string) => get<PositionData>(`/position/${chainId}/${tokenId}`),
   action: (id: string) => get<ActionData>(`/action/${id}`),
   prices: (chainId: number, poolId: string, since = 0) => get<PricePoint[]>(`/pool/${chainId}/${poolId}/prices?since=${since}`),

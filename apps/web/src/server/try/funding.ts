@@ -79,6 +79,9 @@ export async function requestFunding(wallet: Address, ip: string): Promise<Fundi
     Promise.all(chains.map((c) => reserveOf(c).catch(() => null))),
   ]);
 
+  // a grant stuck "sent" would block this wallet's next one: settle it first
+  await Promise.all(chains.map((c) => reconcile(c.id, address).catch(() => {})));
+
   const result = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${address}))`;
     const [known] = await tx`select 1 from try_ledger.wallets where address = ${address}`;
@@ -128,13 +131,48 @@ export async function requestFunding(wallet: Address, ip: string): Promise<Fundi
   return result;
 }
 
-/** The latest grant per chain for a wallet (the checklist polls this). */
+/** The latest grant per chain for a wallet (the checklist polls this). Each poll also unsticks the wallet's grants:
+ *  one left "sent" gets its receipt read (the worker stopped waiting, or the server restarted), and one still queued
+ *  restarts its chain's worker (after a restart nothing else would until another visitor asked). */
 export async function fundingStatus(wallet: Address): Promise<ChainGrant[] | null> {
   const sql = await ledger();
   if (!sql) return null; // not configured: the route answers faucet-down
-  const rows = await sql`select distinct on (chain_id) chain_id, status, tx, error from try_ledger.grants
-    where address = ${wallet.toLowerCase()} order by chain_id, id desc`;
+  const address = wallet.toLowerCase();
+  const read = () => sql`select distinct on (chain_id) chain_id, status, tx, error from try_ledger.grants
+    where address = ${address} order by chain_id, id desc`;
+  let rows = await read();
+  const sent = rows.filter((r) => r.status === "sent").map((r) => r.chain_id as number);
+  if (sent.length) {
+    await Promise.all(sent.map((chainId) => reconcile(chainId, address).catch(() => {})));
+    rows = await read();
+  }
+  for (const r of rows) if (r.status === "queued") kick(r.chain_id as number);
   return rows.map((r) => ({ chainId: r.chain_id as number, status: r.status, tx: r.tx, error: r.error }));
+}
+
+/** Settles grants left "sent" for 30 s or more from their receipts. A transaction the node no longer knows after
+ *  10 minutes was dropped: failed, so the wallet can be funded again (never while it might still land). */
+async function reconcile(chainId: number, address?: string) {
+  const sql = await ledger();
+  const c = chainList.find((x) => x.id === chainId);
+  if (!sql || !c) return;
+  const rows = address
+    ? await sql`select id, tx, extract(epoch from now() - updated_at)::int as age from try_ledger.grants
+        where status = 'sent' and chain_id = ${chainId} and address = ${address} and updated_at < now() - interval '30 seconds'`
+    : await sql`select id, tx, extract(epoch from now() - updated_at)::int as age from try_ledger.grants
+        where status = 'sent' and chain_id = ${chainId} and updated_at < now() - interval '30 seconds' limit 50`;
+  const r = reader(c);
+  for (const g of rows) {
+    if (!g.tx) continue;
+    const receipt = await r.getTransactionReceipt({ hash: g.tx as Hex }).catch(() => null);
+    if (receipt) {
+      await sql`update try_ledger.grants set status = ${receipt.status === "success" ? "done" : "failed"}, updated_at = now() where tx = ${g.tx}`;
+      continue;
+    }
+    if ((g.age as number) < 600) continue;
+    const known = await r.getTransaction({ hash: g.tx as Hex }).catch(() => null);
+    if (!known) await sql`update try_ledger.grants set status = 'failed', error = 'dropped: never mined', updated_at = now() where tx = ${g.tx}`;
+  }
 }
 
 // ---------------------------------------------------------------- one worker per chain
@@ -198,9 +236,16 @@ async function work(chainId: number) {
 
 /** The funder's reserve per chain, for Status's "days left" and `try-reserve-empty`. */
 export async function reserves() {
+  const key = process.env.TRY_OPERATOR_KEY as Hex | undefined;
+  const operator = key ? privateKeyToAccount(key).address : null;
   return Promise.all(
     chainList
       .filter((c) => c.funder)
-      .map(async (c) => ({ chainId: c.id, ...(await reserveOf(c)) })),
+      .map(async (c) => ({
+        chainId: c.id,
+        ...(await reserveOf(c)),
+        // the key that sends grants pays their gas: at zero every grant fails
+        operatorEth: operator ? await reader(c).getBalance({ address: operator }).catch(() => null) : null,
+      })),
   );
 }

@@ -19,7 +19,7 @@ import { notchesFor } from "@/features/home/position-row";
 import { useWayIn } from "@/features/try/way-in";
 import { ago, price as fmtPrice } from "@/lib/format";
 import { glyphOf, shortLabel, stateOf } from "@/lib/rules";
-import { chainById, testnet } from "@/modes/testnet";
+import { chainById, DOCS_URL, testnet } from "@/modes/testnet";
 
 /** No wallet yet: the demo wallet's rules running live, and the ways in. A connected wallet goes to its portfolio. */
 export function WaysIn() {
@@ -31,6 +31,8 @@ export function WaysIn() {
   }, [address, router]);
 
   const demo = useAccountIndex(testnet.demoWallet);
+  // the index down with nothing cached: say so, never skeletons forever
+  const demoDown = !demo.data && (demo.isError || demo.failureCount > 1);
   // the demo position to show: one with a rule on watch on the current contract, on Base first (its blocks stamp
   // milliseconds, so its loops read exactly), a Keep in range before an exit
   const watched = useMemo(
@@ -123,6 +125,26 @@ export function WaysIn() {
                 ))}
               </ul>
             </>
+          ) : demoDown || live.isError ? (
+            <p className="mt-4 rounded-md bg-muted px-4 py-6 text-sm text-ink-2">
+              The live demo can&apos;t be read right now (our index or the chain didn&apos;t answer).{" "}
+              <Link href="/status" className="text-signal hover:underline">
+                See status
+              </Link>{" "}
+              or{" "}
+              <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
+                the recorded proofs
+              </a>
+              .
+            </p>
+          ) : demo.data && !watched ? (
+            <p className="mt-4 rounded-md bg-muted px-4 py-6 text-sm text-ink-2">
+              No demo position is on watch this minute.{" "}
+              <Link href={`/account/${testnet.demoWallet}`} className="text-signal hover:underline">
+                See the demo wallet
+              </Link>{" "}
+              or press Try it now to watch your own.
+            </p>
           ) : (
             <Skeleton className="mt-4 h-40 w-full" />
           )}
@@ -148,11 +170,20 @@ export function WaysIn() {
                   </li>
                 );
               })
-            : [0, 1, 2].map((i) => (
-                <li key={i} className="px-5 py-3">
-                  <Skeleton className="h-8 w-full" />
-                </li>
-              ))}
+            : demoDown || demo.data
+              ? [
+                  <li key="none" className="px-5 py-4 text-sm text-ink-2">
+                    {demoDown ? "The latest loops can't be read right now." : "No loops yet on the demo wallet."}{" "}
+                    <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
+                      Every recorded loop, with its three hashes
+                    </a>
+                  </li>,
+                ]
+              : [0, 1, 2].map((i) => (
+                  <li key={i} className="px-5 py-3">
+                    <Skeleton className="h-8 w-full" />
+                  </li>
+                ))}
         </ul>
       </section>
     </div>

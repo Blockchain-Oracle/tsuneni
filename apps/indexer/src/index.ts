@@ -289,6 +289,8 @@ async function onRuleSaved(
   const id = ruleKey(chainId, executor, ruleId);
   const existing = await context.db.find(rule, { id });
   if (existing?.seq != null && existing.seq >= seq) return; // an older event: a newer state is already here
+  // a new version or expiry (an edit, a renewal) starts the Watcher's count and listing afresh
+  const fresh = !existing || existing.version !== v.version || existing.expiresAt !== BigInt(v.expiresAt);
   const values = {
     owner: lower(owner), version: v.version, status: v.status, trigger: v.trigger, action: v.action, payout: v.payout,
     options: v.options, slippageBps: v.slippageBps, maxPerDay: v.maxPerDay, interval: v.interval,
@@ -301,6 +303,8 @@ async function onRuleSaved(
     wait: v.wait, maxGasPrice: v.maxGasPrice,
     seq, savedTx: event.transaction.hash, updatedAt: event.block.timestamp,
     mirroredVersion: (await context.db.find(mirror, { id }))?.version ?? null,
+    ...(fresh ? { expired: false, poolFull: false, attempts: 0 } : {}),
+    ...(v.status !== 6 ? { stopReason: null } : {}),
   };
   await context.db.insert(rule).values({ id, chainId, executor, build, ruleId, ...values }).onConflictDoUpdate(values);
   if (v.tokenId !== 0n && v.action !== 5 && v.action !== 7) {
@@ -338,8 +342,11 @@ async function onMirrored(
   if (!executor) return;
   const id = ruleKey(chainId, executor, ruleId);
   const values = { watcher, version, status, tokenId, tx: event.transaction.hash, block: event.block.number };
+  const before = await context.db.find(mirror, { id });
   await context.db.insert(mirror).values({ id, ...values }).onConflictDoUpdate(values);
-  if (await context.db.find(rule, { id })) await context.db.update(rule, { id }).set({ mirroredVersion: version });
+  const fresh = !before || before.version !== version;
+  if (await context.db.find(rule, { id }))
+    await context.db.update(rule, { id }).set({ mirroredVersion: version, ...(fresh ? { attempts: 0 } : {}) });
 }
 
 ponder.on("WatcherV1:RuleMirrored", ({ event, context }) =>
@@ -388,6 +395,23 @@ ponder.on("WatcherV3:WaitCleared", async ({ event, context }) => {
 ponder.on("WatcherV3:RuleExpired", async ({ event, context }) => {
   const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
   if (id && (await context.db.find(rule, { id }))) await context.db.update(rule, { id }).set({ expired: true });
+});
+
+// the Watcher's failure count, as it keeps it: a failed action or a request that timed out counts (a stop-loss's
+// time-outs don't: it keeps retrying), a done one clears it, and so does a new version mirrored
+ponder.on("WatcherV3:AckSeen", async ({ event, context }) => {
+  const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
+  const r = id ? await context.db.find(rule, { id }) : null;
+  if (!id || !r) return;
+  if (event.args.status === 0) await context.db.update(rule, { id }).set({ attempts: 0 });
+  else if (event.args.status === 2) await context.db.update(rule, { id }).set({ attempts: (r.attempts ?? 0) + 1 });
+});
+
+ponder.on("WatcherV3:TimedOut", async ({ event, context }) => {
+  const id = servedRule(event.log.address, Number(event.args.chainId), event.args.ruleId);
+  const r = id ? await context.db.find(rule, { id }) : null;
+  if (!id || !r || r.action === 2) return; // EXIT
+  await context.db.update(rule, { id }).set({ attempts: Number(event.args.attempts) });
 });
 
 ponder.on("WatcherV3:PoolNotListed", async ({ event, context }) => {
@@ -481,6 +505,12 @@ async function setBudget(
 }
 
 // ---------------------------------------------------------------- cross-chain Moves
+
+// why a rule stopped (its position closed, changed hands, or lost Tsuneni's permission): the card says so
+for (const c of ["ExecutorV2", "ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:Stopped`, async ({ event, context }) => {
+  const id = ruleKey(context.chain.id, lower(event.log.address), event.args.ruleId);
+  if (await context.db.find(rule, { id })) await context.db.update(rule, { id }).set({ stopReason: event.args.reason });
+});
 
 for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:MoveRegistered`, async ({ event, context }) => {
   const values = {

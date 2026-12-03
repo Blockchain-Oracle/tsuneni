@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { db } from "ponder:api";
 import schema from "ponder:schema";
 import { Hono } from "hono";
-import { and, asc, client, desc, eq, gte, inArray, isNotNull, or } from "ponder";
+import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, or, sum } from "ponder";
 import { SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
 
@@ -128,15 +128,28 @@ app.get("/account/:address", async (c) => {
     .select()
     .from(schema.action)
     .where(eq(schema.action.owner, address))
-    .orderBy(desc(schema.action.callbackBlock))
+    .orderBy(desc(schema.action.callbackTimeMs))
     .limit(40);
+  // every action's count and cost, not only the 40 above (Gas spent, the per-action median's base)
+  const totals = await db
+    .select({ chainId: schema.action.chainId, count: count(), charged: sum(schema.action.charged) })
+    .from(schema.action)
+    .where(eq(schema.action.owner, address))
+    .groupBy(schema.action.chainId);
   const budgets = await db.select().from(schema.budget).where(eq(schema.budget.user, address));
   const moves = await db.select().from(schema.move).where(eq(schema.move.owner, address));
   const mirrors = rules.length
     ? await db.select().from(schema.mirror).where(inArray(schema.mirror.id, rules.map((r) => r.id)))
     : [];
+  // a crossing the Watcher holds before acting (a rule's wait): the card says when it acts
+  const waits = rules.length
+    ? await db.select().from(schema.ruleWait).where(and(inArray(schema.ruleWait.id, rules.map((r) => r.id)), eq(schema.ruleWait.state, "waiting")))
+    : [];
   return c.body(
-    json({ address, rules, mirrors, positions, actions: await withProofs(actions), budgets, moves }),
+    json({
+      address, rules, mirrors, positions, actions: await withProofs(actions), budgets, moves, waits,
+      totals: totals.map((t) => ({ chainId: t.chainId, count: Number(t.count), charged: (t.charged ?? "0").split(".")[0] })),
+    }),
     200,
     { "content-type": "application/json", "cache-control": "no-store" },
   );
@@ -198,8 +211,11 @@ app.get("/position/:chainId/:tokenId", async (c) => {
     .where(and(eq(schema.cashFlow.chainId, chainId), inArray(schema.cashFlow.tokenId, ids)))
     .orderBy(asc(schema.cashFlow.block));
   const mirrors = ruleKeys.length ? await db.select().from(schema.mirror).where(inArray(schema.mirror.id, ruleKeys)) : [];
+  const waits = ruleKeys.length
+    ? await db.select().from(schema.ruleWait).where(and(inArray(schema.ruleWait.id, ruleKeys), eq(schema.ruleWait.state, "waiting")))
+    : [];
   return c.body(
-    json({ chainId, tokenId, position: here ?? null, lineage, rules, mirrors, actions: await withProofs(actions), cashFlows }),
+    json({ chainId, tokenId, position: here ?? null, lineage, rules, mirrors, actions: await withProofs(actions), cashFlows, waits }),
     200,
     { "content-type": "application/json", "cache-control": "no-store" },
   );
@@ -302,7 +318,23 @@ app.get("/watcher", async (c) => {
   }
 });
 
-/** A pool's price history from its indexed swaps (our pools only), oldest first. */
+/** Older actions for an address (Activity's "Show older"): the next page before a callback time (ms; both chains
+ *  share the clock, unlike block numbers), newest first. */
+app.get("/account/:address/actions", async (c) => {
+  const address = c.req.param("address").toLowerCase() as `0x${string}`;
+  if (!isAddress(address)) return c.json({ error: "not an address" }, 400);
+  const before = BigInt(c.req.query("before") ?? "0");
+  const limit = Math.min(Number(c.req.query("limit") ?? 40) || 40, 100);
+  const rows = await db
+    .select()
+    .from(schema.action)
+    .where(and(eq(schema.action.owner, address), before > 0n ? lt(schema.action.callbackTimeMs, before) : undefined))
+    .orderBy(desc(schema.action.callbackTimeMs))
+    .limit(limit);
+  return c.body(json(await withProofs(rows)), 200, { "content-type": "application/json" });
+});
+
+/** A pool's price history from its indexed swaps (our pools only), oldest first: the latest 5,000 since `since`. */
 app.get("/pool/:chainId/:poolId/prices", async (c) => {
   const chainId = Number(c.req.param("chainId"));
   const poolId = c.req.param("poolId").toLowerCase() as `0x${string}`;
@@ -311,9 +343,9 @@ app.get("/pool/:chainId/:poolId/prices", async (c) => {
     .select({ time: schema.poolPrice.time, tick: schema.poolPrice.tick, block: schema.poolPrice.block })
     .from(schema.poolPrice)
     .where(and(eq(schema.poolPrice.chainId, chainId), eq(schema.poolPrice.poolId, poolId), gte(schema.poolPrice.time, since)))
-    .orderBy(asc(schema.poolPrice.block))
+    .orderBy(desc(schema.poolPrice.block))
     .limit(5000);
-  return c.body(json(rows), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
+  return c.body(json(rows.reverse()), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
 });
 
 // ---------------------------------------------------------------- pools (S07)

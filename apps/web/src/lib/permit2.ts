@@ -16,6 +16,12 @@ const permit2Abi = parseAbi([
 export type PermitDetail = { token: Address; amount: bigint; expiration: number; nonce: number };
 export type PermitBatch = { details: PermitDetail[]; spender: Address; sigDeadline: bigint };
 
+/** What `spender` may still pull of `token` through Permit2, and until when (seconds; 0 = never set). */
+export async function permit2Allowance(chainId: ChainId, owner: Address, token: Address, spender: Address) {
+  const [amount, expiration] = await readContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "allowance", args: [owner, token, spender], chainId });
+  return { amount, expiration: Number(expiration) };
+}
+
 /** True when the owner must first approve `token` to Permit2 for at least `amount`. */
 export async function needsPermit2Approval(chainId: ChainId, owner: Address, token: Address, amount: bigint) {
   const allowed = await readContract(wagmiConfig, { address: token, abi: erc20Abi, functionName: "allowance", args: [owner, PERMIT2], chainId });

@@ -75,3 +75,13 @@ export async function executorGas(call: ExecutorCall, floor = 0n): Promise<bigin
   const gas = estimate + EXECUTOR_HEADROOM;
   return gas > floor ? gas : floor;
 }
+
+/** Leave cleanly on one chain: every rule deleted, the budget and kept ETH sent to `to`. Its position
+ * unsubscriptions run under try/catch, so it gets a generous floor (an estimate would starve them silently and
+ * leave Tsuneni as those positions' subscriber). */
+export async function writeLeave(chainId: number, executor: Address, to: Address) {
+  const { writeContract } = await import("wagmi/actions");
+  const { executorAbi } = await import("@tsuneni/shared/abis/executor");
+  const gas = await executorGas({ address: executor, abi: executorAbi, functionName: "leave", args: [to], chainId }, 1_500_000n);
+  return writeContract(wagmiConfig, { address: executor, abi: executorAbi, functionName: "leave", args: [to], chainId: chainId as (typeof wagmiConfig)["chains"][number]["id"], gas });
+}

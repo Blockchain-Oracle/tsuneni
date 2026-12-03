@@ -24,7 +24,7 @@ import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
 import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
 import { type ManageKind, ManageDialog, PositionActions } from "@/features/position/position-actions";
 import { MoveRuleDialog } from "@/features/position/move-rule-dialog";
-import { PausedNote, type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
+import { PausedNote, type RuleCall, RuleControls, RuleTxDialog, StoppedNote } from "@/features/position/rule-controls";
 import { LiquidityDialog } from "@/features/position/liquidity-dialog";
 import { useWayIn } from "@/features/try/way-in";
 import { pnlOf } from "@/features/position/pnl";
@@ -85,6 +85,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   // a rule action's dialog keeps the rule as it was opened: it outlives the card (a deleted rule leaves the list)
   const [movingRule, setMovingRule] = useState(false);
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
+  // Edit opens Add rule on the rule as saved
+  const [editingRule, setEditingRule] = useState<RuleRow | null>(null);
   const [managing, setManaging] = useState<{ kind: ManageKind; opened: { live: LivePosition; frame: PriceFrame } } | null>(null);
   const [liquidity, setLiquidity] = useState<{ kind: "add" | "remove"; live: LivePosition; frame: PriceFrame } | null>(null);
   const wayIn = useWayIn();
@@ -387,7 +389,17 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       ) : onCurrent.length ? (
         <ul className="flex flex-col gap-2">
           {onCurrent.map((r) => (
-            <RuleCard key={r.id} r={r} then={stepAfter(r)} frame={frame} price={v?.price ?? null} mine={mine && !!live?.owner} tick={live?.tick} onPick={(call) => setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] })} />
+            <RuleCard
+              key={r.id}
+              r={r}
+              then={stepAfter(r)}
+              frame={frame}
+              price={v?.price ?? null}
+              mine={mine && !!live?.owner}
+              tick={live?.tick}
+              dueAt={idx.data?.waits?.find((w) => w.id === r.id)?.dueAt ?? null}
+              onPick={(call) => (call === "edit" ? setEditingRule(r) : setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] }))}
+            />
           ))}
         </ul>
       ) : (
@@ -501,11 +513,16 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
 
       {live && frame && (
         <AddRuleDialog
-          open={adding}
-          onOpenChange={setAdding}
+          open={adding || !!editingRule}
+          onOpenChange={(o) => {
+            if (o) return;
+            setAdding(false);
+            setEditingRule(null);
+          }}
           live={live}
           frame={frame}
-          existing={onCurrent}
+          existing={onCurrent.filter((r) => r.id !== editingRule?.id)}
+          editing={editingRule}
           onMove={() => {
             setAdding(false);
             setMovingRule(true);
@@ -518,6 +535,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           key={`${ruleTx.r.id}-${ruleTx.call}`}
           call={ruleTx.call}
           r={ruleTx.r}
+          then={stepAfter(ruleTx.r)}
           tick={live.tick}
           name={ruleTx.name}
           onSwitch={(call) => setRuleTx({ ...ruleTx, call })}
@@ -549,8 +567,29 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   );
 }
 
-function RuleCard({ r, then, frame, price, mine, tick, onPick }: { r: RuleRow; then?: RuleRow; frame: ReturnType<typeof valued>["frame"]; price: number | null; mine?: boolean; tick?: number; onPick: (c: RuleCall) => void }) {
+function RuleCard({
+  r,
+  then,
+  frame,
+  price,
+  mine,
+  tick,
+  dueAt,
+  onPick,
+}: {
+  r: RuleRow;
+  then?: RuleRow;
+  frame: ReturnType<typeof valued>["frame"];
+  price: number | null;
+  mine?: boolean;
+  tick?: number;
+  /** a crossing the Watcher holds (the rule's wait): when it acts if the price stays past the trigger */
+  dueAt?: string | null;
+  onPick: (c: RuleCall) => void;
+}) {
   const st = stateOf(r);
+  const now = useNow();
+  const wait = dueAt != null && now > 0 ? Math.max(0, Number(dueAt) - now / 1000) : null;
   const next = nextTrigger(r, frame ?? undefined, price);
   const dist = next?.pct ?? null;
   return (
@@ -566,7 +605,7 @@ function RuleCard({ r, then, frame, price, mine, tick, onPick }: { r: RuleRow; t
               <StatusChip tone={stateTone[st]} live={st === "watching"}>
                 {stateLabel[st]}
               </StatusChip>
-              {mine && tick != null && <RuleControls r={r} name={ruleName[glyphOf(r, frame)]} onPick={onPick} />}
+              {mine && tick != null && <RuleControls r={r} name={ruleName[glyphOf(r, frame)]} onPick={onPick} canEdit />}
             </span>
           </div>
           <p className="mt-0.5 text-sm text-ink-2">{describe(r, frame)}</p>
@@ -580,6 +619,7 @@ function RuleCard({ r, then, frame, price, mine, tick, onPick }: { r: RuleRow; t
             </p>
           )}
           {st === "paused" && <PausedNote mine={!!mine && tick != null} onResume={() => onPick("resume")} />}
+          <StoppedNote r={r} mine={!!mine && tick != null} onRenew={() => onPick("renew")} />
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3 num">
             {dist != null && st === "watching" && (
               <span className="text-signal">
@@ -587,7 +627,20 @@ function RuleCard({ r, then, frame, price, mine, tick, onPick }: { r: RuleRow; t
               </span>
             )}
             {r.trigger === TRIGGER.OUT_OF_RANGE && r.buffer ? <span>buffer {pct((1.0001 ** r.buffer - 1) * 100)} past the edge</span> : null}
-            {st === "mirroring" && <span>Saved · waiting for the Watcher to pick it up</span>}
+            {st === "mirroring" && (
+              <span>
+                Saved · waiting for the Watcher to pick it up
+                {mine && tick != null && (
+                  <>
+                    {" · "}
+                    <button type="button" className="text-signal hover:underline" onClick={() => onPick("resend")}>
+                      Resend
+                    </button>
+                  </>
+                )}
+              </span>
+            )}
+            {wait != null && st === "watching" && <span className="text-wait">crossed · acts {wait > 0 ? `in ${Math.ceil(wait)} s` : "now"} if the price holds</span>}
             {r.maxPerDay != null && isRecurring(r) && <span>up to {r.maxPerDay}/day</span>}
             {r.slippageBps != null && <span>slippage {(r.slippageBps / 100).toFixed(r.slippageBps % 10 ? 2 : 1)}%</span>}
             <span>v{r.version} · saved {ago(Number(r.updatedAt) * 1000)}</span>

@@ -11,16 +11,17 @@ import { ExternalLinkIcon } from "lucide-react";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
 import { ChainLogo, NetworkLogo } from "@/components/marks/token-pair";
-import { getAddress } from "viem";
+import { type Address, erc20Abi, getAddress } from "viem";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FaucetHelp } from "@/features/try/faucet-help";
 import { useNow } from "@/hooks/use-now";
 import { latency, shortHash, units } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
+import { cn } from "@/lib/utils";
 import { chainById, chainList, explorerAddress, testnet } from "@/modes/testnet";
 import book from "@tsuneni/shared/addresses/testnet.json";
 
-type Reserve = { chainId: number; eth: string; weth: string; usdc: string; wallets: number; openWallets: number; limitedBy: "eth" | "weth" | "usdc" };
+type Reserve = { chainId: number; eth: string; weth: string; usdc: string; operatorEth: string | null; wallets: number; openWallets: number; limitedBy: "eth" | "weth" | "usdc" };
 
 function Card({ title, line, children }: { title: string; line?: string; children: React.ReactNode }) {
   return (
@@ -239,6 +240,11 @@ function TryReserve() {
                 <div className="num mt-1 text-xs text-ink-3">
                   {units(r.eth, 18, 3)} ETH · {units(r.weth, 18, 3)} WETH · {units(r.usdc, 6, 3)} USDC · limited by {r.limitedBy.toUpperCase()}
                 </div>
+                {r.operatorEth != null && (
+                  <div className={cn("num mt-1 text-xs", BigInt(r.operatorEth) < OPERATOR_LOW ? "text-down" : "text-ink-3")}>
+                    Sending gas {units(r.operatorEth, 18, 4)} ETH{BigInt(r.operatorEth) < OPERATOR_LOW ? " · low: grants may fail until it's refilled" : ""}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -294,6 +300,59 @@ function Contracts() {
   );
 }
 
+/** Below this the key that sends Try's grants can pay for only a few more. */
+const OPERATOR_LOW = 200_000_000_000_000n; // 0.0002 ETH
+
+/** The PriceMover's reserve: Move the price swaps against it, so a move stops short ("refilling") when one side
+ * runs low. Read straight from each chain. */
+function MoverReserve() {
+  const q = useQueries({
+    queries: chainList.map((c) => ({
+      queryKey: ["mover-reserve", c.id],
+      queryFn: async () => {
+        const client = clientFor(c.id);
+        const bal = (t: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [c.priceMover] }) as Promise<bigint>;
+        return Promise.all(c.tokens.map(async (t) => ({ token: t, amount: await bal(t.address) })));
+      },
+      refetchInterval: 60_000,
+    })),
+  });
+  return (
+    <section id="mover" className="scroll-mt-24">
+      <Card title="The price mover" line="What Move the price swaps from. It only moves our test pools; a move that would draw one side too low stops short and says it's refilling.">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {chainList.map((c, i) => {
+            const d = q[i]?.data;
+            return (
+              <div key={c.id} className="rounded-lg border p-4">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  <ChainLogo chain={c} size={14} /> {c.name}
+                </div>
+                {d ? (
+                  <div className="num mt-2 flex flex-col gap-0.5 text-sm">
+                    {d.map(({ token, amount }) => (
+                      <span key={token.address}>
+                        {units(amount, token.decimals, token.stable ? 2 : 4)} <span className="text-ink-3">{token.symbol}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : q[i]?.isError ? (
+                  <p className="mt-2 text-sm text-ink-2">Can&apos;t read it right now.</p>
+                ) : (
+                  <Skeleton className="mt-2 h-10 w-full" />
+                )}
+                <a href={explorerAddress(c.id, c.priceMover)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-signal hover:underline">
+                  {shortHash(c.priceMover)}
+                </a>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+    </section>
+  );
+}
+
 export function StatusScreen() {
   return (
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4">
@@ -304,6 +363,7 @@ export function StatusScreen() {
       <Watcher />
       <Latency />
       <TryReserve />
+      <MoverReserve />
       <Contracts />
     </div>
   );

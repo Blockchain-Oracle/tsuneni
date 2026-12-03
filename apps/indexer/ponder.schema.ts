@@ -50,6 +50,8 @@ export const rule = onchainTable(
     maxGasPrice: t.bigint(), // generation 4: wei per gas, above it the action skips (0 = no ceiling)
     expired: t.boolean(), // the Watcher dropped it after expiresAt (RuleExpired)
     poolFull: t.boolean(), // the Watcher couldn't list it: its pool was at the rule cap (PoolNotListed)
+    attempts: t.integer(), // failed attempts the Watcher counts (AckSeen failed, TimedOut); it stops calling at its maxAttempts (3)
+    stopReason: t.integer(), // why the Executor stopped it (Stopped)
     seq: t.bigint(),
     mirroredVersion: t.integer(),
     savedTx: t.hex().notNull(),

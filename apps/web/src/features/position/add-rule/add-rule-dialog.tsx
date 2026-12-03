@@ -29,7 +29,7 @@ import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
 import { useNow } from "@/hooks/use-now";
 import { priceAt as displayPrice } from "@/lib/price";
-import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, emptyPermits, encode, encodeThen, exitLevel, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
+import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, draftFrom, emptyPermits, encode, encodeThen, exitLevel, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { useNetworkFee } from "@/features/data/use-network-fee";
 import { TRY_RULE_TTL_S } from "@/modes/try";
@@ -74,6 +74,7 @@ export function AddRuleDialog({
   frame,
   existing,
   onMove,
+  editing = null,
 }: {
   /** Move has its own flow (two chains, two steps): picking it hands over to that dialog */
   onMove?: () => void;
@@ -82,6 +83,8 @@ export function AddRuleDialog({
   live: LivePosition;
   frame: PriceFrame;
   existing: RuleRow[];
+  /** Edit: the rule to change (its type, watched pool and next step stay as saved; updateRule) */
+  editing?: RuleRow | null;
 }) {
   const { address, chainId, connector } = useAccount();
   const wayIn = useWayIn();
@@ -92,6 +95,7 @@ export function AddRuleDialog({
   const [advanced, setAdvanced] = useState(false);
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
   const [topUp, setTopUp] = useState(true);
+  const [seededFor, setSeededFor] = useState("");
   const chain = live.chain;
 
   // a price trigger: an exit can watch any other pool we index, on either chain (the Watcher subscribes to it)
@@ -100,6 +104,20 @@ export function AddRuleDialog({
       .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i && !(c.id === chain.id && p.id.toLowerCase() === live.poolId.toLowerCase()))
       .map((p) => ({ value: `${c.id}:${p.id}`, chain: c, pool: p })),
   );
+  // Edit opens on the rule as saved, at its settings (the type can't change: updateRule keeps the action)
+  const [editingFor, setEditingFor] = useState<string | null>(null);
+  if (open && editing && editingFor !== editing.id) {
+    const w = others.find((o) => editing.triggerPool && o.value.toLowerCase() === `${editing.triggerChainId}:${editing.triggerPool}`.toLowerCase());
+    const d = draftFrom(editing, frame, w ? frameFor(w.chain, w.pool.key.currency0, w.pool.key.currency1) : frame);
+    setEditingFor(editing.id);
+    if (d) {
+      setDraft(d);
+      setSeededFor(d.watch);
+      setStep(2);
+      setAdvanced(true);
+    }
+  }
+  if (!open && editingFor) setEditingFor(null);
   const watched = draft.kind === "exit" && draft.watch ? others.find((o) => o.value === draft.watch) : undefined;
   const watchedSlot = usePoolPrice(watched?.chain.id ?? chain.id, open ? watched?.pool.id : undefined);
   const watchedFrame = watched ? frameFor(watched.chain, watched.pool.key.currency0, watched.pool.key.currency1) : undefined;
@@ -110,7 +128,6 @@ export function AddRuleDialog({
   const tf = trigger?.frame ?? frame;
   const ts = trigger?.spacing ?? live.poolKey.tickSpacing;
   // once the watched pool's price is known, seed its levels ±5% from it (pools can sit far apart on Testnet)
-  const [seededFor, setSeededFor] = useState("");
   if (watched && watchedPrice && seededFor !== draft.watch) {
     setSeededFor(draft.watch);
     setDraft((d) => ({ ...d, fallsTo: seedPrice(watchedPrice * 0.95), risesTo: seedPrice(watchedPrice * 1.05) }));
@@ -135,7 +152,7 @@ export function AddRuleDialog({
   const input = snapProblems.length ? null : encoded;
 
   // a chained next step: trade what the exit pays out back at a price, on this pool
-  const thenOn = draft.kind === "exit" && draft.then && draft.payout !== "both";
+  const thenOn = !editing && draft.kind === "exit" && draft.then && draft.payout !== "both";
   const tt = thenOn ? thenTokens(draft, frame) : null;
   const spend = thenOn && v.base && v.quote ? thenSpend(draft, { base: v.base.amount + v.base.fees, quote: v.quote.amount + v.quote.fees }, frame) : 0n;
   const spendText = tt ? fmt(Number(formatUnits(spend, tt.sell.decimals))) : "";
@@ -239,8 +256,13 @@ export function AddRuleDialog({
 
   const needsAllow = !live.executorApproved;
   // the save's own network fee, for the read-back (before the permission exists it would revert: shown at signing)
+  const editExpiry = editing ? (isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : Number(editing.expiresAt ?? 0)) : 0;
   const saveFee = useNetworkFee(
-    step === 4 && input && !needsAllow ? { address: chain.executor, abi: executorAbi as Abi, functionName: "createRules", args: [[input], emptyPermits], value, chainId: chain.id } : null,
+    step === 4 && input && !needsAllow
+      ? editing
+        ? { address: chain.executor, abi: executorAbi as Abi, functionName: "updateRule", args: [BigInt(editing.ruleId), { ...input, expiresAt: editExpiry }], chainId: chain.id }
+        : { address: chain.executor, abi: executorAbi as Abi, functionName: "createRules", args: [[input], emptyPermits], value, chainId: chain.id }
+      : null,
     address,
   );
 
@@ -262,6 +284,21 @@ export function AddRuleDialog({
         });
         setPhase({ at: "allowing", hash });
         await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
+      }
+      if (editing) {
+        // the same rule, a new version: a request in flight for the old one skips as "rule changed"; its expiry stays
+        // (a test wallet's moves to a week from now, as every visit does)
+        const call = { address: chain.executor, abi: executorAbi, functionName: "updateRule", args: [BigInt(editing.ruleId), { ...encode(draft, live, frame, trigger, editExpiry), nextIndex: 0 }], chainId: chain.id } as const;
+        setPhase({ at: "saving" });
+        const sim = await simulateContract(wagmiConfig, { ...call, account: address });
+        const hash = await writeContract(wagmiConfig, { ...sim.request, gas: await executorGas(call) });
+        setPhase({ at: "saving", hash });
+        const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
+        if (receipt.status !== "success") throw new Error("reverted");
+        setPhase({ at: "saved", hash, ruleId: BigInt(editing.ruleId) });
+        qc.invalidateQueries({ queryKey: ["position-index"] });
+        qc.invalidateQueries({ queryKey: ["account"] });
+        return;
       }
       // a test wallet's rules expire in 7 days (renewed on each visit), like every other way of saving one; an exit
       // with a next step ends with that step's token allowance (90 days), so it never starts an order that can't fill
@@ -346,7 +383,7 @@ export function AddRuleDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Add a rule</DialogTitle>
+          <DialogTitle>{editing ? "Edit rule" : "Add a rule"}</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">
             <ChainLogo chain={chain} size={12} /> {frame.base.symbol}/{frame.quote.symbol} <span className="font-mono">#{live.tokenId.toString()}</span> · runs on {chain.name}
           </DialogDescription>
@@ -355,7 +392,7 @@ export function AddRuleDialog({
         {!saved && (
           <Stepper value={step} onValueChange={(s) => !busy && s < step && setStep(s)} className="my-1">
             {STEPS.map((name, i) => (
-              <StepperItem key={name} step={i + 1} completed={step > i + 1} disabled={busy || i + 1 > step} className="not-last:flex-1">
+              <StepperItem key={name} step={i + 1} completed={step > i + 1} disabled={busy || i + 1 > step || (!!editing && i === 0)} className="not-last:flex-1">
                 <StepperTrigger className="gap-2">
                   <StepperIndicator />
                   <StepperTitle className="hidden text-xs sm:block">{name}</StepperTitle>
@@ -451,7 +488,7 @@ export function AddRuleDialog({
                 </Field>
                 <Field>
                   <FieldLabel>Watch the price on</FieldLabel>
-                  <Select value={draft.watch || "this"} onValueChange={(x) => set("watch", x === "this" ? "" : x)}>
+                  <Select value={draft.watch || "this"} onValueChange={(x) => set("watch", x === "this" ? "" : x)} disabled={!!editing}>
                     <SelectTrigger className="w-full" aria-label="Watch the price on">
                       <SelectValue />
                     </SelectTrigger>
@@ -520,6 +557,7 @@ export function AddRuleDialog({
                   </ToggleGroup>
                   <FieldDescription>Fees are always paid out with it. If the swap can&apos;t be done, you get both tokens.</FieldDescription>
                 </Field>
+                {!editing && (
                 <div className="flex flex-col gap-3 rounded-lg border p-3">
                   <label className="flex items-center justify-between gap-3">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -565,6 +603,8 @@ export function AddRuleDialog({
                     </>
                   )}
                 </div>
+                )}
+                {editing?.next && editing.next !== "0" && <p className="text-xs text-ink-3">Its next step stays as saved; delete and add the exit again to change it.</p>}
               </>
             )}
             {draft.kind === "trailing" && (
@@ -622,6 +662,18 @@ export function AddRuleDialog({
                   <FieldLabel htmlFor="drift">Max price drift (%)</FieldLabel>
                   <Input id="drift" inputMode="decimal" value={draft.maxDriftPct} onChange={(e) => set("maxDriftPct", e.target.value)} className="num" aria-invalid={!!err("maxDriftPct") || undefined} />
                   {err("maxDriftPct") ? <FieldError>{err("maxDriftPct")}</FieldError> : <FieldDescription>Skips if the price moved further than this since the trigger.</FieldDescription>}
+                </Field>
+                {draft.kind !== "fees" && (
+                  <Field data-invalid={!!err("waitS") || undefined}>
+                    <FieldLabel htmlFor="wait">Wait before acting (s)</FieldLabel>
+                    <Input id="wait" inputMode="numeric" value={draft.waitS} onChange={(e) => set("waitS", Math.max(0, Math.round(Number(e.target.value.replace(/,/g, "")) || 0)))} className="num" aria-invalid={!!err("waitS") || undefined} />
+                    {err("waitS") ? <FieldError>{err("waitS")}</FieldError> : <FieldDescription>The price must stay past the trigger this long; if it comes back, nothing happens.</FieldDescription>}
+                  </Field>
+                )}
+                <Field data-invalid={!!err("maxGasGwei") || undefined}>
+                  <FieldLabel htmlFor="gas">Gas ceiling (gwei)</FieldLabel>
+                  <Input id="gas" inputMode="decimal" placeholder="No ceiling" value={draft.maxGasGwei} onChange={(e) => set("maxGasGwei", e.target.value)} className="num" aria-invalid={!!err("maxGasGwei") || undefined} />
+                  {err("maxGasGwei") ? <FieldError>{err("maxGasGwei")}</FieldError> : <FieldDescription>Skips the action while {chain.name}&apos;s gas price is above this.</FieldDescription>}
                 </Field>
               </div>
             )}
@@ -731,7 +783,7 @@ export function AddRuleDialog({
             <Button onClick={close}>Done</Button>
           ) : (
             <>
-              {step > 1 && (
+              {step > (editing ? 2 : 1) && (
                 <Button variant="ghost" onClick={() => setStep(step - 1)} disabled={busy}>
                   Back
                 </Button>

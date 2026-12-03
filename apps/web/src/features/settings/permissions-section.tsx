@@ -24,7 +24,7 @@ import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { type BudgetLine, type Kept, positionManagerAbi } from "@/lib/chain";
 import { shortHash, units } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
-import { onChain, wagmiConfig } from "@/lib/wagmi";
+import { onChain, wagmiConfig, writeLeave } from "@/lib/wagmi";
 import { explorerTx } from "@/modes/testnet";
 
 
@@ -256,7 +256,7 @@ function LeaveDialog({ address, lines, rules, onClose, only }: { address: Addres
         await onChain(l.chain.id);
         const hash =
           step.kind === "leave"
-            ? await writeContract(wagmiConfig, { address: l.executor, abi: executorAbi, functionName: "leave", args: [address], chainId: l.chain.id })
+            ? await writeLeave(l.chain.id, l.executor, address)
             : step.kind === "withdraw"
               ? await writeContract(wagmiConfig, { address: l.executor, abi: executorAbi, functionName: "withdraw", args: [l.balance, address], chainId: l.chain.id })
               : step.kind === "claim"

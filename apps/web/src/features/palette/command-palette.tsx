@@ -55,7 +55,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   const positions = (idx.data?.positions ?? []).filter((p) => p.state === "open").slice(0, 8);
   const searching = q.trim().length > 0;
   // your live rules, findable by what they do ("exit", "keep", a price), each opening its position or Portfolio
-  const rules = (idx.data?.rules ?? []).filter((r) => ["watching", "mirroring", "waiting"].includes(stateOf(r))).slice(0, 12);
+  const rules = (idx.data?.rules ?? []).filter((r) => !["deleted", "completed", "retired"].includes(stateOf(r))).slice(0, 12);
 
   const go = (href: string) => {
     onClose();
