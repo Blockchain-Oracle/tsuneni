@@ -83,6 +83,9 @@ export const PriceMoverAbi = parseAbi(["event Moved(bytes32 indexed poolId, int2
 export const TestnetFunderAbi = parseAbi(["event Funded(address indexed wallet, uint256 eth, uint256 weth, uint256 usdc, uint256 budget)"]);
 
 /** Uniswap v4 PoolManager `Swap` and `ModifyLiquidity` (v4-core IPoolManager). A position's salt is its token id. */
+/** The PositionManager's ERC-721 Transfer: a transfer to the zero address is a burn (the position closed). */
+export const PositionManagerAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 indexed id)"]);
+
 export const PoolManagerAbi = parseAbi([
   "event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)",
   "event ModifyLiquidity(bytes32 indexed id, address indexed sender, int24 tickLower, int24 tickUpper, int256 liquidityDelta, bytes32 salt)",

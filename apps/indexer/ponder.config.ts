@@ -9,6 +9,7 @@ import {
   ExecutorV3Abi,
   ExecutorV4Abi,
   PoolManagerAbi,
+  PositionManagerAbi,
   PriceMoverAbi,
   TestnetFunderAbi,
   WatcherV1Abi,
@@ -108,6 +109,15 @@ export default createConfig({
         { event: "Swap", args: { id: POOLS } },
         { event: "ModifyLiquidity", args: { id: POOLS } },
       ],
+    },
+    // burns only (to = 0): an exit, a close from Manage, or a burn in any other app closes the position here
+    PositionManager: {
+      abi: PositionManagerAbi,
+      chain: {
+        baseSepolia: { address: deployments.positionManager[BASE], startBlock: deployments.start[BASE] },
+        unichainSepolia: { address: deployments.positionManager[UNI], startBlock: deployments.start[UNI] },
+      },
+      filter: { event: "Transfer", args: { to: "0x0000000000000000000000000000000000000000" } },
     },
   },
 });

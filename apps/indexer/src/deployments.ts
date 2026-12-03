@@ -51,6 +51,11 @@ export const deployments = {
     v2: ["0x7350d6a5eba2a6305ca8b0fafd37f87f54fc0cb3", "0x562997f336dcb0dad8e21d43a314fca705c83ec4"] as Hex[],
     v3: ["0xff2cf14b3837f4f7639480115e71ab746b1c343a"] as Hex[],
   },
+  /** Uniswap v4's PositionManager: only its burns are indexed, to mark a position closed. */
+  positionManager: {
+    [BASE]: "0x4b2c77d209d3405f41a037ec6c77f7f5b8e2ca80",
+    [UNI]: "0xf969aee60879c54baaed9f3ed26147db216fd664",
+  } as ByChain<Hex>,
   poolManager: {
     [BASE]: "0x05e73354cfdd6745c338b50bcfdfa3aa6fa03408",
     [UNI]: "0x00b036b58a818b1bc34d502d3fe730db729e62ac",

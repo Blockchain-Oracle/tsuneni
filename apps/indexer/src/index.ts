@@ -529,6 +529,14 @@ for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:Arrived`,
 
 // ---------------------------------------------------------------- our pools' prices
 
+/** A burned position is closed, unless a re-range already recorded what replaced it (Lineage, same transaction). */
+ponder.on("PositionManager:Transfer", async ({ event, context }) => {
+  const id = `${context.chain.id}-${event.args.id}`;
+  const p = await context.db.find(position, { id });
+  if (!p || p.state !== "open") return;
+  await context.db.update(position, { id }).set({ state: "closed", updatedAt: event.block.timestamp });
+});
+
 ponder.on("PoolManager:Swap", async ({ event, context }) => {
   const chainId = context.chain.id;
   const values = {

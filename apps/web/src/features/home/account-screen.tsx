@@ -144,7 +144,8 @@ export function AccountScreen({ address }: { address: string }) {
   const liveRules = rules.filter((r) => ["watching", "mirroring", "waiting", "arrival"].includes(stateOf(r)));
   // a stop that needs the person: its position is still open here (permission revoked, sold, or failing);
   // rules stopped because their position was closed on purpose stay in the Rules tab, not in red on top
-  const openHere = new Set((idx.data?.positions ?? []).filter((p) => p.state === "open").map((p) => `${p.chainId}-${p.tokenId}`));
+  // "open" means the wallet holds it now (the live reads behind the table), not the index's last word
+  const openHere = new Set(open.map((v) => `${v.live.chain.id}-${v.live.tokenId}`));
   const stopped = rules.filter((r) => stateOf(r) === "stopped");
   const stoppedNeedingYou = stopped.filter((r) => openHere.has(`${r.chainId}-${r.tokenId}`));
   const frameOf = (r: RuleRow) => {
