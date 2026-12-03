@@ -24,7 +24,7 @@ const STEPS = [
     h: 440,
     alt: "A position's page: its price chart with the range, the rules watching it and its activity",
     title: "Your position, watched",
-    line: "Your Uniswap v4 position stays in your wallet. Its page shows the price against its range, what it holds, and the rules watching it.",
+    line: "Your Uniswap v4 position stays in your wallet. Its page shows the price against its range, with each rule's level drawn on it, and what it holds.",
   },
   {
     img: "/tour/step-rules.webp",

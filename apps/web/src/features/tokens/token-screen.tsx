@@ -93,7 +93,6 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
   const points = (prices.data ?? []).filter((p) => Number(p.time) >= windowStart).map((p) => ({ time: Number(p.time), price: frame ? priceAt(frame, p.tick) : 0 }));
   const w = weth(chain);
   const isWeth = token.address.toLowerCase() === w.address.toLowerCase();
-  const poolName = chartPool ? `${chartPool.label} · Testnet pool price` : "Testnet pool price";
 
   /** A waiting next step: what it waits for, then what it does. */
   const parentOf = (r: RuleRow) => (idx.data?.rules ?? []).find((x) => x.next === r.ruleId && x.chainId === r.chainId && x.executor.toLowerCase() === r.executor.toLowerCase());
@@ -169,12 +168,12 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
             <div>
               <div className="num-display text-2xl font-medium">{wethPrice == null ? <Skeleton className="h-8 w-32" /> : `${fmtPrice(wethPrice)} USDC`}</div>
               <div className="text-xs text-ink-3">
-                WETH · {poolName}
+                WETH · Testnet pool price
                 {chartPool && (
                   <>
                     {" · "}
                     <Link href={`/pool/${chain.key}/${chartPool.id}`} className="text-signal hover:underline">
-                      the pool
+                      open the {chartPool.label} pool
                     </Link>
                   </>
                 )}
@@ -267,6 +266,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                             </span>
                           )}
                           {spend && <span>{spend}</span>}
+                          {r.expiresAt && Number(r.expiresAt) > 0 && <span>until {new Date(Number(r.expiresAt) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>}
                           {pool && <span>{pool.label}</span>}
                         </div>
                         <StoppedNote r={r} mine onRenew={() => setRuleTx({ call: "renew", r })} />
@@ -312,7 +312,8 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
             </section>
           )}
 
-          <section className="flex flex-wrap gap-2">
+          <section className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-ink-3">Other tokens on {chain.name}</span>
             {tokensOf(chain)
               .filter((x) => x.key !== t.key)
               .map((x) => (

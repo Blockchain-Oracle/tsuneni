@@ -22,12 +22,12 @@ import { glyphOf } from "@/lib/rules";
 import { actionTitle, backLine, swapLine } from "@/features/activity/activity-list";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { cn } from "@/lib/utils";
-import { chainById, chainList, explorerAddress, poolOn, testnet, WATCHER_LOW } from "@/modes/testnet";
+import { chainById, chainList, DOCS_URL, explorerAddress, poolOn, testnet, WATCHER_LOW } from "@/modes/testnet";
 import book from "@tsuneni/shared/addresses/testnet.json";
 
 type Reserve = { chainId: number; eth: string; weth: string; usdc: string; operatorEth: string | null; wallets: number; openWallets: number; limitedBy: "eth" | "weth" | "usdc" };
 
-function Card({ title, line, children }: { title: string; line?: string; children: React.ReactNode }) {
+function Card({ title, line, children }: { title: string; line?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-4 rounded-xl border bg-card p-5">
       <div>
@@ -165,16 +165,65 @@ function Watcher() {
   );
 }
 
+/** One unit for the whole table: seconds, one decimal where the chain stamps milliseconds, "≈" where it stamps seconds. */
+const secs = (ms: number, precision: string | null | undefined) => (precision === "s" ? `≈ ${(ms / 1000).toFixed(0)} s` : `${(ms / 1000).toFixed(1)} s`);
+
+/** The pools the Watcher watches: every pool a live rule triggers on, with how many rules it checks there per swap. */
+function Watched() {
+  const q = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, refetchInterval: 60_000 });
+  const watched = (q.data?.pools ?? []).filter((p) => (p.rulesWatching ?? 0) > 0);
+  return (
+    <Card title="What it watches" line="The pools whose swaps the Watcher subscribes to, and the rules it checks on each.">
+      {q.data ? (
+        watched.length ? (
+          <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+            {watched.map((p) => {
+              const chain = chainById(p.chainId);
+              const pool = chain ? poolOn(chain, p.poolId) : undefined;
+              return (
+                <li key={`${p.chainId}-${p.poolId}`} className="flex items-center justify-between gap-3">
+                  <Link href={chain ? `/pool/${chain.key}/${p.poolId}` : "/pools"} className="inline-flex items-center gap-1.5 hover:underline">
+                    {chain && <NetworkLogo chain={chain} size={12} />} {chain?.name.replace(" Sepolia", "")} · {pool?.label ?? "pool"}
+                  </Link>
+                  <span className="num text-ink-2">
+                    {p.rulesWatching} rule{p.rulesWatching === 1 ? "" : "s"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-ink-2">No rule is watching a pool right now.</p>
+        )
+      ) : q.isError ? (
+        <p className="text-sm text-ink-2">Can&apos;t reach the index right now · retrying</p>
+      ) : (
+        <Skeleton className="h-14 w-full" />
+      )}
+    </Card>
+  );
+}
+
 function Latency() {
   const q = useQuery({ queryKey: ["latency"], queryFn: indexer.latency, refetchInterval: 60_000 });
   const paired = q.data?.pairedWithBot;
   const label = (pair: string) => {
     const [route, kind] = pair.split(" · ");
     const [from, to] = (route ?? "").split("->").map((x) => chainById(Number(x))?.name.replace(" Sepolia", "") ?? x);
-    return { route: `${from} → ${to}`, kind: kind === "rule-saved" ? "rule saved past its trigger" : kind === "swap" ? "swap" : kind };
+    return { route: `${from} → ${to}`, kind: kind === "rule-saved" ? "saved with the price already past it" : kind === "swap" ? "swap" : kind };
   };
   return (
-    <Card title="How fast" line="Swap to action, timed by the blocks.">
+    <Card
+      title="How fast"
+      line={
+        <>
+          Swap to action, timed by the blocks ·{" "}
+          <a href={`${DOCS_URL}/docs/how-it-works/latency`} className="text-signal hover:underline">
+            the method
+          </a>
+        </>
+      }
+    >
       {paired ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <p className="text-sm font-medium sm:col-span-2">{paired.reactive.samples} paired swaps · Base Sepolia</p>
@@ -223,7 +272,7 @@ function Latency() {
                   {label(r.pair).route} <span className="text-ink-3">· {label(r.pair).kind}</span>
                 </span>
                 <span className="num text-ink-2">
-                  {r.samples} loops · median {latency(r.medianMs, r.precision)} · p90 {latency(r.p90Ms, r.precision)}
+                  {r.samples} loops · median {secs(r.medianMs, r.precision)} · p90 {secs(r.p90Ms, r.precision)}
                 </span>
               </li>
             ))}
@@ -244,8 +293,8 @@ function Latency() {
                     <span className="whitespace-nowrap">{label(r.pair).route}</span> <span className="text-ink-3">· {label(r.pair).kind}</span>
                   </td>
                   <td className="num py-2 pr-4 text-right">{r.samples}</td>
-                  <td className="num py-2 pr-4 text-right whitespace-nowrap">{latency(r.medianMs, r.precision)}</td>
-                  <td className="num py-2 text-right whitespace-nowrap">{latency(r.p90Ms, r.precision)}</td>
+                  <td className="num py-2 pr-4 text-right whitespace-nowrap">{secs(r.medianMs, r.precision)}</td>
+                  <td className="num py-2 text-right whitespace-nowrap">{secs(r.p90Ms, r.precision)}</td>
                 </tr>
               ))}
             </tbody>
@@ -451,6 +500,7 @@ export function StatusScreen() {
         <p className="mt-1 text-sm text-ink-2">Everything that runs your rules on Testnet, as our indexer reads it from the chains.</p>
       </div>
       <Watcher />
+      <Watched />
       <Latency />
       <Recent />
       <TryReserve />

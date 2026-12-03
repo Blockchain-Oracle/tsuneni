@@ -11,8 +11,9 @@ import { Stopwatch } from "@/components/marks/stopwatch";
 import { Seal } from "@/components/brand/seal";
 import { Button } from "@/components/ui/button";
 import { indexer } from "@/lib/indexer";
-import { latency, versusBot } from "@/lib/format";
-import { actionTitle } from "@/features/activity/activity-list";
+import { ago, latency, versusBot } from "@/lib/format";
+import { actionTitle, backLine, swapLine } from "@/features/activity/activity-list";
+import { useNow } from "@/hooks/use-now";
 import { DOCS_URL } from "@/modes/testnet";
 
 function Slide({ kicker, title, children }: { kicker: string; title: string; children?: React.ReactNode }) {
@@ -27,6 +28,7 @@ function Slide({ kicker, title, children }: { kicker: string; title: string; chi
 
 export function PitchScreen() {
   const box = useRef<HTMLDivElement>(null);
+  const now = useNow();
   const lat = useQuery({ queryKey: ["latency"], queryFn: indexer.latency, refetchInterval: 60_000 });
   const recent = useQuery({ queryKey: ["recent"], queryFn: indexer.recent, refetchInterval: 60_000 });
   const paired = lat.data?.pairedWithBot;
@@ -65,7 +67,7 @@ export function PitchScreen() {
       <section data-slide className="grid min-h-[calc(100dvh-7rem)] snap-start items-center gap-10 border-b py-14 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">
           <Seal size={44} />
-          <h1 className="max-w-[18ch] text-4xl font-semibold tracking-tight md:text-6xl">
+          <h1 className="max-w-[22ch] text-4xl font-semibold tracking-tight text-balance md:text-5xl">
             Your own rules for your Uniswap positions, run <span className="whitespace-nowrap">on-chain</span> in about a second.
           </h1>
           <p className="max-w-[52ch] text-lg text-ink-2">Tsuneni (常に, &ldquo;always&rdquo;) · Reactive Omni Buildathon · Every Second Counts</p>
@@ -75,7 +77,10 @@ export function PitchScreen() {
           <Link href="/status" className="flex flex-col gap-2 rounded-xl border bg-card p-6 hover:bg-muted/40">
             <span className="label-micro">Latest reaction{latest?.chainId === 84532 ? " on Base Sepolia" : ""} · live</span>
             <Stopwatch ms={Number(latest.proof.latencyMs)} precision={latest.proof.precision} legs={[true, true, true]} size="lg" />
-            <span className="text-sm text-ink-2">{latest.rule ? `${latestTitle} · ` : ""}swap → Reactive → callback</span>
+            <span className="text-sm text-ink-2">
+              {[latestTitle, latest.rule ? (swapLine(latest, latest.rule) ?? backLine(latest, latest.rule)) : null, latest.callbackTimeMs && now ? ago(Number(latest.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
+            </span>
+            <span className="text-xs text-ink-3">swap → Reactive → callback, timed by the blocks</span>
           </Link>
         )}
       </section>
@@ -129,12 +134,30 @@ export function PitchScreen() {
         {paired ? (
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-xl border bg-card p-5">
-              <p className="label-micro">Reactive · median · p90 {latency(paired.reactive.p90Ms, "ms")}</p>
-              <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} size="lg" />
+              <p className="label-micro">Reactive · no bot</p>
+              <div className="mt-2 flex items-end gap-8">
+                <div>
+                  <div className="text-xs text-ink-3">median</div>
+                  <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} size="lg" />
+                </div>
+                <div>
+                  <div className="text-xs text-ink-3">p90</div>
+                  <div className="num-display text-3xl font-medium">{latency(paired.reactive.p90Ms, "ms")}</div>
+                </div>
+              </div>
             </div>
             <div className="rounded-xl border bg-card p-5">
-              <p className="label-micro">A bot polling every {paired.botPollMs / 1000} s · median · p90 {latency(paired.bot.p90Ms, "ms")}</p>
-              <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["origin", "bot", "action"]} size="lg" />
+              <p className="label-micro">A bot polling every {paired.botPollMs / 1000} s</p>
+              <div className="mt-2 flex items-end gap-8">
+                <div>
+                  <div className="text-xs text-ink-3">median</div>
+                  <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["origin", "bot", "action"]} size="lg" />
+                </div>
+                <div>
+                  <div className="text-xs text-ink-3">p90</div>
+                  <div className="num-display text-3xl font-medium">{latency(paired.bot.p90Ms, "ms")}</div>
+                </div>
+              </div>
             </div>
             <p className="text-sm text-ink-3 md:col-span-2">
               <span className="text-foreground">{versusBot(paired.reactive, paired.bot).replace(/^./, (c) => c.toUpperCase())}.</span> Swap block time to callback block time, in milliseconds on Base Sepolia; {paired.reactive.samples} swaps each set off one of each{loops ? `; ${loops} loops on record` : ""}.{" "}
