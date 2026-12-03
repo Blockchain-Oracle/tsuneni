@@ -25,7 +25,8 @@ import { ACTION, ACTION_GAS, OUTCOME, OWNER_CALL_OVERHEAD, reasonText, stateOf }
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { chainById, explorerTx } from "@/modes/testnet";
 
-type Call = "pause" | "resume" | "act" | "delete";
+export type RuleCall = "pause" | "resume" | "act" | "delete";
+type Call = RuleCall;
 
 type Phase =
   | { at: "idle" }
@@ -50,8 +51,9 @@ function words(e: unknown) {
   return /reject|denied|declined/i.test(m) ? "You declined in your wallet. Nothing changed." : m.split("\n")[0]!.slice(0, 200);
 }
 
-export function RuleControls({ r, tick, name }: { r: RuleRow; tick: number; name: string }) {
-  const [open, setOpen] = useState<Call | null>(null);
+/** The card's menu. The dialog it opens lives with the page (it must outlive the card: a deleted rule leaves the list). */
+export function RuleControls({ r, name, onPick }: { r: RuleRow; name: string; onPick: (c: Call) => void }) {
+  const setOpen = onPick;
   const st = stateOf(r);
   return (
     <>
@@ -84,28 +86,25 @@ export function RuleControls({ r, tick, name }: { r: RuleRow; tick: number; name
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {open && <RuleTxDialog key={open} call={open} r={r} tick={tick} name={name} onSwitch={setOpen} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
 /** A paused rule's card says so, with the fix beside it (graph `rule-paused` → Resume). */
-export function PausedNote({ r, tick, name, mine }: { r: RuleRow; tick: number | null; name: string; mine: boolean }) {
-  const [open, setOpen] = useState(false);
+export function PausedNote({ mine, onResume }: { mine: boolean; onResume?: () => void }) {
   return (
     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-3 py-2 text-sm">
       <span className="text-ink-2">Paused · it won&apos;t act until {mine ? "you resume it" : "its owner resumes it"}</span>
-      {mine && tick != null && (
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+      {mine && onResume && (
+        <Button size="sm" variant="outline" onClick={onResume}>
           <PlayIcon data-icon="inline-start" /> Resume
         </Button>
       )}
-      {open && tick != null && <RuleTxDialog call="resume" r={r} tick={tick} name={name} onSwitch={() => {}} onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
-function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call: Call; r: RuleRow; tick: number; name: string; onSwitch: (c: Call) => void; onClose: () => void }) {
+export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call: Call; r: RuleRow; tick: number; name: string; onSwitch: (c: Call) => void; onClose: () => void }) {
   const qc = useQueryClient();
   const router = useRouter();
   const { address, connector } = useAccount();

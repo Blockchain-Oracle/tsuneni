@@ -23,7 +23,7 @@ import { notchesFor } from "@/features/home/position-row";
 import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
 import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
 import { type ManageKind, ManageDialog, PositionActions } from "@/features/position/position-actions";
-import { PausedNote, RuleControls } from "@/features/position/rule-controls";
+import { PausedNote, type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
 import { useWayIn } from "@/features/try/way-in";
 import { pnlOf } from "@/features/position/pnl";
 import { type ChartLine, PriceChart } from "@/features/position/price-chart";
@@ -76,6 +76,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   // "?move=1" opens Move the price on arrival (Open with rules' next step)
   const [moving, setMoving] = useQueryFlag("move");
   // the dialog keeps the position as it opened, so its done state survives the position being burned
+  // a rule action's dialog keeps the rule as it was opened: it outlives the card (a deleted rule leaves the list)
+  const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   const [managing, setManaging] = useState<{ kind: ManageKind; opened: { live: LivePosition; frame: PriceFrame } } | null>(null);
   const wayIn = useWayIn();
 
@@ -374,7 +376,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       ) : onCurrent.length ? (
         <ul className="flex flex-col gap-2">
           {onCurrent.map((r) => (
-            <RuleCard key={r.id} r={r} frame={frame} price={v?.price ?? null} mine={mine && !!live?.owner} tick={live?.tick} />
+            <RuleCard key={r.id} r={r} frame={frame} price={v?.price ?? null} mine={mine && !!live?.owner} tick={live?.tick} onPick={(call) => setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] })} />
           ))}
         </ul>
       ) : (
@@ -482,6 +484,17 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       </Tabs>
 
       {live && frame && <AddRuleDialog open={adding} onOpenChange={setAdding} live={live} frame={frame} existing={onCurrent} />}
+      {ruleTx && live && (
+        <RuleTxDialog
+          key={`${ruleTx.r.id}-${ruleTx.call}`}
+          call={ruleTx.call}
+          r={ruleTx.r}
+          tick={live.tick}
+          name={ruleTx.name}
+          onSwitch={(call) => setRuleTx({ ...ruleTx, call })}
+          onClose={() => setRuleTx(null)}
+        />
+      )}
       {managing && (
         <ManageDialog
           kind={managing.kind}
@@ -506,7 +519,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   );
 }
 
-function RuleCard({ r, frame, price, mine, tick }: { r: RuleRow; frame: ReturnType<typeof valued>["frame"]; price: number | null; mine?: boolean; tick?: number }) {
+function RuleCard({ r, frame, price, mine, tick, onPick }: { r: RuleRow; frame: ReturnType<typeof valued>["frame"]; price: number | null; mine?: boolean; tick?: number; onPick: (c: RuleCall) => void }) {
   const st = stateOf(r);
   const next = nextTrigger(r, frame ?? undefined, price);
   const dist = next?.pct ?? null;
@@ -523,11 +536,11 @@ function RuleCard({ r, frame, price, mine, tick }: { r: RuleRow; frame: ReturnTy
               <StatusChip tone={stateTone[st]} live={st === "watching"}>
                 {stateLabel[st]}
               </StatusChip>
-              {mine && tick != null && <RuleControls r={r} tick={tick} name={ruleName[glyphOf(r, frame)]} />}
+              {mine && tick != null && <RuleControls r={r} name={ruleName[glyphOf(r, frame)]} onPick={onPick} />}
             </span>
           </div>
           <p className="mt-0.5 text-sm text-ink-2">{describe(r, frame)}</p>
-          {st === "paused" && <PausedNote r={r} tick={tick ?? null} name={ruleName[glyphOf(r, frame)]} mine={!!mine} />}
+          {st === "paused" && <PausedNote mine={!!mine && tick != null} onResume={() => onPick("resume")} />}
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3 num">
             {dist != null && st === "watching" && (
               <span className="text-signal">
