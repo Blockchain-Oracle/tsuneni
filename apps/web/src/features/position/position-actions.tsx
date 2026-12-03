@@ -194,6 +194,9 @@ export function ManageDialog({
   const action = kind === "collect" ? "Collect" : kind === "recenter" ? "Re-centre" : "Close position";
   const done = phase.at === "done";
   const rulesLine = stopping.length ? `${stopping.length === 1 ? "Its rule" : `Its ${stopping.length} rules`} (${stopping.join(", ")})` : null;
+  const one = stopping.length === 1; // verb agreement: "its rule stops", "its 2 rules stop"
+  // fees are often below a cent: show their real size instead of "0.00"
+  const worthText = worth !== 0 && Math.abs(worth) < 0.01 ? amount(worth, 3) : quoteValue(worth);
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
@@ -316,7 +319,7 @@ export function ManageDialog({
                 <>
                   <dt className="text-ink-3">{kind === "collect" ? "Worth" : "Value"}</dt>
                   <dd className="num">
-                    ≈ {quoteValue(worth)} {frame.quote.symbol}
+                    ≈ {worthText} {frame.quote.symbol}
                     {kind !== "collect" && <span className="text-ink-3"> · fees included</span>}
                   </dd>
                 </>
@@ -324,7 +327,7 @@ export function ManageDialog({
               {rulesLine && kind !== "collect" && (
                 <>
                   <dt className="text-ink-3">Rules</dt>
-                  <dd>{kind === "close" ? `${rulesLine} stop` : `${rulesLine} move to the new position`}</dd>
+                  <dd>{kind === "close" ? `${rulesLine} ${one ? "stops" : "stop"}` : `${rulesLine} ${one ? "moves" : "move"} to the new position`}</dd>
                 </>
               )}
               {(kind === "recenter" ? !next.already : kind === "close" && payout !== "both") && (
