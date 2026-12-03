@@ -36,7 +36,7 @@
     },
     "spokePool": "0x82B564983aE7274c86695917BBf8C99ECb6F0F8F",
     "v3PositionManager": "0x27F971cb582BF9E50F397e4d29a5C7A34f11faA2",
-    "baselineExecutor": "0x9316D6a386d1773D3c141D27BE76A153de155ee3",
+    "baselineExecutor": "0xCfB101C535a79c3f9A1E2a323bd076bA32BC4aAf",
     "testnetFunder": "0x04c89888F628174fBA6eFa8cF8F95ABC4998719e",
     "tryPools": [
       {
@@ -66,6 +66,14 @@
       "ruleId": 20,
       "tokenId": 34617,
       "home": 192840
+    },
+    "bench": {
+      "poolId": "0xefe968865f94e1290b78befc36e89a204e4197090aabeafa27a8f5020b468ed1",
+      "currency0": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "currency1": "0x4200000000000000000000000000000000000006",
+      "fee": 1200,
+      "tickSpacing": 24,
+      "hooks": "0x0000000000000000000000000000000000000000"
     }
   },
   "unichainSepolia": {
@@ -110,6 +118,14 @@
         "tickSpacing": 70,
         "hooks": "0x0000000000000000000000000000000000000000"
       }
-    ]
+    ],
+    "bench": {
+      "poolId": "0xb4672d195120d8102229bbedcee57098b88fed2c0a6284305e3f73d34c060cc7",
+      "currency0": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+      "currency1": "0x4200000000000000000000000000000000000006",
+      "fee": 1200,
+      "tickSpacing": 24,
+      "hooks": "0x0000000000000000000000000000000000000000"
+    }
   }
 }
