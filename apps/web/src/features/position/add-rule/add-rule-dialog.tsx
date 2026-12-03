@@ -77,6 +77,7 @@ export function AddRuleDialog({
   onMove,
   editing = null,
   prefill = null,
+  replaces = null,
   onSaved,
 }: {
   /** Move has its own flow (two chains, two steps): picking it hands over to that dialog */
@@ -90,6 +91,9 @@ export function AddRuleDialog({
   editing?: RuleRow | null;
   /** Set up again: a new rule drafted from one this position had in a test wallet (Keep it), saved with createRules */
   prefill?: RuleRow | null;
+  /** Add a next step: an exit with none, saved again with one (createRules, one transaction), then deleted (a next step
+   *  can only be linked when its exit is saved) */
+  replaces?: RuleRow | null;
   /** after a save lands (Set up again forgets the kept rule) */
   onSaved?: () => void;
 }) {
@@ -113,7 +117,7 @@ export function AddRuleDialog({
   );
   // Edit opens on the rule as saved, at its settings (the type can't change: updateRule keeps the action)
   const [editingFor, setEditingFor] = useState<string | null>(null);
-  const source = editing ?? prefill;
+  const source = editing ?? prefill ?? replaces;
   if (open && source && editingFor !== source.id) {
     const w = others.find((o) => source.triggerPool && o.value.toLowerCase() === `${source.triggerChainId}:${source.triggerPool}`.toLowerCase());
     const d = draftFrom(source, frame, w ? frameFor(w.chain, w.pool.key.currency0, w.pool.key.currency1) : frame, w ? w.pool.key.tickSpacing : live.poolKey.tickSpacing);
@@ -122,6 +126,12 @@ export function AddRuleDialog({
       // a duplicate keeps the original's end date (as days from now); an edit keeps its own in updateRule
       const left = Number(source.expiresAt ?? 0) - nowS();
       if (!editing && left > 0) d.endsDays = Math.ceil(left / 86_400);
+      // Add a next step: Then on, trading back one token (an exit paying both pays the quote token instead)
+      if (replaces) {
+        d.then = true;
+        if (d.payout === "both") d.payout = "quote";
+        Object.assign(d, seedThen(d));
+      }
       setDraft(d);
       setSeededFor(d.watch);
       setStep(2);
@@ -346,7 +356,22 @@ export function AddRuleDialog({
           if (ev.eventName === "RuleSaved" && ruleId == null) ruleId = (ev.args as { ruleId: bigint }).ruleId;
         } catch {}
       }
-      setPhase({ at: "saved", hash, ruleId });
+      // Add a next step: the old exit goes once the new one (with its step) has landed, never before, so the position
+      // is never without its exit
+      let note: string | undefined;
+      if (replaces) {
+        const del = { address: chain.executor, abi: executorAbi, functionName: "deleteRules", args: [[BigInt(replaces.ruleId)]], chainId: chain.id } as const;
+        try {
+          setPhase({ at: "saving", hash });
+          const h2 = await writeContract(wagmiConfig, { ...del, gas: await executorGas(del) });
+          const rc2 = await waitForTransactionReceipt(wagmiConfig, { hash: h2, chainId: chain.id });
+          if (rc2.status !== "success") throw new Error("the delete reverted on-chain");
+          note = "The old exit is deleted: this one, with its next step, replaces it.";
+        } catch (e2) {
+          note = `The old exit is still there (${explain(e2)}). Delete it from its menu; until then either exit can close the position.`;
+        }
+      }
+      setPhase({ at: "saved", hash, ruleId, note });
       onSaved?.();
       qc.invalidateQueries({ queryKey: ["position-index"] });
       qc.invalidateQueries({ queryKey: ["position-live"] });
@@ -391,7 +416,7 @@ export function AddRuleDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit rule" : "Add a rule"}</DialogTitle>
+          <DialogTitle>{editing ? "Edit rule" : replaces ? "Add a next step" : "Add a rule"}</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">
             <ChainLogo chain={chain} size={12} /> {frame.base.symbol}/{frame.quote.symbol} <span className="font-mono">#{live.tokenId.toString()}</span> · runs on {chain.name}
           </DialogDescription>
@@ -580,6 +605,8 @@ export function AddRuleDialog({
                     <Switch
                       aria-label="Then, trade it back"
                       checked={draft.then}
+                      // Add a next step is this switch, kept on
+                      disabled={!!replaces}
                       onCheckedChange={(on) =>
                         setDraft((d) => {
                           // a next step trades one token: pay out in the quote token unless one is already picked
@@ -591,6 +618,7 @@ export function AddRuleDialog({
                   </label>
                   {/* a duplicate's next step isn't copied (it needs its own Permit2 limit): say so rather than drop it quietly */}
                   {prefill?.next && prefill.next !== "0" && !draft.then && <p className="text-xs text-wait">The original has a next step; this copy doesn&apos;t until you turn this on.</p>}
+                  {replaces && <p className="text-xs text-ink-2">A next step can only be linked when its exit is saved: this saves the exit again with it, then deletes the old exit (two signatures).</p>}
                   {draft.then && tt && (
                     <>
                       <ToggleGroup type="single" variant="outline" value={draft.thenWhen} onValueChange={(x) => x && set("thenWhen", x as Draft["thenWhen"])} aria-label="When" className="w-full">
@@ -794,6 +822,7 @@ export function AddRuleDialog({
         )}
 
         {saved && <Saved chainName={chain.name} chainId={chain.id} hash={phase.hash} ruleId={phase.ruleId} executor={chain.executor} tokenId={live.tokenId.toString()} then={thenOn ? (thenWords ?? undefined) : undefined} />}
+        {saved && phase.note && <p className="text-sm text-ink-2">{phase.note}</p>}
 
         {discarding && (
           <div role="alertdialog" aria-label="Discard this rule?" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-wait/40 bg-wait-soft px-4 py-3 text-sm">

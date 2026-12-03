@@ -89,6 +89,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   // Edit opens Add rule on the rule as saved
   const [editingRule, setEditingRule] = useState<RuleRow | null>(null);
+  // Add a next step: the exit saved again with one, then the old one deleted
+  const [addingNext, setAddingNext] = useState<RuleRow | null>(null);
   // Keep it moved this position from a test wallet: its rules, to set up again in this wallet (`position-kept`)
   const [settingUp, setSettingUp] = useState<RuleRow | null>(null);
   const mounted = useMounted();
@@ -414,7 +416,9 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
               mine={mine && !!live?.owner}
               tick={live?.tick}
               dueAt={idx.data?.waits?.find((w) => w.id === r.id)?.dueAt ?? null}
-              onPick={(call) => (call === "edit" ? setEditingRule(r) : call === "duplicate" ? setSettingUp(r) : setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] }))}
+              onPick={(call) =>
+                call === "edit" ? setEditingRule(r) : call === "duplicate" ? setSettingUp(r) : call === "next" ? setAddingNext(r) : setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] })
+              }
             />
           ))}
         </ul>
@@ -561,18 +565,20 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
 
       {live && frame && (
         <AddRuleDialog
-          open={adding || !!editingRule || !!settingUp}
+          open={adding || !!editingRule || !!settingUp || !!addingNext}
           onOpenChange={(o) => {
             if (o) return;
             setAdding(false);
             setEditingRule(null);
             setSettingUp(null);
+            setAddingNext(null);
           }}
           live={live}
           frame={frame}
           existing={onCurrent.filter((r) => r.id !== editingRule?.id)}
           editing={editingRule}
           prefill={settingUp}
+          replaces={addingNext}
           onSaved={() => {
             if (!settingUp) return;
             forgetKept(chain.id, tokenId, settingUp.id);

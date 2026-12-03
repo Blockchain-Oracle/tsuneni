@@ -18,7 +18,7 @@ export type Phase =
   | { at: "approving" }
   | { at: "signing" }
   | { at: "saving"; hash?: Hex }
-  | { at: "saved"; hash: Hex; ruleId: bigint | null }
+  | { at: "saved"; hash: Hex; ruleId: bigint | null; note?: string }
   | { at: "error"; text: string };
 
 /** Who is looking: no wallet yet, the position's owner, or someone else. */
