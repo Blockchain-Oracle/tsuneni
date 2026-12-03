@@ -6,7 +6,11 @@
 import { ActivityIcon, BookOpenIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlusIcon, SettingsIcon, WalletIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { knownPools } from "@/features/pools/pool-stats";
+import { frameFor } from "@/lib/price";
+import { describe, glyphOf, ruleName, stateOf } from "@/lib/rules";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/command";
 import { useAccountIndex } from "@/features/data/hooks";
 import { useWayIn } from "@/features/try/way-in";
@@ -49,6 +53,9 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   const typedAddress = asAddress(q.trim());
   const typedId = /^#?\d{1,9}$/.test(q.trim()) ? q.trim().replace("#", "") : null;
   const positions = (idx.data?.positions ?? []).filter((p) => p.state === "open").slice(0, 8);
+  const searching = q.trim().length > 0;
+  // your live rules, findable by what they do ("exit", "keep", a price), each opening its position or Portfolio
+  const rules = (idx.data?.rules ?? []).filter((r) => ["watching", "mirroring", "waiting"].includes(stateOf(r))).slice(0, 12);
 
   const go = (href: string) => {
     onClose();
@@ -75,7 +82,11 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
         {typedAddress && (
           <CommandGroup forceMount heading="Address">
             <CommandItem forceMount value={`address ${typedAddress}`} onSelect={() => go(`/account/${typedAddress}`)}>
-              <WalletIcon /> View <span className="font-mono">{typedAddress.slice(0, 6)}…{typedAddress.slice(-4)}</span>&apos;s portfolio
+              <WalletIcon /> View{" "}
+              <span className="font-mono">
+                {typedAddress.slice(0, 6)}…{typedAddress.slice(-4)}
+              </span>
+              &apos;s portfolio
             </CommandItem>
           </CommandGroup>
         )}
@@ -130,15 +141,65 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
               {positions.map((p) => {
                 const chain = chainById(p.chainId);
                 const pool = chain && p.pool ? poolOn(chain, p.pool) : undefined;
+                const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
                 return (
-                  <CommandItem key={p.id} value={`position ${p.tokenId} ${chain?.name ?? ""} ${pool?.label ?? ""}`} onSelect={() => go(`/position/${chain?.key}/${p.tokenId}`)}>
-                    {chain ? <ChainLogo chain={chain} size={14} /> : <LayersIcon />} #{p.tokenId}
-                    <span className="text-ink-3">{pool?.label ?? chain?.name}</span>
+                  <CommandItem
+                    key={p.id}
+                    value={`position ${p.tokenId} ${chain?.name ?? ""} ${pool?.label ?? ""}`}
+                    onSelect={() => go(`/position/${chain?.key}/${p.tokenId}`)}
+                  >
+                    {frame && chain ? <TokenPair base={frame.base} quote={frame.quote} chain={chain} size={18} /> : <LayersIcon />}
+                    <span className="font-mono">#{p.tokenId}</span>
+                    <span className="text-ink-3">
+                      {pool?.label ?? ""} · {chain?.name}
+                    </span>
                   </CommandItem>
                 );
               })}
             </CommandGroup>
           </>
+        )}
+        {/* rules and pools join once you type: the first view stays short */}
+        {searching && rules.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Your rules">
+              {rules.map((r) => {
+                const chain = chainById(r.chainId);
+                const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
+                const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+                const onPosition = r.tokenId && r.tokenId !== "0";
+                return (
+                  <CommandItem
+                    key={r.id}
+                    value={`rule ${ruleName[glyphOf(r, frame)]} ${describe(r, frame)} ${r.tokenId ?? ""}`}
+                    onSelect={() => go(onPosition ? `/position/${chain?.key}/${r.tokenId}` : `/account/${address}?tab=rules`)}
+                  >
+                    <RuleGlyph kind={glyphOf(r, frame)} />
+                    <span className="truncate">{describe(r, frame)}</span>
+                    <span className="ml-auto shrink-0 text-ink-3">{onPosition ? `#${r.tokenId}` : "order"}</span>
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+          </>
+        )}
+        {searching && <CommandSeparator />}
+        {searching && (
+          <CommandGroup heading="Pools">
+            {chainList.flatMap((c) =>
+              knownPools(c).map((p) => {
+                const frame = frameFor(c, p.key.currency0, p.key.currency1);
+                return (
+                  <CommandItem key={`${c.id}-${p.id}`} value={`pool ${p.label} ${c.name}`} onSelect={() => go(`/pool/${c.key}/${p.id}`)}>
+                    {frame ? <TokenPair base={frame.base} quote={frame.quote} chain={c} size={18} /> : <LayersIcon />}
+                    {p.label}
+                    <span className="text-ink-3">{c.name}</span>
+                  </CommandItem>
+                );
+              }),
+            )}
+          </CommandGroup>
         )}
       </CommandList>
       {/* key hints only where there's a keyboard */}
