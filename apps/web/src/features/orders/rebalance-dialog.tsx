@@ -95,7 +95,9 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
 
   const budgets = useBudgets(owner);
   const current = budgets.find((q) => q.data?.[0]?.chain.id === chain.id)?.data?.find((b) => b.current);
-  const topUp = current && current.balance < SHORT_BUDGET ? TOP_UP : 0n;
+  // a top-up first repays what's owed (the Executor's _credit), so it carries that too; and Save waits for the read,
+  // so a pending one never reads as "no top-up needed"
+  const topUp = current && current.balance < SHORT_BUDGET ? TOP_UP + current.owed : 0n;
 
   const target = Number(quotePct);
   const drift = Number(driftPct);
@@ -123,7 +125,7 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
             ? `Now ${nowPct.toFixed(1)}% in ${quote!.symbol}: it would buy ≈ ${fmtAmount(((off! / 100) * total) / price!)} ${base!.symbol} with ≈ ${fmtAmount((off! / 100) * total)} ${quote!.symbol}`
             : `Now ${nowPct.toFixed(1)}% in ${quote!.symbol}: it would sell ≈ ${fmtAmount(((-off! / 100) * total) / price!)} ${base!.symbol} for ${quote!.symbol}`;
 
-  const ready = !!pool && !!frame && !targetError && !driftError && !capError;
+  const ready = !!pool && !!frame && !targetError && !driftError && !capError && !!current;
   // the contract's target is currency0's share by value: the quote token's when it's currency0 (frame.inverted)
   const targetBps = Math.round((frame?.inverted ? target : 100 - target) * 100);
   const capOf = (currency: string) => (base && currency.toLowerCase() === base.address.toLowerCase() ? capBase : capQuote);
@@ -175,7 +177,7 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
         [base, capBase],
         [quote, capQuote],
       ] as const) {
-        if (cap > 0n && (await needsPermit2Approval(chain.id, owner, t.address, cap))) {
+        if (cap > 0n && (await needsPermit2Approval(chain.id, owner, t.address, cap, chain.executor))) {
           setPhase({ at: "approving", symbol: t.symbol });
           await approvePermit2(chain.id, t.address);
         }
@@ -308,6 +310,12 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
               ))}
             </div>
             {capError && <p className="-mt-2 text-sm text-down">{capError}</p>}
+            {/* a zero cap: it can buy that token but never sell it back, so the balance can only move one way */}
+            {!capError && base && quote && (capBase === 0n || capQuote === 0n) && (
+              <p className="-mt-2 text-sm text-ink-2">
+                One way only: with no cap on {capBase === 0n ? base.symbol : quote.symbol}, it can buy {capBase === 0n ? base.symbol : quote.symbol} but never sell it back. Set a cap on both to keep the split in either direction.
+              </p>
+            )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border p-4 text-sm">
               <dt className="text-ink-3">Rule</dt>
               <dd>{sentence}</dd>

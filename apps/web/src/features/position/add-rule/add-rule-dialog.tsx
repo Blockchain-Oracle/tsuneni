@@ -193,6 +193,11 @@ export function AddRuleDialog({
   });
   const needsApprove = !!tt && (permit2Allowance.data == null || permit2Allowance.data < spend);
   const thenBlocked = thenOn && spend === 0n;
+  // Add a next step saves the exit again with its step, then deletes the old one: never without the step
+  const replaceBroken = !!replaces && (draft.kind !== "exit" || !thenOn);
+  // ...and never for longer than the exit it replaces (nor past the step's 90-day token allowance)
+  const replacedUntil = replaces ? Number(replaces.expiresAt ?? 0) : 0;
+  const thenUntil = () => (replacedUntil > 0 ? Math.min(replacedUntil, nowS() + THEN_PERMIT_S) : nowS() + THEN_PERMIT_S);
 
   // what pays: the action chain's budget, measured cost per action
   // the owner's budget pays (whoever is looking), and the cost per action is what this chain's actions charged
@@ -214,7 +219,10 @@ export function AddRuleDialog({
   const current = budget.data?.find((b) => b.current);
   const short = !!current && (perAction ? current.balance < perAction * 3n : current.balance === 0n);
   const topUpWei = perAction ? perAction * 25n : parseEther("0.0005");
-  const value = short && topUp ? topUpWei : 0n;
+  // a top-up first repays what's owed (the Executor's _credit), so it carries that too
+  const value = short && topUp ? topUpWei + (current?.owed ?? 0n) : 0n;
+  // a new rule waits for the budget read: a pending one would read as "no top-up needed"
+  const budgetUnknown = !editing && !!owner && !current;
 
   // the rule as a preview: what would happen now, where its lines sit
   // cheap to compute: no memo (the watched pool's frame is a fresh object each render)
@@ -296,7 +304,7 @@ export function AddRuleDialog({
       }
       // the one-time approvals this save needs (the position permission; a next step's token to Permit2): one prompt
       // for a wallet that batches, else one each
-      const thenApprove = thenOn && tt && (await needsPermit2Approval(chain.id, address, tt.sell.address, spend));
+      const thenApprove = thenOn && tt && (await needsPermit2Approval(chain.id, address, tt.sell.address, spend, chain.executor));
       const approvals: Approval[] = [
         ...(needsAllow ? [{ address: chain.positionManager, abi: positionManagerAbi as Abi, functionName: "setApprovalForAll", args: [chain.executor, true] }] : []),
         ...(thenApprove && tt ? [{ address: tt.sell.address, abi: erc20Abi as Abi, functionName: "approve", args: [PERMIT2, maxUint256] }] : []),
@@ -323,7 +331,8 @@ export function AddRuleDialog({
       }
       // a test wallet's rules expire in 7 days (renewed on each visit), like every other way of saving one; an exit
       // with a next step ends with that step's token allowance (90 days), so it never starts an order that can't fill
-      const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : thenOn ? nowS() + THEN_PERMIT_S : draft.endsDays ? nowS() + draft.endsDays * 86_400 : 0;
+      if (replaceBroken) return;
+      const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : thenOn ? thenUntil() : draft.endsDays ? nowS() + draft.endsDays * 86_400 : 0;
       const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl), nextIndex: thenOn ? 2 : 0 }];
       let permits = emptyPermits;
       if (thenOn && tt) {
@@ -425,7 +434,7 @@ export function AddRuleDialog({
         {!saved && (
           <Stepper value={step} onValueChange={(s) => !busy && s < step && setStep(s)} className="my-1">
             {STEPS.map((name, i) => (
-              <StepperItem key={name} step={i + 1} completed={step > i + 1} disabled={busy || i + 1 > step || (!!editing && i === 0)} className="not-last:flex-1">
+              <StepperItem key={name} step={i + 1} completed={step > i + 1} disabled={busy || i + 1 > step || ((!!editing || !!replaces) && i === 0)} className="not-last:flex-1">
                 <StepperTrigger className="gap-2">
                   <StepperIndicator />
                   <StepperTitle className="hidden text-xs sm:block">{name}</StepperTitle>
@@ -580,13 +589,13 @@ export function AddRuleDialog({
                       setDraft((d) => {
                         const nd = { ...d, payout: x as Draft["payout"] };
                         // a next step trades one token back: none when it pays both, and re-seeded when the token flips
-                        if (x === "both") return { ...nd, then: false };
+                        if (x === "both") return replaces ? d : { ...nd, then: false };
                         return d.then && x !== d.payout ? { ...nd, ...seedThen(nd) } : nd;
                       })
                     }
                     className="w-full"
                   >
-                    <ToggleGroupItem value="both" className="flex-1 text-xs">Both tokens</ToggleGroupItem>
+                    <ToggleGroupItem value="both" disabled={!!replaces} className="flex-1 text-xs">Both tokens</ToggleGroupItem>
                     <ToggleGroupItem value="quote" className="flex-1 text-xs">All in {frame.quote.symbol}</ToggleGroupItem>
                     <ToggleGroupItem value="base" className="flex-1 text-xs">All in {frame.base.symbol}</ToggleGroupItem>
                   </ToggleGroup>
@@ -816,7 +825,15 @@ export function AddRuleDialog({
             then={thenOn && tt && thenWords ? { words: thenWords, symbol: tt.sell.symbol, spend: spendText, needsApprove } : undefined}
             fee={saveFee.data ?? null}
             active={
-              isTestWallet(connector) ? "7 days, renewed each time you visit (a test wallet's rules)" : thenOn ? "90 days, with its next step's token allowance" : "until you pause or delete it"
+              isTestWallet(connector)
+                ? "7 days, renewed each time you visit (a test wallet's rules)"
+                : thenOn
+                  ? replacedUntil > 0 && replacedUntil < nowS() + THEN_PERMIT_S
+                    ? `until ${new Date(replacedUntil * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}, like the exit it replaces`
+                    : "90 days, with its next step's token allowance"
+                  : draft.endsDays
+                    ? `${draft.endsDays} days`
+                    : "until you pause or delete it"
             }
           />
         )}
@@ -843,13 +860,13 @@ export function AddRuleDialog({
             <Button onClick={close}>Done</Button>
           ) : (
             <>
-              {step > (editing ? 2 : 1) && (
+              {step > (editing || replaces ? 2 : 1) && (
                 <Button variant="ghost" onClick={() => setStep(step - 1)} disabled={busy}>
                   Back
                 </Button>
               )}
               {step < 4 ? (
-                <Button onClick={() => setStep(step + 1)} disabled={step >= 2 && (problems.length > 0 || thenBlocked)}>
+                <Button onClick={() => setStep(step + 1)} disabled={step >= 2 && (problems.length > 0 || thenBlocked || replaceBroken)}>
                   Continue
                 </Button>
               ) : !address ? (
@@ -868,7 +885,7 @@ export function AddRuleDialog({
               ) : !isOwner ? (
                 <Button disabled>Only the owner can sign</Button>
               ) : (
-                <Button onClick={sign} disabled={busy || !input}>
+                <Button onClick={sign} disabled={busy || !input || replaceBroken || budgetUnknown}>
                   {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
                   {signLabel(phase, chainId !== chain.id, needsAllow, chain.name)}
                 </Button>

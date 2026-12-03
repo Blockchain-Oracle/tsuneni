@@ -99,14 +99,18 @@ export function planPreset(chain: ChainConfig, pool: Pool, tick: number, bal: Ba
   const exit = { ...defaultDraft("exit", p), waitS: 0, exitMode: "falls" as const, fallsTo: seedPrice(exitAt), slippagePct };
   // a budget below Try's threshold gets topped up to the grant from the wallet, keeping ETH for its own gas
   const topUp = bal.budget < TRY_GRANT.budget.below ? TRY_GRANT.budget.grant - bal.budget : 0n;
+  // the position is centred on the price with no swap, so it needs some of both tokens (one alone would revert)
   const noTokens = weth === 0n && usdc === 0n;
+  const oneToken = !noTokens && (weth === 0n || usdc === 0n);
   const noGas = bal.eth < topUp + PRESET.gasReserve;
   const blocked =
     noTokens && noGas
       ? `No test funds on ${chain.name} yet`
       : noTokens
         ? `No WETH or USDC on ${chain.name} yet`
-        : noGas
+        : oneToken
+          ? `It needs both WETH and USDC on ${chain.name}; this wallet has only ${weth === 0n ? "USDC" : "WETH"}`
+          : noGas
           ? `Not enough ETH on ${chain.name} for the gas budget and network fees`
           : null;
   return {
@@ -119,7 +123,7 @@ export function planPreset(chain: ChainConfig, pool: Pool, tick: number, bal: Ba
     high,
     amount0: wethIs0 ? weth : usdc,
     amount1: wethIs0 ? usdc : weth,
-    shown: noTokens ? { weth: PRESET.weth, usdc: usdcWanted } : { weth, usdc },
+    shown: noTokens || oneToken ? { weth: PRESET.weth, usdc: usdcWanted } : { weth, usdc },
     exitAt,
     rules: [encode(keep, at, frame), encode(exit, at, frame)],
     topUp,
@@ -136,10 +140,11 @@ function explain(e: unknown): string {
   return m.split("\n")[0]!.slice(0, 220);
 }
 
-/** The pool with the fewest rules on the Watcher; null when every pool is full (`try-pools-full`). */
+/** The pool with the fewest rules on the Watcher; null when every pool is full (`try-pools-full`) or none could be
+ *  read: a pool whose room is unknown is never picked, since the Watcher would refuse rules past its cap. */
 function pickPool(pools: Pool[], loads: ({ rules: number; cap: number } | null)[] | undefined, need: number) {
-  if (!loads) return { pool: pools[0] ?? null, load: null };
-  const open = pools.map((p, i) => ({ p, l: loads[i] ?? null })).filter((x) => !x.l || x.l.rules + need <= x.l.cap);
+  if (!loads) return { pool: null, load: null };
+  const open = pools.map((p, i) => ({ p, l: loads[i] ?? null })).filter((x) => !!x.l && x.l.rules + need <= x.l.cap);
   if (!open.length) return { pool: null, load: null };
   open.sort((a, b) => (a.l?.rules ?? 99) - (b.l?.rules ?? 99));
   return { pool: open[0]!.p, load: open[0]!.l };
@@ -161,6 +166,8 @@ type ViewProps = {
   plan: PresetPlan | null;
   /** every Try pool is full */
   full: boolean;
+  /** the Watcher's room couldn't be read: retry */
+  unreadable?: () => void;
   phase: PresetPhase;
   testWallet: boolean;
   funds?: PresetFunds;
@@ -192,7 +199,7 @@ function PresetSkeleton() {
   );
 }
 
-export function PresetView({ chain, onChain, pool, load, plan, full, phase, testWallet, funds, onLeave }: ViewProps) {
+export function PresetView({ chain, onChain, pool, load, plan, full, unreadable, phase, testWallet, funds, onLeave }: ViewProps) {
   const busy = phase.at === "running";
   if (phase.at === "done")
     return (
@@ -237,6 +244,15 @@ export function PresetView({ chain, onChain, pool, load, plan, full, phase, test
                 </Link>
               </Button>
             )}
+          </AlertDescription>
+        </Alert>
+      ) : unreadable ? (
+        <Alert>
+          <AlertDescription className="flex items-start justify-between gap-3">
+            <span className="min-w-0 flex-1">Can&apos;t check the Watcher&apos;s room in the pools right now, so nothing opens yet.</span>
+            <Button size="xs" variant="outline" className="shrink-0" onClick={unreadable}>
+              Retry
+            </Button>
           </AlertDescription>
         </Alert>
       ) : !plan || !pool ? (
@@ -411,6 +427,8 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
     staleTime: 30_000,
   });
   const { pool, load } = pickPool(chain.tryPools, loads.data, 2);
+  // no pool picked and some pool's room unknown: say so (never "full", never a skeleton forever)
+  const unreadable = !pool && (loads.isError || (!!loads.data && loads.data.some((l) => l == null)));
   const slot = usePoolPrice(chain.id, pool?.id);
   const plan = pool && slot.data ? planPreset(chain, pool, slot.data.tick, bal) : null;
   // no funds on this chain: the faucet asks (a test wallet already did, on its own), or the other chain is funded
@@ -475,7 +493,8 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
           pool={pool}
           load={load}
           plan={plan}
-          full={!!loads.data && !pool}
+          full={!!loads.data && !pool && !unreadable}
+          unreadable={unreadable ? () => void loads.refetch() : undefined}
           phase={phase}
           testWallet={testWallet}
           funds={funds}

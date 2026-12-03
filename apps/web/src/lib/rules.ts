@@ -258,6 +258,8 @@ export function stopWhy(r: RuleRow): string | null {
 export function canRenew(r: RuleRow): boolean {
   const st = stateOf(r);
   if (r.action === ACTION.MOVE) return false;
+  // the contract's renew checks the rule's position, and a Rebalance has none (it reverts): set it up again instead
+  if (r.action === ACTION.REBALANCE) return false;
   if (st === "failing" || st === "expired" || st === "unlisted") return r.status !== STATUS.WAITING;
   // stopped: only when the position may still be the owner's (permission removed, or it came back)
   return st === "stopped" && (r.stopReason === 6 || r.stopReason === 7);

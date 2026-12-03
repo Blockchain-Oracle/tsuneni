@@ -54,7 +54,7 @@ async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[]; t
     const client = createPublicClient({ chain: viemChain(c), transport: http(c.rpc) });
     // a failed read is an error, never "it holds nothing": the ETH step would then leave positions behind as done
     const [budgets, owned] = await Promise.all([
-      readBudgets(c, from),
+      readBudgets(c, from, { strict: true }),
       ownedPositionIds(c, from).catch(() => {
         throw new Error(`Can't read the test wallet's positions on ${c.name} right now. Nothing has moved; try again in a minute.`);
       }),

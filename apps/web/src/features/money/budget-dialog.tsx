@@ -13,6 +13,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { amount as fmt, shortHash } from "@/lib/format";
+import { executorGas } from "@/lib/wagmi";
 import { type ChainConfig, explorerTx } from "@/modes/testnet";
 
 type Props = {
@@ -62,15 +63,26 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
         ? [10n, 50n, 100n].map((n) => ({ label: `≈ ${n} actions`, wei: perAction * n }))
         : [parseEther("0.0005"), parseEther("0.001"), parseEther("0.002")].map((w) => ({ label: `${formatEther(w)} ETH`, wei: w }));
 
-  const submit = () => {
+  const [guard, setGuard] = useState<string | null>(null);
+  const submit = async () => {
     if (!wei || !address) return;
-    if (kind === "top-up") write.writeContract({ address: executor, abi: executorAbi, functionName: "topUp", value: wei, chainId: chain.id });
-    else write.writeContract({ address: executor, abi: executorAbi, functionName: "withdraw", args: [wei, address], chainId: chain.id });
+    setGuard(null);
+    const call =
+      kind === "top-up"
+        ? ({ address: executor, abi: executorAbi, functionName: "topUp", value: wei, chainId: chain.id } as const)
+        : ({ address: executor, abi: executorAbi, functionName: "withdraw", args: [wei, address], chainId: chain.id } as const);
+    try {
+      // every Executor write through the gas helper (it also refuses an Executor that isn't deployed)
+      write.writeContract({ ...call, gas: await executorGas(call) });
+    } catch (e) {
+      setGuard(e instanceof Error ? e.message.split("\n")[0]! : String(e));
+    }
   };
 
-  const done = receipt.isSuccess;
+  // done only when the Executor itself recorded it (its BudgetChanged), never on a bare receipt
+  const done = receipt.data?.status === "success" && receipt.data.logs.some((l) => l.address.toLowerCase() === executor.toLowerCase());
   const rejected = write.error && /reject|denied/i.test(write.error.message);
-  const failed = (write.error && !rejected) || receipt.isError;
+  const failed = (write.error && !rejected) || receipt.isError || receipt.data?.status === "reverted" || (receipt.data?.status === "success" && !done) || !!guard;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
@@ -139,7 +151,7 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
         )}
 
         {rejected && <p className="text-sm text-ink-2">You declined in your wallet. Nothing was sent.</p>}
-        {failed && <p className="text-sm text-down">The transaction failed. Nothing moved; try again.</p>}
+        {failed && <p className="text-sm text-down">{guard ?? "The transaction failed. Nothing moved; try again."}</p>}
         {busy && write.data && (
           <p className="flex items-center gap-2 text-sm text-ink-2">
             <Loader2Icon className="size-4 animate-spin" /> Confirming on {chain.name} ·
@@ -158,7 +170,7 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
               Switch to {chain.name}
             </Button>
           ) : (
-            <Button onClick={submit} disabled={!wei || wei === 0n || tooMuch || busy}>
+            <Button onClick={() => void submit()} disabled={!wei || wei === 0n || tooMuch || busy}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
               {write.isPending ? "Confirm in your wallet" : busy ? "Confirming…" : kind === "top-up" ? "Top up" : "Withdraw"}
             </Button>

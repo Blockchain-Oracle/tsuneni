@@ -76,6 +76,9 @@ export const EXECUTOR_HEADROOM = 250_000n;
 type ExecutorCall = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; value?: bigint; chainId: number };
 
 export async function executorGas(call: ExecutorCall, floor = 0n): Promise<bigint> {
+  // a mode whose Executor isn't deployed yet (Mainnet before its deploy) has the zero address here: a payable call to it
+  // would "succeed" as a plain transfer and lose the ETH. Every Executor write passes through this, so it stops here.
+  if (/^0x0{40}$/i.test(call.address)) throw new Error("Tsuneni isn't deployed on this network yet. Nothing was sent.");
   const { getAccount, getPublicClient } = await import("wagmi/actions");
   const client = getPublicClient(wagmiConfig, { chainId: call.chainId as (typeof wagmiConfig)["chains"][number]["id"] });
   const estimate = await client.estimateContractGas({ ...call, account: getAccount(wagmiConfig).address } as Parameters<typeof client.estimateContractGas>[0]);

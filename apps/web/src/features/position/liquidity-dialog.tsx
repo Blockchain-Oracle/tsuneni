@@ -148,7 +148,7 @@ export function LiquidityDialog({ kind, live, frame, onClose }: { kind: "add" | 
         ].filter((t) => t.amount > 1n);
         // each token approved to Permit2 once: one prompt for a wallet that batches, else one each
         const short = [];
-        for (const t of tokens) if (await needsPermit2Approval(chainId, address, t.token, t.amount)) short.push(t);
+        for (const t of tokens) if (await needsPermit2Approval(chainId, address, t.token, t.amount, live.chain.positionManager)) short.push(t);
         if (short.length) {
           setPhase({ at: "approving" });
           await sendApprovals(

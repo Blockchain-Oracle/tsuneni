@@ -169,11 +169,13 @@ export type WalletLine = { chain: ChainConfig; eth: bigint; tokens: { address: A
 /** Native ETH and the mode's tokens, per chain. */
 export async function readWallet(chain: ChainConfig, user: Address): Promise<WalletLine> {
   const c = clientFor(chain.id);
+  // native ETH (the zero address, in Mainnet's token list) has no balanceOf: it's the native balance
+  const native = (a: Address) => a === zeroAddress;
   const [eth, ...balances] = await Promise.all([
     c.getBalance({ address: user }),
-    ...chain.tokens.map((t) => c.readContract({ address: t.address, abi: erc20Abi, functionName: "balanceOf", args: [user] })),
+    ...chain.tokens.map((t) => (native(t.address) ? Promise.resolve(0n) : c.readContract({ address: t.address, abi: erc20Abi, functionName: "balanceOf", args: [user] }))),
   ]);
-  return { chain, eth, tokens: chain.tokens.map((t, i) => ({ address: t.address, balance: balances[i]! })) };
+  return { chain, eth, tokens: chain.tokens.map((t, i) => ({ address: t.address, balance: native(t.address) ? eth : balances[i]! })) };
 }
 
 /** A payout the wallet refused when it was sent (or a cross-chain arrival it couldn't take), kept for it at the Executor. */
@@ -182,17 +184,20 @@ export type Kept = { address: Address; symbol: string; decimals: number; amount:
 export type Allowance = { token: Address; symbol: string; decimals: number; amount: bigint; expiration: number };
 export type BudgetLine = { chain: ChainConfig; executor: Address; current: boolean; balance: bigint; owed: bigint; approved: boolean; kept: Kept[]; allowances: Allowance[] };
 
-/** The user's gas budget and what's owed at each Executor (current and past), plus the v4 approval per Executor. */
-export async function readBudgets(chain: ChainConfig, user: Address): Promise<BudgetLine[]> {
+/** The user's gas budget and what's owed at each Executor (current and past), plus the v4 approval per Executor.
+ *  `strict` throws on any unreadable budget, debt or kept payout instead of reading it as zero: a plan that moves
+ *  funds (Keep it) must never skip one it couldn't see. */
+export async function readBudgets(chain: ChainConfig, user: Address, opts: { strict?: boolean } = {}): Promise<BudgetLine[]> {
   const c = clientFor(chain.id);
+  const soft = <T,>(p: Promise<T>, fallback: T) => (opts.strict ? p : p.catch(() => fallback));
   const executors = [chain.executor, ...chain.pastExecutors];
   return Promise.all(
     executors.map(async (executor, i) => {
-      const keepable = [{ address: zeroAddress as Address, symbol: "ETH", decimals: 18 }, ...chain.tokens];
+      const keepable = [{ address: zeroAddress as Address, symbol: "ETH", decimals: 18 }, ...chain.tokens.filter((t) => t.address !== zeroAddress)];
       const now = Math.floor(Date.now() / 1000);
       const [balance, owed, approved, allowed, ...held] = await Promise.all([
-        c.readContract({ address: executor, abi: executorAbi, functionName: "budget", args: [user] }).catch(() => 0n),
-        c.readContract({ address: executor, abi: executorAbi, functionName: "owed", args: [user] }).catch(() => 0n),
+        soft(c.readContract({ address: executor, abi: executorAbi, functionName: "budget", args: [user] }), 0n),
+        soft(c.readContract({ address: executor, abi: executorAbi, functionName: "owed", args: [user] }), 0n),
         c.readContract({ address: chain.positionManager, abi: positionManagerAbi, functionName: "isApprovedForAll", args: [user, executor] }),
         // what this Executor may still pull through Permit2, per token (live ones only)
         Promise.all(
@@ -203,7 +208,7 @@ export async function readBudgets(chain: ChainConfig, user: Address): Promise<Bu
               .catch(() => null),
           ),
         ),
-        ...keepable.map((t) => c.readContract({ address: executor, abi: executorAbi, functionName: "claimable", args: [user, t.address] }).catch(() => 0n)),
+        ...keepable.map((t) => soft(c.readContract({ address: executor, abi: executorAbi, functionName: "claimable", args: [user, t.address] }), 0n)),
       ]);
       const kept = keepable.map((t, j) => ({ address: t.address, symbol: t.symbol, decimals: t.decimals, amount: held[j] as bigint })).filter((k) => k.amount > 0n);
       const allowances = (allowed as (Allowance | null)[]).filter((a): a is Allowance => !!a && a.amount > 0n && a.expiration > now);

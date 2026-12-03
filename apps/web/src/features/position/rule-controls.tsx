@@ -113,8 +113,9 @@ export function RuleControls({ r, name, onPick, canAct = true, canEdit = false }
                 <PencilIcon /> Edit
               </DropdownMenuItem>
             )}
-            {/* a live exit without a next step: saved again with one, then the old one deleted (the add-rule dialog) */}
-            {canEdit && r.action === ACTION.EXIT && (!r.next || r.next === "0") && ["watching", "mirroring", "paused"].includes(st) && (
+            {/* a live exit without a next step: saved again with one, then the old one deleted (the add-rule dialog). Not
+                a paused one (saving again would wake it) nor a trailing one (its step can't be built from a trail) */}
+            {canEdit && r.action === ACTION.EXIT && (!r.next || r.next === "0") && !r.trail && ["watching", "mirroring"].includes(st) && (
               <DropdownMenuItem onSelect={() => setOpen("next")}>
                 <ListPlusIcon /> Add a next step
               </DropdownMenuItem>

@@ -94,7 +94,14 @@ function Watcher() {
   const tone = d?.state === "active" ? "up" : d?.state === "unknown" || !d ? "muted" : "down";
   return (
     <Card title="The Watcher on Reactive" line="Reacts to swaps and calls your Executor back.">
-      {!d ? (
+      {!d && w.isError ? (
+        <p className="rounded-md bg-muted px-4 py-3 text-sm text-ink-2">
+          Can&apos;t read the Watcher right now (our index didn&apos;t answer).{" "}
+          <button type="button" onClick={() => void w.refetch()} className="text-signal underline-offset-2 hover:underline">
+            Try again
+          </button>
+        </p>
+      ) : !d ? (
         <Skeleton className="h-16 w-full" />
       ) : (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -398,7 +405,7 @@ function Contracts() {
       ...(c.funder ? [{ chainId: c.id, name: "Test-wallet funder", address: c.funder }] : []),
     ]),
     { chainId: testnet.reactive.id, name: "Watcher", address: testnet.reactive.watcher },
-    ...((book.lasna as { demoMover?: string }).demoMover ? [{ chainId: testnet.reactive.id, name: "Demo mover", address: (book.lasna as { demoMover: string }).demoMover }] : []),
+    ...(IS_TESTNET && (book.lasna as { demoMover?: string }).demoMover ? [{ chainId: testnet.reactive.id, name: "Demo mover", address: (book.lasna as { demoMover: string }).demoMover }] : []),
   ];
   return (
     <Card title="Contracts" line="Every contract the loop runs through, with its source verified on Sourcify.">

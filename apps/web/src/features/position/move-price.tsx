@@ -5,7 +5,7 @@
 // watches for the action the swap set off and opens its proof.
 
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, Loader2Icon, PlusIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, Loader2Icon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -253,10 +253,13 @@ export function MoveAction({
   onMove,
   onClose,
   onAddRule,
+  recheck,
 }: {
   phase: MovePhase;
   ready: boolean;
   checking: boolean;
+  /** the dry run didn't answer: check again (a move is never sent unchecked) */
+  recheck?: (() => void) | null;
   testWallet: boolean;
   proofHref: string | null;
   onMove: () => void;
@@ -288,6 +291,12 @@ export function MoveAction({
     return (
       <Button onClick={onAddRule}>
         <PlusIcon data-icon="inline-start" /> Add a rule
+      </Button>
+    );
+  if (recheck && phase.at === "pick")
+    return (
+      <Button variant="outline" onClick={recheck}>
+        <RefreshCwIcon data-icon="inline-start" /> Couldn&apos;t check this move · Check again
       </Button>
     );
   return (
@@ -433,8 +442,10 @@ export function MovePriceDialog({
         <DialogFooter>
           <MoveAction
             phase={phase}
-            ready={!!target && !blocked}
+            // only a move the dry run says reaches the rule (an unanswered dry run is never "fine")
+            ready={!!target && !blocked && reaches === true}
             checking={!!sim?.isLoading}
+            recheck={sim?.isError && !blocked ? () => void sim.refetch() : null}
             testWallet={isTestWallet(connector)}
             proofHref={acted ? `${pathname}?action=${acted.id}` : null}
             onMove={move}

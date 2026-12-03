@@ -86,7 +86,9 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
   const balance = useReadContract({ address: tokenIn.address, abi: erc20Abi, functionName: "balanceOf", args: [owner], chainId: chain.id });
   const budgets = useBudgets(owner);
   const current = budgets.find((q) => q.data?.[0]?.chain.id === chain.id)?.data?.find((b) => b.current);
-  const topUp = current && current.balance < SHORT_BUDGET ? TOP_UP : 0n;
+  // a top-up first repays what's owed (the Executor's _credit), so it carries that too; and Save waits for the read,
+  // so a pending one never reads as "no top-up needed"
+  const topUp = current && current.balance < SHORT_BUDGET ? TOP_UP + current.owed : 0n;
 
   const lvl = parsePrice(level);
   let amt = 0n;
@@ -135,7 +137,7 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
       : when === "either" && fires && fires2 && fires.tick === fires2.tick
         ? "Too close together for this pool: they land on the same level"
         : null;
-  const ready = !levelError && !level2Error && !snapError && !amountError && (when === "trailing" || (!!fires && (when !== "either" || !!fires2)));
+  const ready = !levelError && !level2Error && !snapError && !amountError && (when === "trailing" || (!!fires && (when !== "either" || !!fires2))) && !!current;
   // the save's own network fee for the read-back, estimated without the Permit2 signature (it adds little)
   const feeInput = ready && fires
     ? ({
@@ -154,7 +156,7 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
       await onChain(chain.id);
       // "All of it" sells whatever the wallet holds when it fires: that needs the unlimited approval to Permit2, not
       // one sized to today's balance
-      if (await needsPermit2Approval(chain.id, owner, tokenIn.address, allOfIt ? 1n << 255n : amt)) {
+      if (await needsPermit2Approval(chain.id, owner, tokenIn.address, allOfIt ? 1n << 255n : amt, chain.executor)) {
         setPhase({ at: "approving" });
         await approvePermit2(chain.id, tokenIn.address);
       }

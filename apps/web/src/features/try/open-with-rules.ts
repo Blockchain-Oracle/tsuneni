@@ -162,7 +162,9 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
       a.rules,
       permits,
     ],
-    value: a.budget,
+    // native ETH in the position (currency0 is ETH on Mainnet's pools) rides as value with the budget: the Executor
+    // takes amount0 from msg.value and credits only the rest to the budget
+    value: a.budget + (a.key.currency0 === "0x0000000000000000000000000000000000000000" ? a.amount0 : 0n),
     chainId,
   } as const;
   // headroom so the new position's subscription (a caught call) isn't starved by the estimate

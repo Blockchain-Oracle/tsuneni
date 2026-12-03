@@ -23,10 +23,19 @@ export async function permit2Allowance(chainId: ChainId, owner: Address, token: 
   return { amount, expiration: Number(expiration) };
 }
 
-/** True when the owner must first approve `token` to Permit2 for at least `amount`. */
-export async function needsPermit2Approval(chainId: ChainId, owner: Address, token: Address, amount: bigint) {
-  const allowed = await readContract(wagmiConfig, { address: token, abi: erc20Abi, functionName: "allowance", args: [owner, PERMIT2], chainId });
-  return allowed < amount;
+/** True when the owner must first approve `token` to Permit2 for at least `amount`. With `spender`, the amount is
+ *  what that spender may pull in all once this permit is signed (permit2Details adds to a live allowance): two saved
+ *  orders on one token need a token approval that covers both, or the later fill fails. */
+export async function needsPermit2Approval(chainId: ChainId, owner: Address, token: Address, amount: bigint, spender?: Address) {
+  const [allowed, held] = await Promise.all([
+    readContract(wagmiConfig, { address: token, abi: erc20Abi, functionName: "allowance", args: [owner, PERMIT2], chainId }),
+    spender
+      ? readContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "allowance", args: [owner, token, spender], chainId }).then(([a, expiration]) =>
+          expiration > Math.floor(Date.now() / 1000) ? a : 0n,
+        )
+      : Promise.resolve(0n),
+  ]);
+  return allowed < held + amount;
 }
 
 /** The one-time ERC-20 approval to Permit2 (an approval, not a spend). */

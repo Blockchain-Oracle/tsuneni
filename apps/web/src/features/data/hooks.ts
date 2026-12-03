@@ -105,6 +105,9 @@ export function useAction(id: string | null) {
     enabled: !!id,
     // keep reading until both legs of a reactive proof are in
     refetchInterval: (q) => (q.state.data?.action.proof && !q.state.data.action.proof.latencyMs ? 2_000 : false),
+    // a proof link opened before the index has the action: keep asking for about a minute, not one "not found"
+    retry: (n, e) => (e instanceof Error && e.message === "not indexed" ? n < 20 : n < 2),
+    retryDelay: (n, e) => (e instanceof Error && e.message === "not indexed" ? 3_000 : Math.min(1_000 * 2 ** n, 8_000)),
   });
 }
 

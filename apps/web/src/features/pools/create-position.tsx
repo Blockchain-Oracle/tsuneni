@@ -149,6 +149,9 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
   if (exit && !(Number(exitPct) > 0 && Number(exitPct) < 90)) problems.push("The exit must be between 0 and 90% below the price");
   const full = load.data && rulesOn > 0 && load.data.rules + rulesOn > load.data.cap;
   if (full) problems.push(`This pool has as many rules as the Watcher takes (${load.data!.cap}); open it without rules, or pick another pool`);
+  // rules wait for a read of the pool's room (as Move from v3 does): an unread or failed one isn't "room"
+  else if (rulesOn > 0 && !load.data)
+    problems.push(load.isError ? "Can't check whether the Watcher has room for these rules right now; open it without rules, or try again in a moment" : "Checking the Watcher's room for these rules…");
   const ready = !!address && !!range && typed > 0n && problems.length === 0;
 
   const historyDays = detail.data?.pool.historySince ? (detail.data.now - Number(detail.data.pool.historySince)) / 86_400 : 0;
