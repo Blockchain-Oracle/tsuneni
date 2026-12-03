@@ -214,7 +214,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           )}
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      {/* wraps on a phone: chip, Manage, Move the price and Add rule are wider than 390 px together */}
+      <div className="flex flex-wrap items-center gap-2">
         {burned ? (
           <StatusChip tone="muted">{into ? "Re-ranged" : "Closed"}</StatusChip>
         ) : (
