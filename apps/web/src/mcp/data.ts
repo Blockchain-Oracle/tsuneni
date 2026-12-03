@@ -4,11 +4,12 @@
 import replay from "@tsuneni/shared/latency/price-replay.json";
 import type { Address } from "viem";
 import { actionTitle, backLine, swapLine } from "@/lib/actions";
-import { type LivePosition, ownedPositionIds, readPosition } from "@/lib/chain";
+import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { type LivePosition, clientFor, ownedPositionIds, readPosition } from "@/lib/chain";
 import { price as fmtPrice } from "@/lib/format";
 import { type ActionRow, IndexerError, type PoolStats, type RuleRow, indexer } from "@/lib/indexer";
 import { type PriceFrame, frameFor, priceAt } from "@/lib/price";
-import { NEEDS_YOU, glyphOf, nextTrigger, describe, ruleName, stateLabel, stateOf, stateTone, stateRank, stopWhy, watchesElsewhere } from "@/lib/rules";
+import { NEEDS_YOU, glyphOf, nextTrigger, describe, ruleName, stateLabel, stateOf, stateTone, stateRank, stopWhy, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { valued } from "@/lib/valued";
 import { mainnetLive } from "@/modes/mainnet";
 import { DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE, MODE_NAME, OTHER_MODE_URL, chainById, chainList, explorerTx, poolOn, testnet } from "@/modes/testnet";
@@ -69,6 +70,7 @@ export function ruleV(r: RuleRow, own: { frame: PriceFrame | undefined; price: n
   return {
     key: r.id,
     ruleId: r.ruleId,
+    glyph: glyphOf(r, lens.frame),
     name: ruleName[glyphOf(r, lens.frame)],
     words: describe(r, lens.frame),
     state: stateLabel[st],
@@ -98,6 +100,15 @@ export function positionV(live: LivePosition, rules: RuleRow[], app: string, poo
     .filter((r) => r.chainId === chain.id && r.tokenId === live.tokenId.toString() && current(r))
     .sort((a, b) => stateRank[stateOf(a)] - stateRank[stateOf(b)]);
   const views = mine.map((r) => ruleV(r, { frame: v.frame, price: v.price }, poolMap));
+  const live_ = mine.filter((r) => ["watching", "mirroring"].includes(stateOf(r)));
+  // the app's watch line notches (position-row.tsx notchesFor): a price trigger on this pool; a range rule's edges
+  // already are the band, and a trigger on another pool doesn't belong on this price
+  const notches = v.frame
+    ? live_.filter((r) => r.trigger !== 1 && !watchesElsewhere(r)).flatMap((r) => triggerTicks(r).map((t) => ({ price: priceAt(v.frame!, t), kind: glyphOf(r, v.frame) })))
+    : [];
+  const keepNotches = v.frame
+    ? live_.filter((r) => r.trigger === 1).flatMap((r) => triggerTicks(r).map((t) => ({ price: priceAt(v.frame!, t), kind: glyphOf(r, v.frame) })))
+    : [];
   return {
     chainId: chain.id,
     chainKey: chain.key,
@@ -118,7 +129,10 @@ export function positionV(live: LivePosition, rules: RuleRow[], app: string, poo
     value: v.value,
     fees: v.fees,
     rules: views,
-    watching: mine.filter((r) => ["watching", "mirroring"].includes(stateOf(r))).length,
+    watching: live_.length,
+    notches,
+    keepNotches,
+    needsYou: live.liquidity > 0n && !v.inRange && live_.length === 0,
     url: `${app}/position/${chain.key}/${live.tokenId}`,
     approved: live.executorApproved,
     closed: live.liquidity === 0n,
@@ -152,6 +166,7 @@ export function actionV(a: ActionRow, rule: RuleRow | undefined, app: string): A
     title: actionTitle(a, rule),
     detail: `${name}${where}${extra ? ` · ${extra}` : ""}`,
     latencyMs: p?.latencyMs != null ? Number(p.latencyMs) : null,
+    precision: p?.precision ?? null,
     swap: p?.originTx ? hashOf(app, "Swap", p.originChainId ?? a.chainId, p.originTx) : null,
     reaction: p?.reactiveTx ? hashOf(app, "Reaction", testnet.reactive.id, p.reactiveTx) : null,
     callback: hashOf(app, "Callback", a.chainId, a.callbackTx),
@@ -191,7 +206,11 @@ export async function positionsData(address: string | undefined, app: string): P
   const candidates = order.slice(0, LIST_MAX * 2);
   const read = await Promise.all(candidates.map(([, k]) => readPosition(k.chainId, k.tokenId).catch(() => null)));
   const lives = read.filter((l): l is LivePosition => !!l && !l.missing && l.liquidity > 0n && l.owner?.toLowerCase() === who.toLowerCase());
-  const all = lives.map((l) => positionV(l, rules, app, poolMap)).sort((a, b) => b.watching - a.watching || (b.value ?? 0) - (a.value ?? 0));
+  // what needs the person first (out of range, nothing watching), then out of range, then what rules watch, then value
+  const all = lives
+    .map((l) => positionV(l, rules, app, poolMap))
+    .sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || Number(!b.inRange) - Number(!a.inRange) || b.watching - a.watching || (b.value ?? 0) - (a.value ?? 0));
+  const quote = all.find((p) => p.value != null)?.quoteSymbol ?? "USDC";
   return {
     view: "positions",
     frame: frameOf(app),
@@ -201,8 +220,17 @@ export async function positionsData(address: string | undefined, app: string): P
     // open positions past the list, and position NFTs not read here at all (some may be closed)
     more: Math.max(0, all.length - LIST_MAX) + Math.max(0, order.length - candidates.length),
     partial: problems.length ? `${problems.join("; ")}.` : null,
+    summary: {
+      open: all.length,
+      outOfRange: all.filter((p) => !p.inRange).length,
+      unwatched: all.filter((p) => p.needsYou).length,
+      watching: all.reduce((n, p) => n + p.watching, 0),
+      value: all.reduce((n, p) => n + (p.quoteSymbol === quote ? (p.value ?? 0) : 0), 0),
+      quote,
+    },
     accountUrl: `${app}/account/${who}`,
     tryUrl: app,
+    demoUrl: `${app}/account/${testnet.demoWallet}`,
   };
 }
 
@@ -212,18 +240,23 @@ export async function positionData(chainId: number, tokenId: string, app: string
   const chain = chainById(chainId);
   if (!chain) throw new NotFound(`Tsuneni on ${MODE_NAME} runs on ${chainList.map((c) => c.name).join(" and ")}.`);
   let id = tokenId;
-  let note: string | null = null;
-  let idx = await indexer.position(chainId, id).catch(() => null);
+  let from: string | null = null;
+  let indexDown = false;
+  const read = (t: string) =>
+    indexer.position(chainId, t).catch((e) => {
+      // "not indexed" is an answer (nothing yet); anything else means the index didn't answer
+      if (!(e instanceof IndexerError && e.message === "not indexed")) indexDown = true;
+      return null;
+    });
+  let idx = await read(id);
   for (let hop = 0; hop < 6 && idx?.position?.state === "replaced" && idx.position.replacedBy; hop++) {
-    const into: string = idx.position.replacedBy;
-    note = `#${tokenId} was re-ranged by its rule; this is the position it became, #${into}.`;
-    id = into;
-    idx = await indexer.position(chainId, id).catch(() => null);
+    from = tokenId;
+    id = idx.position.replacedBy;
+    idx = await read(id);
   }
   const [live, poolMap] = await Promise.all([readPosition(chainId, BigInt(id)).catch(() => null), pools()]);
   if (!live || live.missing) throw new NotFound(`There's no position #${tokenId} on ${chain.name}.`);
   const position = positionV(live, idx?.rules ?? [], app, poolMap);
-  if (position.closed && !note) note = `#${id} holds no liquidity now (closed or exited).`;
   const rulesById = new Map((idx?.rules ?? []).map((r) => [`${r.chainId}:${r.ruleId}`, r]));
   const actions = (idx?.actions ?? [])
     .filter((a) => a.kind !== "baseline")
@@ -235,7 +268,12 @@ export async function positionData(chainId: number, tokenId: string, app: string
     position,
     actions,
     addRuleUrl: `${position.url}?add=1`,
-    partial: [note, idx ? null : "The index has nothing on it yet, so its rules and history may be missing."].filter(Boolean).join(" ") || null,
+    from,
+    partial: indexDown
+      ? "The index didn't answer: its rules and history may be missing. Refresh in a moment."
+      : position.closed
+        ? `#${id} holds no liquidity now (closed or exited).`
+        : null,
   };
 }
 
@@ -260,9 +298,25 @@ async function medianLoop() {
   return { l, median: base ? { ms: base.medianMs, p90: base.p90Ms, samples: base.samples } : null };
 }
 
+/** The demo position the loop's rule acts on now (it moves to a new id with every re-range), with its rules. */
+async function loopPosition(app: string): Promise<PositionV | null> {
+  if (!LIVE_LOOP) return null;
+  const rule = (await clientFor(LIVE_LOOP.chainId).readContract({ address: chainById(LIVE_LOOP.chainId)!.executor, abi: executorAbi, functionName: "getRule", args: [LIVE_LOOP.ruleId] })) as unknown as [
+    unknown, unknown, unknown, { tokenId: bigint },
+  ];
+  const tokenId = rule[3].tokenId;
+  const [live, idx, poolMap] = await Promise.all([readPosition(LIVE_LOOP.chainId, tokenId), indexer.position(LIVE_LOOP.chainId, tokenId.toString()).catch(() => null), pools()]);
+  return live.missing ? null : positionV(live, idx?.rules ?? [], app, poolMap);
+}
+
 /** The one-tap live loop (Testnet): today's state and the latest press. The card presses it itself. */
 export async function loopData(app: string): Promise<LoopData> {
-  const [st, { median }] = await Promise.all([IS_TESTNET ? loopState().catch(() => null) : Promise.resolve(null), medianLoop()]);
+  const [st, { median }, position] = await Promise.all([
+    IS_TESTNET ? loopState().catch(() => null) : Promise.resolve(null),
+    medianLoop(),
+    loopPosition(app).catch(() => null),
+  ]);
+  const chainId = LIVE_LOOP?.chainId ?? 84532;
   return {
     view: "loop",
     frame: frameOf(app),
@@ -272,8 +326,10 @@ export async function loopData(app: string): Promise<LoopData> {
     cap: st?.cap ?? LOOP_LIMITS.perDay,
     last: st?.last ? loopRowV(st.last, app) : null,
     api: `${app}/api/loop`,
-    positionUrl: LIVE_LOOP ? `${app}/account/${testnet.demoWallet}` : app,
+    positionUrl: position?.url ?? `${app}/account/${testnet.demoWallet}`,
     median,
+    position,
+    proofUrl: st?.last?.callbackTx ? `${app}/account/${testnet.demoWallet}?action=${chainId}-${st.last.callbackTx}` : null,
     limits: { cooldownS: LOOP_LIMITS.cooldownS, perIpPerDay: LOOP_LIMITS.perIpPerDay },
   };
 }

@@ -1,12 +1,14 @@
 /**
  * The Tsuneni card: an MCP App (io.modelcontextprotocol/ui) that chat apps draw for Tsuneni's tools. One card, four
- * views, all in the app's own look and words (the server writes every sentence; src/mcp/views.ts is the shape):
- * - positions: a wallet's positions with their rules; tap one to open it here;
- * - position: price against its range, each rule with its state and next trigger, and the latest actions with their
+ * views, in the app's own look and words (the server writes every sentence; src/mcp/views.ts is the shape), built from
+ * the app's own marks (the watch line, the stopwatch, the rule glyphs) and controls:
+ * - positions: what needs the person first, a one-line summary, each position's watch line and rules; tap one to open it;
+ * - position: price against its range with each rule's trigger on the line, the rules, and the latest actions with their
  *   three transactions (swap → Reactive's reaction → callback) and latency; "Set up a rule" drafts one here;
- * - rule: the draft in words with the app's checks, editable in place (priced live by tsuneni_set_rule), then signed
- *   in Tsuneni with the person's own wallet (the link opens Add rule filled in), or as unsigned steps for an agent;
- * - loop (Testnet): Run it now presses the live loop from the person's own browser and follows its three hashes.
+ * - rule: the draft in words, each price with the level the pool will fire at, editable in place (checked again on the
+ *   server), then signed in Tsuneni with the person's own wallet (the link opens Add rule filled in), right here with a
+ *   browser wallet the card can reach, or as unsigned steps for an agent;
+ * - loop (Testnet): Run it now presses the live loop from the person's own browser and follows its three transactions.
  * A Testnet / Mainnet switch asks the other mode's connector through this one (src/mcp/forward.ts).
  *
  * Built by scripts/build-card.mjs into card.js (served from the app's origin) and a small page.
@@ -14,13 +16,19 @@
 // The card runs in a chat app's sandbox, not in Next: plain <img> for logos served from the app's origin.
 /* eslint-disable @next/next/no-img-element */
 import { App, applyDocumentTheme } from "@modelcontextprotocol/ext-apps";
-import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, CopyIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, ChevronRightIcon, CopyIcon, Loader2Icon, PlayIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { Seal } from "@/components/brand/seal";
-import { StatusChip, type Tone } from "@/components/marks/status-chip";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { LiveDot, StatusChip, type Tone } from "@/components/marks/status-chip";
+import { Stopwatch } from "@/components/marks/stopwatch";
+import { WatchLine } from "@/components/marks/watch-line";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ago, price as fmtPrice, quoteValue, shortHash } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ActionV, CardData, Hash, LoopData, LoopRowV, Mode, PositionData, PositionV, PositionsData, RuleData, RuleKind } from "@/mcp/views";
@@ -29,12 +37,12 @@ type Config = { app: string; mode: Mode };
 const config = (window as unknown as { TSUNENI_CARD?: Config }).TSUNENI_CARD ?? { app: "", mode: "testnet" };
 
 // ── the host connection ──
-const app = new App({ name: "tsuneni-card", version: "1.0.0" }, {}, { autoResize: true });
+const app = new App({ name: "tsuneni-card", version: "1.1.0" }, {}, { autoResize: true });
 
 type Call = { name: string; args: Record<string, unknown> };
 type Entry = { data: CardData; call: Call | null };
-type State = { stack: Entry[]; busy: string | null; error: string | null; note: string | null; waiting: boolean };
-let state: State = { stack: [], busy: null, error: null, note: null, waiting: true };
+type State = { stack: Entry[]; busy: string | null; error: string | null; note: string | null; modeNote: string | null; first: Call | null; silent: boolean };
+let state: State = { stack: [], busy: null, error: null, note: null, modeNote: null, first: null, silent: false };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -43,6 +51,7 @@ const set = (patch: Partial<State>) => {
 const useCard = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => state);
 
 const canCall = () => Boolean(app.getHostCapabilities()?.serverTools);
+const SEP = <span className="mx-1 text-ink-3">·</span>;
 
 /** The tool call that would draw this data again (to refresh it, or to ask the other mode). */
 function callFor(d: CardData): Call | null {
@@ -94,7 +103,7 @@ async function ask(call: Call, how: "push" | "replace", busy: string) {
     set({ note: "This chat app doesn't let cards ask for more: open it in Tsuneni instead." });
     return;
   }
-  set({ busy, error: null, note: null });
+  set({ busy, error: null, note: null, modeNote: null });
   try {
     const r = await app.callServerTool({ name: call.name, arguments: call.args });
     const text = r.content?.find((c) => c.type === "text")?.text ?? "";
@@ -103,7 +112,7 @@ async function ask(call: Call, how: "push" | "replace", busy: string) {
       return;
     }
     const entry: Entry = { data: r.structuredContent, call };
-    const stack = how === "push" ? [...state.stack, entry] : [...state.stack.slice(0, -1), entry];
+    const stack = how === "push" || !state.stack.length ? [...state.stack, entry] : [...state.stack.slice(0, -1), entry];
     set({ stack, busy: null });
     // the model knows what the card shows now, without the person repeating it
     app.updateModelContext({ content: [{ type: "text", text: `The Tsuneni card now shows: ${text.slice(0, 1500)}` }] }).catch(() => {});
@@ -113,12 +122,8 @@ async function ask(call: Call, how: "push" | "replace", busy: string) {
 }
 
 const open = (url: string) => {
-  app.openLink({ url }).then(
-    (r) => {
-      if ((r as { isError?: boolean } | undefined)?.isError) void navigator.clipboard?.writeText(url).then(() => set({ note: "The chat app didn't open the link: it's copied." }));
-    },
-    () => void navigator.clipboard?.writeText(url).then(() => set({ note: "The chat app didn't open the link: it's copied." })),
-  );
+  const copied = () => void navigator.clipboard?.writeText(url).then(() => set({ note: "The chat app didn't open the link: it's copied." }));
+  app.openLink({ url }).then((r) => (r as { isError?: boolean } | undefined)?.isError && copied(), copied);
 };
 
 // ── small pieces ──
@@ -132,7 +137,7 @@ function Ext({ url, children, className }: { url: string; children: ReactNode; c
 }
 
 const TONE: Record<string, Tone> = { signal: "signal", wait: "wait", down: "down", muted: "muted" };
-const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+const pctText = (p: number) => `${p > 0 ? "+" : "−"}${Math.abs(p).toFixed(1)}%`;
 
 function Pair({ p, size = 26 }: { p: PositionV; size?: number }) {
   const logo = (src: string | null, sym: string, cls: string) =>
@@ -152,34 +157,16 @@ function Pair({ p, size = 26 }: { p: PositionV; size?: number }) {
   );
 }
 
-/** Where the price sits in the range: the band, the price's tick, and the edges' prices beneath. */
-function RangeBar({ p }: { p: PositionV }) {
-  if (p.low == null || p.high == null || p.price == null) return null;
-  const span = p.high - p.low;
-  const pad = span * 0.35;
-  const lo = p.low - pad;
-  const hi = p.high + pad;
-  const at = (x: number) => `${Math.min(100, Math.max(0, ((x - lo) / (hi - lo)) * 100))}%`;
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="relative h-2 rounded-full bg-muted">
-        <div className={cn("absolute inset-y-0 rounded-full", p.inRange ? "bg-up-soft" : "bg-down-soft")} style={{ left: at(p.low), right: `calc(100% - ${at(p.high)})` }} />
-        <div className={cn("absolute -top-1 h-4 w-0.5 rounded-full", p.inRange ? "bg-up" : "bg-down")} style={{ left: at(p.price) }} aria-hidden />
-      </div>
-      <div className="flex justify-between text-[11px] text-ink-3 num">
-        <span>{fmtPrice(p.low)}</span>
-        <span className="text-ink-2">
-          {fmtPrice(p.price)} {p.quoteSymbol}
-        </span>
-        <span>{fmtPrice(p.high)}</span>
-      </div>
-    </div>
-  );
-}
-
 function RangeChip({ p }: { p: PositionV }) {
   if (p.closed) return <StatusChip tone="muted">Closed</StatusChip>;
   return <StatusChip tone={p.inRange ? "up" : "down"}>{p.inRange ? "In range" : "Out of range"}</StatusChip>;
+}
+
+/** The app's watch line for a position: its range, the price, and where its rules fire (on a position's own card, Keep
+ *  in range's levels too, so it's plain why an out-of-range position hasn't been re-ranged yet). */
+function Line({ p, size }: { p: PositionV; size: "row" | "full" }) {
+  if (p.low == null || p.high == null) return null;
+  return <WatchLine low={p.low} high={p.high} price={p.price} notches={size === "full" ? [...p.notches, ...p.keepNotches] : p.notches} inRange={p.inRange} size={size} />;
 }
 
 function HashPill({ label, h, pending }: { label: string; h: Hash | null; pending?: boolean }) {
@@ -215,30 +202,30 @@ function Legs({ swap, reaction, callback, pending }: { swap: Hash | null; reacti
 function ModeSwitch({ d }: { d: CardData }) {
   const f = d.frame;
   const call = callFor(d);
+  const soon = !f.other.live;
   const pick = (m: Mode) => {
     if (m === f.mode || state.busy) return;
-    if (m !== config.mode && !f.other.live && m === f.other.mode) {
-      set({ note: `Tsuneni's ${f.other.name} isn't live yet: its contracts aren't deployed. This card stays on ${f.modeName}.` });
+    if (m === f.other.mode && soon) {
+      set({ modeNote: `Tsuneni's ${f.other.name} isn't live yet: its contracts aren't deployed. This card stays on ${f.modeName}.` });
       return;
     }
     if (!call) return;
-    // the positions of a wallet carry over; one position's id is per mode, so the other mode opens the wallet list
+    // a wallet's positions carry over; a position's id belongs to one mode, so the other mode opens the wallet's list
     const next: Call = d.view === "positions" ? call : { name: "tsuneni_positions", args: {} };
     void ask({ name: next.name, args: { ...next.args, mode: m } }, "push", "mode");
   };
   return (
     <div className="inline-flex rounded-md bg-muted p-0.5 text-[11px] font-medium" role="group" aria-label="Network">
-      {(["testnet", "mainnet"] as const).map((m) => (
-        <button
-          key={m}
-          type="button"
-          onClick={() => pick(m)}
-          aria-pressed={f.mode === m}
-          className={cn("rounded-[5px] px-2 py-0.5", f.mode === m ? (m === "testnet" ? "bg-card text-testnet shadow-sm" : "bg-card text-foreground shadow-sm") : "text-ink-3 hover:text-ink-2")}
-        >
-          {m === "testnet" ? "Testnet" : "Mainnet"}
-        </button>
-      ))}
+      {(["testnet", "mainnet"] as const).map((m) => {
+        const on = f.mode === m;
+        const later = m === f.other.mode && soon;
+        return (
+          <button key={m} type="button" onClick={() => pick(m)} aria-pressed={on} className={cn("inline-flex items-center gap-1.5 rounded-[5px] px-2 py-1", on ? "bg-card text-foreground shadow-sm" : later ? "text-ink-3" : "text-ink-2 hover:text-foreground")}>
+            {on && <span className={cn("size-1.5 rounded-full", m === "testnet" ? "bg-testnet" : "bg-up")} aria-hidden />}
+            {m === "testnet" ? "Testnet" : later ? "Mainnet · soon" : "Mainnet"}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -250,21 +237,31 @@ function Frame({ d, title, children, footer }: { d: CardData; title: ReactNode; 
     <article className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground">
       <header className="flex items-center gap-2">
         {s.stack.length > 1 && (
-          <button type="button" aria-label="Back" onClick={() => set({ stack: s.stack.slice(0, -1), error: null, note: null })} className="-ml-1 rounded-md p-1 text-ink-2 hover:bg-muted">
+          <button type="button" aria-label="Back" onClick={() => set({ stack: s.stack.slice(0, -1), error: null, note: null, modeNote: null })} className="-ml-1 rounded-md p-1.5 text-ink-2 hover:bg-muted">
             <ArrowLeftIcon className="size-4" />
           </button>
         )}
         <Seal size={18} />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
         {call && canCall() && (
-          <button type="button" aria-label="Refresh" disabled={!!s.busy} onClick={() => void ask(call, "replace", "refresh")} className="rounded-md p-1 text-ink-3 hover:bg-muted disabled:opacity-50">
+          <button type="button" aria-label="Refresh" disabled={!!s.busy} onClick={() => void ask(call, "replace", "refresh")} className="rounded-md p-1.5 text-ink-3 hover:bg-muted disabled:opacity-50">
             <RefreshCwIcon className={cn("size-3.5", s.busy === "refresh" && "animate-spin")} />
           </button>
         )}
         <ModeSwitch d={d} />
       </header>
+      {s.modeNote && <p className="-mt-1 rounded-md bg-muted px-2.5 py-1.5 text-xs text-ink-2">{s.modeNote}</p>}
       {children}
-      {(s.error || s.note) && <p className={cn("text-xs", s.error ? "text-down" : "text-ink-2")}>{s.error ?? s.note}</p>}
+      {(s.error || s.note) && (
+        <p className={cn("flex flex-wrap items-center gap-x-2 text-xs", s.error ? "text-down" : "text-ink-2")}>
+          {s.error ?? s.note}
+          {s.error && call && canCall() && (
+            <button type="button" className="text-signal hover:underline" onClick={() => void ask(call, "replace", "refresh")}>
+              Retry
+            </button>
+          )}
+        </p>
+      )}
       {footer && <footer className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-ink-3">{footer}</footer>}
     </article>
   );
@@ -273,6 +270,11 @@ function Frame({ d, title, children, footer }: { d: CardData; title: ReactNode; 
 // ── positions ──
 function PositionsView({ d }: { d: PositionsData }) {
   const s = useCard();
+  const sm = d.summary;
+  const openOne = (p: PositionV) =>
+    canCall()
+      ? void ask({ name: "tsuneni_position", args: { chain: p.chainKey, tokenId: p.tokenId, ...(d.frame.mode !== config.mode ? { mode: d.frame.mode } : {}) } }, "push", `open:${p.tokenId}`)
+      : open(p.url);
   return (
     <Frame
       d={d}
@@ -283,30 +285,48 @@ function PositionsView({ d }: { d: PositionsData }) {
       }
       footer={
         <>
-          <span>{d.demo ? "Tsuneni's own demo wallet: give me your address to see yours." : `${d.frame.modeName} · ${d.positions.length} open`}</span>
+          <span>{d.demo ? "This is Tsuneni's demo wallet. Paste your address in the chat to see yours." : d.frame.modeName}</span>
           <Ext url={d.accountUrl}>Open in Tsuneni</Ext>
         </>
       }
     >
+      {sm.open > 0 && (
+        <p className="text-sm text-ink-2 num">
+          <span className="font-medium text-foreground">
+            {quoteValue(sm.value)} {sm.quote}
+          </span>{" "}
+          in {sm.open} position{sm.open === 1 ? "" : "s"}
+          {SEP}
+          <span className={sm.outOfRange ? "font-medium text-down" : ""}>{sm.outOfRange} out of range</span>
+          {sm.unwatched > 0 && (
+            <>
+              {SEP}
+              <span className="font-medium text-down">{sm.unwatched} with no rule watching</span>
+            </>
+          )}
+          {SEP}
+          {sm.watching} rule{sm.watching === 1 ? "" : "s"} watching
+        </p>
+      )}
       {d.partial && <p className="rounded-md bg-wait-soft px-2.5 py-1.5 text-xs text-wait">Partial: {d.partial}</p>}
       {!d.positions.length ? (
         <div className="flex flex-col items-start gap-2 rounded-lg bg-muted/50 p-4 text-sm">
           <span className="font-medium">No open positions</span>
           <span className="text-ink-2">Open one with rules in Try on Testnet: no wallet or funds of your own needed.</span>
-          <Button size="sm" onClick={() => open(d.tryUrl)}>
-            Try on Testnet <ArrowUpRightIcon data-icon="inline-end" />
-          </Button>
+          <span className="flex flex-wrap items-center gap-3">
+            <Button size="sm" onClick={() => open(d.tryUrl)}>
+              Try on Testnet <ArrowUpRightIcon data-icon="inline-end" />
+            </Button>
+            <Ext url={d.demoUrl} className="text-xs">
+              Watch the demo wallet
+            </Ext>
+          </span>
         </div>
       ) : (
         <ul className="-mx-2 flex flex-col">
           {d.positions.map((p) => (
             <li key={`${p.chainId}:${p.tokenId}`}>
-              <button
-                type="button"
-                disabled={!!s.busy}
-                onClick={() => void ask({ name: "tsuneni_position", args: { chain: p.chainKey, tokenId: p.tokenId, ...(d.frame.mode !== config.mode ? { mode: d.frame.mode } : {}) } }, "push", `open:${p.tokenId}`)}
-                className="flex w-full flex-col gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-muted/60 disabled:opacity-60"
-              >
+              <button type="button" disabled={!!s.busy} onClick={() => openOne(p)} className="flex w-full flex-col gap-1.5 rounded-lg px-2 py-2.5 text-left hover:bg-muted/60 disabled:opacity-60">
                 <span className="flex w-full items-center gap-3">
                   <Pair p={p} />
                   <span className="min-w-0 flex-1">
@@ -314,22 +334,33 @@ function PositionsView({ d }: { d: PositionsData }) {
                       {p.pair} <span className="text-xs font-normal text-ink-3 num">{p.feeTier}</span>
                     </span>
                     <span className="block truncate text-xs text-ink-3 num">
-                      <span className="font-mono">#{p.tokenId}</span> · {p.chainName}
-                      {p.value != null && ` · ${quoteValue(p.value)} ${p.quoteSymbol}`}
+                      <span className="font-mono">#{p.tokenId}</span>
+                      {SEP}
+                      {p.chainName}
+                      {p.value != null && (
+                        <>
+                          {SEP}
+                          {quoteValue(p.value)} {p.quoteSymbol}
+                        </>
+                      )}
                     </span>
                   </span>
                   {s.busy === `open:${p.tokenId}` ? <Loader2Icon className="size-4 animate-spin text-ink-3" /> : <RangeChip p={p} />}
+                  <ChevronRightIcon className="size-4 shrink-0 text-ink-3" aria-hidden />
+                </span>
+                <span className="pr-6 pl-[54px]">
+                  <Line p={p} size="row" />
                 </span>
                 <span className="flex flex-wrap gap-1 pl-[54px]">
-                  {p.rules.length ? (
-                    p.rules.slice(0, 3).map((r) => (
-                      <StatusChip key={r.key} tone={TONE[r.tone] ?? "muted"} className="h-5 text-[11px]">
-                        {r.name} · {r.state}
-                      </StatusChip>
-                    ))
-                  ) : (
-                    <span className="text-[11px] text-ink-3">No rules: nothing acts on it</span>
-                  )}
+                  {p.needsYou && <span className="text-[11px] font-medium text-down">Out of range, nothing watching it</span>}
+                  {p.rules.length
+                    ? p.rules.slice(0, 3).map((r) => (
+                        <StatusChip key={r.key} tone={TONE[r.tone] ?? "muted"} className="h-5 gap-1 text-[11px]">
+                          <RuleGlyph kind={r.glyph} className="size-3" />
+                          {r.name} · {r.state}
+                        </StatusChip>
+                      ))
+                    : !p.needsYou && <span className="text-[11px] text-ink-3">No rules</span>}
                   {p.rules.length > 3 && <span className="text-[11px] text-ink-3">+{p.rules.length - 3}</span>}
                 </span>
               </button>
@@ -347,23 +378,30 @@ function PositionsView({ d }: { d: PositionsData }) {
 }
 
 // ── one position ──
-const KINDS: { kind: RuleKind; name: string; hint: string }[] = [
-  { kind: "exit", name: "Exit", hint: "stop-loss or take-profit at a price" },
-  { kind: "keep", name: "Keep in range", hint: "re-range when the price leaves" },
-  { kind: "trailing", name: "Trailing exit", hint: "exit on a turn from its best" },
-  { kind: "fees", name: "Fees", hint: "collect or compound on a schedule" },
+const KINDS: { kind: RuleKind; glyph: "exit-falls" | "keep" | "trailing" | "fees"; name: string; hint: string }[] = [
+  { kind: "exit", glyph: "exit-falls", name: "Exit", hint: "stop-loss or take-profit at a price" },
+  { kind: "keep", glyph: "keep", name: "Keep in range", hint: "re-range when the price leaves" },
+  { kind: "trailing", glyph: "trailing", name: "Trailing exit", hint: "exit on a turn from its best" },
+  { kind: "fees", glyph: "fees", name: "Fees", hint: "collect or compound on a schedule" },
 ];
 
 function ActionRowV({ a }: { a: ActionV }) {
   const tone: Tone = a.outcome === "done" ? "signal" : a.outcome === "skipped" ? "wait" : a.outcome === "failed" ? "down" : "muted";
   return (
     <li className="flex flex-col gap-1.5 py-2.5">
-      <span className="flex items-center gap-2">
-        <StatusChip tone={tone} className="h-5 text-[11px]">
-          {a.title}
-        </StatusChip>
-        <span className="min-w-0 flex-1 truncate text-xs text-ink-2">{a.detail}</span>
-        {a.latencyMs != null && <span className="num-display text-sm font-medium">{secs(a.latencyMs)}</span>}
+      <span className="flex items-start gap-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <StatusChip tone={tone} className="h-5 self-start text-[11px]">
+            {a.title}
+          </StatusChip>
+          <span className="text-xs text-ink-2">{a.detail}</span>
+        </span>
+        {a.latencyMs != null && (
+          <span className="flex flex-col items-end gap-0.5">
+            <Stopwatch ms={a.latencyMs} precision={a.precision} legs={[!!a.swap, !!a.reaction, true]} names={["swap", "Reactive", "callback"]} />
+            <span className="text-[10px] text-ink-3">swap → callback</span>
+          </span>
+        )}
       </span>
       <Legs swap={a.swap} reaction={a.reaction} callback={a.callback} />
       <span className="flex justify-between text-[11px] text-ink-3">
@@ -390,7 +428,9 @@ function PositionView({ d }: { d: PositionData }) {
       footer={
         <>
           <span>
-            {p.chainName} · {p.feeTier}
+            {p.chainName}
+            {SEP}
+            {p.feeTier}
           </span>
           <Ext url={p.url}>Open in Tsuneni</Ext>
         </>
@@ -400,11 +440,21 @@ function PositionView({ d }: { d: PositionData }) {
         <Pair p={p} size={30} />
         <div className="min-w-0 flex-1">
           <div className="num-display text-2xl font-medium">{p.value != null ? `${quoteValue(p.value)} ${p.quoteSymbol}` : "—"}</div>
-          {p.fees != null && p.fees > 0 && <div className="text-xs text-ink-3 num">+{quoteValue(p.fees)} {p.quoteSymbol} in fees</div>}
+          {p.fees != null && p.fees >= 0.01 && (
+            <div className="text-xs text-ink-3 num">
+              +{quoteValue(p.fees)} {p.quoteSymbol} in fees
+            </div>
+          )}
         </div>
         <RangeChip p={p} />
       </div>
-      <RangeBar p={p} />
+      <div className="flex flex-col gap-3">
+        <Line p={p} size="full" />
+        <span className="flex justify-center pt-1 text-xs text-ink-2 num">
+          {p.baseSymbol} now {p.price != null ? `${fmtPrice(p.price)} ${p.quoteSymbol}` : "—"}
+        </span>
+      </div>
+      {d.from && <p className="rounded-md bg-signal-soft px-2.5 py-1.5 text-xs text-signal">Re-ranged from #{d.from} by its rule: this is the position now.</p>}
       {d.partial && <p className="rounded-md bg-wait-soft px-2.5 py-1.5 text-xs text-wait">{d.partial}</p>}
 
       <section className="flex flex-col gap-1.5">
@@ -412,16 +462,19 @@ function PositionView({ d }: { d: PositionData }) {
         {p.rules.length ? (
           <ul className="flex flex-col divide-y rounded-lg border">
             {p.rules.map((r) => (
-              <li key={r.key} className="flex flex-col gap-1 px-3 py-2.5">
-                <span className="flex items-center gap-2">
-                  <span className="text-sm font-medium">{r.name}</span>
-                  <StatusChip tone={TONE[r.tone] ?? "muted"} live={r.tone === "signal"} className="h-5 text-[11px]">
-                    {r.state}
-                  </StatusChip>
+              <li key={r.key} className="flex gap-2.5 px-3 py-2.5">
+                <RuleGlyph kind={r.glyph} className="mt-0.5 size-5 shrink-0" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="flex items-center gap-2">
+                    <span className="text-sm font-medium">{r.name}</span>
+                    <StatusChip tone={TONE[r.tone] ?? "muted"} live={r.tone === "signal"} className="h-5 text-[11px]">
+                      {r.state}
+                    </StatusChip>
+                  </span>
+                  <span className="text-xs text-ink-2">{r.words}</span>
+                  {r.next && <span className="text-[11px] text-ink-3 num">Next trigger {r.next}</span>}
+                  {r.needsYou && <span className="text-xs text-down">{r.needsYou}</span>}
                 </span>
-                <span className="text-xs text-ink-2">{r.words}</span>
-                {r.next && <span className="text-[11px] text-ink-3 num">Next trigger {r.next}</span>}
-                {r.needsYou && <span className="text-xs text-down">{r.needsYou}</span>}
               </li>
             ))}
           </ul>
@@ -437,22 +490,27 @@ function PositionView({ d }: { d: PositionData }) {
                   type="button"
                   disabled={!!s.busy}
                   onClick={() => void ask({ name: "tsuneni_set_rule", args: { chain: p.chainKey, tokenId: p.tokenId, kind: k.kind, ...mode } }, "push", `kind:${k.kind}`)}
-                  className="flex flex-col items-start rounded-lg border px-3 py-2 text-left hover:bg-muted/60 disabled:opacity-60"
+                  className="flex items-start gap-2 rounded-lg border px-3 py-2 text-left hover:bg-muted/60 disabled:opacity-60"
                 >
-                  <span className="flex items-center gap-1.5 text-sm font-medium">
-                    {k.name}
-                    {s.busy === `kind:${k.kind}` && <Loader2Icon className="size-3 animate-spin" />}
+                  <RuleGlyph kind={k.glyph} className="mt-0.5 size-4 shrink-0" />
+                  <span className="flex flex-col">
+                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                      {k.name}
+                      {s.busy === `kind:${k.kind}` && <Loader2Icon className="size-3 animate-spin" />}
+                    </span>
+                    <span className="text-[11px] text-ink-3">{k.hint}</span>
                   </span>
-                  <span className="text-[11px] text-ink-3">{k.hint}</span>
                 </button>
               ))}
             </div>
+          ) : canCall() ? (
+            <Button size="sm" variant="outline" className="self-start" onClick={() => setChoosing(true)}>
+              <PlusIcon data-icon="inline-start" /> Set up a rule
+            </Button>
           ) : (
-            canCall() && (
-              <Button size="sm" variant="outline" className="self-start" onClick={() => setChoosing(true)}>
-                <PlusIcon data-icon="inline-start" /> Set up a rule
-              </Button>
-            )
+            <Ext url={d.addRuleUrl} className="self-start text-xs">
+              Add a rule in Tsuneni
+            </Ext>
           ))}
       </section>
 
@@ -525,10 +583,43 @@ type SignPhase =
   | { at: "idle" }
   | { at: "connecting" }
   | { at: "preparing"; owner: string }
-  | { at: "signing"; owner: string; title: string; n: number; of: number }
-  | { at: "confirming"; owner: string; title: string; hash: string }
+  | { at: "signing"; owner: string; title: string; step: number; steps: number }
+  | { at: "confirming"; owner: string; title: string; hash: string; step: number; steps: number }
   | { at: "done"; owner: string; hash: string }
   | { at: "error"; text: string };
+
+/** After a save: the new rule's state on the position, until the Watcher has it (Mirroring → Watching). */
+function Following({ d }: { d: RuleData }) {
+  const [st, setSt] = useState<{ state: string; tone: string } | null>(null);
+  useEffect(() => {
+    let stop = false;
+    void (async () => {
+      for (let i = 0; i < 30 && !stop; i++) {
+        const r = await app.callServerTool({ name: "tsuneni_position", arguments: { chain: d.position.chainKey, tokenId: d.position.tokenId } }).catch(() => null);
+        const pos = (r?.structuredContent as PositionData | undefined)?.position;
+        // the newest rule of this kind on the position is the one just saved
+        const mine = pos?.rules.filter((x) => x.glyph === d.draft.glyph).sort((a, b) => Number(b.ruleId) - Number(a.ruleId))[0];
+        if (mine && !stop) setSt({ state: mine.state, tone: mine.tone });
+        if (mine?.state === "Watching") return;
+        await new Promise((res) => setTimeout(res, 3000));
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [d]);
+  if (!st)
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-ink-3">
+        <Loader2Icon className="size-3 animate-spin" /> Waiting for the index…
+      </span>
+    );
+  return (
+    <StatusChip tone={TONE[st.tone] ?? "muted"} live={st.state === "Watching"} className="h-5 self-start text-[11px]">
+      {st.state}
+    </StatusChip>
+  );
+}
 
 function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown> }) {
   const [wallet, setWallet] = useState<Found | null>(null);
@@ -551,6 +642,7 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
         return;
       }
       // the server builds each step for this wallet: allow (once), then save, each checked against the contract first
+      const steps = p.approved ? 1 : 2;
       for (let round = 0; round < 3; round++) {
         setPhase({ at: "preparing", owner });
         const r = await app.callServerTool({ name: "tsuneni_set_rule", arguments: { ...args(), owner } });
@@ -560,13 +652,14 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
           return;
         }
         const step = data.steps[0]!;
+        const n = steps === 2 && !step.title.startsWith("Allow") ? 2 : 1;
         await onChain(wallet.provider, step.tx.chainId, d.frame.chains);
-        setPhase({ at: "signing", owner, title: step.title, n: round + 1, of: step.title.startsWith("Allow") ? 2 : round + 1 });
+        setPhase({ at: "signing", owner, title: step.title, step: n, steps });
         const hash = (await wallet.provider.request({
           method: "eth_sendTransaction",
           params: [{ from: step.tx.from, to: step.tx.to, data: step.tx.data, value: hex(step.tx.value), gas: hex(step.tx.gas) }],
         })) as string;
-        setPhase({ at: "confirming", owner, title: step.title, hash });
+        setPhase({ at: "confirming", owner, title: step.title, hash, step: n, steps });
         const out = await receipt(wallet.provider, hash);
         if (out === "reverted") {
           setPhase({ at: "error", text: "That transaction reverted on-chain: nothing was saved. Open it in Tsuneni to see why." });
@@ -588,6 +681,7 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
   };
 
   const busy = phase.at === "connecting" || phase.at === "preparing" || phase.at === "signing" || phase.at === "confirming";
+  const stepText = (x: { step: number; steps: number; title: string }) => `${x.steps > 1 ? `Step ${x.step} of ${x.steps}: ` : ""}${x.title}`;
   return (
     <section className="flex flex-col gap-2 rounded-lg border px-3 py-2.5">
       {phase.at === "done" ? (
@@ -595,7 +689,7 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
           <span className="flex items-center gap-1.5 text-sm font-medium text-up">
             <CheckIcon className="size-4" /> Saved from {shortHash(phase.owner)}
           </span>
-          <span className="text-xs text-ink-2">Reactive&apos;s Watcher mirrors it within a minute; then it watches every swap in the pool.</span>
+          <Following d={d} />
           <span className="flex flex-wrap gap-3 text-xs">
             <Ext url={txUrl(phase.hash)}>The transaction</Ext>
             <button type="button" className="text-signal hover:underline" onClick={() => void ask({ name: "tsuneni_position", args: { chain: p.chainKey, tokenId: p.tokenId } }, "push", "open")}>
@@ -607,11 +701,11 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
         <>
           <span className="flex items-center justify-between gap-2">
             <span className="text-xs text-ink-2">
-              {phase.at === "idle" && `Or sign it here with ${wallet.name}.`}
+              {phase.at === "idle" && `Or sign it here with ${wallet.name}${p.approved ? "" : " (two steps: allow Tsuneni once, then save)"}.`}
               {phase.at === "connecting" && `Connecting ${wallet.name}…`}
               {phase.at === "preparing" && "Checking it against the contract…"}
-              {phase.at === "signing" && `${phase.title}: approve it in ${wallet.name}.`}
-              {phase.at === "confirming" && `${phase.title}: confirming on ${chain?.name ?? "the chain"}…`}
+              {phase.at === "signing" && `${stepText(phase)}: approve it in ${wallet.name}.`}
+              {phase.at === "confirming" && `${stepText(phase)}: confirming on ${chain?.name ?? "the chain"}…`}
               {phase.at === "error" && <span className="text-down">{phase.text}</span>}
             </span>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void run()}>
@@ -619,7 +713,11 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
               {phase.at === "error" ? "Try again" : "Sign here"}
             </Button>
           </span>
-          {phase.at === "confirming" && <Ext url={txUrl(phase.hash)} className="text-xs">{shortHash(phase.hash)}</Ext>}
+          {phase.at === "confirming" && (
+            <Ext url={txUrl(phase.hash)} className="text-xs">
+              {shortHash(phase.hash)}
+            </Ext>
+          )}
         </>
       )}
     </section>
@@ -627,15 +725,26 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
 }
 
 // ── a rule to review ──
-function Field({ label, value, onChange, suffix, wide }: { label: string; value: string; onChange: (v: string) => void; suffix?: string; wide?: boolean }) {
+type FormKey = "fallsTo" | "risesTo" | "bufferPct" | "stopAt" | "trailPct" | "every" | "minFees";
+
+function PriceField({ id, label, value, onChange, suffix, level, error }: { id: string; label: string; value: string; onChange: (v: string) => void; suffix?: string; level?: { fires: number; pct: number }; error?: string }) {
   return (
-    <label className={cn("flex flex-col gap-1 text-xs text-ink-2", wide && "col-span-2")}>
-      {label}
-      <span className="flex h-8 items-center rounded-md border bg-background px-2 focus-within:ring-2 focus-within:ring-ring/50">
-        <input value={value} onChange={(e) => onChange(e.target.value)} inputMode="decimal" className="w-full min-w-0 bg-transparent text-sm text-foreground outline-none num" />
-        {suffix && <span className="pl-1 text-[11px] text-ink-3">{suffix}</span>}
+    <Field data-invalid={!!error || undefined} className="gap-1">
+      <FieldLabel htmlFor={id} className="text-xs font-normal text-ink-2">
+        {label}
+      </FieldLabel>
+      <span className="relative">
+        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} inputMode="decimal" aria-invalid={!!error || undefined} className={cn("h-8 num", suffix && "pr-7")} />
+        {suffix && <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] text-ink-3">{suffix}</span>}
       </span>
-    </label>
+      {error ? (
+        <FieldError className="text-[11px]">{error}</FieldError>
+      ) : level ? (
+        <FieldDescription className="text-[11px] num">
+          {pctText(level.pct)} from now · fires at {fmtPrice(level.fires)}, the nearest level the pool can trigger on
+        </FieldDescription>
+      ) : null}
+    </Field>
   );
 }
 
@@ -645,7 +754,7 @@ function RuleView({ d }: { d: RuleData }) {
   const k = d.draft.kind;
   const st = d.draft.settings;
   const str = (x: unknown) => (x == null ? "" : String(x));
-  const [form, setForm] = useState({
+  const initial = {
     fallsTo: str(st.fallsTo),
     risesTo: str(st.risesTo),
     bufferPct: str(st.bufferPct ?? ""),
@@ -655,8 +764,8 @@ function RuleView({ d }: { d: RuleData }) {
     minFees: str(st.minFeesQuote ?? ""),
     feeMode: str(st.feeMode ?? "collect"),
     payout: str(st.payout ?? "both"),
-  });
-  const [copied, setCopied] = useState<number | null>(null);
+  };
+  const [form, setForm] = useState(initial);
   const put = (key: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [key]: v }));
   const num = (x: string) => (x.trim() === "" ? undefined : Number(x.replace(/,/g, "")));
   const args = (): Record<string, unknown> => {
@@ -668,18 +777,14 @@ function RuleView({ d }: { d: RuleData }) {
     if (k === "fees") Object.assign(a, { feeMode: form.feeMode, everyHours: num(form.every), minFees: num(form.minFees) });
     return Object.fromEntries(Object.entries(a).filter(([, x]) => x !== undefined && !(typeof x === "number" && !Number.isFinite(x))));
   };
-  const dirty =
-    form.fallsTo !== str(st.fallsTo) ||
-    form.risesTo !== str(st.risesTo) ||
-    form.bufferPct !== str(st.bufferPct ?? "") ||
-    form.stopAt !== str(st.alsoExit ? st.alsoExitAt : "") ||
-    form.trailPct !== str(st.trailPct ?? "3") ||
-    form.minFees !== str(st.minFeesQuote ?? "") ||
-    form.feeMode !== str(st.feeMode ?? "collect") ||
-    form.payout !== str(st.payout ?? "both") ||
-    form.every !== (st.intervalS ? String(Number(st.intervalS) / 3600) : "1");
+  const dirty = (Object.keys(initial) as (keyof typeof initial)[]).some((key) => form[key] !== initial[key]);
   const sound = !d.draft.problems.length;
+  // the server's checks belong to the values it checked: once the person edits, they wait for Check it again
+  const errorOf = (f: FormKey) => (dirty ? undefined : d.draft.problems.find((x) => x.field === f)?.text);
+  const levelOf = (f: "fallsTo" | "risesTo" | "stopAt") => (dirty ? undefined : d.draft.levels[f]);
+  const general = d.draft.problems.filter((x) => !["fallsTo", "risesTo", "bufferPct", "stopAt", "trailPct", "every", "minFees"].includes(x.field));
   const q = p.quoteSymbol;
+  const [copied, setCopied] = useState<number | null>(null);
   return (
     <Frame
       d={d}
@@ -692,59 +797,71 @@ function RuleView({ d }: { d: RuleData }) {
         <>
           <span>Nothing moves until your wallet signs.</span>
           <span className="num">
-            {p.pair} · {p.price != null ? `${fmtPrice(p.price)} ${q}` : ""}
+            {p.chainName}
+            {SEP}
+            {p.baseSymbol} now {p.price != null ? `${fmtPrice(p.price)} ${q}` : "—"}
           </span>
         </>
       }
     >
-      <p className={cn("rounded-lg px-3 py-2.5 text-sm", sound ? "bg-signal-soft text-foreground" : "bg-muted text-ink-2")}>{d.draft.words}</p>
-      {!!d.draft.problems.length && (
+      <p className={cn("flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm", sound ? "bg-signal-soft text-foreground" : "bg-muted text-ink-2")}>
+        <RuleGlyph kind={d.draft.glyph} className="mt-0.5 size-4 shrink-0" />
+        {d.draft.words}
+      </p>
+      {general.length > 0 && (
         <ul className="flex flex-col gap-0.5 text-xs text-down">
-          {d.draft.problems.map((x) => (
-            <li key={x}>{x}</li>
+          {general.map((x) => (
+            <li key={x.text}>{x.text}</li>
           ))}
         </ul>
       )}
       <div className="grid grid-cols-2 gap-2">
         {k === "exit" && (
           <>
-            <Field label={`Falls to (${q})`} value={form.fallsTo} onChange={put("fallsTo")} />
-            <Field label={`Rises to (${q})`} value={form.risesTo} onChange={put("risesTo")} />
+            <PriceField id="falls" label={`Falls to (${q})`} value={form.fallsTo} onChange={put("fallsTo")} level={levelOf("fallsTo")} error={errorOf("fallsTo")} />
+            <PriceField id="rises" label={`Rises to (${q})`} value={form.risesTo} onChange={put("risesTo")} level={levelOf("risesTo")} error={errorOf("risesTo")} />
           </>
         )}
         {k === "keep" && (
           <>
-            <Field label="Past an edge by" value={form.bufferPct} onChange={put("bufferPct")} suffix="%" />
-            <Field label={`Also stop-loss at (${q})`} value={form.stopAt} onChange={put("stopAt")} />
+            <PriceField id="buffer" label="Past an edge by" value={form.bufferPct} onChange={put("bufferPct")} suffix="%" error={errorOf("bufferPct")} />
+            <PriceField id="stop" label={`Also stop-loss at (${q})`} value={form.stopAt} onChange={put("stopAt")} level={levelOf("stopAt")} error={errorOf("stopAt")} />
           </>
         )}
-        {k === "trailing" && <Field label="Turn from its best" value={form.trailPct} onChange={put("trailPct")} suffix="%" />}
+        {k === "trailing" && <PriceField id="trail" label="Turn from its best" value={form.trailPct} onChange={put("trailPct")} suffix="%" error={errorOf("trailPct")} />}
         {k === "fees" && (
           <>
-            <Field label="Every" value={form.every} onChange={put("every")} suffix="h" />
-            <Field label={`Only if worth (${q})`} value={form.minFees} onChange={put("minFees")} />
-            <div className="col-span-2 inline-flex self-start rounded-md bg-muted p-0.5 text-xs">
-              {(["collect", "compound"] as const).map((m) => (
-                <button key={m} type="button" onClick={() => put("feeMode")(m)} className={cn("rounded-[5px] px-2.5 py-1", form.feeMode === m ? "bg-card shadow-sm" : "text-ink-3")}>
-                  {m === "collect" ? "Collect to wallet" : "Compound"}
-                </button>
-              ))}
-            </div>
+            <PriceField id="every" label="Every" value={form.every} onChange={put("every")} suffix="h" error={errorOf("every")} />
+            <PriceField id="min" label={`Only if worth (${q})`} value={form.minFees} onChange={put("minFees")} error={errorOf("minFees")} />
           </>
         )}
-        {(k === "exit" || k === "trailing") && (
-          <div className="col-span-2 flex items-center gap-2 text-xs text-ink-2">
-            Pay out in
-            <span className="inline-flex rounded-md bg-muted p-0.5">
-              {(["both", "quote", "base"] as const).map((m) => (
-                <button key={m} type="button" onClick={() => put("payout")(m)} className={cn("rounded-[5px] px-2 py-0.5", form.payout === m ? "bg-card shadow-sm" : "text-ink-3")}>
-                  {m === "both" ? "Both" : m === "quote" ? p.quoteSymbol : p.baseSymbol}
-                </button>
-              ))}
-            </span>
-          </div>
-        )}
       </div>
+      {k === "fees" && (
+        <ToggleGroup type="single" variant="outline" size="sm" value={form.feeMode} onValueChange={(v) => v && put("feeMode")(v)} aria-label="Fees" className="self-start">
+          <ToggleGroupItem value="collect" className="px-3 text-xs">
+            Collect to wallet
+          </ToggleGroupItem>
+          <ToggleGroupItem value="compound" className="px-3 text-xs">
+            Compound
+          </ToggleGroupItem>
+        </ToggleGroup>
+      )}
+      {(k === "exit" || k === "trailing") && (
+        <div className="flex items-center gap-2 text-xs text-ink-2">
+          Pay out in
+          <ToggleGroup type="single" variant="outline" size="sm" value={form.payout} onValueChange={(v) => v && put("payout")(v)} aria-label="Pay out in">
+            <ToggleGroupItem value="both" className="px-2.5 text-xs">
+              Both
+            </ToggleGroupItem>
+            <ToggleGroupItem value="quote" className="px-2.5 text-xs">
+              {p.quoteSymbol}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="base" className="px-2.5 text-xs">
+              {p.baseSymbol}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+      )}
       {dirty && (
         <Button size="sm" variant="outline" className="self-start" disabled={!!s.busy} onClick={() => void ask({ name: "tsuneni_set_rule", args: args() }, "replace", "check")}>
           {s.busy === "check" ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
@@ -764,18 +881,18 @@ function RuleView({ d }: { d: RuleData }) {
       {d.steps && (
         <section className="flex flex-col gap-1.5">
           <h3 className="label-micro">Unsigned steps for {shortHash(d.owner ?? "")}</h3>
-          {d.steps.map((st2, i) => (
+          {d.steps.map((step, i) => (
             <div key={i} className="flex items-start gap-2 rounded-lg border px-3 py-2">
               <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] num">{i + 1}</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{st2.title}</span>
-                <span className="block text-xs text-ink-2">{st2.why}</span>
+                <span className="block text-sm font-medium">{step.title}</span>
+                <span className="block text-xs text-ink-2">{step.why}</span>
               </span>
               <button
                 type="button"
                 aria-label="Copy the transaction"
-                onClick={() => void navigator.clipboard?.writeText(JSON.stringify(st2.tx, null, 2)).then(() => setCopied(i))}
-                className="rounded-md p-1 text-ink-3 hover:bg-muted"
+                onClick={() => void navigator.clipboard?.writeText(JSON.stringify(step.tx, null, 2)).then(() => setCopied(i))}
+                className="rounded-md p-1.5 text-ink-3 hover:bg-muted"
               >
                 {copied === i ? <CheckIcon className="size-4 text-up" /> : <CopyIcon className="size-4" />}
               </button>
@@ -788,6 +905,13 @@ function RuleView({ d }: { d: RuleData }) {
 }
 
 // ── the live loop ──
+/** The next 00:00 UTC, in the person's own time. */
+const reopens = () => {
+  const t = new Date();
+  t.setUTCHours(24, 0, 0, 0);
+  return t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+};
+
 function LoopView({ d }: { d: LoopData }) {
   const [now, setNow] = useState(() => Date.now());
   const [pressing, setPressing] = useState<"idle" | "sending" | "following">("idle");
@@ -796,25 +920,30 @@ function LoopView({ d }: { d: LoopData }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [nextAt, setNextAt] = useState(d.nextAt);
   const [used, setUsed] = useState(d.usedToday);
+  const [proofUrl, setProofUrl] = useState(d.proofUrl);
   /** a press made in this card (its latency is the headline; an older one is labelled with its age) */
   const [mine, setMine] = useState(false);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
   const left = nextAt ? Math.max(0, Math.ceil((nextAt - now) / 1000)) : 0;
   const ready = st === "ready" || (st === "cooldown" && left === 0);
+  const pos = d.position;
 
   const follow = async (id: number) => {
     setPressing("following");
+    setSlow(false);
     const start = Date.now();
+    let settled = false;
     while (Date.now() - start < 90_000) {
       await new Promise((r) => setTimeout(r, 1200));
       const r = await fetch(`${d.api}?id=${id}`, { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
       if (!r) continue;
       const row = r as { status: LoopRowV["status"]; latencyMs: number | null; outcome: number | null; tx: string | null; reactiveTx: string | null; callbackTx: string | null; error: string | null; at: number };
       const h = (label: string, chain: string, logo: string, hash: string | null, url: string) => (hash ? { label, chain, logo, hash, url: url + hash } : null);
-      const baseLogo = d.last?.swap?.logo ?? `${d.frame.app}/logos/base.svg`;
+      const baseLogo = `${d.frame.app}/logos/base.svg`;
       setLast({
         id,
         status: row.status,
@@ -826,8 +955,13 @@ function LoopView({ d }: { d: LoopData }) {
         callback: h("Callback", "Base Sepolia", baseLogo, row.callbackTx, "https://base-sepolia.blockscout.com/tx/"),
         error: row.error,
       });
-      if (row.status === "done" || row.status === "failed") break;
+      if (row.callbackTx && pos?.owner) setProofUrl(`${d.frame.app}/account/${pos.owner}?action=84532-${row.callbackTx}`);
+      if (row.status === "done" || row.status === "failed") {
+        settled = true;
+        break;
+      }
     }
+    if (!settled) setSlow(true);
     setPressing("idle");
     setSt("cooldown");
     setNextAt(Date.now() + d.limits.cooldownS * 1000);
@@ -840,6 +974,7 @@ function LoopView({ d }: { d: LoopData }) {
     if (r?.ok && r.loop?.id) {
       setMine(true);
       setUsed((n) => n + 1);
+      setProofUrl(null);
       setLast({ id: r.loop.id as number, status: "sending", at: Date.now(), latencyMs: null, outcome: null, swap: null, reaction: null, callback: null, error: null });
       app.updateModelContext({ content: [{ type: "text", text: "The person pressed Run it now on the Tsuneni live loop: the swap is sent; the card follows the reaction and the callback." }] }).catch(() => {});
       return follow(r.loop.id as number);
@@ -848,7 +983,7 @@ function LoopView({ d }: { d: LoopData }) {
     const c = r?.condition as string | undefined;
     const words: Record<string, string> = {
       "ip-capped": `Your network has used its ${d.limits.perIpPerDay} presses today. Watch the next one in the demo wallet.`,
-      capped: "Today's presses are used. It opens again tomorrow (UTC).",
+      capped: `Today's presses are used. It opens again at ${reopens()}.`,
       cooldown: "Someone just pressed it: wait a few seconds.",
       busy: "A press is on its way now: wait for its callback.",
       "low-fuel": "Paused: the Watcher keeps its fuel for everyone's rules.",
@@ -861,6 +996,7 @@ function LoopView({ d }: { d: LoopData }) {
     }
   };
 
+  const done = last?.status === "done" && last.latencyMs != null;
   const sentence =
     pressing === "sending"
       ? "Sending the swap…"
@@ -868,18 +1004,21 @@ function LoopView({ d }: { d: LoopData }) {
         ? last?.reaction
           ? "Reactive reacted: waiting for the callback…"
           : "Swap sent: waiting for Reactive's Watcher…"
-        : st === "capped"
-          ? "Today's presses are used; it opens again tomorrow (UTC)."
-          : st === "low-fuel"
-            ? "Paused: the Watcher keeps its fuel for everyone's rules."
-            : st === "off"
-              ? "Off on this deployment."
-              : st === "busy"
-                ? "A press is on its way now."
-                : !ready
-                  ? `Ready again in ${left} s.`
-                  : "Press it: the swap moves a pool's price out of a demo position's range, and the rule re-ranges it on-chain.";
-  const done = last?.status === "done" && last.latencyMs != null;
+        : slow
+          ? "Slower than usual: no callback after 90 s. It's still on its way; its transactions fill in when it lands."
+          : mine && done
+            ? `Re-ranged in ${(last!.latencyMs! / 1000).toFixed(1)} s, with no bot and no server in between.`
+            : st === "capped"
+              ? `Today's presses are used; it opens again at ${reopens()}.`
+              : st === "low-fuel"
+                ? "Paused: the Watcher keeps its fuel for everyone's rules."
+                : st === "off"
+                  ? "Off on this deployment."
+                  : st === "busy"
+                    ? "A press is on its way now."
+                    : !ready
+                      ? `Ready again in ${left} s.`
+                      : null;
   return (
     <Frame
       d={d}
@@ -887,27 +1026,53 @@ function LoopView({ d }: { d: LoopData }) {
       footer={
         <>
           <span className="num">
-            {used} of {d.cap} today · pressed from your browser
+            {used} of {d.cap} presses used today
           </span>
-          <Ext url={d.positionUrl}>Watch it in the demo wallet</Ext>
+          <Ext url={d.positionUrl}>{pos ? `#${pos.tokenId} in Tsuneni` : "The demo wallet"}</Ext>
         </>
       }
     >
       <div className="flex items-end justify-between gap-3">
-        <div className="flex flex-col">
-          <span className="label-micro">{done ? (mine ? "Swap → callback" : `Last press · ${ago(last!.at)}`) : "Measured median"}</span>
-          <span className="num-display text-display font-medium leading-none">{done ? secs(last!.latencyMs!) : d.median ? secs(d.median.ms) : "—"}</span>
-          {!done && d.median && <span className="text-[11px] text-ink-3 num">p90 {secs(d.median.p90)} · {d.median.samples} loops</span>}
+        <div className="flex flex-col gap-1">
+          <span className="label-micro">{done ? `Swap → callback${mine ? "" : ` · last press, ${ago(last!.at)}`}` : "Swap → callback, measured median"}</span>
+          <Stopwatch ms={done ? last!.latencyMs : (d.median?.ms ?? null)} precision="ms" legs={done ? [!!last!.swap, !!last!.reaction, !!last!.callback] : [true, true, true]} names={["swap", "Reactive", "callback"]} size="lg" />
+          {d.median && (
+            <span className="text-[11px] text-ink-3 num">
+              median {(d.median.ms / 1000).toFixed(1)} s · p90 {(d.median.p90 / 1000).toFixed(1)} s · {d.median.samples} loops
+            </span>
+          )}
         </div>
         <Button onClick={() => void press()} disabled={!ready || pressing !== "idle"}>
           {pressing !== "idle" ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
           Run it now
         </Button>
       </div>
-      <p className="text-sm text-ink-2">{sentence}</p>
+      {pos && (
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-ink-2">
+            One press: a real swap on Base Sepolia pushes{" "}
+            <button type="button" className="font-mono text-signal hover:underline" onClick={() => open(pos.url)}>
+              #{pos.tokenId}
+            </button>{" "}
+            out of range; its rule re&#8209;ranges it.
+          </p>
+          <Line p={pos} size="row" />
+        </div>
+      )}
+      {sentence && (
+        <p className="flex items-center gap-1.5 text-sm text-ink-2">
+          {pressing === "following" && <LiveDot tone="signal" />}
+          {sentence}
+        </p>
+      )}
       {last ? <Legs swap={last.swap} reaction={last.reaction} callback={last.callback} pending={pressing === "following"} /> : <Legs swap={null} reaction={null} callback={null} />}
+      {proofUrl && done && (
+        <Ext url={proofUrl} className="self-start text-xs">
+          Open the proof
+        </Ext>
+      )}
       {last?.status === "failed" && <p className="text-xs text-down">That press failed: {last.error ?? "the swap didn't go through"}. Nothing else moved.</p>}
-      {last && last.status !== "failed" && last.outcome === 1 && <p className="text-xs text-wait">The rule skipped this time (the callback says why in the proof).</p>}
+      {last && last.status !== "failed" && last.outcome === 1 && <p className="text-xs text-wait">The rule skipped this time; the proof says why.</p>}
       {msg && <p className="text-xs text-ink-2">{msg}</p>}
     </Frame>
   );
@@ -916,11 +1081,17 @@ function LoopView({ d }: { d: LoopData }) {
 // ── the card ──
 function Loading() {
   return (
-    <article className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-      <Skeleton className="h-3 w-28" />
-      <Skeleton className="h-20" />
-      <Skeleton className="h-8 w-40" />
-    </article>
+    <div className="p-1">
+      <article className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+        <div className="flex items-center gap-2">
+          <Skeleton className="size-[18px] rounded-[3px]" />
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="ml-auto h-6 w-28 rounded-md" />
+        </div>
+        <Skeleton className="h-20 rounded-lg" />
+        <Skeleton className="h-8 w-40 rounded-md" />
+      </article>
+    </div>
   );
 }
 
@@ -928,7 +1099,27 @@ function Card() {
   const s = useCard();
   const top = s.stack.at(-1);
   if (!top) {
-    if (s.error) return <article className="rounded-xl border bg-card p-4 text-sm text-down">{s.error}</article>;
+    if (s.error || s.silent)
+      return (
+        <div className="p-1">
+          <article className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+            <header className="flex items-center gap-2">
+              <Seal size={18} />
+              <span className="text-sm font-medium">Tsuneni</span>
+            </header>
+            <p className="text-sm text-ink-2">{s.error ?? "This chat app didn't send Tsuneni's answer to the card."}</p>
+            <span className="flex flex-wrap items-center gap-3">
+              {s.first && canCall() && (
+                <Button size="sm" variant="outline" disabled={!!s.busy} onClick={() => void ask(s.first!, "push", "load")}>
+                  {s.busy ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
+                  Retry
+                </Button>
+              )}
+              {config.app && <Ext url={config.app}>Open Tsuneni</Ext>}
+            </span>
+          </article>
+        </div>
+      );
     return <Loading />;
   }
   const d = top.data;
@@ -944,15 +1135,20 @@ function Card() {
 
 // ── wiring: handlers first, then connect (results can arrive during the handshake) ──
 let gotResult = false;
-let input: Record<string, unknown> | null = null;
+/** the tool the host called, read from its arguments (the card isn't told the name) */
+const toolFor = (input: Record<string, unknown>) => ("kind" in input ? "tsuneni_set_rule" : "tokenId" in input ? "tsuneni_position" : "address" in input ? "tsuneni_positions" : null);
 app.ontoolinput = ({ arguments: args }) => {
-  input = (args ?? {}) as Record<string, unknown>;
-  // a host that never sends the result: ask for it ourselves after a while (the arguments say which tool)
+  const input = (args ?? {}) as Record<string, unknown>;
+  const name = toolFor(input);
+  if (name) set({ first: { name, args: input } });
+  // a host that never sends the result: ask for it ourselves, then say so if that can't happen either
   setTimeout(() => {
-    if (gotResult || !input || !canCall()) return;
-    const name = "kind" in input ? "tsuneni_set_rule" : "tokenId" in input ? "tsuneni_position" : "address" in input ? "tsuneni_positions" : null;
-    if (name) void ask({ name, args: input }, "push", "load");
+    if (gotResult) return;
+    if (name && canCall()) void ask({ name, args: input }, "push", "load");
   }, 8_000);
+  setTimeout(() => {
+    if (!gotResult && !state.stack.length) set({ silent: true });
+  }, 15_000);
 };
 app.ontoolresult = (result) => {
   gotResult = true;
@@ -960,7 +1156,7 @@ app.ontoolresult = (result) => {
     set({ error: result.content?.find((c) => c.type === "text")?.text ?? "Tsuneni couldn't answer that." });
     return;
   }
-  set({ stack: [{ data: result.structuredContent, call: callFor(result.structuredContent) }], error: null, waiting: false });
+  set({ stack: [{ data: result.structuredContent, call: callFor(result.structuredContent) }], error: null, silent: false });
 };
 // the host's light or dark, in Tsuneni's own colours and fonts (its style variables would restyle the card as the host)
 const theme = (ctx: { theme?: "light" | "dark" } | undefined) => {

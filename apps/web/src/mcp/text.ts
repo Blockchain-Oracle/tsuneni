@@ -24,7 +24,10 @@ function actionLines(a: ActionV): string[] {
 
 export function positionsText(d: PositionsData): string {
   const who = d.demo ? `Tsuneni's demo wallet ${d.address} (not yours: pass your address to see your own)` : d.address;
-  const lines = [`${d.frame.modeName} · ${who}: ${d.positions.length ? `${d.positions.length} open position${d.positions.length === 1 ? "" : "s"}` : "no open positions"}.`];
+  const sm = d.summary;
+  const lines = [
+    `${d.frame.modeName} · ${who}: ${sm.open ? `${sm.open} open position${sm.open === 1 ? "" : "s"} worth ${quoteValue(sm.value)} ${sm.quote}, ${sm.outOfRange} out of range${sm.unwatched ? ` (${sm.unwatched} with no rule watching)` : ""}, ${sm.watching} rule${sm.watching === 1 ? "" : "s"} watching` : "no open positions"}.`,
+  ];
   for (const p of d.positions) lines.push(...positionLines(p));
   if (d.more) lines.push(`…and ${d.more} more in the app: ${d.accountUrl}`);
   if (d.partial) lines.push(`Partial: ${d.partial}`);
@@ -34,6 +37,7 @@ export function positionsText(d: PositionsData): string {
 
 export function positionText(d: PositionData): string {
   const lines = [`${d.frame.modeName}`, ...positionLines(d.position)];
+  if (d.from) lines.push(`#${d.from} was re-ranged by its rule into #${d.position.tokenId}; this is the position now.`);
   if (d.partial) lines.push(d.partial);
   if (!d.position.approved && d.position.rules.length) lines.push("Tsuneni isn't allowed on this position, so its rules skip until the owner allows it again.");
   lines.push(d.actions.length ? "Latest actions (swap → Reactive reaction → callback):" : "No actions yet.");
@@ -67,7 +71,8 @@ export function loopText(d: LoopData): string {
 export function ruleText(d: RuleData): string {
   const p = d.position;
   const lines = [`${d.draft.name} for #${p.tokenId} (${p.pair} on ${p.chainName}, price ${p.price != null ? fmtPrice(p.price) : "?"} ${p.quoteSymbol}): ${d.draft.words}.`];
-  if (d.draft.problems.length) lines.push(`Can't be saved as is: ${d.draft.problems.join("; ")}.`);
+  for (const [k, l] of Object.entries(d.draft.levels)) if (l) lines.push(`${k === "risesTo" ? "Rises to" : k === "stopAt" ? "Stop-loss" : "Falls to"}: fires at ${fmtPrice(l.fires)} ${p.quoteSymbol} (${l.pct > 0 ? "+" : "−"}${Math.abs(l.pct).toFixed(1)}% from now), the nearest level the pool can trigger on.`);
+  if (d.draft.problems.length) lines.push(`Can't be saved as is: ${d.draft.problems.map((x) => x.text).join("; ")}.`);
   lines.push(`Open it in Tsuneni, filled in, to review and sign with your wallet: ${d.openUrl}`);
   if (d.blocked) lines.push(`No transactions: ${d.blocked}`);
   if (d.steps?.length) {

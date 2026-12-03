@@ -41,7 +41,7 @@ export function backLine(a: ActionRow, rule: RuleRow | undefined): string | null
       return tok ? `${units(v as string, tok.decimals, 4)} ${tok.symbol}` : null;
     })
     .filter(Boolean);
-  return parts.length ? `${parts.join(" + ")} back` : null;
+  return parts.length ? `${parts.join(" + ")} returned to wallet` : null;
 }
 
 export function actionTitle(a: ActionRow, rule: RuleRow | undefined) {

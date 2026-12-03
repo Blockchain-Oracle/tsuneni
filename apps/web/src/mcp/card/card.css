@@ -13,6 +13,15 @@
 @source "../../components/marks/status-chip.tsx";
 @source "../../components/ui/button.tsx";
 @source "../../components/ui/skeleton.tsx";
+@source "../../components/ui/field.tsx";
+@source "../../components/ui/input.tsx";
+@source "../../components/ui/label.tsx";
+@source "../../components/ui/separator.tsx";
+@source "../../components/ui/toggle.tsx";
+@source "../../components/ui/toggle-group.tsx";
+@source "../../components/marks/watch-line.tsx";
+@source "../../components/marks/stopwatch.tsx";
+@source "../../components/marks/rule-glyph.tsx";
 
 /* The app loads these through next/font; the card loads the same families from Google Fonts (card.html). */
 :root {
@@ -20,8 +29,13 @@
   --font-jetbrains: "JetBrains Mono";
 }
 
-/* The chat app draws the page behind the card. */
+/* The chat app draws the page behind the card. Every control here is styled by Tailwind, so the browser's own dark
+   scheme isn't needed: with it, a host whose page scheme differs would paint an opaque square behind the card. */
 html,
 body {
   background: transparent;
+}
+:root,
+:root.dark {
+  color-scheme: normal;
 }

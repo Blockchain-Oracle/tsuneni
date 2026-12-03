@@ -1,6 +1,8 @@
 // What the AI connector's tools answer with: one shape per card, built on the server (src/mcp/data.ts, rule.ts) in the
 // app's own words and drawn by the card (src/mcp/card). Types only, so the card's bundle carries none of the server.
 
+import type { GlyphKind } from "@/lib/rules";
+
 export type Mode = "testnet" | "mainnet";
 export type Tone = "signal" | "wait" | "down" | "muted";
 
@@ -23,6 +25,8 @@ export type Hash = { label: string; chain: string; logo: string; hash: string; u
 export type RuleV = {
   key: string;
   ruleId: string;
+  /** the app's mark for the rule's kind */
+  glyph: GlyphKind;
   name: string;
   /** the rule in plain words, as the app says it */
   words: string;
@@ -57,6 +61,12 @@ export type PositionV = {
   rules: RuleV[];
   /** rules that act on it now */
   watching: number;
+  /** where those rules fire, on this position's own price (the app's watch line notches) */
+  notches: { price: number; kind: GlyphKind }[];
+  /** Keep in range's own levels (the range edges past its buffer): drawn on the position's own line, not in lists */
+  keepNotches: { price: number; kind: GlyphKind }[];
+  /** out of range with no rule watching: what needs the person first */
+  needsYou: boolean;
   url: string;
   /** true when Tsuneni may act on it (approve-for-all to this chain's Executor) */
   approved: boolean;
@@ -72,6 +82,8 @@ export type ActionV = {
   /** the rule's name and what it did, e.g. "Keep in range · #34617 → #34620" */
   detail: string;
   latencyMs: number | null;
+  /** the timing's precision ("ms" on Base Sepolia, "s" on Unichain Sepolia's whole-second blocks) */
+  precision: string | null;
   /** the three transactions, each only when it is indexed */
   swap: Hash | null;
   reaction: Hash | null;
@@ -90,8 +102,11 @@ export type PositionsData = {
   more: number;
   /** what couldn't be read, said plainly (the list may be short) */
   partial: string | null;
+  /** across every open position read: what needs the person, at a glance */
+  summary: { open: number; outOfRange: number; unwatched: number; watching: number; value: number; quote: string };
   accountUrl: string;
   tryUrl: string;
+  demoUrl: string;
 };
 
 export type PositionData = {
@@ -100,6 +115,8 @@ export type PositionData = {
   position: PositionV;
   actions: ActionV[];
   addRuleUrl: string;
+  /** a re-ranged id: the position it was opened as */
+  from: string | null;
   partial: string | null;
 };
 
@@ -129,6 +146,10 @@ export type LoopData = {
   positionUrl: string;
   /** measured swap → callback on Base Sepolia, over every indexed loop */
   median: { ms: number; p90: number; samples: number } | null;
+  /** the demo position the loop re-ranges now, with its Keep in range notches */
+  position: PositionV | null;
+  /** the latest press's proof in the app */
+  proofUrl: string | null;
   limits: { cooldownS: number; perIpPerDay: number };
 };
 
@@ -143,13 +164,17 @@ export type RuleKind = "keep" | "exit" | "trailing" | "fees";
 
 export type RuleDraftV = {
   kind: RuleKind;
+  glyph: GlyphKind;
   /** the settings as the app's form holds them (strings, like the form) */
   settings: Record<string, string | number | boolean>;
   name: string;
   /** what it will do, in the app's words */
   words: string;
-  /** what's wrong with it, in the form's words; empty when it can be saved */
-  problems: string[];
+  /** what's wrong with it, in the form's words, by the field it's about; empty when it can be saved */
+  problems: { field: string; text: string }[];
+  /** each typed price as the pool will see it: the level it fires at (snapped to the pool's spacing) and how far
+   *  from the price now, the way Add rule says it under each field */
+  levels: Partial<Record<"fallsTo" | "risesTo" | "stopAt", { fires: number; pct: number }>>;
 };
 
 export type RuleData = {

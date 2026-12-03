@@ -6,6 +6,7 @@ import type { LivePosition } from "@/lib/chain";
 import { type PriceFrame, priceAt, tickCondition } from "@/lib/price";
 import type { RuleRow } from "@/lib/indexer";
 import { ACTION, OPT, TRIGGER } from "@/lib/rules";
+import { price as fmtPrice } from "@/lib/format";
 
 /** A typed price: thousands separators allowed ("3,006.7"). */
 export const parsePrice = (s: string) => Number(s.replace(/,/g, ""));
@@ -151,8 +152,8 @@ export function check(d: Draft, price: number | null): Problem[] {
     if (d.exitMode !== "rises" && !(f > 0)) out.push({ field: "fallsTo", text: "Enter a price" });
     if (d.exitMode !== "falls" && !(r > 0)) out.push({ field: "risesTo", text: "Enter a price" });
     if (d.exitMode === "either" && f > 0 && r > 0 && f >= r) out.push({ field: "risesTo", text: "The upper price must be above the lower one" });
-    if (price && d.exitMode !== "rises" && f >= price * 0.999) out.push({ field: "fallsTo", text: "Below the current price, or it acts at once" });
-    if (price && d.exitMode !== "falls" && r <= price * 1.001) out.push({ field: "risesTo", text: "Above the current price, or it acts at once" });
+    if (price && d.exitMode !== "rises" && f >= price * 0.999) out.push({ field: "fallsTo", text: `Below the price now (${fmtPrice(price)}), or it acts at once` });
+    if (price && d.exitMode !== "falls" && r <= price * 1.001) out.push({ field: "risesTo", text: `Above the price now (${fmtPrice(price)}), or it acts at once` });
   }
   if (d.kind === "exit" && d.then) {
     if (d.payout === "both") out.push({ field: "then", text: "Pay out in one token to trade it back" });

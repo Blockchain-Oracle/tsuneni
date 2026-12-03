@@ -38,6 +38,8 @@ export async function runBot(opts: {
   const sent = new Set<bigint>();
   let requestId = BigInt(Date.now()) << 16n;
   let refreshedAt = 0;
+  // our own nonce: a load-balanced RPC can answer a stale pending count between two quick sends ("nonce too low")
+  let nonce = await pub.getTransactionCount({ address: me, blockTag: "pending" });
   while (!opts.stop()) {
     const started = Date.now();
     if (started - refreshedAt > 3000) {
@@ -58,15 +60,23 @@ export async function runBot(opts: {
     for (const [id, r] of rules) {
       if (sent.has(id) || !holds(r, tick)) continue;
       sent.add(id);
-      const hash = await w.writeContract({
-        address: opts.executor,
-        abi: executorAbi,
-        functionName: "execute",
-        args: [me, ++requestId, id, r.version, 0n, tick, tick, 0],
-        gas: 700_000n,
-      });
-      st.rpcCalls++;
-      opts.onSend?.({ ruleId: id, tick, seenAt: Date.now(), hash });
+      try {
+        const hash = await w.writeContract({
+          address: opts.executor,
+          abi: executorAbi,
+          functionName: "execute",
+          args: [me, ++requestId, id, r.version, 0n, tick, tick, 0],
+          gas: 700_000n,
+          nonce: nonce++,
+        });
+        st.rpcCalls++;
+        opts.onSend?.({ ruleId: id, tick, seenAt: Date.now(), hash });
+      } catch (e) {
+        // a bot that crashes on one failed send would miss every later order: note it, re-read the nonce, go on
+        console.log(`bot: send for rule ${id} failed: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}`);
+        sent.delete(id);
+        nonce = await pub.getTransactionCount({ address: me, blockTag: "pending" });
+      }
     }
     await sleep(Math.max(0, opts.pollMs - (Date.now() - started)));
   }

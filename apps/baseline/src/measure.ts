@@ -119,6 +119,15 @@ if (process.env.RESUME) {
     const botBudget = (await pub.readContract({ address: base.baselineExecutor, abi: executorAbi, functionName: "budget", args: [owner] })) as bigint;
     if (botBudget < 20_000_000_000_000n) throw new Error(`the bot's budget on ${base.baselineExecutor} is ${botBudget} wei: topUp() it first (≈ 0.0002 ETH)`);
   }
+  // orders a stopped run left active would fire into this run's samples: delete them first (RESUME reuses them instead)
+  for (const executor of [base.executor, base.baselineExecutor]) {
+    const left = [...(await activeOrders(executor)).values()];
+    if (left.length) {
+      const hash = await deployer.writeContract({ address: executor, abi: executorAbi, functionName: "deleteRules", args: [left] });
+      await pub.waitForTransactionReceipt({ hash });
+      console.log(`deleted ${left.length} orders a stopped run left on ${executor}`);
+    }
+  }
   levels = Array.from({ length: N }, (_, i) => t0 - STEP * (i + 1));
   console.log(`tick ${t0} · ${N} levels from ${levels[0]} to ${levels[N - 1]} · bot polls every ${POLL_MS} ms`);
   reactiveIds = await saveOrders(base.executor, levels);

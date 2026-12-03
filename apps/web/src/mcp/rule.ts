@@ -7,14 +7,14 @@ import { type Draft, check, defaultDraft, encode, emptyPermits, parsePrice } fro
 import { type Seed, seedQuery } from "@/features/position/add-rule/seed";
 import { clientFor, positionManagerAbi, readPosition } from "@/lib/chain";
 import { withHeadroom } from "@/lib/executor-gas";
-import { price as fmtPrice } from "@/lib/format";
+import { price as fmtPrice, shortHash } from "@/lib/format";
 import { type RuleRow, indexer } from "@/lib/indexer";
 import { priceAt, tickCondition } from "@/lib/price";
-import { TRIGGER, describe, glyphOf, ruleName, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
+import { type GlyphKind, TRIGGER, describe, glyphOf, ruleName, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { valued } from "@/lib/valued";
 import { MODE_NAME, chainById, chainList } from "@/modes/testnet";
 import { NotFound, frameOf, positionV } from "./data";
-import type { RuleData, RuleKind, Step } from "./views";
+import type { RuleData, RuleDraftV, RuleKind, Step } from "./views";
 
 export type RuleAsk = {
   chainId: number;
@@ -42,6 +42,7 @@ export type RuleAsk = {
 
 // the app's names (lib/rules ruleName), for a draft that can't be encoded yet
 const KIND_NAME: Record<RuleKind, string> = { keep: "Keep in range", exit: "Exit", trailing: "Trailing exit", fees: "Fees" };
+const GLYPH: Record<RuleKind, GlyphKind> = { keep: "keep", exit: "exit-falls", trailing: "trailing", fees: "fees" };
 /** A price as the link and the form carry it: plain digits, no separators (the form reads either). */
 const plain = (x: number) => String(Number(x.toPrecision(8)));
 
@@ -123,40 +124,59 @@ export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
   }
   const draft: Draft = { ...d, ...seed };
 
-  // the app's checks: the typed values, then the levels as the pool will see them (snapped to its spacing)
-  const problems = check(draft, v.price).map((p) => p.text);
-  const input = problems.length ? null : encode(draft, live, frame, null, 0, v.price);
-  if (input && draft.kind === "exit") {
-    if (input.trigger === TRIGGER.EITHER && input.below >= input.above) problems.push("The two prices are too close together for this pool: they land on the same level");
-    if ((input.trigger === TRIGGER.BELOW || input.trigger === TRIGGER.EITHER) && live.tick <= input.below) problems.push("Too close to the price: on this pool's levels it would act at once");
-    if ((input.trigger === TRIGGER.ABOVE || input.trigger === TRIGGER.EITHER) && live.tick >= input.above) problems.push("Too close to the price: on this pool's levels it would act at once");
+  // the app's checks: the typed values, then the levels as the pool will see them (snapped to its spacing). Each problem
+  // keeps the field it's about (the card shows it under that field, as Add rule does)
+  const FIELD: Partial<Record<keyof Draft, string>> = { alsoExitAt: "stopAt", intervalS: "every", minFeesQuote: "minFees" };
+  const problems: { field: string; text: string }[] = check(draft, v.price).map((p) => ({ field: FIELD[p.field] ?? p.field, text: p.text }));
+  const spacing = live.poolKey.tickSpacing;
+  const exitMode = draft.exitMode;
+  const priced = draft.kind !== "exit" || ((exitMode === "rises" || parsePrice(draft.fallsTo) > 0) && (exitMode === "falls" || parsePrice(draft.risesTo) > 0));
+  // encoded even when a check fails, so the read-back still says what was asked; it's only saved when sound
+  const input = priced ? encode(draft, live, frame, null, 0, v.price) : null;
+  const sideOf = (dir: "BELOW" | "ABOVE") => (dir === "BELOW" ? (frame.inverted ? "risesTo" : "fallsTo") : frame.inverted ? "fallsTo" : "risesTo");
+  if (input && draft.kind === "exit" && !problems.length) {
+    if (input.trigger === TRIGGER.EITHER && input.below >= input.above) problems.push({ field: "risesTo", text: "Too close together for this pool: they land on the same level" });
+    if ((input.trigger === TRIGGER.BELOW || input.trigger === TRIGGER.EITHER) && live.tick <= input.below) problems.push({ field: sideOf("BELOW"), text: "Too close to the price: on this pool's levels it would act at once" });
+    if ((input.trigger === TRIGGER.ABOVE || input.trigger === TRIGGER.EITHER) && live.tick >= input.above) problems.push({ field: sideOf("ABOVE"), text: "Too close to the price: on this pool's levels it would act at once" });
+  }
+  // each typed price as the pool will fire on it, and how far from the price now (Add rule's line under each field)
+  const levels: RuleDraftV["levels"] = {};
+  const level = (dir: "falls" | "rises", typed: string) => {
+    const at = parsePrice(typed);
+    if (!(at > 0) || v.price == null) return undefined;
+    const fires = priceAt(frame, tickCondition(frame, dir, at, spacing).tick);
+    return { fires, pct: ((fires - v.price) / v.price) * 100 };
+  };
+  if (draft.kind === "exit") {
+    if (exitMode !== "rises") levels.fallsTo = level("falls", draft.fallsTo);
+    if (exitMode !== "falls") levels.risesTo = level("rises", draft.risesTo);
   }
   const alsoExit = draft.kind === "keep" && draft.alsoExit;
   const stopDraft: Draft = { ...draft, kind: "exit", exitMode: "falls", fallsTo: draft.alsoExitAt, payout: "quote", waitS: 0, then: false };
   if (alsoExit) {
-    const at = parsePrice(draft.alsoExitAt);
-    const fires = at > 0 ? priceAt(frame, tickCondition(frame, "falls", at, live.poolKey.tickSpacing).tick) : null;
-    if (!(at > 0)) problems.push("Enter the stop-loss price");
-    else if (v.price != null && fires != null && fires >= v.price) problems.push("The stop-loss is at or above the price now: it would close the position at once");
+    levels.stopAt = level("falls", draft.alsoExitAt);
+    if (!(parsePrice(draft.alsoExitAt) > 0)) problems.push({ field: "stopAt", text: "Enter the stop-loss price" });
+    else if (v.price != null && levels.stopAt && levels.stopAt.fires >= v.price) problems.push({ field: "stopAt", text: `At or above the price now (${fmtPrice(v.price)}): it would close the position at once` });
   }
   // the same level twice on one position, and a second Keep in range, are what the app warns about too
   const live_rules = rules.filter((r) => r.tokenId === ask.tokenId && ["watching", "mirroring"].includes(stateOf(r)));
-  if (draft.kind === "keep" && live_rules.some((r) => r.trigger === TRIGGER.OUT_OF_RANGE)) problems.push("This position already has a Keep in range rule");
+  if (draft.kind === "keep" && live_rules.some((r) => r.trigger === TRIGGER.OUT_OF_RANGE)) problems.push({ field: "kind", text: "This position already has a Keep in range rule" });
   const row = input ? asRow(input, chain.id, live.tickLower, live.tickUpper, live.poolId) : null;
-  if (row) {
+  if (row && !problems.length) {
     const have = live_rules.filter((r) => !watchesElsewhere(r)).flatMap(triggerTicks);
-    if (triggerTicks(row).some((t) => have.includes(t))) problems.push("You already have a rule at that price on this position");
+    if (triggerTicks(row).some((t) => have.includes(t))) problems.push({ field: draft.kind === "exit" ? sideOf(input!.trigger === TRIGGER.ABOVE ? "ABOVE" : "BELOW") : "kind", text: "You already have a rule at that price on this position" });
   }
   const minimum = draft.kind === "fees" && parsePrice(draft.minFeesQuote) > 0 ? `, when they're worth at least ${draft.minFeesQuote} ${frame.quote.symbol}` : "";
   const words = row
-    ? describe(row, frame) + minimum + (alsoExit ? `, and exits if ${frame.base.symbol} falls to ${fmtPrice(parsePrice(draft.alsoExitAt))} ${frame.quote.symbol}` : "")
-    : `${KIND_NAME[ask.kind]}: not saved yet`;
+    ? describe(row, frame) + minimum + (alsoExit && parsePrice(draft.alsoExitAt) > 0 ? `, and exits if ${frame.base.symbol} falls to ${fmtPrice(levels.stopAt?.fires ?? parsePrice(draft.alsoExitAt))} ${frame.quote.symbol}` : "")
+    : `${KIND_NAME[ask.kind]}: enter a price`;
+  const glyph: GlyphKind = row ? glyphOf(row, frame) : GLYPH[ask.kind];
   const settings = Object.fromEntries(Object.entries(seed).filter(([, x]) => x !== undefined)) as Record<string, string | number | boolean>;
   const base: RuleData = {
     view: "rule",
     frame: frameOf(app),
     position,
-    draft: { kind: ask.kind, settings, name: row ? ruleName[glyphOf(row, frame)] : KIND_NAME[ask.kind], words, problems },
+    draft: { kind: ask.kind, glyph, settings, name: ruleName[glyph], words, problems, levels },
     openUrl: `${position.url}?${seedQuery(seed)}`,
     owner: null,
     steps: null,
@@ -170,7 +190,7 @@ export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
   const owner = getAddress(ask.owner) as Address;
   const out = { ...base, owner };
   if (/^0x0{40}$/i.test(chain.executor)) return { ...out, blocked: `Tsuneni isn't deployed on ${chain.name} yet.` };
-  if (!live.owner || live.owner.toLowerCase() !== owner.toLowerCase()) return { ...out, blocked: `${owner} doesn't own #${ask.tokenId}: only its owner can add rules.` };
+  if (!live.owner || live.owner.toLowerCase() !== owner.toLowerCase()) return { ...out, blocked: `${shortHash(owner)} doesn't own #${ask.tokenId}: only its owner (${live.owner ? shortHash(live.owner) : "nobody"}) can add rules.` };
   if (problems.length || !input) return { ...out, blocked: "Fix the settings first." };
   const c = clientFor(chain.id);
   if (!live.executorApproved) {
