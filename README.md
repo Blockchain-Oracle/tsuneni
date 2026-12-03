@@ -296,6 +296,8 @@ The track, verbatim: *"Low-latency DeFi on Unichain Sepolia or Base Sepolia. Bui
 
 ## Proof on Testnet
 
+**Every loop on record, with its three transactions: [PROOFS.md](PROOFS.md)** (generated from the chains through the indexer's [`/proofs`](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/proofs); regenerate with `cd apps/baseline && node src/proofs.ts`). The tables below pick one of each kind.
+
 Every row is origin swap → the Watcher's reaction on Lasna → the Executor's callback. Latency is callback block time minus swap block time on the action chain. Contracts are redeployed as generations; each row names its generation, and all are verified on Sourcify ([earlier addresses](#contracts)).
 
 **Generation 4 (current), from fresh visitors on the deployed app:**
