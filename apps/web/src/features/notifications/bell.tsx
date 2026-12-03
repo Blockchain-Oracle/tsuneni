@@ -44,10 +44,12 @@ function useSeen(address: string): [number, (t: number) => void] {
 }
 
 function line(a: ActionRow, r: RuleRow | undefined) {
-  const name = r ? ruleName[glyphOf(r)] : a.kind === "owner-run" ? "You" : "A rule";
+  // an owner-run action with a rule is Act now; without one it's Manage (re-centre or close by hand)
+  const name = r ? ruleName[glyphOf(r)] : a.kind === "owner-run" ? "Manage" : "A rule";
   if (a.status === OUTCOME.DONE) {
     const moved = a.newTokenId ? ` · now #${a.newTokenId}` : "";
-    return { tone: "text-up", text: `${name} acted${moved}` };
+    // Act now: you ran it, not the trigger
+    return { tone: "text-up", text: `${name} acted${a.kind === "owner-run" && r ? " (Act now)" : ""}${moved}` };
   }
   const why = a.reason != null ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "";
   return a.status === OUTCOME.SKIPPED ? { tone: "text-ink-2", text: `${name} skipped: ${why}` } : { tone: "text-down", text: `${name} failed: ${why}` };
@@ -95,18 +97,22 @@ export function NotificationBell({ address }: { address: string }) {
               if (!chain) return null;
               const l = line(a, a.ruleKey ? rules.get(a.ruleKey) : undefined);
               const at = Number(a.callbackTimeMs ?? 0);
+              // a token order has no position: it opens on your Portfolio, where its row lives
+              const isOrder = !a.tokenId || a.tokenId === "0";
+              const href = isOrder ? `/account/${address}?action=${a.id}` : `/position/${chain.key}/${a.newTokenId ?? a.tokenId}?action=${a.id}`;
               const fresh = at > (lookedBefore ?? seen);
               const ms = a.proof?.latencyMs != null ? Number(a.proof.latencyMs) : null;
               return (
                 <li key={a.id}>
-                  <Link href={`/position/${chain.key}/${a.newTokenId ?? a.tokenId}?action=${a.id}`} className="flex flex-col gap-0.5 px-4 py-2.5 hover:bg-muted/50">
+                  <Link href={href} className="flex flex-col gap-0.5 px-4 py-2.5 hover:bg-muted/50">
                     <span className={`flex items-center gap-2 text-sm ${l.tone}`}>
                       {fresh && <span className="size-1.5 shrink-0 rounded-full bg-signal" aria-label="new" />}
                       {l.text}
                     </span>
                     <span className="text-xs text-ink-3 num">
-                      {chain.name} · #{a.tokenId}
-                      {ms != null ? ` · ${latency(ms, a.proof?.precision)}` : ""} · {now ? ago(at, now) : ""}
+                      {chain.name} · {isOrder ? "order" : `#${a.tokenId}`}
+                      {ms != null ? ` · ${latency(ms, a.proof?.precision)}` : ""}
+                      {at > 0 && now ? ` · ${ago(at, now)}` : ""}
                     </span>
                   </Link>
                 </li>

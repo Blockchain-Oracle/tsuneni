@@ -27,17 +27,23 @@ export function blockTimeMs(chainId: number, block: bigint): Promise<bigint | un
   const key = `${chainId}-${block}`;
   let p = cache.get(key);
   if (!p) {
-    p = client(chainId)
-      .request({ method: "eth_getBlockByNumber", params: [toHex(block), false] })
-      .then((b) => {
-        const raw = b as unknown as { timestamp: Hex; timestampMs?: Hex } | null;
-        if (!raw) return undefined;
-        return raw.timestampMs ? BigInt(raw.timestampMs) : BigInt(raw.timestamp) * 1000n;
-      })
-      .catch(() => {
-        cache.delete(key); // try again next time
-        return undefined;
-      });
+    // a public RPC can refuse a burst: retry with backoff before giving up, or the action is stored without a time
+    // (and its proof without a latency) for good
+    const read = async (): Promise<bigint | undefined> => {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const b = await client(chainId).request({ method: "eth_getBlockByNumber", params: [toHex(block), false] });
+          const raw = b as unknown as { timestamp: Hex; timestampMs?: Hex } | null;
+          if (raw) return raw.timestampMs ? BigInt(raw.timestampMs) : BigInt(raw.timestamp) * 1000n;
+        } catch {}
+        await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+      }
+      return undefined;
+    };
+    p = read().then((t) => {
+      if (t == null) cache.delete(key); // try again next time
+      return t;
+    });
     cache.set(key, p);
   }
   return p;
