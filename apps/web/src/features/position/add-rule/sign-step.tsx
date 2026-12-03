@@ -15,6 +15,8 @@ export type Phase =
   | { at: "idle" }
   | { at: "switching" }
   | { at: "allowing"; hash?: Hex }
+  | { at: "approving" }
+  | { at: "signing" }
   | { at: "saving"; hash?: Hex }
   | { at: "saved"; hash: Hex; ruleId: bigint | null }
   | { at: "error"; text: string };
@@ -45,6 +47,16 @@ type SignProps = {
   value: bigint;
   needsAllow: boolean;
   phase: Phase;
+  /** a chained next step, saved with the rule: its words, the token it sells and how much at most */
+  then?: { words: string; symbol: string; spend: string; needsApprove: boolean };
+};
+
+// the order the steps run in, so each dot knows whether it's done, running or still to come
+const ORDER: Phase["at"][] = ["switching", "allowing", "approving", "signing", "saving"];
+const dot = (phase: Phase, at: Phase["at"]): "todo" | "active" | "done" => {
+  const now = ORDER.indexOf(phase.at);
+  const mine = ORDER.indexOf(at);
+  return now === mine ? "active" : now > mine ? "done" : "todo";
 };
 
 /** The read-back: what is signed, where, who it belongs to, and the one or two transactions it takes. */
@@ -68,22 +80,31 @@ export function SignStep(p: SignProps) {
       <div className="rounded-lg border p-4">
         <div className="label-micro">{p.viewer === "owner" ? "You're signing" : "The owner would sign"}</div>
         <p className="mt-1 text-sm font-medium">{p.words}</p>
+        {p.then && (
+          <p className="mt-1 text-sm">
+            <span className="text-ink-3">Then · </span>
+            {p.then.words} <span className="text-ink-3 num">(up to {p.then.spend} {p.then.symbol}; it waits until the exit is done)</span>
+          </p>
+        )}
         <p className="mt-1 text-xs text-ink-3">
           On {p.chainName} · position #{p.tokenId} stays in {p.viewer === "owner" ? "your" : "the owner's"} wallet
           {p.value > 0n ? ` · adds ${fmt(Number(formatEther(p.value)), 4)} ETH to the gas budget` : ""}
         </p>
       </div>
       <ol className="flex flex-col gap-2 text-sm">
-        {p.needsAllow && (
-          <li className="flex items-center gap-3">
-            <StepDot state={phase.at === "allowing" ? "active" : phase.at === "saving" ? "done" : "todo"} n={1} />
-            Allow Tsuneni to act on the owner&apos;s positions on {p.chainName} (once per chain; revoke it any time in Settings)
-          </li>
-        )}
-        <li className="flex items-center gap-3">
-          <StepDot state={phase.at === "saving" ? "active" : "todo"} n={p.needsAllow ? 2 : 1} />
-          Save the rule on {p.chainName}
-        </li>
+        {[
+          p.needsAllow && { at: "allowing" as const, text: <>Allow Tsuneni to act on the owner&apos;s positions on {p.chainName} (once per chain; revoke it any time in Settings)</> },
+          p.then?.needsApprove && { at: "approving" as const, text: <>Let Permit2 move {p.then.symbol} for you (once per token; it moves nothing yet)</> },
+          p.then && { at: "signing" as const, text: <>Sign the next step&apos;s limit: up to {p.then.spend} {p.then.symbol}, for 90 days (a signature, no gas)</> },
+          { at: "saving" as const, text: <>Save {p.then ? "both steps" : "the rule"} on {p.chainName}</> },
+        ]
+          .filter((x) => !!x)
+          .map((x, i) => (
+            <li key={x.at} className="flex items-center gap-3">
+              <StepDot state={dot(phase, x.at)} n={i + 1} />
+              <span>{x.text}</span>
+            </li>
+          ))}
       </ol>
       {phase.at === "error" && (
         <Alert variant="destructive">
@@ -106,6 +127,8 @@ export function SignStep(p: SignProps) {
 export function signLabel(phase: Phase, wrongChain: boolean, needsAllow: boolean, chainName: string): string {
   if (phase.at === "switching") return `Switching to ${chainName}`;
   if (phase.at === "allowing") return "Allow in your wallet";
+  if (phase.at === "approving") return "Approve in your wallet";
+  if (phase.at === "signing") return "Sign in your wallet";
   if (phase.at === "saving") return phase.hash ? "Saving…" : "Confirm in your wallet";
   if (wrongChain) return `Switch to ${chainName} and sign`;
   return needsAllow ? "Allow and save" : "Save rule";

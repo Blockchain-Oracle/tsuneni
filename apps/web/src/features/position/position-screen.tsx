@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ArrowDownUpIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, CornerDownRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ArrowDownUpIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ActivityList } from "@/features/activity/activity-list";
-import { useLivePosition, usePoolPrice, usePositionIndex, usePrices, valued } from "@/features/data/hooks";
+import { useAccountIndex, useLivePosition, usePoolPrice, usePositionIndex, usePrices, valued } from "@/features/data/hooks";
 import { notchesFor } from "@/features/home/position-row";
 import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
 import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
@@ -71,6 +71,10 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const v = live ? valued(live) : null;
   const frame = v?.frame;
   const prices = usePrices(chainId, live?.poolId);
+  // a rule's chained next step is a token order (no position), so it's found among the owner's rules
+  const ownerIdx = useAccountIndex(live?.owner ?? "");
+  const stepAfter = (r: RuleRow) =>
+    r.next ? ownerIdx.data?.rules.find((x) => x.chainId === r.chainId && x.executor.toLowerCase() === r.executor.toLowerCase() && x.ruleId === r.next) : undefined;
   const [interval, setInterval] = useState<keyof typeof INTERVALS>("1W");
   // "?add=1" opens Add rule on arrival (the replaced position's "Add it again on #N" link)
   const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
@@ -378,7 +382,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       ) : onCurrent.length ? (
         <ul className="flex flex-col gap-2">
           {onCurrent.map((r) => (
-            <RuleCard key={r.id} r={r} frame={frame} price={v?.price ?? null} mine={mine && !!live?.owner} tick={live?.tick} onPick={(call) => setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] })} />
+            <RuleCard key={r.id} r={r} then={stepAfter(r)} frame={frame} price={v?.price ?? null} mine={mine && !!live?.owner} tick={live?.tick} onPick={(call) => setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] })} />
           ))}
         </ul>
       ) : (
@@ -534,7 +538,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   );
 }
 
-function RuleCard({ r, frame, price, mine, tick, onPick }: { r: RuleRow; frame: ReturnType<typeof valued>["frame"]; price: number | null; mine?: boolean; tick?: number; onPick: (c: RuleCall) => void }) {
+function RuleCard({ r, then, frame, price, mine, tick, onPick }: { r: RuleRow; then?: RuleRow; frame: ReturnType<typeof valued>["frame"]; price: number | null; mine?: boolean; tick?: number; onPick: (c: RuleCall) => void }) {
   const st = stateOf(r);
   const next = nextTrigger(r, frame ?? undefined, price);
   const dist = next?.pct ?? null;
@@ -555,6 +559,15 @@ function RuleCard({ r, frame, price, mine, tick, onPick }: { r: RuleRow; frame: 
             </span>
           </div>
           <p className="mt-0.5 text-sm text-ink-2">{describe(r, frame)}</p>
+          {then && (
+            <p className="mt-1.5 flex items-start gap-1.5 text-xs text-ink-2">
+              <CornerDownRightIcon className="mt-px size-3.5 shrink-0 text-ink-3" aria-hidden />
+              <span>
+                <span className="font-medium text-foreground">Then</span> · {describe(then, frame ?? undefined)}
+                <span className="text-ink-3"> · {stateOf(then) === "waiting" ? "starts when this one acts" : stateLabel[stateOf(then)].toLowerCase()}</span>
+              </span>
+            </p>
+          )}
           {st === "paused" && <PausedNote mine={!!mine && tick != null} onResume={() => onPick("resume")} />}
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3 num">
             {dist != null && st === "watching" && (

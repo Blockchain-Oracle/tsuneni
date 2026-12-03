@@ -4,8 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { ChevronDownIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, formatEther, parseEther } from "viem";
-import { useAccount } from "wagmi";
+import { type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, erc20Abi, formatEther, formatUnits, parseEther } from "viem";
+import { useAccount, useReadContract } from "wagmi";
 import { simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { ChainLogo } from "@/components/marks/token-pair";
@@ -29,7 +29,10 @@ import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
 import { useNow } from "@/hooks/use-now";
 import { priceAt as displayPrice } from "@/lib/price";
-import { type Draft, type Kind, type TriggerAt, check, defaultDraft, emptyPermits, encode, parsePrice, seedPrice } from "./encode";
+import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, emptyPermits, encode, encodeThen, exitLevel, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
+import { isTestWallet } from "@/features/try/way-in";
+import { TRY_RULE_TTL_S } from "@/modes/try";
+import { PERMIT2, approvePermit2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
 import { type Phase, SavedView, SignStep, signLabel } from "./sign-step";
 import { frameFor, priceAt, tickCondition } from "@/lib/price";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -45,6 +48,10 @@ const KINDS: { kind: Kind; glyph: GlyphKind; name: string; line: string }[] = [
 ];
 
 const STEPS = ["Type", "Settings", "Preview", "Sign"] as const;
+
+const nowS = () => Math.floor(Date.now() / 1000);
+/** How long a next step may pull what its exit paid out (Permit2 expiry): an exit can take weeks to come. */
+const THEN_PERMIT_S = 90 * 86_400;
 
 
 function explain(e: unknown): string {
@@ -75,7 +82,7 @@ export function AddRuleDialog({
   frame: PriceFrame;
   existing: RuleRow[];
 }) {
-  const { address, chainId } = useAccount();
+  const { address, chainId, connector } = useAccount();
   const wayIn = useWayIn();
   const qc = useQueryClient();
   const v = valued(live);
@@ -112,6 +119,27 @@ export function AddRuleDialog({
   const set = <K extends keyof Draft>(k: K, val: Draft[K]) => setDraft((d) => ({ ...d, [k]: val }));
   const err = (f: keyof Draft) => problems.find((p) => p.field === f)?.text;
   const input = problems.length || (watched && !trigger) ? null : encode(draft, live, frame, trigger);
+
+  // a chained next step: trade what the exit pays out back at a price, on this pool
+  const thenOn = draft.kind === "exit" && draft.then && draft.payout !== "both";
+  const tt = thenOn ? thenTokens(draft, frame) : null;
+  const spend = thenOn && v.base && v.quote ? thenSpend(draft, { base: v.base.amount + v.base.fees, quote: v.quote.amount + v.quote.fees }, frame) : 0n;
+  const spendText = tt ? fmt(Number(formatUnits(spend, tt.sell.decimals))) : "";
+  const thenFires = thenOn && parsePrice(draft.thenAt) > 0 ? priceAt(frame, tickCondition(frame, draft.thenWhen, parsePrice(draft.thenAt), live.poolKey.tickSpacing).tick) : null;
+  const thenWords =
+    tt && thenFires != null
+      ? `${draft.payout === "base" ? `Sell the ${tt.sell.symbol} for ${tt.buy.symbol}` : `Buy ${tt.buy.symbol} back with the ${tt.sell.symbol}`} when ${frame.base.symbol} ${draft.thenWhen === "falls" ? "falls to" : "rises to"} ${fmtPrice(thenFires)} ${frame.quote.symbol}`
+      : null;
+  const permit2Allowance = useReadContract({
+    address: tt?.sell.address,
+    abi: erc20Abi,
+    functionName: "allowance",
+    args: live.owner ? [live.owner, PERMIT2] : undefined,
+    chainId: chain.id,
+    query: { enabled: open && !!tt && !!live.owner },
+  });
+  const needsApprove = !!tt && (permit2Allowance.data == null || permit2Allowance.data < spend);
+  const thenBlocked = thenOn && spend === 0n;
 
   // what pays: the action chain's budget, measured cost per action
   // the owner's budget pays (whoever is looking), and the cost per action is what this chain's actions charged
@@ -166,6 +194,10 @@ export function AddRuleDialog({
         levels.forEach((l) => lines.push({ price: l, tone: "signal", title: "exit" }));
         now = `Nothing yet. It closes the position at ${parts.join(" or ")} and pays out ${pays}.`;
       }
+      if (thenWords && thenFires != null) {
+        lines.push({ price: thenFires, tone: "signal", title: "then" });
+        now += ` Then the next step waits: ${thenWords}, up to ${spendText} ${tt!.sell.symbol}.`;
+      }
     } else if (draft.kind === "trailing") {
       now = `It tracks ${frame.base.symbol}'s best price from now and closes the position if it turns ${draft.trailPct}% from there.`;
     } else {
@@ -195,18 +227,32 @@ export function AddRuleDialog({
         setPhase({ at: "allowing", hash });
         await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
       }
+      // a test wallet's rules expire in 7 days (renewed on each visit), like every other way of saving one
+      const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : 0;
+      const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl), nextIndex: thenOn ? 2 : 0 }];
+      let permits = emptyPermits;
+      if (thenOn && tt) {
+        if (await needsPermit2Approval(chain.id, address, tt.sell.address, spend)) {
+          setPhase({ at: "approving" });
+          await approvePermit2(chain.id, tt.sell.address);
+        }
+        setPhase({ at: "signing" });
+        const { batch, batchSig } = await signPermit2Batch(chain.id, address, chain.executor, [{ token: tt.sell.address, amount: spend }], nowS() + THEN_PERMIT_S);
+        permits = { ...emptyPermits, batch, batchSig };
+        inputs.push(encodeThen(draft, live, frame, spend, ttl));
+      }
       setPhase({ at: "saving" });
       const sim = await simulateContract(wagmiConfig, {
         address: chain.executor,
         abi: executorAbi,
         functionName: "createRules",
-        args: [[input], emptyPermits],
+        args: [inputs, permits],
         value,
         account: address,
         chainId: chain.id,
       });
       // headroom so the position's subscription (a caught call) isn't starved by the estimate
-      const gas = await executorGas({ address: chain.executor, abi: executorAbi, functionName: "createRules", args: [[input], emptyPermits], value, chainId: chain.id });
+      const gas = await executorGas({ address: chain.executor, abi: executorAbi, functionName: "createRules", args: [inputs, permits], value, chainId: chain.id });
       const hash = await writeContract(wagmiConfig, { ...sim.request, gas });
       setPhase({ at: "saving", hash });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
@@ -215,7 +261,8 @@ export function AddRuleDialog({
       for (const log of receipt.logs) {
         try {
           const ev = decodeEventLog({ abi: executorAbi, data: log.data, topics: log.topics });
-          if (ev.eventName === "RuleSaved") ruleId = (ev.args as { ruleId: bigint }).ruleId;
+          // the first one saved is this rule; a next step comes after it
+          if (ev.eventName === "RuleSaved" && ruleId == null) ruleId = (ev.args as { ruleId: bigint }).ruleId;
         } catch {}
       }
       setPhase({ at: "saved", hash, ruleId });
@@ -227,7 +274,7 @@ export function AddRuleDialog({
     }
   }
 
-  const busy = phase.at === "switching" || phase.at === "allowing" || phase.at === "saving";
+  const busy = phase.at === "switching" || phase.at === "allowing" || phase.at === "approving" || phase.at === "signing" || phase.at === "saving";
   const saved = phase.at === "saved";
 
   return (
@@ -409,13 +456,75 @@ export function AddRuleDialog({
                 </div>
                 <Field>
                   <FieldLabel>Pay out</FieldLabel>
-                  <ToggleGroup type="single" variant="outline" value={draft.payout} onValueChange={(x) => x && set("payout", x as Draft["payout"])} className="w-full">
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    value={draft.payout}
+                    onValueChange={(x) =>
+                      x &&
+                      setDraft((d) => {
+                        const nd = { ...d, payout: x as Draft["payout"] };
+                        // a next step trades one token back: none when it pays both, and re-seeded when the token flips
+                        if (x === "both") return { ...nd, then: false };
+                        return d.then && x !== d.payout ? { ...nd, ...seedThen(nd) } : nd;
+                      })
+                    }
+                    className="w-full"
+                  >
                     <ToggleGroupItem value="both" className="flex-1 text-xs">Both tokens</ToggleGroupItem>
                     <ToggleGroupItem value="quote" className="flex-1 text-xs">All in {frame.quote.symbol}</ToggleGroupItem>
                     <ToggleGroupItem value="base" className="flex-1 text-xs">All in {frame.base.symbol}</ToggleGroupItem>
                   </ToggleGroup>
                   <FieldDescription>Fees are always paid out with it. If the swap can&apos;t be done, you get both tokens.</FieldDescription>
                 </Field>
+                <div className="flex flex-col gap-3 rounded-lg border p-3">
+                  <label className="flex items-start justify-between gap-3">
+                    <span>
+                      <span className="block text-sm font-medium">Then, trade it back</span>
+                      <span className="block text-xs text-ink-2">
+                        A next step saved with this exit. It waits until the exit is done, then {draft.payout === "base" ? `sells the ${frame.base.symbol} again` : `buys ${frame.base.symbol} back`} at your price.
+                      </span>
+                    </span>
+                    <Switch
+                      aria-label="Then, trade it back"
+                      checked={draft.then}
+                      onCheckedChange={(on) =>
+                        setDraft((d) => {
+                          // a next step trades one token: pay out in the quote token unless one is already picked
+                          const nd = { ...d, then: on, payout: on && d.payout === "both" ? ("quote" as const) : d.payout };
+                          return on ? { ...nd, ...seedThen(nd) } : nd;
+                        })
+                      }
+                    />
+                  </label>
+                  {draft.then && tt && (
+                    <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-start">
+                      <ToggleGroup type="single" variant="outline" value={draft.thenWhen} onValueChange={(x) => x && set("thenWhen", x as Draft["thenWhen"])} aria-label="When">
+                        <ToggleGroupItem value="falls" className="text-xs">Falls to</ToggleGroupItem>
+                        <ToggleGroupItem value="rises" className="text-xs">Rises to</ToggleGroupItem>
+                      </ToggleGroup>
+                      <Field data-invalid={!!err("thenAt") || undefined}>
+                        <Input
+                          inputMode="decimal"
+                          aria-label={`${frame.base.symbol} ${draft.thenWhen === "falls" ? "falls" : "rises"} to (${frame.quote.symbol})`}
+                          value={draft.thenAt}
+                          onChange={(e) => set("thenAt", e.target.value)}
+                          className="num"
+                          aria-invalid={!!err("thenAt") || undefined}
+                        />
+                        {err("thenAt") ? (
+                          <FieldError>{err("thenAt")}</FieldError>
+                        ) : (
+                          <FieldDescription className="num">
+                            {thenBlocked
+                              ? "This position holds nothing to trade back yet."
+                              : `${frame.quote.symbol} per ${frame.base.symbol}, on this pool · trades up to ${spendText} ${tt.sell.symbol}, about what the exit pays at ${fmtPrice(exitLevel(draft))}, and never more than your wallet holds when it fires.`}
+                          </FieldDescription>
+                        )}
+                      </Field>
+                    </div>
+                  )}
+                </div>
               </>
             )}
             {draft.kind === "trailing" && (
@@ -497,7 +606,7 @@ export function AddRuleDialog({
                       ...existing
                         .filter((r) => r.trigger !== TRIGGER.OUT_OF_RANGE)
                         .flatMap((r) => triggerTicks(r).map((t) => ({ price: displayPrice(frame, t), tone: "muted" as const, title: shortLabel(r, frame, null) }))),
-                      ...preview.lines.map((l) => ({ price: l.price, tone: "signal" as const, title: KINDS.find((k) => k.kind === draft.kind)!.name })),
+                      ...preview.lines.map((l) => ({ price: l.price, tone: "signal" as const, title: l.title === "then" ? "Then" : KINDS.find((k) => k.kind === draft.kind)!.name })),
                     ]}
                   />
                 </div>
@@ -510,7 +619,7 @@ export function AddRuleDialog({
                       high={v.high}
                       price={v.price}
                       inRange={v.inRange}
-                      notches={preview.lines.map((l) => ({ price: l.price, kind: KINDS.find((k) => k.kind === draft.kind)!.glyph }))}
+                      notches={preview.lines.map((l) => ({ price: l.price, kind: l.title === "then" ? ("order" as const) : KINDS.find((k) => k.kind === draft.kind)!.glyph }))}
                       size="full"
                     />
                   </div>
@@ -550,6 +659,7 @@ export function AddRuleDialog({
             value={value}
             needsAllow={needsAllow}
             phase={phase}
+            then={thenOn && tt && thenWords ? { words: thenWords, symbol: tt.sell.symbol, spend: spendText, needsApprove } : undefined}
           />
         )}
 
@@ -566,7 +676,7 @@ export function AddRuleDialog({
                 </Button>
               )}
               {step < 4 ? (
-                <Button onClick={() => setStep(step + 1)} disabled={step >= 2 && problems.length > 0}>
+                <Button onClick={() => setStep(step + 1)} disabled={step >= 2 && (problems.length > 0 || thenBlocked)}>
                   Continue
                 </Button>
               ) : !address ? (

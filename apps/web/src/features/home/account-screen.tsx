@@ -482,7 +482,9 @@ function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; o
         const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
         const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
         const st = stateOf(r);
-        // a token order has no position: its row stays here, with its own controls
+        // a token order has no position: its row stays here, with its own controls (and, for a chained next step,
+        // a link to the rule it follows)
+        const before = rules.find((x) => x.next === r.ruleId && x.chainId === r.chainId && x.executor.toLowerCase() === r.executor.toLowerCase());
         if (!r.tokenId || r.tokenId === "0")
           return (
             <li key={r.id} className="flex items-center gap-3 px-4 py-3">
@@ -493,7 +495,14 @@ function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; o
                 <span className="block text-sm font-medium">{describe(r, frame)}</span>
                 <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
                   {chain && <ChainLogo chain={chain} size={12} />}
-                  {chain?.name} · {pool?.label ?? "pool"} · order
+                  {chain?.name} · {pool?.label ?? "pool"} ·{" "}
+                  {before?.tokenId && before.tokenId !== "0" ? (
+                    <Link href={`/position/${chainKeyOf(r.chainId)}/${before.tokenId}`} className="text-signal hover:underline">
+                      next step after #{before.tokenId}
+                    </Link>
+                  ) : (
+                    "order"
+                  )}
                 </span>
               </span>
               <StatusChip tone={stateTone[st]} live={st === "watching"}>

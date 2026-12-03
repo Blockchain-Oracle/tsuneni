@@ -70,7 +70,7 @@ export function RuleControls({ r, name, onPick, canAct = true }: { r: RuleRow; n
                 <PlayIcon /> Resume
               </DropdownMenuItem>
             ) : (
-              <DropdownMenuItem onSelect={() => setOpen("pause")} disabled={st !== "watching" && st !== "mirroring" && st !== "waiting"}>
+              <DropdownMenuItem onSelect={() => setOpen("pause")} disabled={st !== "watching" && st !== "mirroring"}>
                 <PauseIcon /> Pause
               </DropdownMenuItem>
             )}
@@ -165,7 +165,7 @@ export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call:
         ? "It watches again from the next swap. If the price is already past its trigger, it acts at once."
         : call === "act"
           ? `${actNowText[r.action] ?? "Runs its action now."} It doesn't wait for the trigger.`
-          : "It stops watching for good. The position stays in your wallet.";
+          : `It stops watching for good.${r.next ? " Its next step, if still waiting, is deleted with it." : ""}${r.tokenId && r.tokenId !== "0" ? " The position stays in your wallet." : ""}`;
   const label = call === "pause" ? "Pause" : call === "resume" ? "Resume" : call === "act" ? "Act now" : "Delete";
   const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
   const position = r.tokenId && r.tokenId !== "0" ? `#${r.tokenId}` : null;
@@ -241,7 +241,7 @@ export function RuleTxDialog({ call, r, tick, name, onSwitch, onClose }: { call:
             )
           ) : (
             <>
-              {call === "delete" && phase.at === "idle" && stateOf(r) !== "paused" && (
+              {call === "delete" && phase.at === "idle" && (stateOf(r) === "watching" || stateOf(r) === "mirroring") && (
                 <Button variant="outline" onClick={() => onSwitch("pause")}>
                   <PauseIcon data-icon="inline-start" /> Pause instead
                 </Button>

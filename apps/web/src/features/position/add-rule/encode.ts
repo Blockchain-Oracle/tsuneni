@@ -34,6 +34,11 @@ export type Draft = {
   maxGasGwei: string;
   /** exit: whose price it watches. "" = this position's pool; "chainId:poolId" = another pool, on either chain */
   watch: string;
+  /** exit: a chained next step on this pool, saved with it and waiting until the exit is done: it trades what the
+   *  exit paid out (one token) back into the other one at a price ("take profit, then buy back lower") */
+  then: boolean;
+  thenWhen: "falls" | "rises";
+  thenAt: string;
 };
 
 /** A price trigger on another pool: its chain, id, and the frame and tick spacing its levels are read in. */
@@ -60,7 +65,20 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     maxGasGwei: "",
     maxDriftPct: "1",
     watch: "",
+    then: false,
+    thenWhen: "falls",
+    thenAt: "",
   };
+}
+
+/** The exit's own level, the one a next step is set against: the rise for "rises", else the fall. */
+export const exitLevel = (d: Draft) => parsePrice(d.exitMode === "rises" ? d.risesTo : d.fallsTo);
+
+/** A next step's starting price: 5% past the exit, the way it trades (buy the base back lower, sell it higher). */
+export function seedThen(d: Draft): Pick<Draft, "thenWhen" | "thenAt"> {
+  const at = exitLevel(d);
+  const buysBase = d.payout !== "base";
+  return { thenWhen: buysBase ? "falls" : "rises", thenAt: at > 0 ? seedPrice(at * (buysBase ? 0.95 : 1.05)) : "" };
 }
 
 export const pctToTicks = (pct: number) => Math.max(1, Math.round(Math.log(1 + pct / 100) / Math.log(1.0001)));
@@ -119,13 +137,24 @@ export function check(d: Draft, price: number | null): Problem[] {
     if (price && d.exitMode !== "rises" && f >= price * 0.999) out.push({ field: "fallsTo", text: "Below the current price, or it acts at once" });
     if (price && d.exitMode !== "falls" && r <= price * 1.001) out.push({ field: "risesTo", text: "Above the current price, or it acts at once" });
   }
+  if (d.kind === "exit" && d.then) {
+    if (d.payout === "both") out.push({ field: "then", text: "Pay out in one token to trade it back" });
+    const t = parsePrice(d.thenAt);
+    if (!(t > 0)) out.push({ field: "thenAt", text: "Enter a price" });
+    // on this pool's own price, the next step must sit past the exit, or it trades the moment the exit is done
+    const levels = [d.exitMode !== "rises" ? parsePrice(d.fallsTo) : 0, d.exitMode !== "falls" ? parsePrice(d.risesTo) : 0].filter((x) => x > 0);
+    if (!d.watch && t > 0 && levels.length) {
+      if (d.thenWhen === "falls" && t >= Math.min(...levels)) out.push({ field: "thenAt", text: "Below the exit's price, or it trades as soon as the exit is done" });
+      if (d.thenWhen === "rises" && t <= Math.max(...levels)) out.push({ field: "thenAt", text: "Above the exit's price, or it trades as soon as the exit is done" });
+    }
+  }
   if (d.kind === "trailing" && !(num(d.trailPct) >= 0.1 && num(d.trailPct) <= 50)) out.push({ field: "trailPct", text: "Between 0.1% and 50%" });
   if (d.kind === "fees" && d.intervalS < 60) out.push({ field: "intervalS", text: "At least a minute" });
   return out;
 }
 
 /** `at`: the position (a live one, or `{ tokenId: 0n, poolKey }` for the one `openWithRules` mints). */
-export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame, trigger: TriggerAt = null): RuleInputArg {
+export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame, trigger: TriggerAt = null, expiresAt = 0): RuleInputArg {
   const spacing = live.poolKey.tickSpacing;
   const base: RuleInputArg = {
     trigger: TRIGGER.OUT_OF_RANGE,
@@ -135,7 +164,7 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
     slippageBps: Math.round(Number(d.slippagePct) * 100),
     maxPerDay: d.maxPerDay,
     interval: 0,
-    expiresAt: 0,
+    expiresAt,
     below: 0,
     above: 0,
     trail: 0,
@@ -197,6 +226,59 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
         interval: d.intervalS,
       };
   }
+}
+
+/** The token an exit pays out when it pays in one (the one a next step sells), and the one it buys. */
+export function thenTokens(d: Draft, frame: PriceFrame) {
+  return d.payout === "base" ? { sell: frame.base, buy: frame.quote } : { sell: frame.quote, buy: frame.base };
+}
+
+/** What the exit should pay out in its one token, valued at the exit's level: the most the next step may sell. The
+ *  order also stops at the wallet's balance, so it never trades money the exit didn't bring unless the wallet held some. */
+export function thenSpend(d: Draft, held: { base: number; quote: number }, frame: PriceFrame): bigint {
+  const at = exitLevel(d);
+  if (!(at > 0)) return 0n;
+  const units = d.payout === "base" ? held.base + held.quote / at : held.quote + held.base * at;
+  const dec = d.payout === "base" ? frame.base.decimals : frame.quote.decimals;
+  // four significant figures, rounded down, in the token's units
+  const sig = Number(units.toPrecision(4));
+  return BigInt(Math.floor(Math.min(units, sig) * 10 ** Math.min(dec, 8))) * 10n ** BigInt(Math.max(0, dec - 8));
+}
+
+/** The next step: a token order on this pool, saved in the same batch and waiting (the exit's `nextIndex` names it). */
+export function encodeThen(d: Draft, live: Pick<LivePosition, "poolKey">, frame: PriceFrame, limit: bigint, expiresAt = 0): RuleInputArg {
+  const c = tickCondition(frame, d.thenWhen, parsePrice(d.thenAt), live.poolKey.tickSpacing);
+  return {
+    trigger: c.trigger === "BELOW" ? TRIGGER.BELOW : TRIGGER.ABOVE,
+    action: ACTION.SWAP,
+    payout: 0,
+    options: 0,
+    slippageBps: Math.round(Number(d.slippagePct) * 100),
+    maxPerDay: d.maxPerDay,
+    interval: 0,
+    expiresAt,
+    below: c.trigger === "BELOW" ? c.tick : 0,
+    above: c.trigger === "ABOVE" ? c.tick : 0,
+    trail: 0,
+    buffer: 0,
+    maxDrift: pctToTicks(Number(d.maxDriftPct)),
+    tokenId: 0n,
+    triggerChainId: 0n,
+    triggerPool: ZERO32,
+    orderPool: live.poolKey,
+    tokenIn: thenTokens(d, frame).sell.address,
+    amount: 0n, // the whole of it at once
+    limit,
+    minFees: 0n,
+    nextIndex: 0,
+    destChainId: 0n,
+    moveId: ZERO32,
+    maxFeeBps: 0,
+    targetBps: 0,
+    driftBps: 0,
+    wait: 0,
+    maxGasPrice: d.maxGasGwei.trim() && Number(d.maxGasGwei) > 0 ? BigInt(Math.round(Number(d.maxGasGwei) * 1e9)) : 0n,
+  };
 }
 
 export const emptyPermits = {
