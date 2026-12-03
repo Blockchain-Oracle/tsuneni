@@ -5,6 +5,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, ExternalLinkIcon, EyeIcon, FlaskConicalIcon, Loader2Icon } from "lucide-react";
+import { toast } from "sonner";
 import { useState } from "react";
 import { type Address, type Hex, isHex } from "viem";
 import { useConnect, useDisconnect } from "wagmi";
@@ -276,7 +277,7 @@ export function TestWalletSection() {
           <h2 id="test-wallet" className="flex items-center gap-2 font-medium">
             <FlaskConicalIcon className="size-4 text-ink-3" /> Test wallet
           </h2>
-          {wallet && <p className="mt-0.5 text-sm text-ink-2">Made in this browser for Try. Testnet only.</p>}
+          {wallet && <p className="mt-0.5 text-sm text-ink-2">Made in this browser for Try · Testnet only, never send real funds here</p>}
         </div>
         {wallet && !inUse && (
           <Button size="sm" variant="outline" onClick={switchToTest}>
@@ -289,6 +290,9 @@ export function TestWalletSection() {
         <>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="min-w-0 font-mono text-sm break-all">{wallet}</span>
+            <Button variant="ghost" size="icon-sm" aria-label="Copy address" onClick={() => navigator.clipboard.writeText(wallet).then(() => toast.success("Address copied"))}>
+              <CopyIcon />
+            </Button>
             <span className="flex items-center gap-3">
               {chainList.map((c) => (
                 <a key={c.id} href={explorerAddress(c.id, wallet)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
@@ -313,7 +317,7 @@ export function TestWalletSection() {
             <span className="min-w-0 flex-1">
               {stored?.keptAt
                 ? `Kept ${new Date(stored.keptAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · anything that lands here later can be moved again.`
-                : "Keep it: move its positions, tokens and gas budget into your own wallet, and set its rules up again there."}
+                : "Keep it: positions, tokens and gas budget → your wallet, rules ready to sign there."}
             </span>
             {address && !inUse ? (
               <Button size="sm" onClick={() => setDialog("keep")}>

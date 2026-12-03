@@ -96,3 +96,12 @@ export function latency(ms: number, precision: string | null | undefined) {
   if (precision === "s") return `≈ ${(ms / 1000).toFixed(0)} s`;
   return `${ms.toLocaleString("en-US")} ms`;
 }
+
+/** Reactive against the polling bot, in words that match the figures: how far apart at the median and at p90. */
+export function versusBot(r: { medianMs: number; p90Ms: number }, b: { medianMs: number; p90Ms: number }): string {
+  const s = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(1)} s`;
+  const med = r.medianMs - b.medianMs;
+  const p90 = r.p90Ms - b.p90Ms;
+  const at = (d: number, where: string) => (d === 0 ? `level at ${where}` : d > 0 ? `${s(d)} behind at ${where}` : `${s(d)} ahead at ${where}`);
+  return `${at(med, "the median")}, ${at(p90, "p90")}`;
+}

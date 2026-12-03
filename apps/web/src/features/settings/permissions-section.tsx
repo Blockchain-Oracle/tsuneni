@@ -5,7 +5,7 @@
 
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { CheckIcon, Loader2Icon, LogOutIcon, ShieldOffIcon } from "lucide-react";
+import { CheckIcon, InfoIcon, Loader2Icon, LogOutIcon, ShieldOffIcon } from "lucide-react";
 import { useState } from "react";
 import { type Abi, type Address, type Hex, zeroAddress } from "viem";
 import { useAccount } from "wagmi";
@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccountIndex, useBudgets, useOwnedIds } from "@/features/data/hooks";
 import { type FeeCall, useNetworkFee } from "@/features/data/use-network-fee";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
@@ -39,6 +40,19 @@ function liveRulesOn(rules: RuleRow[] | undefined, executor: Address) {
   return (rules ?? []).filter((r) => r.executor.toLowerCase() === executor.toLowerCase() && [1, 2, 3, 7].includes(r.status)).length;
 }
 
+/** One thing Tsuneni holds or may do on a chain: its label, the figure, and its own way out. */
+function Row({ label, value, children }: { label: React.ReactNode; value: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-1.5">
+      <span className="min-w-0 text-ink-2">{label}</span>
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="num">{value}</span>
+        {children}
+      </span>
+    </div>
+  );
+}
+
 export function PermissionsSection() {
   const { address } = useConnectedWallet();
   if (!address) return null;
@@ -59,6 +73,7 @@ function Permissions({ address }: { address: Address }) {
   const anything =
     shown.some((l) => l.approved || l.balance > 0n || l.kept.length > 0 || l.allowances.length > 0 || liveRulesOn(idx.data?.rules, l.executor) > 0) || singles.length > 0;
   const [lockingDown, setLockingDown] = useState<BudgetLine | null>(null);
+  const [toppingUp, setToppingUp] = useState<BudgetLine | null>(null);
   const [unapproving, setUnapproving] = useState<SingleApproval | null>(null);
 
   return (
@@ -76,47 +91,31 @@ function Permissions({ address }: { address: Address }) {
           {shown.map((l) => {
             const rules = liveRulesOn(idx.data?.rules, l.executor);
             return (
-              <li key={`${l.chain.id}-${l.executor}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex items-center gap-2 font-medium">
-                    <NetworkLogo chain={l.chain} size={14} /> {l.chain.name}
-                    {!l.current && <span className="text-xs font-normal text-ink-3">· an earlier Executor</span>}
-                  </span>
-                  <span className="text-ink-2">
-                    {l.approved ? `May act on your positions${rules ? ` · ${rules} rule${rules === 1 ? "" : "s"} use it` : ""}` : "No permission over your positions"}
-                    {" · "}
-                    <span className="whitespace-nowrap">
-                      gas budget <span className="num">{units(l.balance, 18, 3)}</span> ETH
-                    </span>
-                    {l.owed > 0n && (
-                      <span className="text-down" title="The shared float covered an action your budget couldn't; your next top-up repays it first">
-                        {" "}
-                        · you owe the shared float {units(l.owed, 18, 3)} ETH
-                      </span>
-                    )}
-                  </span>
-                  {l.allowances.length > 0 && (
-                    <span className="text-ink-2">
-                      May pull{" "}
-                      <span className="num">
-                        {l.allowances
-                          .map((a) => `${a.amount >= MAX_UINT160 / 2n ? "any amount of" : `up to ${units(a.amount, a.decimals, a.decimals === 6 ? 2 : 4)}`} ${a.symbol} until ${new Date(a.expiration * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`)
-                          .join(" · ")}
-                      </span>{" "}
-                      <span className="text-ink-3">(Permit2, for orders and next steps; the tokens stay in your wallet until one fills)</span>
-                    </span>
+              <li key={`${l.chain.id}-${l.executor}`} className="flex flex-col py-3">
+                <span className="flex items-center gap-2 pb-1 font-medium">
+                  <NetworkLogo chain={l.chain} size={14} /> {l.chain.name}
+                  {!l.current && <span className="text-xs font-normal text-ink-3">· an earlier Executor</span>}
+                </span>
+                {/* one row per thing Tsuneni holds or may do here, the figure first, each with its own way out */}
+                <Row label="Your positions" value={l.approved ? (rules ? `allowed · ${rules} rule${rules === 1 ? "" : "s"} use it` : "allowed") : "not allowed"}>
+                  {l.approved && (
+                    <Button variant="outline" size="sm" onClick={() => setRevoking(l)}>
+                      <ShieldOffIcon data-icon="inline-start" /> Revoke permission
+                    </Button>
                   )}
-                  {l.kept.length > 0 && (
-                    <span className="text-ink-2">
-                      Held for you: <span className="num">{l.kept.map((k) => `${units(k.amount, k.decimals, 4)} ${k.symbol}`).join(" · ")}</span>{" "}
-                      <span className="text-ink-3">(a payout your wallet couldn&apos;t take when it was sent)</span>
-                    </span>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  {l.kept.length > 0 && (
-                    <Button variant="outline" size="sm" onClick={() => setClaiming(l)}>
-                      Claim
+                </Row>
+                <Row
+                  label="Gas budget"
+                  value={
+                    <>
+                      {units(l.balance, 18, 4)} ETH
+                      {l.owed > 0n && <span className="text-down"> · you owe {units(l.owed, 18, 3)}</span>}
+                    </>
+                  }
+                >
+                  {l.current && (
+                    <Button variant="outline" size="sm" onClick={() => setToppingUp(l)}>
+                      Top up
                     </Button>
                   )}
                   {l.balance > 0n && (
@@ -124,17 +123,37 @@ function Permissions({ address }: { address: Address }) {
                       Withdraw
                     </Button>
                   )}
-                  {l.allowances.length > 0 && (
-                    <Button variant="outline" size="sm" onClick={() => setLockingDown(l)}>
-                      Revoke allowances
+                </Row>
+                {l.allowances.map((a, i) => (
+                  <Row
+                    key={a.token}
+                    label={
+                      <span className="inline-flex items-center gap-1.5">
+                        {a.symbol} limit
+                        <Tooltip>
+                          <TooltipTrigger aria-label="What this limit is">
+                            <InfoIcon className="size-3.5 text-ink-3" />
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-64">What the Executor may pull through Permit2 for your orders and next steps. The tokens stay in your wallet until one fills.</TooltipContent>
+                        </Tooltip>
+                      </span>
+                    }
+                    value={`${a.amount >= MAX_UINT160 / 2n ? "any amount" : units(a.amount, a.decimals, a.decimals === 6 ? 4 : 4)} · until ${new Date(a.expiration * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}
+                  >
+                    {i === l.allowances.length - 1 && (
+                      <Button variant="outline" size="sm" onClick={() => setLockingDown(l)}>
+                        Revoke all Tsuneni allowances
+                      </Button>
+                    )}
+                  </Row>
+                ))}
+                {l.kept.length > 0 && (
+                  <Row label="Held for you" value={l.kept.map((k) => `${units(k.amount, k.decimals, 4)} ${k.symbol}`).join(" · ")}>
+                    <Button variant="outline" size="sm" onClick={() => setClaiming(l)}>
+                      Claim
                     </Button>
-                  )}
-                  {l.approved && (
-                    <Button variant="outline" size="sm" onClick={() => setRevoking(l)}>
-                      <ShieldOffIcon data-icon="inline-start" /> Revoke
-                    </Button>
-                  )}
-                </div>
+                  </Row>
+                )}
               </li>
             );
           })}
@@ -163,6 +182,9 @@ function Permissions({ address }: { address: Address }) {
         </div>
       )}
       {revoking && <RevokeDialog line={revoking} rules={liveRulesOn(idx.data?.rules, revoking.executor)} onClose={() => setRevoking(null)} />}
+      {toppingUp && (
+        <BudgetDialog open onOpenChange={(o) => !o && setToppingUp(null)} kind="top-up" chain={toppingUp.chain} executor={toppingUp.executor} balance={toppingUp.balance} perAction={null} owed={toppingUp.owed || undefined} />
+      )}
       {withdrawing && (
         <BudgetDialog open onOpenChange={(o) => !o && setWithdrawing(null)} kind="withdraw" chain={withdrawing.chain} executor={withdrawing.executor} balance={withdrawing.balance} perAction={null} />
       )}

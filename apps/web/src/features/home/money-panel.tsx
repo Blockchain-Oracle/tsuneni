@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { type Address, formatEther } from "viem";
 import { ChainLogo, TokenLogo } from "@/components/marks/token-pair";
@@ -234,7 +235,17 @@ export function MoneyPanel(p: Props) {
         />
         <Line label="In transit" value={inTransit.length} />
       </div>
-      <p className="border-t px-5 py-3 text-xs text-ink-3">Tsuneni holds only your gas budget, and any payout your wallet couldn&apos;t take (Claim it in Settings) · withdraw any time</p>
+      <p className="border-t px-5 py-3 text-xs text-ink-3">
+        Tsuneni holds only your gas budget · withdraw any time
+        {p.budgets.some((b) => b?.some((l) => l.kept.length > 0)) && (
+          <>
+            {" · "}
+            <Link href="/settings" className="text-signal hover:underline">
+              a payout is held for you: Claim
+            </Link>
+          </>
+        )}
+      </p>
       {dialog && (
         <BudgetDialog
           open

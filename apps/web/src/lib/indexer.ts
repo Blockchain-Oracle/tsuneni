@@ -34,6 +34,9 @@ export type RuleRow = {
   next: string | null;
   tokenIn: string | null;
   amount: string | null;
+  /** an order's spend cap in its token's units, and what it has spent */
+  limit?: string | null;
+  spent?: string | null;
   destChainId: number | null;
   targetPool: string | null;
   targetBps: number | null;

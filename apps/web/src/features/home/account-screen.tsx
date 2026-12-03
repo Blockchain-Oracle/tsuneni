@@ -468,7 +468,9 @@ export function AccountScreen({ address }: { address: string }) {
                   Positions <span className="ml-1 text-ink-3 num">{open.length}</span>
                   {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-down-soft px-1 text-[11px] text-down num">{outOfRange.length} out</span>}
                 </TabsTrigger>
-                <TabsTrigger value="tokens">Tokens</TabsTrigger>
+                <TabsTrigger value="tokens">
+                  Tokens <span className="ml-1 text-ink-3 num">{chainList.length * 3}</span>
+                </TabsTrigger>
                 <TabsTrigger value="rules">
                   Rules <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveRules.length}</span>
                 </TabsTrigger>

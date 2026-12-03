@@ -7,22 +7,22 @@ import { LReact } from "@/components/marks/lreact";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { clientFor } from "@/lib/chain";
-import { ExternalLinkIcon } from "lucide-react";
+import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
 import { ChainLogo, NetworkLogo } from "@/components/marks/token-pair";
-import { type Address, erc20Abi, getAddress } from "viem";
+import { type Address, erc20Abi, getAddress, parseAbi } from "viem";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FaucetHelp } from "@/features/try/faucet-help";
 import { useNow } from "@/hooks/use-now";
-import { ago, latency, shortHash, units } from "@/lib/format";
+import { ago, latency, shortHash, units, versusBot } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import Link from "next/link";
 import { glyphOf } from "@/lib/rules";
-import { actionTitle } from "@/features/activity/activity-list";
+import { actionTitle, swapLine } from "@/features/activity/activity-list";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { cn } from "@/lib/utils";
-import { chainById, chainList, explorerAddress, testnet, WATCHER_LOW } from "@/modes/testnet";
+import { chainById, chainList, explorerAddress, poolOn, testnet, WATCHER_LOW } from "@/modes/testnet";
 import book from "@tsuneni/shared/addresses/testnet.json";
 
 type Reserve = { chainId: number; eth: string; weth: string; usdc: string; operatorEth: string | null; wallets: number; openWallets: number; limitedBy: "eth" | "weth" | "usdc" };
@@ -41,6 +41,21 @@ function Card({ title, line, children }: { title: string; line?: string; childre
 
 /** Each Executor's house float: the ETH beyond users' budgets that pays callbacks no user can be charged for. If it
  *  and a user's budget were both empty, the Executor would fall into debt at Reactive's proxy and stop. */
+const debtAbi = parseAbi(["function debt(address) view returns (uint256)"]);
+const PROXY: Record<number, Address> = { [book.baseSepolia.chainId ?? 84532]: book.baseSepolia.callbackProxy as Address, [book.unichainSepolia.chainId ?? 1301]: book.unichainSepolia.callbackProxy as Address };
+
+/** What each Executor owes Reactive's callback proxy: any debt stops its callbacks. */
+function useExecutorDebts() {
+  return useQueries({
+    queries: chainList.map((c) => ({
+      queryKey: ["executor-debt", c.id],
+      queryFn: () => clientFor(c.id).readContract({ address: PROXY[c.id]!, abi: debtAbi, functionName: "debt", args: [c.executor] }) as Promise<bigint>,
+      enabled: !!PROXY[c.id],
+      refetchInterval: 60_000,
+    })),
+  });
+}
+
 /** Each Executor's guardian pause (actions stop; withdrawals, claims and leaving always work). */
 function usePaused() {
   return useQueries({
@@ -66,6 +81,7 @@ function Watcher() {
   const w = useQuery({ queryKey: ["watcher"], queryFn: indexer.watcher, refetchInterval: 30_000 });
   const floats = useFloats();
   const paused = usePaused();
+  const debts = useExecutorDebts();
   const heads = useQuery({ queryKey: ["indexer-status"], queryFn: indexer.status, refetchInterval: 10_000 });
   const now = useNow();
   const d = w.data;
@@ -82,13 +98,10 @@ function Watcher() {
           {d.balance != null && (
             <div>
               <div className="label-micro">Fuel</div>
-              <div className={cn("flex items-baseline gap-1.5", BigInt(d.balance) < WATCHER_LOW && "text-wait")}>
-                <span className="num-display text-xl font-medium">{units(d.balance, 18, 3)}</span>
-                <span className="text-sm text-ink-3">
-                  <LReact />
-                </span>
-                {/* ≈ 0.05 per reaction on Lasna */}
-                <span className="text-xs text-ink-3">≈ {Math.floor(Number(d.balance) / 5e16)} reactions</span>
+              {/* the figure that matters first: how many reactions it still pays for (≈ 0.05 lREACT each on Lasna) */}
+              <div className={cn("num-display text-xl font-medium", BigInt(d.balance) < WATCHER_LOW && "text-wait")}>≈ {Math.floor(Number(d.balance) / 5e16)} reactions left</div>
+              <div className="flex items-baseline gap-1 text-xs text-ink-3 num">
+                {units(d.balance, 18, 3)} <LReact />
               </div>
               {BigInt(d.balance) < WATCHER_LOW && <p className="text-xs text-wait">Low: reactions stop for everyone at zero. The team tops it up.</p>}
             </div>
@@ -109,7 +122,7 @@ function Watcher() {
             <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
               {chainList.map((c, i) => (
                 <span key={c.id} className={`inline-flex items-center gap-1 ${paused[i]?.data ? "text-down" : ""}`}>
-                  <NetworkLogo chain={c} size={12} /> {paused[i]?.data == null ? "…" : paused[i]!.data ? "paused" : "acting"}
+                  <NetworkLogo chain={c} size={12} /> {c.name.replace(" Sepolia", "")} · {paused[i]?.data == null ? "…" : paused[i]!.data ? "Paused" : "Active"}
                 </span>
               ))}
             </div>
@@ -118,8 +131,9 @@ function Watcher() {
             <div className="label-micro" title="Pays callbacks no user can be charged for; it must never run dry">House float</div>
             <div className="flex flex-wrap items-baseline gap-x-3 text-sm num">
               {chainList.map((c, i) => (
-                <span key={c.id} className={`inline-flex items-center gap-1 ${floats[i]?.data === 0n ? "text-down" : ""}`}>
+                <span key={c.id} className={`inline-flex items-center gap-1 ${floats[i]?.data === 0n || (debts[i]?.data ?? 0n) > 0n ? "text-down" : ""}`}>
                   <NetworkLogo chain={c} size={12} /> {floats[i]?.data != null ? `${units(floats[i]!.data!, 18, 4)} ETH` : "…"}
+                  <span className="text-xs text-ink-3">{debts[i]?.data == null ? "" : debts[i]!.data! > 0n ? `· owes ${units(debts[i]!.data!, 18, 4)} ETH` : "· no debt"}</span>
                 </span>
               ))}
             </div>
@@ -190,7 +204,9 @@ function Latency() {
               </div>
             </div>
           </div>
-          <p className="text-xs text-ink-3 sm:col-span-2">Each swap set off one Reactive order and one bot order.</p>
+          <p className="text-xs text-ink-3 sm:col-span-2">
+            Each swap set off one Reactive order and one bot order: {versusBot(paired.reactive, paired.bot)}.
+          </p>
         </div>
       ) : q.isError ? (
         <p className="text-sm text-ink-2">Can’t reach the index right now · retrying</p>
@@ -334,7 +350,7 @@ function Recent() {
   const q = useQuery({ queryKey: ["recent"], queryFn: indexer.recent, refetchInterval: 30_000 });
   const now = useNow();
   return (
-    <Card title="Latest reactions" line="The last rules Reactive acted on, anyone's. Each opens its three transactions.">
+    <Card title="Latest reactions" line="The last rules Reactive acted on, anyone's.">
       {q.data ? (
         q.data.length ? (
           <ul className="divide-y rounded-lg border">
@@ -347,12 +363,16 @@ function Recent() {
                   <Link href={`/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
                     <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{actionTitle(a, rule)}</span>
+                      <span className="block truncate text-sm">
+                        {actionTitle(a, rule)}
+                        {swapLine(a, rule) ? <span className="text-ink-2"> · {swapLine(a, rule)}</span> : null}
+                      </span>
                       <span className="block text-xs text-ink-3 num">
-                        {[chain?.name, a.owner ? shortHash(a.owner) : null, a.callbackTimeMs && now ? ago(Number(a.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
+                        {[chain?.name, rule?.actionPool && chain ? poolOn(chain, rule.actionPool)?.label : null, a.owner ? shortHash(a.owner) : null, a.callbackTimeMs && now ? ago(Number(a.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
                       </span>
                     </span>
                     {p?.latencyMs ? <Stopwatch ms={Number(p.latencyMs)} precision={p.precision} legs={[true, true, true]} className="items-end" /> : null}
+                    <ChevronRightIcon className="size-4 shrink-0 text-ink-3" aria-hidden />
                   </Link>
                 </li>
               );

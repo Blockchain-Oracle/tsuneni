@@ -94,7 +94,7 @@ export function RuleControls({ r, name, onPick, canAct = true, canEdit = false }
               </DropdownMenuItem>
             )}
             {/* the trigger must hold: for a rule whose last try skipped or failed while the price is still past it */}
-            {canAct && (st === "watching" || st === "failing") && r.action !== ACTION.MOVE && (
+            {canAct && st === "failing" && r.action !== ACTION.MOVE && (
               <DropdownMenuItem onSelect={() => setOpen("retry")}>
                 <RefreshCwIcon /> Retry now
               </DropdownMenuItem>

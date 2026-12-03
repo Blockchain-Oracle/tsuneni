@@ -25,12 +25,13 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useBudgets } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
-import { emptyPermits, parsePrice, pctToTicks, type RuleInputArg, seedPrice } from "@/features/position/add-rule/encode";
+import { draftFrom, emptyPermits, encode, parsePrice, pctToTicks, type RuleInputArg, seedPrice } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { amount as fmtAmount, pct, price as fmtPrice, shortHash, toNumber, units } from "@/lib/format";
 import { type PriceFrame, frameFor, priceAt, tickCondition } from "@/lib/price";
-import { ACTION, OPT, TRIGGER } from "@/lib/rules";
+import { ACTION, describe, OPT, stateOf, TRIGGER, watchesElsewhere } from "@/lib/rules";
+import type { RuleRow } from "@/lib/indexer";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { chainList, explorerTx } from "@/modes/testnet";
 import { TRY_RULE_TTL_S } from "@/modes/try";
@@ -65,7 +66,11 @@ function blank(): RuleInputArg {
   };
 }
 
-export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; frame: PriceFrame; onClose: () => void }) {
+/** A position rule that can move with it to the other chain: its levels re-read in the destination pool's ticks. Not
+ *  a price trigger (it watches a pool of its own), another Move, or an order; an exit's next step stays behind. */
+const carryable = (r: RuleRow) => [ACTION.RERANGE, ACTION.EXIT, ACTION.COLLECT, ACTION.COMPOUND].includes(r.action as 1) && !watchesElsewhere(r) && ["watching", "mirroring", "paused"].includes(stateOf(r));
+
+export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: LivePosition; frame: PriceFrame; rules?: RuleRow[]; onClose: () => void }) {
   const qc = useQueryClient();
   const { address, connector } = useAccount();
   const chain = live.chain;
@@ -83,6 +88,11 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
   const [level, setLevel] = useState(() => seedPrice(px * 0.97));
   const [fee, setFee] = useState(FEES[1]!);
   const [keepThere, setKeepThere] = useState(true);
+  // the position's own rules, each carried to the new position on the other chain unless switched off
+  const toCarry = rules.filter(carryable);
+  const hasKeep = toCarry.some((r) => r.action === ACTION.RERANGE);
+  const [carry, setCarry] = useState<Record<string, boolean>>({});
+  const carried = (r: RuleRow) => carry[r.id] ?? true;
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
 
   // the bridge: the token this chain's route carries, and its limits (Across's testnet route)
@@ -128,7 +138,18 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
         await onChain(target.chain.id);
         const spacing = target.pool.key.tickSpacing;
         const width = Math.max(spacing, Math.round((live.tickUpper - live.tickLower) / spacing) * spacing);
-        const arrival = { ...blank(), trigger: TRIGGER.OUT_OF_RANGE, action: ACTION.RERANGE, options: OPT.SWAP, wait: 60, expiresAt: isTestWallet(connector) ? now + TRY_RULE_TTL_S : 0 };
+        const arrivalExpiry = isTestWallet(connector) ? now + TRY_RULE_TTL_S : 0;
+        const arrival = { ...blank(), trigger: TRIGGER.OUT_OF_RANGE, action: ACTION.RERANGE, options: OPT.SWAP, wait: 60, expiresAt: arrivalExpiry };
+        // its rules, as they read on the destination pool (the same prices, in that pool's ticks and spacing)
+        const at = { tokenId: 0n, poolKey: target.pool.key };
+        const brought = targetFrame
+          ? toCarry
+              .filter(carried)
+              .map((r) => draftFrom(r, frame, frame, live.poolKey.tickSpacing))
+              .filter((d): d is NonNullable<typeof d> => !!d)
+              .map((d) => ({ ...encode({ ...d, watch: "" }, at, targetFrame, null, arrivalExpiry), nextIndex: 0 }))
+          : [];
+        const arriving = [...(keepThere && !hasKeep ? [arrival] : []), ...brought];
         const reg = {
           address: target.chain.executor,
           abi: executorAbi,
@@ -136,7 +157,7 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
           args: [
             moveId,
             { pool: target.pool.key, width, maxDrift: pctToTicks(2), token: route!.r!.outToken as Address, minAmount: 1n, expiresAt: until, options: 0 },
-            keepThere ? [arrival] : [],
+            arriving,
             emptyPermits,
           ],
           value: destTopUp,
@@ -280,10 +301,28 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
                     At most ≈ {fmtAmount((worthQuote * fee) / 10_000, 4)} {frame.quote.symbol} on this position. If Across can&apos;t fill it, it refunds you on {chain.name}.
                   </FieldDescription>
                 </Field>
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  Keep it in range on {target.chain.name}
-                  <Switch checked={keepThere} onCheckedChange={setKeepThere} />
-                </label>
+                <div className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+                  <span className="font-medium">Rules it takes to {target.chain.name}</span>
+                  {!hasKeep && (
+                    <label className="flex items-center justify-between gap-3">
+                      Keep it in range there
+                      <Switch checked={keepThere} onCheckedChange={setKeepThere} />
+                    </label>
+                  )}
+                  {toCarry.map((r) => (
+                    <label key={r.id} className="flex items-center justify-between gap-3">
+                      <span className="min-w-0">
+                        {describe(r, frame)}
+                        {r.next && r.next !== "0" && <span className="block text-xs text-ink-3">its next step stays here</span>}
+                      </span>
+                      <Switch checked={carried(r)} onCheckedChange={(c) => setCarry((m) => ({ ...m, [r.id]: c }))} />
+                    </label>
+                  ))}
+                  {rules.some((r) => !carryable(r) && ["watching", "mirroring", "paused"].includes(stateOf(r)) && r.action !== ACTION.MOVE) && (
+                    <span className="text-xs text-ink-3">A rule that watches another pool&apos;s price stays here and stops with the old position.</span>
+                  )}
+                  <span className="text-xs text-ink-3">Each starts when the position opens there, at the same prices.</span>
+                </div>
               </>
             )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border p-4 text-sm">

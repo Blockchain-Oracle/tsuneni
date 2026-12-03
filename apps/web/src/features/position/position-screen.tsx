@@ -584,7 +584,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           }}
         />
       )}
-      {movingRule && live?.owner && frame && <MoveRuleDialog live={live} frame={frame} onClose={() => setMovingRule(false)} />}
+      {movingRule && live?.owner && frame && <MoveRuleDialog live={live} frame={frame} rules={onCurrent} onClose={() => setMovingRule(false)} />}
       {ruleTx && live && (
         <RuleTxDialog
           key={`${ruleTx.r.id}-${ruleTx.call}`}

@@ -3,7 +3,7 @@
 // indexer and links to the proof. Arrow keys and Page Up/Down move between sections.
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
@@ -11,15 +11,14 @@ import { Stopwatch } from "@/components/marks/stopwatch";
 import { Seal } from "@/components/brand/seal";
 import { Button } from "@/components/ui/button";
 import { indexer } from "@/lib/indexer";
-import { latency } from "@/lib/format";
+import { latency, versusBot } from "@/lib/format";
+import { actionTitle } from "@/features/activity/activity-list";
 import { DOCS_URL } from "@/modes/testnet";
 
-function Slide({ n, kicker, title, children }: { n: number; kicker: string; title: string; children?: React.ReactNode }) {
+function Slide({ kicker, title, children }: { kicker: string; title: string; children?: React.ReactNode }) {
   return (
     <section data-slide className="flex min-h-[calc(100dvh-7rem)] snap-start flex-col justify-center gap-6 border-b py-14 last:border-b-0">
-      <p className="label-micro flex items-center gap-2">
-        <span className="num text-ink-3">{String(n).padStart(2, "0")}</span> {kicker}
-      </p>
+      <p className="label-micro">{kicker}</p>
       <h2 className="max-w-[24ch] text-3xl font-semibold tracking-tight md:text-5xl">{title}</h2>
       {children}
     </section>
@@ -31,6 +30,8 @@ export function PitchScreen() {
   const lat = useQuery({ queryKey: ["latency"], queryFn: indexer.latency, refetchInterval: 60_000 });
   const recent = useQuery({ queryKey: ["recent"], queryFn: indexer.recent, refetchInterval: 60_000 });
   const paired = lat.data?.pairedWithBot;
+  const latest = recent.data?.[0];
+  const latestTitle = latest ? actionTitle(latest, latest.rule ?? undefined) : "";
   const loops = lat.data?.indexed.reduce((n, r) => n + r.samples, 0);
 
   // keys move a section at a time (a deck you can scroll)
@@ -48,16 +49,37 @@ export function PitchScreen() {
     return () => window.removeEventListener("keydown", on);
   }, []);
 
+  const next = () => {
+    const slides = [...(box.current?.querySelectorAll<HTMLElement>("[data-slide]") ?? [])];
+    const after = slides.find((el) => el.getBoundingClientRect().top > 80);
+    (after ?? slides[0])?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <div ref={box} className="mx-auto max-w-[1000px]">
-      <section data-slide className="flex min-h-[calc(100dvh-7rem)] snap-start flex-col justify-center gap-6 border-b py-14">
-        <Seal size={44} />
-        <h1 className="max-w-[18ch] text-4xl font-semibold tracking-tight md:text-6xl">Your own rules for your Uniswap positions, run on-chain in about a second.</h1>
-        <p className="max-w-[52ch] text-lg text-ink-2">Tsuneni (常に, &ldquo;always&rdquo;) · Reactive Omni Buildathon · Every Second Counts</p>
-        <p className="text-sm text-ink-3">Use ↓ or Page Down to go through it.</p>
+      {/* touch has no keys: a quiet control to the next section */}
+      <Button variant="outline" size="sm" className="fixed right-4 bottom-20 z-30 shadow-sm sm:bottom-6" onClick={next} aria-label="Next section">
+        Next <ArrowDownIcon data-icon="inline-end" />
+      </Button>
+      <section data-slide className="grid min-h-[calc(100dvh-7rem)] snap-start items-center gap-10 border-b py-14 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex flex-col gap-6">
+          <Seal size={44} />
+          <h1 className="max-w-[18ch] text-4xl font-semibold tracking-tight md:text-6xl">
+            Your own rules for your Uniswap positions, run <span className="whitespace-nowrap">on-chain</span> in about a second.
+          </h1>
+          <p className="max-w-[52ch] text-lg text-ink-2">Tsuneni (常に, &ldquo;always&rdquo;) · Reactive Omni Buildathon · Every Second Counts</p>
+        </div>
+        {/* the product, live: the latest reaction anyone's rule got, swap to callback */}
+        {latest?.proof?.latencyMs && (
+          <Link href="/status" className="flex flex-col gap-2 rounded-xl border bg-card p-6 hover:bg-muted/40">
+            <span className="label-micro">Latest reaction · live</span>
+            <Stopwatch ms={Number(latest.proof.latencyMs)} precision={latest.proof.precision} legs={[true, true, true]} size="lg" />
+            <span className="text-sm text-ink-2">{latest.rule ? `${latestTitle} · ` : ""}swap → Reactive → callback</span>
+          </Link>
+        )}
       </section>
 
-      <Slide n={1} kicker="The problem" title="Who's watching your liquidity while you sleep?">
+      <Slide kicker="The problem" title="Who's watching your liquidity while you sleep?">
         <ul className="grid max-w-[70ch] gap-3 text-lg text-ink-2">
           <li>A concentrated position earns only while the price is inside its range, and loses to a falling token while it sits there.</li>
           <li>Today you watch it yourself, or hand it to an automation service: a bot on a server that polls the price and sends transactions with keys it holds.</li>
@@ -67,13 +89,13 @@ export function PitchScreen() {
         </ul>
       </Slide>
 
-      <Slide n={2} kicker="The idea" title="You write the rule. The chain runs it.">
+      <Slide kicker="The idea" title="You write the rule. The chain runs it.">
         <p className="max-w-[64ch] text-lg text-ink-2">
           A rule lives on the Executor of the chain your position is on. A Reactive contract watches every swap on the pools your rules depend on and calls the Executor back when one holds. No bot, no backend, and no one holding your position.
         </p>
       </Slide>
 
-      <Slide n={3} kicker="How it works" title="Swap → Reactive → your position">
+      <Slide kicker="How it works" title="Swap → Reactive → your position">
         <ol className="grid gap-3 md:grid-cols-3">
           {[
             ["A swap crosses your trigger", "on a Uniswap v4 pool on Base or Unichain"],
@@ -89,7 +111,7 @@ export function PitchScreen() {
         </ol>
       </Slide>
 
-      <Slide n={4} kicker="What you can set" title="Rules for the whole life of a position">
+      <Slide kicker="What you can set" title="Rules for the whole life of a position">
         <ul className="grid gap-2 text-lg text-ink-2 md:grid-cols-2">
           <li>Keep in range: re-centre when it leaves</li>
           <li>Exit below, above, or whichever comes first</li>
@@ -102,7 +124,7 @@ export function PitchScreen() {
         </ul>
       </Slide>
 
-      <Slide n={5} kicker="Measured from the blocks" title="As quick as a bot that checks every second. With no bot.">
+      <Slide kicker="Measured from the blocks" title={paired ? `About as fast as a bot that checks every second (${versusBot(paired.reactive, paired.bot)}). With no bot.` : "About as fast as a bot that checks every second. With no bot."}>
         {paired ? (
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-xl border bg-card p-5">
@@ -131,7 +153,7 @@ export function PitchScreen() {
         )}
       </Slide>
 
-      <Slide n={6} kicker="Proof, not claims" title="Every action is three transactions you can open">
+      <Slide kicker="Proof, not claims" title="Every action is three transactions you can open">
         <p className="max-w-[64ch] text-lg text-ink-2">The swap that crossed the trigger, Reactive&apos;s reaction on Lasna, and the callback that acted. Each opens on its own explorer.</p>
         {recent.data && recent.data.length > 0 && (
           <p className="text-sm text-ink-3">
@@ -143,7 +165,7 @@ export function PitchScreen() {
         )}
       </Slide>
 
-      <Slide n={7} kicker="Why Reactive" title="Only an event-driven chain can do this without a server">
+      <Slide kicker="Why Reactive" title="Only an event-driven chain can do this without a server">
         <ul className="grid max-w-[70ch] gap-3 text-lg text-ink-2">
           <li>It subscribes to swap events on other chains and reacts in its own block, with no one polling.</li>
           <li>One Watcher serves both chains, so a price on Unichain can act on a position on Base.</li>
@@ -151,7 +173,7 @@ export function PitchScreen() {
         </ul>
       </Slide>
 
-      <Slide n={8} kicker="Safety" title="Nobody holds your position">
+      <Slide kicker="Safety" title="Nobody holds your position">
         <ul className="grid max-w-[70ch] gap-3 text-lg text-ink-2">
           <li>Positions stay in your wallet; you approve the Executor, and Leave cleanly undoes everything in one flow.</li>
           <li>No caller picks the router, the route or the amounts; every callback re-checks the owner, the rule&apos;s version, the price drift and your budget.</li>
@@ -159,7 +181,7 @@ export function PitchScreen() {
         </ul>
       </Slide>
 
-      <Slide n={9} kicker="Built on" title="Reactive Network, Uniswap v4, Base and Unichain">
+      <Slide kicker="Built on" title="Reactive Network, Uniswap v4, Base and Unichain">
         <div className="flex flex-wrap items-center gap-6 text-lg">
           {[
             ["/logos/reactive-mark.svg", "Reactive Lasna"],
@@ -176,9 +198,7 @@ export function PitchScreen() {
       </Slide>
 
       <section data-slide className="flex min-h-[calc(100dvh-7rem)] snap-start flex-col justify-center gap-6 py-14">
-        <p className="label-micro">
-          <span className="num text-ink-3">10</span> Try it
-        </p>
+        <p className="label-micro">Try it</p>
         <h2 className="max-w-[22ch] text-3xl font-semibold tracking-tight md:text-5xl">Live on Testnet now. Nothing to install.</h2>
         <div className="flex flex-wrap gap-3">
           <Button size="lg" asChild>

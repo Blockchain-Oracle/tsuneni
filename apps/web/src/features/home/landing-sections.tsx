@@ -9,7 +9,7 @@ import Link from "next/link";
 import { Stopwatch } from "@/components/marks/stopwatch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { indexer } from "@/lib/indexer";
-import { latency } from "@/lib/format";
+import { latency, versusBot } from "@/lib/format";
 import { DOCS_URL } from "@/modes/testnet";
 
 const STEPS = [
@@ -79,7 +79,8 @@ export function LandingSections() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="label-micro">Measured, from the blocks</p>
-            <h2 id="speed" className="mt-1 text-2xl font-semibold tracking-tight">As quick as a bot that checks every second, with no bot</h2>
+            <h2 id="speed" className="mt-1 text-2xl font-semibold tracking-tight">About as fast as a bot that checks every second, with no bot</h2>
+            {paired && <p className="mt-1 text-sm text-ink-2">{versusBot(paired.reactive, paired.bot)} against a bot polling every {paired.botPollMs / 1000} s.</p>}
           </div>
           <Link href="/status" className="inline-flex items-center gap-1 text-sm text-signal hover:underline">
             Every loop on Status <ArrowRightIcon className="size-3.5" />

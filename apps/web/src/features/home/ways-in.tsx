@@ -68,7 +68,7 @@ export function WaysIn() {
             <Image src="/logos/uniswap.svg" alt="" width={12} height={12} /> Uniswap v4
           </span>
         </p>
-        <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-5xl">Your own rules for your Uniswap positions, run on-chain in about a second.</h1>
+        <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-5xl">Your own rules for your Uniswap positions, run <span className="whitespace-nowrap">on-chain</span> in about a second.</h1>
         <p className="mt-4 max-w-[48ch] text-lg text-ink-2">Re-range, exit or trade at a price, even on another chain&apos;s price. Reactive acts on the swap itself: no bot, no backend, and the position stays in your wallet.</p>
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <Button size="lg" onClick={() => wayIn.open()}>

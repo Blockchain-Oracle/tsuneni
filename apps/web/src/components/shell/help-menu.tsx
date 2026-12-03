@@ -19,19 +19,25 @@ export const TOUR_EVENT = "tsuneni:tour";
 
 const STEPS = [
   {
-    img: "/tour/position.webp",
+    img: "/tour/step-position.webp",
+    w: 1000,
+    h: 440,
     alt: "A position's page: its price chart with the range, the rules watching it and its activity",
     title: "Your position, watched",
     line: "Your Uniswap v4 position stays in your wallet. Its page shows the price against its range, what it holds, and the rules watching it.",
   },
   {
-    img: "/tour/add-rule-types.webp",
+    img: "/tour/step-rules.webp",
+    w: 520,
+    h: 430,
     alt: "Add rule: Keep in range, Exit, Trailing exit, Fees and Move",
     title: "Rules you set",
     line: "Keep it in range, exit at a price (or whichever comes first), trail the price, collect fees, move it, then trade back after. Reactive checks them on every swap.",
   },
   {
-    img: "/tour/proof.webp",
+    img: "/tour/step-proof.webp",
+    w: 384,
+    h: 560,
     alt: "The proof sheet: the swap, Reactive's reaction and the callback, about a second apart",
     title: "Proof of every action",
     line: "When a rule acts you get three transactions: the swap that crossed it, Reactive's reaction, and the callback that acted. Each opens on its explorer.",
@@ -109,13 +115,21 @@ function Tour({ onClose }: { onClose: () => void }) {
   const last = i === STEPS.length - 1;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-[640px]">
+      <DialogContent
+        className="sm:max-w-[640px]"
+        // Next takes the focus, not Skip: Enter moves the tour on
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>("[data-tour-next]")?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{s.title}</DialogTitle>
           <DialogDescription>{s.line}</DialogDescription>
         </DialogHeader>
-        <div className="overflow-hidden rounded-lg border">
-          <Image src={s.img} alt={s.alt} width={1600} height={900} className="h-auto w-full" priority />
+        {/* the part of the screen the sentence names, cropped, at full size where it fits */}
+        <div className="flex h-[300px] items-center justify-center overflow-hidden rounded-lg border bg-sunken">
+          <Image src={s.img} alt={s.alt} width={s.w} height={s.h} className="h-auto max-h-full w-auto max-w-full" priority />
         </div>
         {/* a plain row, not the sticky footer bar: that would sit over the capture's bottom edge */}
         <div className="flex items-center justify-between gap-2">
@@ -134,7 +148,7 @@ function Tour({ onClose }: { onClose: () => void }) {
                 <ArrowLeftIcon data-icon="inline-start" /> Back
               </Button>
             )}
-            <Button onClick={() => (last ? onClose() : setI(i + 1))}>
+            <Button data-tour-next onClick={() => (last ? onClose() : setI(i + 1))}>
               {last ? "Done" : "Next"} {!last && <ArrowRightIcon data-icon="inline-end" />}
             </Button>
           </span>

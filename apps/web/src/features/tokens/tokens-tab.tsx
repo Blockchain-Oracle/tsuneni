@@ -16,7 +16,7 @@ import { readSlot0, type WalletLine } from "@/lib/chain";
 import { quoteValue, units } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { priceAt } from "@/lib/price";
-import { type ChainConfig, chainList } from "@/modes/testnet";
+import { type ChainConfig, chainList, poolOn } from "@/modes/testnet";
 import { type ChainToken, ordersFor, orderSide, pricePool, tokenHref, tokensOf, valueOf, weth } from "./tokens";
 import { WrapDialog } from "./wrap-dialog";
 
@@ -57,7 +57,9 @@ export function TokensTab({
           return tokensOf(c).map((t) => {
             const raw = !w?.data ? null : t.native ? w.data.eth : (w.data.tokens.find((x) => x.address.toLowerCase() === t.token.address.toLowerCase())?.balance ?? 0n);
             const worth = raw != null ? valueOf(t.token, raw, wethPrice(i)) : null;
-            const orders = t.native ? 0 : ordersFor(rules, c, t.token).filter((r) => r.tokenIn?.toLowerCase() === t.token.address.toLowerCase()).length;
+            const all = t.native ? [] : ordersFor(rules, c, t.token);
+            const selling = all.filter((r) => r.tokenIn?.toLowerCase() === t.token.address.toLowerCase()).length;
+            const buying = all.length - selling;
             const isWeth = t.token.address.toLowerCase() === weth(c).address.toLowerCase();
             return (
               <li key={`${c.id}-${t.key}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40">
@@ -72,12 +74,14 @@ export function TokensTab({
                     <span className="block text-sm font-medium">{t.token.symbol}</span>
                     <span className="block text-xs text-ink-3">
                       {c.name}
-                      {orders > 0 ? ` · ${orders} order${orders === 1 ? "" : "s"} selling it` : ""}
+                      {selling > 0 ? ` · ${selling} order${selling === 1 ? "" : "s"} selling it` : ""}
+                      {buying > 0 ? ` · ${buying} order${buying === 1 ? "" : "s"} buying it` : ""}
                     </span>
                   </span>
                   <span className="text-right">
-                    <span className="block text-sm num">{raw == null ? w?.isError ? "—" : <Skeleton className="h-4 w-16" /> : units(raw, t.token.decimals, t.token.stable ? 2 : 5)}</span>
-                    <span className="block text-xs text-ink-3 num">{worth == null ? (raw == null ? "" : "no price") : `${quoteValue(worth)} USDC`}</span>
+                    <span className="block text-sm num">{raw == null ? w?.isError ? "—" : <Skeleton className="h-4 w-16" /> : units(raw, t.token.decimals, t.token.stable ? 4 : 5)}</span>
+                    {/* USDC is its own worth */}
+                    {!t.token.stable && <span className="block text-xs text-ink-3 num">{worth == null ? (raw == null ? "" : "no price") : `≈ ${quoteValue(worth)} USDC`}</span>}
                   </span>
                 </Link>
                 {mine && (
@@ -108,7 +112,7 @@ export function TokensTab({
           });
         })}
       </ul>
-      <p className="mt-2 text-xs text-ink-3">Worth in USDC at each chain&apos;s Testnet pool price. Orders fill from your wallet: the tokens stay here until one does.</p>
+      <p className="mt-2 text-xs text-ink-3">Worth at each chain&apos;s {chainList.map((c) => pricePool(c) && `${c.name.replace(" Sepolia", "")} ${poolOn(c, pricePool(c)!.id)?.label ?? ""}`).filter(Boolean).join(" · ")} Testnet pool price</p>
       {ordering && <OrderDialog owner={address} initial={{ chainId: ordering.chain.id, side: orderSide(ordering.token) }} onClose={() => setOrdering(null)} />}
       {wrapping && <WrapDialog chain={wrapping.chain} direction={wrapping.direction} onClose={() => setWrapping(null)} />}
     </>
