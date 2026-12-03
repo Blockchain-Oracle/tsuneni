@@ -5,7 +5,7 @@ import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { type Address, type Hex, erc20Abi, maxUint256, parseAbi, parseEventLogs, zeroAddress } from "viem";
 import { readContract, signTypedData, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { positionManagerAbi } from "@/lib/chain";
-import { onChain, wagmiConfig } from "@/lib/wagmi";
+import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import type { ChainConfig, PoolKey } from "@/modes/testnet";
 import { emptyPermits, type RuleInputArg } from "@/features/position/add-rule/encode";
 
@@ -100,7 +100,7 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
 
   // 4 · one call: mint in the owner's wallet, save the rules, top up the gas budget
   a.onStep?.("open");
-  const hash = await writeContract(wagmiConfig, {
+  const open = {
     address: a.chain.executor,
     abi: executorAbi,
     functionName: "openWithRules",
@@ -121,7 +121,9 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
     ],
     value: a.budget,
     chainId,
-  });
+  } as const;
+  // headroom so the new position's subscription (a caught call) isn't starved by the estimate
+  const hash = await writeContract(wagmiConfig, { ...open, gas: await executorGas(open) });
   a.onStep?.("confirming", hash);
   const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId });
   if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing was opened.");

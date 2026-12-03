@@ -10,6 +10,7 @@ import {
   rainbowWallet,
   walletConnectWallet,
 } from "@rainbow-me/rainbowkit/wallets";
+import type { Abi, Address } from "viem";
 import { cookieStorage, createConfig, createStorage, http } from "wagmi";
 import { baseSepolia, unichainSepolia } from "wagmi/chains";
 import { testWallet } from "@/lib/test-wallet";
@@ -55,4 +56,22 @@ declare module "wagmi" {
 export async function onChain(chainId: number) {
   const { getAccount, switchChain } = await import("wagmi/actions");
   if (getAccount(wagmiConfig).chainId !== chainId) await switchChain(wagmiConfig, { chainId: chainId as (typeof wagmiConfig)["chains"][number]["id"] });
+}
+
+/**
+ * Gas for a write to our Executor: the estimate plus headroom, never below `floor`. The Executor makes some calls
+ * under try/catch (subscribing to a new position so a close or transfer elsewhere stops its rules at once, a payout's
+ * swap, Act now's action). An estimate is the least gas at which the outer call doesn't revert, so a caught call can
+ * run out of gas without anything failing: on 3 Dec every Try position lost its subscription this way.
+ */
+export const EXECUTOR_HEADROOM = 250_000n;
+
+type ExecutorCall = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; value?: bigint; chainId: number };
+
+export async function executorGas(call: ExecutorCall, floor = 0n): Promise<bigint> {
+  const { getAccount, getPublicClient } = await import("wagmi/actions");
+  const client = getPublicClient(wagmiConfig, { chainId: call.chainId as (typeof wagmiConfig)["chains"][number]["id"] });
+  const estimate = await client.estimateContractGas({ ...call, account: getAccount(wagmiConfig).address } as Parameters<typeof client.estimateContractGas>[0]);
+  const gas = estimate + EXECUTOR_HEADROOM;
+  return gas > floor ? gas : floor;
 }

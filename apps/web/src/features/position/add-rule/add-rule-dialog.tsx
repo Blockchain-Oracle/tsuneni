@@ -24,7 +24,7 @@ import { indexer, type RuleRow } from "@/lib/indexer";
 import { amount as fmt, pct, price as fmtPrice } from "@/lib/format";
 import type { PriceFrame } from "@/lib/price";
 import { describe, type GlyphKind, shortLabel, triggerTicks, TRIGGER } from "@/lib/rules";
-import { wagmiConfig } from "@/lib/wagmi";
+import { executorGas, wagmiConfig } from "@/lib/wagmi";
 import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
 import { useNow } from "@/hooks/use-now";
@@ -164,7 +164,9 @@ export function AddRuleDialog({
         account: address,
         chainId: chain.id,
       });
-      const hash = await writeContract(wagmiConfig, sim.request);
+      // headroom so the position's subscription (a caught call) isn't starved by the estimate
+      const gas = await executorGas({ address: chain.executor, abi: executorAbi, functionName: "createRules", args: [[input], emptyPermits], value, chainId: chain.id });
+      const hash = await writeContract(wagmiConfig, { ...sim.request, gas });
       setPhase({ at: "saving", hash });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
       if (receipt.status !== "success") throw new Error("reverted");

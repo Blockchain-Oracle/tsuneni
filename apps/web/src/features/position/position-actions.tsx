@@ -25,7 +25,8 @@ import { isTestWallet } from "@/features/try/way-in";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { price as fmtPrice, shortHash, units } from "@/lib/format";
 import { type PriceFrame, rangeAt } from "@/lib/price";
-import { onChain, wagmiConfig } from "@/lib/wagmi";
+import { ACTION, ACTION_GAS, OWNER_CALL_OVERHEAD } from "@/lib/rules";
+import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { explorerTx } from "@/modes/testnet";
 
 export type ManageKind = "collect" | "recenter" | "close";
@@ -100,8 +101,15 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
         kind === "collect"
           ? await writeContract(wagmiConfig, { address: live.chain.positionManager, abi: posmWriteAbi, functionName: "modifyLiquidities", args: [collectCall(live, address), deadline], chainId: live.chain.id })
           : kind === "recenter"
-            ? await writeContract(wagmiConfig, { address: live.chain.executor, abi: executorAbi, functionName: "moveRange", args: [live.tokenId, next.lower, next.upper, true, SLIPPAGE_BPS, live.tick, MAX_DRIFT], chainId: live.chain.id })
-            : await writeContract(wagmiConfig, { address: live.chain.executor, abi: executorAbi, functionName: "closePosition", args: [live.tokenId, payoutCode, SLIPPAGE_BPS, live.tick, MAX_DRIFT], chainId: live.chain.id });
+            ? await (async () => {
+                const call = { address: live.chain.executor, abi: executorAbi, functionName: "moveRange", args: [live.tokenId, next.lower, next.upper, true, SLIPPAGE_BPS, live.tick, MAX_DRIFT], chainId: live.chain.id } as const;
+                return writeContract(wagmiConfig, { ...call, gas: await executorGas(call) });
+              })()
+            : await (async () => {
+                const call = { address: live.chain.executor, abi: executorAbi, functionName: "closePosition", args: [live.tokenId, payoutCode, SLIPPAGE_BPS, live.tick, MAX_DRIFT], chainId: live.chain.id } as const;
+                // the swap to one token is caught (a failed one pays out both): never less than an exit's gas
+                return writeContract(wagmiConfig, { ...call, gas: await executorGas(call, payoutCode !== 0 ? ACTION_GAS[ACTION.EXIT]! + OWNER_CALL_OVERHEAD : 0n) });
+              })();
       setPhase({ at: "confirming", hash });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: live.chain.id });
       if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing changed.");
@@ -202,7 +210,9 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
                       <span className="num">≈ {units((i === 0 ? live.amount0 + live.fees0 : live.amount1 + live.fees1), dec[i]!, 6)}</span>
                     </li>
                   ))}
-                  <li className="text-xs text-ink-3">Fees included · at least {100 - SLIPPAGE_BPS / 100}% of a one-token payout, or nothing happens</li>
+                  <li className="text-xs text-ink-3">
+                    {payout === "both" ? "Fees included" : `Fees included · the swap to one token fills within ${SLIPPAGE_BPS / 100}%; if it can't, you get both tokens`}
+                  </li>
                 </ul>
                 <ToggleGroup type="single" variant="outline" size="sm" value={payout} onValueChange={(v) => v && setPayout(v as typeof payout)} aria-label="Pay out as" className="w-full">
                   <ToggleGroupItem value="both" className="flex-1 text-xs">

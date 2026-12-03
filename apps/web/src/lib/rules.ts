@@ -7,7 +7,26 @@ import { price as fmtPrice } from "@/lib/format";
 
 export const TRIGGER = { OUT_OF_RANGE: 1, BELOW: 2, ABOVE: 3, EITHER: 4, TRAILING: 5, SCHEDULE: 6 } as const;
 export const ACTION = { RERANGE: 1, EXIT: 2, COLLECT: 3, COMPOUND: 4, SWAP: 5, MOVE: 6, REBALANCE: 7 } as const;
+
+/**
+ * Gas for one action, as the Watcher sends it with each callback (contracts/src/Watcher.sol `gasFor`). An owner's
+ * Act now runs the same action, and the Executor catches a failed action, so the wallet's own estimate (the least
+ * gas at which the outer call doesn't revert) would starve it: owner calls that end in an action pass this instead.
+ */
+export const ACTION_GAS: Record<number, bigint> = {
+  [ACTION.RERANGE]: 1_300_000n,
+  [ACTION.EXIT]: 900_000n,
+  [ACTION.COLLECT]: 700_000n,
+  [ACTION.COMPOUND]: 900_000n,
+  [ACTION.SWAP]: 700_000n,
+  [ACTION.MOVE]: 1_300_000n,
+  [ACTION.REBALANCE]: 700_000n,
+};
+/** Room for the checks around the action (gate, drift, ack and charge) on top of the action's own gas. */
+export const OWNER_CALL_OVERHEAD = 200_000n;
 export const STATUS = { ACTIVE: 1, PAUSED: 2, WAITING: 3, COMPLETED: 4, DELETED: 5, STOPPED: 6, ARRIVAL: 7 } as const;
+/** An action's outcome in the Executor's Ack (contracts/src/Types.sol). */
+export const OUTCOME = { DONE: 0, SKIPPED: 1, FAILED: 2 } as const;
 export const OPT = { SWAP: 1, FEES_TO_WALLET: 2 } as const;
 
 export type GlyphKind =
