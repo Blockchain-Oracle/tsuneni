@@ -16,12 +16,13 @@ const FEATURES = [
   { title: "Price triggers", text: "An exit that watches another pool, even on the other chain.", shot: "add-rule-price-trigger", href: "/docs/guide/price-triggers" },
   { title: "Orders", text: "Sell or buy a token at a price; it stays in your wallet until it fills.", shot: "new-order", href: "/docs/guide/orders" },
   { title: "Move", text: "To another pool here, or across chains through Across.", shot: "move-rule", href: "/docs/guide/move" },
-  { title: "Manage", text: "Collect, re-centre or close, with every number read back first.", shot: "manage-close", href: "/docs/guide/manage" },
+  { title: "Manage", text: "Add, remove part, collect, re-centre or close; edit, renew or retry any rule.", shot: "rule-menu", href: "/docs/guide/manage" },
+  { title: "Tokens", text: "Each token's balance, price, orders and allowances, with Wrap and Unwrap.", shot: "token", href: "/docs/guide/tokens" },
   { title: "Move the price", text: "On Testnet, push a pool past your rule and watch it fire.", shot: "move-the-price", href: "/docs/guide" },
   { title: "Portfolio", text: "Every position with its PnL and rules, and where your money is.", shot: "portfolio", href: "/docs/guide/portfolio" },
   { title: "The proof", text: "Every action's swap, reaction and callback, each on its explorer.", shot: "proof", href: "/docs/guide/proof" },
-  { title: "Status", text: "The Watcher's health, the speed against a bot, every contract.", shot: "status", href: "/docs/guide/status" },
-  { title: "Settings", text: "Permissions, gas budgets, held payouts and leaving cleanly in one flow.", shot: "settings", href: "/docs/guide/settings" },
+  { title: "Status", text: "The Watcher's fuel, the speed against a bot, the latest reactions, every contract.", shot: "status-recent", href: "/docs/guide/status" },
+  { title: "Settings", text: "Permissions, allowances, gas budgets, Keep it, and leaving cleanly in one flow.", shot: "settings", href: "/docs/guide/settings" },
 ] as const
 
 export default function Home() {
