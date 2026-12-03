@@ -9,7 +9,7 @@ icon: MoveRight
 | Destination | When it fires |
 |---|---|
 | **Another pool here** | The Executor takes the position out, rebalances it for the target pool's price, and mints the same width there. Its rules follow it to the new position. |
-| **The other chain** | Before saving, the app registers the arrival there: where it opens and, if you leave **Keep it in range** on, a Keep in range rule that waits for it. When the rule fires, the Executor takes the position out, swaps everything into the route's token, and deposits on Across **with you as the depositor**. The Executor on the other chain opens the position beside the price on arrival, and the waiting rule becomes active. |
+| **The other chain** | Before saving, the app registers the arrival there: where it opens and the rules that wait for it. **Rules it takes to the other chain** lists the position's own rules (Keep in range, exits, a trailing exit, fees), each on by default, at the same prices read in the destination pool's ticks; a rule that watches another pool's price stays behind, as does an exit's next step. With no Keep in range of its own, **Keep it in range there** adds one. When the rule fires, the Executor takes the position out, swaps everything into the route's token, and deposits on Across **with you as the depositor**. The Executor on the other chain opens the position beside the price on arrival, and the waiting rules become active. |
 
 **If something goes wrong:** an Across deposit nobody fills is refunded to you on the origin chain; an arrival that doesn't match (owner, token, minimum, expiry, or the price moved too far) sends the tokens to your wallet.
 
