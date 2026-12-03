@@ -25,6 +25,7 @@ import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
 import { type ManageKind, ManageDialog, PositionActions } from "@/features/position/position-actions";
 import { MoveRuleDialog } from "@/features/position/move-rule-dialog";
 import { PausedNote, type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
+import { LiquidityDialog } from "@/features/position/liquidity-dialog";
 import { useWayIn } from "@/features/try/way-in";
 import { pnlOf } from "@/features/position/pnl";
 import { type ChartLine, PriceChart } from "@/features/position/price-chart";
@@ -85,6 +86,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const [movingRule, setMovingRule] = useState(false);
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   const [managing, setManaging] = useState<{ kind: ManageKind; opened: { live: LivePosition; frame: PriceFrame } } | null>(null);
+  const [liquidity, setLiquidity] = useState<{ kind: "add" | "remove"; live: LivePosition; frame: PriceFrame } | null>(null);
   const wayIn = useWayIn();
 
   const mine = !!me && !!live?.owner && me.toLowerCase() === live.owner.toLowerCase();
@@ -226,7 +228,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             </StatusChip>
           )
         )}
-        {mine && live?.owner && !empty && frame && <PositionActions onPick={(kind) => setManaging({ kind, opened: { live, frame } })} />}
+        {mine && live?.owner && !empty && frame && <PositionActions onPick={(kind) => setManaging({ kind, opened: { live, frame } })} onLiquidity={(kind) => setLiquidity({ kind, live, frame })} />}
         {movable && (
           <Button variant="outline" onClick={() => (me ? setMoving(true) : wayIn.open({ action: "move the price" }))} disabled={!online} title={online ? undefined : "Needs a connection"}>
             <ArrowDownUpIcon data-icon="inline-start" /> Move the price
@@ -520,6 +522,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           onClose={() => setRuleTx(null)}
         />
       )}
+      {liquidity && <LiquidityDialog kind={liquidity.kind} live={liquidity.live} frame={liquidity.frame} onClose={() => setLiquidity(null)} />}
       {managing && (
         <ManageDialog
           kind={managing.kind}

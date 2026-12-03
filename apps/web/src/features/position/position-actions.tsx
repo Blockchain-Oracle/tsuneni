@@ -6,7 +6,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { ArrowRightIcon, ChevronDownIcon, CrosshairIcon, HandCoinsIcon, Loader2Icon, XCircleIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, CrosshairIcon, HandCoinsIcon, Loader2Icon, XCircleIcon, PlusCircleIcon, MinusCircleIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -470,7 +470,7 @@ export function ManageDialog({
 }
 
 /** The owner's Manage menu on a position. */
-export function PositionActions({ onPick }: { onPick: (k: ManageKind) => void }) {
+export function PositionActions({ onPick, onLiquidity }: { onPick: (k: ManageKind) => void; onLiquidity: (k: "add" | "remove") => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -480,6 +480,12 @@ export function PositionActions({ onPick }: { onPick: (k: ManageKind) => void })
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
+          <DropdownMenuItem onSelect={() => onLiquidity("add")}>
+            <PlusCircleIcon /> Add liquidity
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onLiquidity("remove")}>
+            <MinusCircleIcon /> Remove part
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onPick("collect")}>
             <HandCoinsIcon /> Collect fees
           </DropdownMenuItem>
