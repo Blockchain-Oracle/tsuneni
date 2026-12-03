@@ -31,8 +31,10 @@ No sign-in and no key: every tool reads public chain and index data, or builds t
 
 | Tool | Ask | Answer |
 |---|---|---|
-| `tsuneni_positions` | "What are 0x…'s positions doing on Tsuneni?" | Every open position on both chains: in or out of range, value, and each rule in the app's words with its state and next trigger. Without an address it shows Tsuneni's demo wallet, and says so |
+| `tsuneni_positions` | "What are 0x…'s positions doing on Tsuneni?" | Every open position on both chains: in or out of range, value, PnL, and each rule in the app's words with its state and next trigger. Eight by default, up to 40 with `limit`. Without an address it shows Tsuneni's demo wallet, and says so |
 | `tsuneni_position` | "Show me position 34622 on Base" | Price against the range, every rule, and the latest actions, each with the swap that triggered it, Reactive's reaction and the callback (explorer links) and the measured latency. A re-ranged id follows its lineage to the position it became |
+| `tsuneni_rules` | "Which of my rules need me?" | Every current rule on both chains, what needs you first, each with its position, pair, state, next trigger, and links that open its Edit, Pause, Resume or Delete step in Tsuneni (`/position/base/34595?rule=33&do=pause`) |
+| `tsuneni_activity` | "What did my rules do today?" | The wallet's latest actions, newest first: what each did, on which position, how fast from the swap, with its proof; and the wallet's total and median |
 | `tsuneni_set_rule` | "Exit if WETH falls to 3,900" | The rule drafted and checked the way Add rule checks it (the price on the right side, levels snapped to the pool, no duplicate level), read back in words, with a link that opens Add rule filled in. With `owner`, the unsigned transactions for that wallet |
 | `tsuneni_live_loop` | "Show me a rule firing" | Testnet only: the live loop, with **Run it now** in the card |
 | `tsuneni_why_omni` | "Why does a stop-loss need Reactive Omni?" | The measured loop next to a polling bot, and what each second of waiting cost in 30 days of ETH's 1-second prices |

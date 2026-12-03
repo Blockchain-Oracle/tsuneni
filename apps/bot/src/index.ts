@@ -42,7 +42,24 @@ if (!token) {
   if (me.username) BOT.username = me.username;
   state.profile = await setProfile(bot);
   startAlerts(bot);
-  state.telegram = "polling";
-  console.log(`@${me.username} polling · profile: ${state.profile.join(", ")}`);
-  await bot.start({ drop_pending_updates: false, allowed_updates: ["message", "callback_query"] });
+  // A deploy starts the new container while the old one still polls, and Telegram lets one poller in at a time (409).
+  // The old one stops polling on SIGTERM; the new one waits its turn instead of crashing.
+  let stopping = false;
+  for (const signal of ["SIGTERM", "SIGINT"] as const)
+    process.once(signal, () => {
+      stopping = true;
+      void bot.stop().finally(() => process.exit(0));
+    });
+  console.log(`@${me.username} starting · profile: ${state.profile.join(", ")}`);
+  while (!stopping) {
+    try {
+      state.telegram = "polling";
+      await bot.start({ drop_pending_updates: false, allowed_updates: ["message", "callback_query"] });
+      break;
+    } catch (e) {
+      if (!(e instanceof GrammyError && e.error_code === 409)) throw e;
+      state.telegram = "waiting for the previous instance to stop polling";
+      await new Promise((r) => setTimeout(r, 5_000));
+    }
+  }
 }
