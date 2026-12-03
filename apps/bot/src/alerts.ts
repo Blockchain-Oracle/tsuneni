@@ -1,15 +1,26 @@
-// Alerts: what a followed wallet's rules did, sent once to each chat that follows it. The indexer's /recent (the latest
-// Reactive actions with their proof) is read every few seconds; an action is sent when its callback has landed, and
-// the message is edited in place when its Reactive leg is indexed a moment later. Only actions newer than the follow
-// (and than ten minutes) are sent, so linking never floods a chat with history.
+// Alerts: new messages (never edits of the panel), each with its next step as the first button.
+//  · What a rule did, from the indexer's /recent every few seconds: acted (a picture with the latency and the three
+//    transactions, edited in place when Reactive's leg is indexed a moment later), skipped, failed or stopped.
+//  · What changed, from the app's connector every minute: out of range with nothing watching, back in range, near a
+//    range edge, near a trigger, a rule stopped, a gas budget running low. Sent once per change, never repeated.
+//  · A daily summary at the hour each chat chose.
+// Each chat picks a level per kind (on, silent, off); muting and quiet hours take the sound away, never the message.
 import type { Bot } from "grammy";
-import { InlineKeyboard } from "grammy";
-import { claim, followers, incomplete, sentMessage } from "./db.ts";
-import { APP_URL, INDEXER, MODE_TAG, REACTIVE_TX, chainName, didWhat, esc, reasonText, ruleName, seconds, txUrl } from "./words.ts";
+import { InlineKeyboard, InputFile } from "grammy";
+import { type PositionV, activity, position, positions, rules } from "./data.ts";
+import { type AlertKind, type Chat, audience, chat, claim, dailyDue, followedAddresses, incomplete, mutedPositions, sentMessage, swapState, wallets } from "./db.ts";
+import { esc, money, price, seconds, short, signed } from "./format.ts";
+import { CHAIN_ID, MODE_NAME, chainCode, labelOf, lowBudgets } from "./panels.ts";
+import { actedCard, homeCard, needsCard } from "./render/cards.ts";
+import { png } from "./render/draw.ts";
+import { APP_URL, INDEXER, REACTIVE_TX, TESTNET, chainName, didWhat, reasonText, ruleName, txUrl } from "./words.ts";
+import { seen } from "./bot.ts";
 
 type Action = {
   id: string;
   chainId: number;
+  kind: "reactive" | "owner-run" | "arrival" | "baseline";
+  ruleId: string | null;
   owner: string | null;
   status: number | null;
   reason: number | null;
@@ -21,29 +32,99 @@ type Action = {
   rule: { trigger: number; action: number; triggerChainId: number | null } | null;
 };
 
-export const health = { lastPoll: 0, lastError: null as string | null, sent: 0 };
+export const health = { lastPoll: 0, lastStates: 0, lastError: null as string | null, sent: 0 };
 
-function message(a: Action) {
-  const name = a.rule ? ruleName(a.rule) : "A rule";
-  const where = `${a.tokenId && a.tokenId !== "0" ? `#${a.tokenId}` : "Your wallet"} on ${chainName(a.chainId)}`;
-  const p = a.proof;
-  const complete = !!(p?.originTx && p.reactiveTx && p.latencyMs != null);
-  let text: string;
+// ── who hears what ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Local hour on the chat's clock (UTC when it never said). */
+const localHourNow = (c: Chat) => new Date(Date.now() + (c.tz ?? 0) * 60_000).getUTCHours();
+/** Should this chat get this kind, and with sound? null = not at all. */
+function delivery(c: Chat, kind: AlertKind, linked: boolean): { silent: boolean } | null {
+  // a wallet you only watch (not yours to fix) tells you what its rules did, nothing else
+  if (!linked && kind !== "acted" && kind !== "moves" && kind !== "digest") return null;
+  const level = c.levels[kind];
+  if (level === "off") return null;
+  const h = localHourNow(c);
+  const quiet = c.quiet && (h >= 22 || h < 7);
+  return { silent: level === "silent" || !!c.pausedUntil || quiet };
+}
+
+const tag = (label: string | null) => (label ? ` #${label.replace(/[^\p{L}\p{N}_]/gu, "")}` : "");
+const foot = TESTNET ? `\n<i>${MODE_NAME} · your rules run on-chain without me</i>` : "\n<i>your rules run on-chain without me</i>";
+
+// reasons a rule can't fix on its own: the owner has to do something
+const NEEDS: Record<number, { fix: string; to: (a: Action) => string }> = {
+  5: { fix: "Top up the gas budget", to: () => `${APP_URL}/settings#permissions` },
+  6: { fix: "It left your wallet: the rule stops", to: (a) => posUrl(a) },
+  7: { fix: "Allow Tsuneni on it again", to: (a) => posUrl(a) },
+  17: { fix: "Top up the token or renew the allowance", to: () => `${APP_URL}/settings#permissions` },
+  19: { fix: "Renew the rule", to: (a) => `${posUrl(a)}${a.ruleId ? `?rule=${a.ruleId}&do=renew` : ""}` },
+};
+const posUrl = (a: Action) => (a.tokenId && a.tokenId !== "0" ? `${APP_URL}/position/${a.chainId === CHAIN_ID.u ? "unichain" : "base"}/${a.tokenId}` : `${APP_URL}/account/${a.owner}`);
+const proofUrl = (a: Action) => `${APP_URL}/account/${a.owner}?action=${encodeURIComponent(a.id)}`;
+const codeOf = (chainId: number) => (chainId === CHAIN_ID.u ? "u" : "b");
+
+function kindOf(a: Action): AlertKind | null {
+  if (a.kind === "baseline" || a.kind === "owner-run") return null; // the comparison bot, and the owner's own Act now
+  if (a.kind === "arrival" || (a.status === 0 && a.rule?.action === 6)) return "moves";
+  if (a.status === 0) return "acted";
+  if (a.status === 2) return "needs";
+  return a.reason != null && NEEDS[a.reason] ? "needs" : "skipped";
+}
+
+// ── what a rule did ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The position an action left (a re-range's new id), for the card's pair and range, when the app can read it. */
+async function positionAfter(a: Action): Promise<PositionV | null> {
+  const id = a.newTokenId && a.newTokenId !== "0" ? a.newTokenId : a.tokenId;
+  if (!id || id === "0") return null;
+  return (await position(a.chainId === CHAIN_ID.u ? "unichain" : "base", id, true).catch(() => null))?.position ?? null;
+}
+
+export async function message(a: Action, label: string | null) {
+  const p = await positionAfter(a);
+  const rule = p?.rules.find((r) => r.ruleId === a.ruleId);
+  const name = rule?.name ?? (a.rule ? ruleName(a.rule) : "A rule");
+  const glyph = rule?.glyph ?? (a.rule?.action === 1 ? "keep" : a.rule?.action === 2 ? (a.rule.trigger === 5 ? "trailing" : "exit-falls") : a.rule?.action === 3 || a.rule?.action === 4 ? "fees" : a.rule?.action === 5 ? "order" : a.rule?.action === 6 ? "move" : "keep");
+  const where = a.tokenId && a.tokenId !== "0" ? `#${a.tokenId}` : "your wallet";
+  const pr = a.proof;
+  const complete = !!(pr?.originTx && pr.reactiveTx && pr.latencyMs != null);
+  const latency = pr?.latencyMs != null ? Number(pr.latencyMs) : null;
+  const unichain = a.chainId === CHAIN_ID.u;
+  const kb = new InlineKeyboard();
+
   if (a.status === 0) {
     const moved = a.newTokenId && a.newTokenId !== "0" && a.newTokenId !== a.tokenId ? ` → #${a.newTokenId}` : "";
-    const speed = p?.latencyMs != null ? ` in <b>${seconds(Number(p.latencyMs))}</b>, from the swap to the callback` : "";
-    text = `<b>${esc(name)} acted</b> · ${esc(where)}${moved}\n${didWhat(a.rule?.action ?? null)}${speed}.`;
-  } else {
-    const why = a.reason ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "no reason given";
-    text = `<b>${esc(name)} ${a.status === 1 ? "skipped" : "failed"}</b> · ${esc(where)}\n${esc(why[0]!.toUpperCase() + why.slice(1))}. Nothing moved.`;
+    const headline = `${didWhat(a.rule?.action ?? null)} ${where}${moved}`;
+    if (pr?.originTx) kb.url("Swap ↗", txUrl(pr.originChainId ?? a.chainId, pr.originTx));
+    if (pr?.reactiveTx) kb.url("Reactive ↗", `${REACTIVE_TX}${pr.reactiveTx}`);
+    kb.url("Callback ↗", txUrl(a.chainId, a.callbackTx)).row();
+    kb.url("🧾 See the proof ↗", proofUrl(a)).primary().row();
+    const tid = (a.newTokenId && a.newTokenId !== "0" ? a.newTokenId : a.tokenId) ?? "";
+    if (tid && tid !== "0") kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${tid}`).text(`🔕 Quiet #${tid}`, `v1:pq:${codeOf(a.chainId)}:${tid}`);
+    const text = [
+      `✅ <b>${esc(name)}: ${esc(headline)}</b> · ${esc(chainName(a.chainId))}`,
+      latency != null ? `<b>${seconds(latency)}</b> from the swap to the callback${unichain ? " (Unichain's blocks count whole seconds)" : ""}, on-chain.${tag(label)}` : `On-chain; its latency shows once Reactive's leg is indexed.${tag(label)}`,
+      foot,
+    ].join("\n");
+    const draw = () => actedCard({ glyph, ruleName: name, headline, chainName: chainName(a.chainId), latencyMs: latency, precision: unichain ? "s" : "ms", swap: pr?.originTx ?? null, reaction: pr?.reactiveTx ?? null, callback: a.callbackTx, position: p });
+    return { text, kb, complete, draw };
   }
-  text += `\n<i>${MODE_TAG} · your rules run on-chain without me</i>`;
-  const kb = new InlineKeyboard();
-  if (p?.originTx) kb.url("Swap ↗", txUrl(p.originChainId ?? a.chainId, p.originTx));
-  if (p?.reactiveTx) kb.url("Reaction ↗", `${REACTIVE_TX}${p.reactiveTx}`);
-  kb.url("Callback ↗", txUrl(a.chainId, a.callbackTx)).row();
-  if (a.owner) kb.url("Open the proof in Tsuneni", `${APP_URL}/account/${a.owner}?action=${encodeURIComponent(a.id)}`);
-  return { text, kb, complete };
+
+  const why = a.reason ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "no reason given";
+  const Why = why[0]!.toUpperCase() + why.slice(1);
+  const need = a.reason != null ? NEEDS[a.reason] : undefined;
+  if (a.status === 2 || need) {
+    const fix = need?.fix ?? "See what happened";
+    kb.url(`⚠️ ${fix} ↗`, need ? need.to(a) : proofUrl(a)).danger().row();
+    if (a.tokenId && a.tokenId !== "0") kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${a.tokenId}`).text(`🔕 Quiet #${a.tokenId}`, `v1:pq:${codeOf(a.chainId)}:${a.tokenId}`);
+    const text = [`⚠️ <b>${esc(name)} ${a.status === 2 ? "failed" : "skipped"} on ${esc(where)} · needs you</b> · ${esc(chainName(a.chainId))}`, `${esc(Why)}. Nothing moved.${tag(label)}`, `Fix: ${esc(fix)}.`, foot].join("\n");
+    const draw = () => needsCard({ glyph, ruleName: name, tokenId: a.tokenId && a.tokenId !== "0" ? a.tokenId : "—", chainName: chainName(a.chainId), why: `${Why}. Nothing moved.`, fix });
+    return { text, kb, complete: true, draw };
+  }
+  kb.url("Why ↗", proofUrl(a)).text("🔕 Quiet skips", "v1:qk:skipped");
+  const text = [`↷ <b>${esc(name)} skipped</b> · ${esc(where)} · ${esc(chainName(a.chainId))}`, `${esc(Why)}. Nothing moved.${tag(label)}`, foot].join("\n");
+  return { text, kb, complete: true, draw: null };
 }
 
 async function recent(): Promise<Action[]> {
@@ -52,39 +133,56 @@ async function recent(): Promise<Action[]> {
   return (await r.json()) as Action[];
 }
 
-export async function tick(bot: Bot) {
-  const [actions, follows] = await Promise.all([recent(), followers()]);
+async function deliver(bot: Bot, chatId: number, m: { text: string; kb: InlineKeyboard; draw: (() => ReturnType<typeof actedCard>) | null }, silent: boolean) {
+  if (m.draw) {
+    const sent = await bot.api.sendPhoto(chatId, new InputFile(await png(m.draw()), "tsuneni.png"), { caption: m.text, parse_mode: "HTML", reply_markup: m.kb, disable_notification: silent });
+    return sent.message_id;
+  }
+  const sent = await bot.api.sendMessage(chatId, m.text, { parse_mode: "HTML", reply_markup: m.kb, disable_notification: silent, link_preview_options: { is_disabled: true } });
+  return sent.message_id;
+}
+
+export async function tickActions(bot: Bot) {
+  const actions = await recent();
   health.lastPoll = Date.now();
+  seen.alertsReadAt = health.lastPoll;
   const byId = new Map(actions.map((a) => [a.id, a]));
   const now = Date.now();
   for (const a of actions) {
+    const kind = kindOf(a);
     const owner = a.owner?.toLowerCase();
-    const chats = owner ? follows.get(owner) : undefined;
-    if (!chats?.length) continue;
+    if (!kind || !owner) continue;
     const at = Number(a.callbackTimeMs ?? 0);
     if (!at || now - at > 10 * 60_000) continue;
-    for (const c of chats) {
-      if (at < c.since) continue;
+    const chats = await audience(owner);
+    for (const f of chats) {
+      if (at < f.since) continue;
+      const c = await chat(f.chatId);
+      const how = delivery(c, kind, f.linked);
+      if (!how) continue;
+      if (a.tokenId && (await mutedPositions(f.chatId)).has(`${a.chainId}:${a.tokenId}`)) continue;
       const key = `action:${a.id}`;
-      if (!(await claim(key, c.chatId))) continue;
-      const m = message(a);
+      if (!(await claim(key, f.chatId))) continue;
       try {
-        const sent = await bot.api.sendMessage(c.chatId, m.text, { parse_mode: "HTML", reply_markup: m.kb, link_preview_options: { is_disabled: true } });
-        await sentMessage(key, c.chatId, sent.message_id, m.complete);
+        const m = await message(a, f.label);
+        const id = await deliver(bot, f.chatId, m, how.silent);
+        await sentMessage(key, f.chatId, id, m.complete);
         health.sent++;
+        // a stop it already told about isn't told again by the state check
+        if (kind === "needs" && a.ruleId) await swapState(owner, `rule:${a.chainId}:${a.ruleId}`, "needs");
       } catch (e) {
         health.lastError = String(e).slice(0, 200);
       }
     }
   }
-  // a message sent before its Reactive leg was indexed: edit it once the proof is complete
+  // an acted alert sent before Reactive's leg was indexed: redraw it once the proof is complete
   for (const s of await incomplete()) {
     const a = byId.get(s.eventKey.replace(/^action:/, ""));
     if (!a) continue;
-    const m = message(a);
-    if (!m.complete) continue;
+    const m = await message(a, null).catch(() => null);
+    if (!m?.complete || !m.draw) continue;
     try {
-      await bot.api.editMessageText(s.chatId, s.messageId, m.text, { parse_mode: "HTML", reply_markup: m.kb, link_preview_options: { is_disabled: true } });
+      await bot.api.editMessageMedia(s.chatId, s.messageId, { type: "photo", media: new InputFile(await png(m.draw()), "tsuneni.png"), caption: m.text, parse_mode: "HTML" }, { reply_markup: m.kb });
     } catch {
       // unchanged or deleted: either way it's settled
     }
@@ -92,20 +190,185 @@ export async function tick(bot: Bot) {
   }
 }
 
-export function startAlerts(bot: Bot, everyMs = 4_000) {
+// ── what changed ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+async function tell(bot: Bot, address: string, kind: AlertKind, build: (label: string | null) => { text: string; kb: InlineKeyboard }, tokenKey?: string) {
+  for (const f of await audience(address)) {
+    const c = await chat(f.chatId);
+    const how = delivery(c, kind, f.linked);
+    if (!how) continue;
+    if (tokenKey && (await mutedPositions(f.chatId)).has(tokenKey)) continue;
+    const m = build(f.label);
+    try {
+      await bot.api.sendMessage(f.chatId, m.text, { parse_mode: "HTML", reply_markup: m.kb, disable_notification: how.silent, link_preview_options: { is_disabled: true } });
+      health.sent++;
+    } catch (e) {
+      health.lastError = String(e).slice(0, 200);
+    }
+  }
+}
+
+const nearPct = (a: number, b: number) => (Math.abs(a - b) / b) * 100;
+
+async function checkAddress(bot: Bot, address: string) {
+  const [ps, rs, low, thresholds] = await Promise.all([
+    positions(address, true),
+    rules(address, true).catch(() => null),
+    lowBudgets(address).catch(() => null),
+    audience(address).then(async (fs) => [...new Set(await Promise.all(fs.map(async (f) => (await chat(f.chatId)).near)))]),
+  ]);
+  for (const p of ps.positions) {
+    const pk = `${p.chainId}:${p.tokenId}`;
+    const c = chainCode(p.chainKey);
+    const posButton = (kb: InlineKeyboard) => kb.text("📈 Position", `v1:o:p:${c}:${p.tokenId}`).text(`🔕 Quiet #${p.tokenId}`, `v1:pq:${c}:${p.tokenId}`);
+    const hasKeep = p.rules.some((r) => r.glyph === "keep" && r.tone === "signal");
+    const range = p.low != null && p.high != null ? `${price(p.low)}–${price(p.high)} ${esc(p.quoteSymbol)}` : "its range";
+    const prev = await swapState(address, `pos:${pk}`, p.closed ? "closed" : p.inRange ? "in" : "out");
+    if (prev === "in" && !p.inRange && !p.closed && !hasKeep) {
+      await tell(
+        bot,
+        address,
+        "out",
+        (label) => ({
+          text: `🔴 <b>#${p.tokenId} is out of range</b> · ${esc(p.pair)} · ${esc(p.chainName)}\nPrice ${p.price != null ? price(p.price) : "—"} left ${range}: it earns no fees until it's back, and no rule keeps it in range.${tag(label)}${foot}`,
+          kb: posButton(new InlineKeyboard().url("＋ Keep it in range ↗", `${p.url}?add=keep`).primary().row()),
+        }),
+        pk,
+      );
+    }
+    if (prev === "out" && p.inRange) {
+      await tell(bot, address, "back", (label) => ({ text: `🟢 <b>#${p.tokenId} is back in range</b> · ${esc(p.pair)} · ${esc(p.chainName)}\nPrice ${p.price != null ? price(p.price) : "—"} in ${range}: it earns fees again.${tag(label)}${foot}`, kb: posButton(new InlineKeyboard()) }), pk);
+    }
+    for (const near of thresholds) {
+      // near a range edge (only when no Keep in range watches it)
+      if (!hasKeep && p.inRange && p.price != null && p.low != null && p.high != null) {
+        const d = Math.min(nearPct(p.price, p.low), nearPct(p.high, p.price));
+        const was = await swapState(address, `edge:${pk}:${near}`, d <= near ? "near" : "far");
+        if (was === "far" && d <= near)
+          await tell(bot, address, "edge", (label) => ({
+            text: `🟠 <b>#${p.tokenId} is within ${d.toFixed(1)}% of its range edge</b> · ${esc(p.pair)} · ${esc(p.chainName)}\nPrice ${price(p.price!)} in ${range}. No rule keeps it in range.${tag(label)}${foot}`,
+            kb: posButton(new InlineKeyboard().url("＋ Keep it in range ↗", `${p.url}?add=keep`).primary().row()),
+          }), pk);
+      }
+      // near a rule's trigger (an exit, a trailing stop, an order)
+      if (p.price != null && p.notches.length) {
+        const n = p.notches.reduce((best, x) => (nearPct(p.price!, x.price) < nearPct(p.price!, best.price) ? x : best));
+        const d = nearPct(p.price, n.price);
+        const was = await swapState(address, `trig:${pk}:${near}`, d <= near ? "near" : "far");
+        if (was === "far" && d <= near) {
+          const r = p.rules.find((x) => x.glyph === n.kind) ?? p.rules[0];
+          await tell(bot, address, "trigger", (label) => ({
+            text: `🎯 <b>${esc(r?.name ?? "A rule")} on #${p.tokenId} is ${d.toFixed(1)}% from its trigger</b> · ${esc(p.chainName)}\nPrice ${price(p.price!)}, trigger ${price(n.price)} ${esc(p.quoteSymbol)}. Reactive acts on the swap that crosses it.${tag(label)}${foot}`,
+            kb: posButton(new InlineKeyboard().url("✏️ Edit in Tsuneni ↗", r ? `${p.url}?rule=${r.ruleId}&do=edit` : p.url).row()),
+          }), pk);
+        }
+      }
+    }
+  }
+  // a rule that stopped and needs its owner (the action alert may already have said so)
+  for (const r of rs?.rules ?? []) {
+    const was = await swapState(address, `rule:${r.chainId}:${r.ruleId}`, r.needsYou ? "needs" : "ok");
+    if (was === "ok" && r.needsYou)
+      await tell(
+        bot,
+        address,
+        "needs",
+        (label) => ({
+          text: `⚠️ <b>${esc(r.name)}${r.tokenId ? ` on #${r.tokenId}` : ""} stopped · needs you</b> · ${esc(r.chainName)}\n${esc(r.needsYou!)}.${tag(label)}${foot}`,
+          kb: new InlineKeyboard().url("⚠️ Fix it in Tsuneni ↗", r.positionUrl ?? rs!.accountUrl).danger(),
+        }),
+        r.tokenId ? `${r.chainId}:${r.tokenId}` : undefined,
+      );
+  }
+  // a gas budget under ≈ 10 actions on a chain with rules running
+  if (low) {
+    const lowOn = new Set(low.map((x) => x.chainId));
+    for (const chainId of [CHAIN_ID.b, CHAIN_ID.u]) {
+      const was = await swapState(address, `budget:${chainId}`, lowOn.has(chainId) ? "low" : "ok");
+      if (was === "ok" && lowOn.has(chainId)) {
+        const b = low.find((x) => x.chainId === chainId)!;
+        await tell(bot, address, "budget", (label) => ({
+          text: `⛽ <b>Gas budget low on ${esc(chainName(chainId))}</b>\n${(Number(b.balance) / 1e18).toFixed(6)} ETH left: about ${Math.floor(Number(b.balance) / 4e12)} actions. When it's empty, your rules there skip until you top it up.${tag(label)}${foot}`,
+          kb: new InlineKeyboard().url("⛽ Top up ↗", `${APP_URL}/settings#permissions`).primary(),
+        }));
+      }
+    }
+  }
+}
+
+export async function tickStates(bot: Bot) {
+  for (const address of await followedAddresses()) {
+    try {
+      await checkAddress(bot, address);
+    } catch (e) {
+      health.lastError = `state ${short(address)}: ${String(e).slice(0, 160)}`;
+    }
+  }
+  health.lastStates = Date.now();
+}
+
+// ── the daily summary ────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function tickDigest(bot: Bot) {
+  const due = await dailyDue(new Date().getUTCHours());
+  for (const chatId of due) {
+    try {
+      const c = await chat(chatId);
+      const ws = await wallets(chatId);
+      const w = ws.find((x) => x.address === c.active) ?? ws[0];
+      if (!w) continue;
+      const how = delivery(c, "digest", true);
+      if (!how) continue;
+      const label = labelOf(w);
+      const [ps, act] = await Promise.all([positions(w.address, true), activity(w.address, true).catch(() => null)]);
+      const day = (act?.actions ?? []).filter((a) => Date.now() - a.at < 86_400_000);
+      const done = day.filter((a) => a.outcome === "done");
+      const s = ps.summary;
+      const needs = ps.positions.filter((p) => p.needsYou);
+      const text = [
+        `🗓 <b>Your day</b> · ${esc(label)} · ${MODE_NAME}`,
+        `📈 ${s.open} position${s.open === 1 ? "" : "s"} · ${s.open - s.outOfRange} in range${s.outOfRange ? ` · ${s.outOfRange} out` : ""}`,
+        `💰 ${money(s.value)} ${esc(s.quote)}${s.pnl != null ? ` · PnL ${signed(s.pnl)} ${esc(s.quote)}` : ""}`,
+        `⚡ In the last 24 hours: ${done.length} action${done.length === 1 ? "" : "s"}${day.length > done.length ? `, ${day.length - done.length} skipped or failed` : ""}${done.length ? `, fastest ${seconds(Math.min(...done.map((a) => a.latencyMs ?? Infinity).filter(Number.isFinite)))}` : ""}`,
+        ...(needs.length ? [`⚠️ ${needs.map((p) => `#${p.tokenId}`).join(", ")} out of range with no rule watching`] : []),
+        foot,
+      ].join("\n");
+      const shown = ps.positions.slice(0, 2);
+      await bot.api.sendPhoto(chatId, new InputFile(await png(homeCard({ ...ps, positions: shown }, label)), "tsuneni.png"), {
+        caption: text,
+        parse_mode: "HTML",
+        disable_notification: how.silent,
+        reply_markup: new InlineKeyboard().text("📈 Positions", "v1:o:pos:0").text("🧾 Activity", "v1:o:act:0:a"),
+      });
+      health.sent++;
+    } catch (e) {
+      health.lastError = `digest: ${String(e).slice(0, 160)}`;
+    }
+  }
+}
+
+// ── the clocks ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+function every(ms: number, work: () => Promise<void>) {
   let running = false;
-  const loop = async () => {
+  const run = async () => {
     if (running) return;
     running = true;
     try {
-      await tick(bot);
-      health.lastError = null;
+      await work();
     } catch (e) {
       health.lastError = String(e).slice(0, 200);
     } finally {
       running = false;
     }
   };
-  void loop();
-  return setInterval(loop, everyMs);
+  void run();
+  return setInterval(run, ms);
 }
+
+export function startAlerts(bot: Bot) {
+  every(4_000, () => tickActions(bot));
+  every(60_000, () => tickStates(bot));
+  every(5 * 60_000, () => tickDigest(bot));
+}
+

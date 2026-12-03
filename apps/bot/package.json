@@ -10,8 +10,10 @@
   "dependencies": {
     "@grammyjs/auto-retry": "2.0.2",
     "@grammyjs/transformer-throttler": "1.2.1",
+    "@resvg/resvg-wasm": "2.4.1",
     "grammy": "1.48.0",
-    "postgres": "4.1.1"
+    "postgres": "4.1.1",
+    "satori": "0.33.5"
   },
   "engines": {
     "node": ">=22.18"

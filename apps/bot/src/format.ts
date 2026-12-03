@@ -1,0 +1,49 @@
+// One way to write every number: the app's rules (apps/web/src/lib/format.ts), so the bot and the app agree.
+const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
+function subscriptZeros(x: number, sig: number) {
+  const [mantissa, exp] = x.toExponential(sig - 1).split("e");
+  const zeros = -Number(exp) - 1;
+  const digits = mantissa!.replace(".", "").replace(/0+$/, "");
+  return `0.0${String(zeros)
+    .split("")
+    .map((d) => SUBSCRIPT[Number(d)])
+    .join("")}${digits}`;
+}
+
+export function price(x: number): string {
+  if (!Number.isFinite(x) || x <= 0) return "—";
+  if (x < 0.0001) return subscriptZeros(x, 4);
+  return Number(x.toPrecision(5)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+}
+export function money(x: number): string {
+  if (!Number.isFinite(x)) return "—";
+  return (x < 0 ? "−" : "") + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+/** A change with its sign; one that rounds to 0.00 has none (never "−0.00"). */
+export const signed = (x: number) =>
+  !Number.isFinite(x) ? "—" : Math.abs(x) < 0.005 ? "0.00" : `${x > 0 ? "+" : "−"}${Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export function pct(x: number, sign = true): string {
+  if (!Number.isFinite(x)) return "—";
+  const v = Math.abs(x) >= 100 ? Math.abs(x).toFixed(0) : Math.abs(x).toFixed(1);
+  if (Number(v) === 0) return "0.0%";
+  return `${sign && x > 0 ? "+" : x < 0 ? "−" : ""}${v}%`;
+}
+export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+export const shortHash = (h: string) => (h.length <= 12 ? h : `${h.slice(0, 6)}…${h.slice(-4)}`);
+export function ago(ms: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 5) return "just now";
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+export const date = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+export const seconds = (ms: number) => (ms < 1000 ? `${ms}\u00a0ms` : `${(ms / 1000).toFixed(1)}\u00a0s`);
+/** A pool tick as the position's price (apps/web/src/lib/price.ts priceAt). */
+export function tickPrice(tick: number, f: { inverted: boolean; dec0: number; dec1: number }): number {
+  const raw = 1.0001 ** tick * 10 ** (f.dec0 - f.dec1);
+  return f.inverted ? 1 / raw : raw;
+}
+/** Escape for Telegram HTML. */
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

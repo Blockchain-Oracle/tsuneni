@@ -31,3 +31,6 @@ contracts/broadcast/**/dry-run/
 
 # measurement caches (raw price data)
 apps/baseline/.cache/
+
+# bot picture prototypes
+apps/bot/.scratch/

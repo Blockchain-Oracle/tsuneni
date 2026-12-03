@@ -1,0 +1,234 @@
+// The bot's pictures: drawn with satori (layout to SVG) and resvg (SVG to PNG), in Tsuneni's light (washi) look: paper,
+// the vermilion seal, Instrument Sans for words and numbers, JetBrains Mono for hashes, the real chain and token logos,
+// and the app's marks (the watch line, the three-leg stopwatch). 1200×630 with large type, so they survive Telegram's
+// compression; every picture's numbers are also in its caption.
+import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { Resvg, initWasm } from "@resvg/resvg-wasm";
+import satori from "satori";
+import { sealSvg } from "./seal.ts";
+
+export const SIZE = { width: 1200, height: 630 } as const;
+
+/** Tsuneni's light (washi) tokens (apps/web/src/app/theme.css, `:root`): a paper card reads like the receipt it is, and
+ *  stands apart from neon-on-black trading bots in a dark chat. */
+export const C = {
+  bg: "#f5f3ee",
+  card: "#ffffff",
+  raised: "#ffffff",
+  muted: "#eeebe4",
+  line: "#e3ded3",
+  lineStrong: "#cfc8ba",
+  ink: "#16140f",
+  ink2: "#5b574d",
+  ink3: "#6c675b",
+  signal: "#2d4bd6",
+  signalSoft: "#e6eafc",
+  up: "#1a7447",
+  upSoft: "#e3f1e8",
+  down: "#b23526",
+  downSoft: "#f8e5e1",
+  wait: "#8c5a00",
+  waitSoft: "#f7ecd5",
+  testnet: "#f0b21f",
+  seal: "#d9412a",
+} as const;
+
+export interface El {
+  type: string;
+  props: Record<string, unknown>;
+}
+type Child = El | string | number | null | undefined | false;
+export type Style = Record<string, string | number>;
+
+/** A box: every box is a flex box, as satori needs for more than one child. */
+export function box(style: Style, ...children: Child[]): El {
+  return { type: "div", props: { style: { display: "flex", ...style }, children: children.filter((c) => c !== null && c !== undefined && c !== false) } };
+}
+export const text = (style: Style, s: string | number) => box(style, String(s));
+export function img(src: string, size: number, style: Style = {}): El {
+  return { type: "img", props: { src, width: size, height: size, style } };
+}
+
+const asset = (rel: string) => fileURLToPath(new URL(`../../assets/${rel}`, import.meta.url));
+const MIME: Record<string, string> = { png: "image/png", svg: "image/svg+xml" };
+const uris = new Map<string, string>();
+/** A logo from assets/logos as a data URI (read once). */
+export function logo(file: string): string {
+  const hit = uris.get(file);
+  if (hit) return hit;
+  const uri = `data:${MIME[file.split(".").pop() ?? "png"]};base64,${readFileSync(asset(`logos/${file}`)).toString("base64")}`;
+  uris.set(file, uri);
+  return uri;
+}
+const SEAL_URI = `data:image/svg+xml,${encodeURIComponent(sealSvg(96, C.bg))}`;
+export const sealImg = (size: number) => img(SEAL_URI, size, { borderRadius: Math.round(size * 0.09) });
+
+/** A token or chain logo on a light disc, so dark marks read on ink. */
+export function disc(src: string, size: number): El {
+  return box({ width: size, height: size, borderRadius: 999, background: "#ffffff", border: `2px solid ${C.line}`, alignItems: "center", justifyContent: "center", overflow: "hidden" }, img(src, Math.round(size * 0.82), { borderRadius: 999 }));
+}
+
+/** The pair's two tokens, overlapped, with the chain's badge. */
+export function pair(base: string, quote: string, chain: string, size = 56): El {
+  return box(
+    { position: "relative", width: Math.round(size * 1.7), height: size },
+    box({ position: "absolute", left: 0, top: 0 }, disc(base, size)),
+    box({ position: "absolute", left: Math.round(size * 0.7), top: 0, border: `3px solid ${C.bg}`, borderRadius: 999 }, disc(quote, size - 6)),
+    box({ position: "absolute", right: -4, bottom: -4, borderRadius: 6, border: `3px solid ${C.bg}` }, img(chain, Math.round(size * 0.38), { borderRadius: 4 })),
+  );
+}
+
+export type Tone = "signal" | "up" | "down" | "wait" | "muted";
+const TONE: Record<Tone, [string, string]> = {
+  signal: [C.signal, C.signalSoft],
+  up: [C.up, C.upSoft],
+  down: [C.down, C.downSoft],
+  wait: [C.wait, C.waitSoft],
+  muted: [C.ink2, C.muted],
+};
+/** A status chip, in the app's colours: indigo for "the rules are on it", green/red for range, amber for waiting. */
+export function chip(label: string, tone: Tone, size = 24): El {
+  const [fg, bg] = TONE[tone];
+  return box({ padding: `${Math.round(size * 0.25)}px ${Math.round(size * 0.55)}px`, borderRadius: 10, background: bg, color: fg, fontSize: size, fontWeight: 500 }, label);
+}
+
+/**
+ * The watch line (the app's components/marks/watch-line.tsx): a track, the range as a band (green in range, red out),
+ * each rule's trigger as an indigo notch, and the price as a needle; the band's ends labelled.
+ */
+export function watchLine(o: { low: number; high: number; price: number | null; inRange: boolean; notches?: number[]; notchColor?: string; width: number; fmt: (x: number) => string }): El {
+  const values = [o.low, o.high, ...(o.price != null ? [o.price] : []), ...(o.notches ?? [])].filter((v) => Number.isFinite(v) && v > 0);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const pad = (max - min) * 0.14 || max * 0.05;
+  const lo = min - pad;
+  const hi = max + pad;
+  const x = (v: number) => Math.round(((v - lo) / (hi - lo)) * o.width);
+  const band = o.inRange ? [C.up, C.upSoft] : [C.down, C.downSoft];
+  const notch = o.notchColor ?? C.signal;
+  return box(
+    { position: "relative", width: o.width, height: 92, flexDirection: "column" },
+    box({ position: "absolute", left: 0, right: 0, top: 44, height: 2, background: C.line }),
+    box({ position: "absolute", left: x(o.low), width: Math.max(4, x(o.high) - x(o.low)), top: 36, height: 18, borderRadius: 6, background: band[1], border: `2px solid ${band[0]}` }),
+    ...(o.notches ?? []).map((n) => box({ position: "absolute", left: x(n) - 2, top: 26, width: 4, height: 38, borderRadius: 2, background: notch })),
+    o.price != null ? box({ position: "absolute", left: x(o.price) - 2, top: 18, width: 4, height: 52, background: C.ink }) : null,
+    o.price != null ? box({ position: "absolute", left: x(o.price) - 8, top: 8, width: 16, height: 16, borderRadius: 999, border: `3px solid ${C.bg}`, background: o.inRange ? C.ink : C.down }) : null,
+    box({ position: "absolute", left: Math.max(0, x(o.low) - 140), width: 136, top: 64, justifyContent: "flex-end", fontSize: 22, color: C.ink3 }, o.fmt(o.low)),
+    box({ position: "absolute", left: Math.min(o.width - 136, x(o.high) + 4), width: 136, top: 64, fontSize: 22, color: C.ink3 }, o.fmt(o.high)),
+  );
+}
+
+/**
+ * The price over time against the range: time left to right, price up the side, the range as a shaded band, each
+ * trigger as a dashed line, the price as a line ending in a dot. An SVG picture (satori draws it as an image).
+ */
+export function rangeChart(o: { prices: number[]; low: number; high: number; inRange: boolean; triggers?: number[]; width: number; height: number; fmt: (x: number) => string }): El {
+  const all = [...o.prices, o.low, o.high, ...(o.triggers ?? [])].filter((v) => Number.isFinite(v) && v > 0);
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const pad = (max - min) * 0.12 || max * 0.03;
+  const lo = min - pad;
+  const hi = max + pad;
+  const W = o.width - 120; // room for the price labels on the right
+  const H = o.height;
+  const y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
+  const n = o.prices.length;
+  const pts = o.prices.map((p, i) => `${((i / Math.max(1, n - 1)) * W).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
+  const band = o.inRange ? [C.up, C.upSoft] : [C.down, C.downSoft];
+  const last = o.prices.at(-1);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${o.width}" height="${H}" viewBox="0 0 ${o.width} ${H}">
+<rect x="0" y="${y(o.high).toFixed(1)}" width="${W}" height="${(y(o.low) - y(o.high)).toFixed(1)}" fill="${band[1]}" stroke="${band[0]}" stroke-opacity="0.5" stroke-width="2" rx="4"/>
+${(o.triggers ?? []).map((t) => `<line x1="0" x2="${W}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" stroke="${C.signal}" stroke-width="2.5" stroke-dasharray="8 7"/>`).join("")}
+${n > 1 ? `<polyline points="${pts}" fill="none" stroke="${C.ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
+${last != null ? `<circle cx="${W}" cy="${y(last).toFixed(1)}" r="7" fill="${o.inRange ? C.ink : C.down}" stroke="${C.bg}" stroke-width="3"/>` : ""}
+</svg>`;
+  // labels are drawn by satori (text inside an SVG image wouldn't get the font); a trigger's label wins over a range
+  // edge's when they'd touch, and labels never stack on each other
+  const placed: number[] = [];
+  const tags: El[] = [];
+  const put = (v: number, color: string, weight: number) => {
+    const top = Math.round(y(v)) - 14;
+    if (placed.some((t) => Math.abs(t - top) < 26)) return;
+    placed.push(top);
+    tags.push(box({ position: "absolute", left: W + 14, top, fontSize: 22, color, fontWeight: weight }, o.fmt(v)));
+  };
+  for (const t of o.triggers ?? []) put(t, C.signal, 500);
+  put(o.high, C.ink3, 400);
+  put(o.low, C.ink3, 400);
+  return box(
+    { position: "relative", width: o.width, height: H },
+    { type: "img", props: { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, width: o.width, height: H, style: { position: "absolute", left: 0, top: 0 } } },
+    ...tags,
+  );
+}
+
+/** The loop stopwatch: the time in condensed numerals, a dot per leg (swap · Reactive · callback), filled when known. */
+export function stopwatch(ms: number | null, legs: [boolean, boolean, boolean], size = 96, precision: "ms" | "s" = "ms"): El {
+  const t = ms == null ? "—" : precision === "s" ? `≈ ${(ms / 1000).toFixed(0)} s` : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+  return box(
+    { flexDirection: "column", gap: 12 },
+    box({ fontSize: size, fontWeight: 600, letterSpacing: -3, lineHeight: 1 }, t),
+    box(
+      { gap: 22, fontSize: 22, color: C.ink3, alignItems: "center" },
+      ...(["swap", "Reactive", "callback"] as const).map((n, i) =>
+        box({ alignItems: "center", gap: 8 }, box({ width: 14, height: 14, borderRadius: 999, background: legs[i] ? C.signal : "transparent", border: `2px solid ${legs[i] ? C.signal : C.line}` }), n),
+      ),
+    ),
+  );
+}
+
+/** The page every picture sits on: the amber Testnet strip across the top (the app's mode rule), the seal and
+ *  "Tsuneni" with what this is, and what sits top right (a chain, a time). */
+export function stage(o: { title?: string; testnet: boolean; right?: Child }, ...body: Child[]): El {
+  return box(
+    { width: "100%", height: "100%", flexDirection: "column", color: C.ink, fontFamily: "Instrument Sans", background: C.bg },
+    o.testnet
+      ? box({ height: 40, background: C.testnet, alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 600, letterSpacing: 3, color: C.ink }, "TESTNET · TEST FUNDS ONLY")
+      : null,
+    box(
+      { flex: 1, flexDirection: "column", justifyContent: "space-between", padding: "34px 56px 40px" },
+      box(
+        { alignItems: "center", justifyContent: "space-between" },
+        box({ alignItems: "center", gap: 14, fontSize: 30, fontWeight: 600 }, sealImg(42), "Tsuneni", o.title ? box({ color: C.ink3, fontWeight: 400 }, `· ${o.title}`) : null),
+        o.right ?? null,
+      ),
+      ...body,
+    ),
+  );
+}
+
+/** A chain's logo and name, for a card's top right. */
+export const chainTag = (logoUri: string, name: string) => box({ alignItems: "center", gap: 10, fontSize: 24, color: C.ink2 }, img(logoUri, 30, { borderRadius: 6 }), name);
+
+let ready: Promise<{ fonts: { name: string; data: Buffer; weight: 400 | 500 | 600; style: "normal" }[] }> | null = null;
+function engine() {
+  ready ??= (async () => {
+    await initWasm(await readFile(createRequire(import.meta.url).resolve("@resvg/resvg-wasm/index_bg.wasm")));
+    const f = (file: string) => readFile(asset(`fonts/${file}`));
+    return {
+      fonts: [
+        { name: "Instrument Sans", data: await f("InstrumentSans-Regular.ttf"), weight: 400 as const, style: "normal" as const },
+        { name: "Instrument Sans", data: await f("InstrumentSans-Medium.ttf"), weight: 500 as const, style: "normal" as const },
+        { name: "Instrument Sans", data: await f("InstrumentSans-SemiBold.ttf"), weight: 600 as const, style: "normal" as const },
+        { name: "JetBrains Mono", data: await f("JetBrainsMono-Regular.ttf"), weight: 400 as const, style: "normal" as const },
+      ],
+    };
+  })();
+  return ready;
+}
+
+/** A picture as PNG bytes. */
+export async function png(root: El, size: { width: number; height: number } = SIZE): Promise<Buffer> {
+  const { fonts } = await engine();
+  const svg = await satori(root as never, { ...size, fonts });
+  return Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: size.width } }).render().asPng());
+}
+
+/** An SVG document as PNG bytes (the profile photo). */
+export async function svgPng(svg: string, width: number): Promise<Buffer> {
+  await engine();
+  return Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng());
+}

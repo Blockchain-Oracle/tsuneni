@@ -14,6 +14,7 @@ COPY --from=deps /repo/node_modules /repo/node_modules
 COPY --from=deps /repo/apps/bot/node_modules ./node_modules
 COPY apps/bot/package.json ./
 COPY apps/bot/src ./src
+COPY apps/bot/assets ./assets
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:${PORT:-3000}/health >/dev/null || exit 1
