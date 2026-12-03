@@ -149,6 +149,9 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
             {(phase.back[0] > 0n || phase.back[1] > 0n) && (
               <ul className="flex flex-col gap-1">
                 {kind === "recenter" && <li className="text-xs text-ink-2">Back in your wallet: what the swap couldn&apos;t fit in the new range</li>}
+                {kind === "close" && payout !== "both" && phase.back[0] > 0n && phase.back[1] > 0n && (
+                  <li className="text-xs text-ink-2">The swap to one token filled only partly within {SLIPPAGE_BPS / 100}%, so the rest came as it was</li>
+                )}
                 {[0, 1].map((i) =>
                   phase.back[i]! > 0n ? (
                     <li key={i} className="flex items-center gap-2">
