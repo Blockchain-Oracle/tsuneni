@@ -140,6 +140,8 @@ export type MoveRow = {
   state: string;
   amount: string | null;
   token: string | null;
+  /** the Across deposit id on the first chain */
+  depositId?: string | null;
   sentTx: string | null;
   sentTimeMs: string | null;
   arrivedTx: string | null;

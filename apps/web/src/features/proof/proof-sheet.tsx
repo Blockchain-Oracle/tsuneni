@@ -1,5 +1,6 @@
 "use client";
 
+import { acrossWords, useAcrossStatus } from "@/features/data/across";
 import { ArrowRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon } from "lucide-react";
 import Link from "next/link";
 import { useMedia } from "@/hooks/use-media";
@@ -287,7 +288,7 @@ function Body({ data }: { data: ActionData }) {
                   </Link>
                 </>
               ) : (
-                "bridging · it arrives or is refunded on this chain"
+                <BridgingLine fromChainId={sent.fromChainId} depositId={sent.depositId} />
               )}
             </dd>
           </>
@@ -385,4 +386,10 @@ export function ProofSheet() {
       </SheetContent>
     </Sheet>
   );
+}
+
+/** A Move still bridging: Across's word on it, until our index sees it arrive. */
+function BridgingLine({ fromChainId, depositId }: { fromChainId: number | null; depositId?: string | null }) {
+  const across = useAcrossStatus(fromChainId, depositId);
+  return <>bridging · {across.isError ? "it arrives, or comes back to your wallet on this chain" : acrossWords(across.data)}</>;
 }

@@ -10,9 +10,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import type { BudgetLine, WalletLine } from "@/lib/chain";
-import { amount as fmt, quoteValue, shortHash, units } from "@/lib/format";
+import { ago, amount as fmt, quoteValue, shortHash, units } from "@/lib/format";
+import { acrossWords, useAcrossStatus } from "@/features/data/across";
 import type { MoveRow } from "@/lib/indexer";
-import { type ChainConfig, chainList, explorerAddress, POOL_TAG, tokenOn } from "@/modes/testnet";
+import { type ChainConfig, chainById, chainList, explorerAddress, explorerTx, POOL_TAG, tokenOn } from "@/modes/testnet";
 
 type Props = {
   mine: boolean;
@@ -40,6 +41,32 @@ function Line({ label, value, sub }: { label: React.ReactNode; value: React.Reac
         {sub && <span className="ml-1.5 text-xs text-ink-3">{sub}</span>}
       </div>
       <div className="text-sm font-medium num">{value}</div>
+    </div>
+  );
+}
+
+/** A cross-chain Move on its way: what, where, since when, and what Across says, with the deposit's link. */
+function TransitLine({ m }: { m: MoveRow }) {
+  const from = m.fromChainId ? chainById(m.fromChainId) : undefined;
+  const to = m.toChainId ? chainById(m.toChainId) : undefined;
+  const tok = from && m.token ? tokenOn(from, m.token) : undefined;
+  const across = useAcrossStatus(m.fromChainId, m.depositId);
+  return (
+    <div className="flex flex-col gap-0.5 pb-2.5 pl-3 text-xs">
+      <span className="flex flex-wrap items-center gap-x-1.5">
+        {from && <ChainLogo chain={from} size={11} />}
+        <span className="num">{tok && m.amount ? `${units(m.amount, tok.decimals, 4)} ${tok.symbol}` : "A Move"}</span>
+        <span className="text-ink-3">
+          {from?.name.replace(" Sepolia", "") ?? "?"} → {to?.name.replace(" Sepolia", "") ?? "?"}
+          {m.sentTimeMs ? ` · sent ${ago(Number(m.sentTimeMs))}` : ""}
+        </span>
+        {from && m.sentTx && (
+          <a href={explorerTx(from.id, m.sentTx as `0x${string}`)} target="_blank" rel="noreferrer" className="ml-auto font-mono text-signal hover:underline">
+            {shortHash(m.sentTx)}
+          </a>
+        )}
+      </span>
+      <span className="text-ink-3">{across.isError ? "Across can't be read right now; it arrives or comes back to your wallet" : acrossWords(across.data)}</span>
     </div>
   );
 }
@@ -234,6 +261,9 @@ export function MoneyPanel(p: Props) {
           value={p.loading ? <Skeleton className="h-4 w-6" /> : approved.length}
         />
         <Line label="In transit" value={inTransit.length} />
+        {inTransit.map((m) => (
+          <TransitLine key={m.id} m={m} />
+        ))}
       </div>
       <p className="border-t px-5 py-3 text-xs text-ink-3">
         {/* what the Executor holds of yours: the gas budget, and a payout only when one couldn't be sent */}
