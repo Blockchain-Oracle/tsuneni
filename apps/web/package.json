@@ -10,7 +10,6 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "@ponder/react": "0.18.9",
     "@rainbow-me/rainbowkit": "2.2.11",
     "@tanstack/react-query": "5.108.4",
     "@tsuneni/shared": "workspace:*",

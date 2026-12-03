@@ -89,9 +89,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@ponder/react':
-        specifier: 0.18.9
-        version: 0.18.9(@ponder/client@0.18.9(@electric-sql/pglite@0.2.13)(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.1.1)(typescript@5.9.3))(@tanstack/react-query@5.108.4(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@5.9.3)
       '@rainbow-me/rainbowkit':
         specifier: 2.2.11
         version: 2.2.11(@tanstack/react-query@5.108.4(@types/react@19.3.3)(react@19.3.0))(@types/react@19.3.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(typescript@5.9.3)(viem@2.58.8(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(wagmi@2.19.5(@tanstack/query-core@5.108.4)(@tanstack/react-query@5.108.4(@types/react@19.3.3)(react@19.3.0))(@types/react@19.3.3)(bufferutil@4.2.0)(debug@4.4.3(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.8(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76))
@@ -1403,25 +1400,6 @@ packages:
   '@pkgjs/parseargs@0.11.0':
     resolution: {integrity: sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==}
     engines: {node: '>=14'}
-
-  '@ponder/client@0.18.9':
-    resolution: {integrity: sha512-Nv58MEwJvu18Yxga1CdmvsesQ4FDJ02ueyRMta162CxWkm+xMKAdBflR16YYymlxC9Hy5KNazvMWlVV3LOe2LA==}
-    peerDependencies:
-      typescript: '>=5.4.0'
-    peerDependenciesMeta:
-      typescript:
-        optional: true
-
-  '@ponder/react@0.18.9':
-    resolution: {integrity: sha512-hq1QTlgpB7H0mAXJDYN8QqBEIaQzC7R/8cokVhKAuo5STYHJdF//HE4Gj+pQTcfqBkBJhJfDQ9AlGGLW58v6mA==}
-    peerDependencies:
-      '@ponder/client': '>=0.18.9'
-      '@tanstack/react-query': '>=5.0.0'
-      react: '>=18'
-      typescript: '>=5.4.0'
-    peerDependenciesMeta:
-      typescript:
-        optional: true
 
   '@ponder/utils@0.3.1':
     resolution: {integrity: sha512-2rhmxF3x6huFuiMPxqboaqnkrl3gbWI6fcjxnbhoKTYcou10wHP5z0fSlTh5P2dJ1GXailqJqWl+hUFgco/TjA==}
@@ -4558,14 +4536,6 @@ packages:
   events@3.3.0:
     resolution: {integrity: sha512-mQw+2fkQbALzQ7V0MY0IqdnXNOeTtP4r0lN9z7AAawCXgqea7bDii20AYrIBrFd/Hx0M2Ocz6S111CaFkUcb0Q==}
     engines: {node: '>=0.8.x'}
-
-  eventsource-parser@3.1.1:
-    resolution: {integrity: sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ==}
-    engines: {node: '>=18.0.0'}
-
-  eventsource@3.0.7:
-    resolution: {integrity: sha512-CRT1WTyuQoD771GW56XEZFQ/ZoSfWid1alKGDYMmkt2yl8UXrVR4pspqWNEcqKvVIzg6PAltWjxcSSPrboA4iA==}
-    engines: {node: '>=18.0.0'}
 
   execa@5.1.1:
     resolution: {integrity: sha512-8uSpZZocAZRBAPIEINJj3Lo9HyGitllczc27Eh5YYojjMFMn8yHMDMaUHE2Jqfq05D/wucwI4JGURyXt1vchyg==}
@@ -9191,52 +9161,6 @@ snapshots:
   '@pkgjs/parseargs@0.11.0':
     optional: true
 
-  '@ponder/client@0.18.9(@electric-sql/pglite@0.2.13)(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.1.1)(typescript@5.9.3)':
-    dependencies:
-      drizzle-orm: 0.41.0(@electric-sql/pglite@0.2.13)(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.1.1)
-      eventsource: 3.0.7
-      superjson: 2.2.7
-    optionalDependencies:
-      typescript: 5.9.3
-    transitivePeerDependencies:
-      - '@aws-sdk/client-rds-data'
-      - '@cloudflare/workers-types'
-      - '@electric-sql/pglite'
-      - '@libsql/client'
-      - '@libsql/client-wasm'
-      - '@neondatabase/serverless'
-      - '@op-engineering/op-sqlite'
-      - '@opentelemetry/api'
-      - '@planetscale/database'
-      - '@prisma/client'
-      - '@tidbcloud/serverless'
-      - '@types/better-sqlite3'
-      - '@types/pg'
-      - '@types/sql.js'
-      - '@vercel/postgres'
-      - '@xata.io/client'
-      - better-sqlite3
-      - bun-types
-      - expo-sqlite
-      - gel
-      - knex
-      - kysely
-      - mysql2
-      - pg
-      - postgres
-      - prisma
-      - sql.js
-      - sqlite3
-
-  '@ponder/react@0.18.9(@ponder/client@0.18.9(@electric-sql/pglite@0.2.13)(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.1.1)(typescript@5.9.3))(@tanstack/react-query@5.108.4(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@5.9.3)':
-    dependencies:
-      '@ponder/client': 0.18.9(@electric-sql/pglite@0.2.13)(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.1.1)(typescript@5.9.3)
-      '@tanstack/react-query': 5.108.4(@types/react@19.3.3)(react@19.3.0)
-      react: 19.3.0
-      superjson: 2.2.7
-    optionalDependencies:
-      typescript: 5.9.3
-
   '@ponder/utils@0.3.1(typescript@5.9.3)(viem@2.58.8(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))':
     dependencies:
       viem: 2.58.8(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76)
@@ -13395,12 +13319,6 @@ snapshots:
   eventemitter3@5.0.4: {}
 
   events@3.3.0: {}
-
-  eventsource-parser@3.1.1: {}
-
-  eventsource@3.0.7:
-    dependencies:
-      eventsource-parser: 3.1.1
 
   execa@5.1.1:
     dependencies:
