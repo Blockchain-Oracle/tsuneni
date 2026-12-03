@@ -6,7 +6,7 @@
 import { ponder } from "ponder:registry";
 import { action, budget, cashFlow, grant, ledger, mirror, move, pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait } from "ponder:schema";
 import { amountsForDelta } from "@tsuneni/shared";
-import { type Hex, decodeAbiParameters, decodeFunctionData } from "viem";
+import { type Hex, decodeAbiParameters, decodeFunctionData, toFunctionSelector } from "viem";
 import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
 import { blockTimeMs } from "./blocks";
 import {
@@ -50,6 +50,11 @@ async function upsertAction(
 ) {
   const chainId = context.chain.id;
   const executor = lower(event.log.address);
+  // an unknown time (the block-time read gave up) never replaces the block's own: drop it from both the row and the update
+  if (values.callbackTimeMs == null) {
+    const { callbackTimeMs: _unknown, ...rest } = values;
+    values = rest;
+  }
   await context.db
     .insert(action)
     .values({
@@ -278,17 +283,26 @@ type View = {
   driftBps?: number; spent1?: bigint; wait?: number; maxGasPrice?: bigint;
 };
 
+/** The owner calls that look alike in their events: told apart by the function the transaction called. */
+const CALLS = {
+  leave: toFunctionSelector("leave(address)"),
+  setRuleActive: toFunctionSelector("setRuleActive(uint256,bool)"),
+  renewRules: toFunctionSelector("renewRules(uint256[],uint48)"),
+};
+const called = (input: Hex | undefined, sel: Hex) => !!input && input.slice(0, 10).toLowerCase() === sel.toLowerCase();
+
 /** What a RuleSaved means to its owner, against the row before it (status codes: rule table). */
 type Shape = { status: number; version: number; tokenId?: bigint | null; triggerPool?: string | null } & Partial<Record<(typeof EDITABLE)[number], unknown>>;
 /** Everything updateRule can change (RuleInput's settings); the same values on a new version mean a renewal. */
 const EDITABLE = ["below", "above", "trail", "buffer", "slippageBps", "maxPerDay", "interval", "payout", "wait", "options", "maxDrift", "maxGasPrice", "amount", "limit", "minFees", "targetBps", "driftBps", "maxFeeBps"] as const;
 const sameSettings = (a: Shape, b: Shape) => EDITABLE.every((k) => String(a[k] ?? 0) === String(b[k] ?? 0));
 
-function ruleChange(before: Shape | undefined, v: Shape): string | null {
+function ruleChange(before: Shape | undefined, v: Shape, input?: Hex): string | null {
   if (!before) return v.status === 3 ? null : "created"; // a waiting next step is part of its exit's save
   if (before.status !== v.status) {
     if (v.status === 2) return "paused";
-    if (v.status === 1 && before.status === 2) return before.version !== v.version ? "renewed" : "resumed";
+    // setRuleActive bumps the version too: only renewRules is a renewal
+    if (v.status === 1 && before.status === 2) return called(input, CALLS.renewRules) ? "renewed" : "resumed";
     if (v.status === 1 && before.status === 3) return "started";
     if (v.status === 1 && before.status === 6) return "renewed";
     if (v.status === 5) return "deleted";
@@ -304,7 +318,7 @@ function ruleChange(before: Shape | undefined, v: Shape): string | null {
 async function onRuleSaved(
   event: {
     args: { ruleId: bigint; owner: Hex; seq: bigint; rule: View };
-    transaction: { hash: Hex };
+    transaction: { hash: Hex; input?: Hex };
     block: { timestamp: bigint; number: bigint };
     log: { address: Hex; logIndex: number };
   },
@@ -343,7 +357,7 @@ async function onRuleSaved(
   await context.db.insert(rule).values({ id, chainId, executor, build, ruleId, ...values }).onConflictDoUpdate(values);
   // the owner's side of it, for Activity: what changed, if anything they did (an action's own bookkeeping, a
   // completion or an expiry-only renewal adds no row)
-  const kind = ruleChange(existing ?? undefined, v);
+  const kind = ruleChange(existing ?? undefined, v, event.transaction.input);
   if (kind) {
     await context.db
       .insert(ledger)
@@ -540,9 +554,9 @@ for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3", "ExecutorV4"] as cons
     const prev = await context.db.find(budget, { id: `${context.chain.id}-${executor}-${user}` });
     const before = prev?.balance ?? 0n;
     const after = event.args.balance;
-    // a payment repays what's owed first, then adds the rest: both are what the owner paid. (Leaving also zeroes
-    // what's owed, but forgives it: only a transaction that carried ETH paid anything.)
-    const repaid = event.transaction.value > 0n && prev && prev.owed > event.args.owed ? prev.owed - event.args.owed : 0n;
+    // a payment repays what's owed first, then adds the rest: both are what was paid, whether the owner sent it or
+    // Try's funder did (an internal topUpFor). Leaving also zeroes what's owed, but forgives it.
+    const repaid = !called(event.transaction.input, CALLS.leave) && prev && prev.owed > event.args.owed ? prev.owed - event.args.owed : 0n;
     if (after !== before || repaid > 0n) {
       const up = after > before || repaid > 0n;
       await context.db

@@ -38,6 +38,11 @@ export function SendDialog({ onClose }: { onClose: () => void }) {
   const [value, setValue] = useState("");
   const [to, setTo] = useState("");
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
+  // after a failed send, changing anything is a new attempt: back to idle, so its fee is estimated again
+  const edit = <T,>(set: (v: T) => void) => (v: T) => {
+    if (phase.at === "error") setPhase({ at: "idle" });
+    set(v);
+  };
 
   // every token's balance on this chain, in one read
   const balances = useQuery({
@@ -134,8 +139,8 @@ export function SendDialog({ onClose }: { onClose: () => void }) {
             <Field data-invalid={!!amountProblem || undefined}>
               <FieldLabel htmlFor="send-amount">Amount</FieldLabel>
               <div className="flex gap-2">
-                <Input id="send-amount" inputMode="decimal" placeholder="0.0" value={value} onChange={(e) => setValue(e.target.value)} className="num" aria-invalid={!!amountProblem || undefined} disabled={busy} />
-                <Button variant="outline" onClick={() => max != null && setValue(formatUnits(max, t.token.decimals))} disabled={max == null || max === 0n || busy}>
+                <Input id="send-amount" inputMode="decimal" placeholder="0.0" value={value} onChange={(e) => edit(setValue)(e.target.value)} className="num" aria-invalid={!!amountProblem || undefined} disabled={busy} />
+                <Button variant="outline" onClick={() => max != null && edit(setValue)(formatUnits(max, t.token.decimals))} disabled={max == null || max === 0n || busy}>
                   Max
                 </Button>
               </div>
@@ -150,7 +155,7 @@ export function SendDialog({ onClose }: { onClose: () => void }) {
             </Field>
             <Field data-invalid={!!toProblem || undefined}>
               <FieldLabel htmlFor="send-to">To</FieldLabel>
-              <Input id="send-to" placeholder="0x…" value={to} onChange={(e) => setTo(e.target.value)} className="font-mono text-sm" aria-invalid={!!toProblem || undefined} disabled={busy} spellCheck={false} autoComplete="off" />
+              <Input id="send-to" placeholder="0x…" value={to} onChange={(e) => edit(setTo)(e.target.value)} className="font-mono text-sm" aria-invalid={!!toProblem || undefined} disabled={busy} spellCheck={false} autoComplete="off" />
               {toProblem ? <FieldError>{toProblem}</FieldError> : <FieldDescription>Any address on {chain.name}</FieldDescription>}
             </Field>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">

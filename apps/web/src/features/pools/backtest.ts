@@ -84,6 +84,9 @@ export function backtest(
             reRanges++;
             doneToday++;
             outSince = null;
+            // in the new range only from the re-range on: the wait before it was spent outside the old one
+            inKept += until - at;
+            continue;
           }
         }
       }

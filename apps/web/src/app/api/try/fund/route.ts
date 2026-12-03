@@ -45,7 +45,10 @@ export async function POST(req: Request) {
   // a judge link skips the human check and the per-IP limit, and may use the held-back reserve: until judging ends,
   // for at most TRY_LIMITS.judgeWallets wallets (after that it's an ordinary visit)
   const judge = isJudge(body.judge) && (await judgeSlotFor(wallet).catch(() => false));
-  if (!judge && !(await human(body.token, ip))) return NextResponse.json({ ok: false, condition: "funding-check-failed" }, { status: 403 });
-  const result = await requestFunding(wallet, ipKey(ip), { judge }).catch(() => ({ ok: false as const, condition: "faucet-down" as const }));
+  // a judge request still checks a token it brings: if the last slot goes elsewhere meanwhile, a verified one can go on
+  // as an ordinary visit, an unverified one can't
+  const verified = judge ? !!body.token && (await human(body.token, ip).catch(() => false)) : await human(body.token, ip);
+  if (!judge && !verified) return NextResponse.json({ ok: false, condition: "funding-check-failed" }, { status: 403 });
+  const result = await requestFunding(wallet, ipKey(ip), { judge, verified }).catch(() => ({ ok: false as const, condition: "faucet-down" as const }));
   return NextResponse.json(result, { status: result.ok ? 200 : result.condition === "faucet-down" ? 503 : 429 });
 }

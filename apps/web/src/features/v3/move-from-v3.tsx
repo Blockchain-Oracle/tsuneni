@@ -89,6 +89,8 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
   const budget = budgets[chainList.findIndex((c) => c.id === chain.id)]?.data?.find((b) => b.current)?.balance;
   const topUp = rulesOn > 0 && budget != null && budget < TRY_GRANT.budget.below ? TRY_GRANT.budget.grant - budget : 0n;
   const full = !!load.data && rulesOn > 0 && load.data.rules + rulesOn > load.data.cap;
+  // rules wait for a read of the pool's room: an unread or failed one isn't "room"
+  const roomUnknown = rulesOn > 0 && !load.data;
   const min0 = (p.amount0 * (10_000n - MIN_OUT_BPS)) / 10_000n;
   const min1 = (p.amount1 * (10_000n - MIN_OUT_BPS)) / 10_000n;
   // the move's own fee, once the v3 NFT is approved (before that the estimate would revert)
@@ -242,6 +244,11 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
             )}
           </>
         )}
+        {roomUnknown && load.isError && phase.at !== "done" && (
+          <Alert>
+            <AlertDescription>Can&apos;t check whether the Watcher has room for these rules right now. Turn the rules off to move it without them, or try again in a moment.</AlertDescription>
+          </Alert>
+        )}
         {full && phase.at !== "done" && (
           <Alert>
             <AlertDescription>This pool has as many rules as the Watcher takes ({load.data!.cap}). Turn the rules off to move it without them, or pick another pool.</AlertDescription>
@@ -270,7 +277,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
               </Button>
             )
           ) : (
-            <Button onClick={run} disabled={busy || !range || !address || full || (rulesOn > 0 && budget == null)}>
+            <Button onClick={run} disabled={busy || !range || !address || full || roomUnknown || (rulesOn > 0 && budget == null)}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
               {busy ? (isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet") : phase.at === "error" ? "Try again" : "Move to v4"}
             </Button>

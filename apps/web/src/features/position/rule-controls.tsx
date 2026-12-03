@@ -54,6 +54,12 @@ function words(e: unknown) {
   return /reject|denied|declined/i.test(m) ? "You declined in your wallet. Nothing changed." : m.split("\n")[0]!.slice(0, 200);
 }
 
+/** Why a later step didn't happen, inside a sentence that says what did ("you declined it", or the error's line). */
+function why(e: unknown) {
+  const m = e instanceof Error ? e.message : String(e);
+  return /reject|denied|declined/i.test(m) ? "you declined it" : m.split("\n")[0]!.slice(0, 160);
+}
+
 /** The card's menu. The dialog it opens lives with the page (it must outlive the card: a deleted rule leaves the list). */
 export function RuleControls({ r, name, onPick, canAct = true, canEdit = false }: { r: RuleRow; name: string; onPick: (c: Call) => void; canAct?: boolean; canEdit?: boolean }) {
   const setOpen = onPick;
@@ -235,6 +241,8 @@ export function RuleTxDialog({
   const fee = useNetworkFee(phase.at === "idle" && (call !== "renew" || renewPlan.data?.allowed) ? feeCall : null, address);
 
   const run = async () => {
+    // a renewal's first step (its next step's new end date) can land before the second is declined
+    let extended = false;
     try {
       await onChain(chain.id);
       setPhase({ at: "signing" });
@@ -254,6 +262,7 @@ export function RuleTxDialog({
         setPhase({ at: "confirming", hash: h0 });
         const rc0 = await waitForTransactionReceipt(wagmiConfig, { hash: h0, chainId: chain.id });
         if (rc0.status !== "success") throw new Error("Extending its next step reverted. Nothing changed.");
+        extended = true;
         setPhase({ at: "signing" });
       }
       const hash =
@@ -276,13 +285,19 @@ export function RuleTxDialog({
           // the Watcher never sees an owner's own act (request 0), so it still holds this rule after its failures: a
           // new version (renewRules, same end date) is what clears that, as a re-range's carry already does
           const restart = { address: chain.executor, abi: executorAbi, functionName: "renewRules", args: [[id], Number(r.expiresAt ?? 0)], chainId: chain.id } as const;
-          setPhase({ at: "signing" });
-          const h2 = await writeContract(wagmiConfig, { ...restart, gas: await executorGas(restart) });
-          setPhase({ at: "confirming", hash: h2 });
-          const rc2 = await waitForTransactionReceipt(wagmiConfig, { hash: h2, chainId: chain.id });
-          if (rc2.status !== "success") throw new Error("It acted, but restarting its watch reverted. Renew it from its menu.");
-          await refreshWhenIndexed(qc, chain.id, rc2.blockNumber, [["position-index"], ["account"], ["position-live"]]);
-          setPhase({ at: "done", hash, newId: null, text: "Acted, and the Watcher calls it again from the next swap (its failure count is cleared)." });
+          // it has acted either way: a restart that's declined or fails says so, and leaves Renew as the way back
+          try {
+            setPhase({ at: "signing" });
+            const h2 = await writeContract(wagmiConfig, { ...restart, gas: await executorGas(restart) });
+            setPhase({ at: "confirming", hash: h2 });
+            const rc2 = await waitForTransactionReceipt(wagmiConfig, { hash: h2, chainId: chain.id });
+            if (rc2.status !== "success") throw new Error("the restart reverted on-chain");
+            await refreshWhenIndexed(qc, chain.id, rc2.blockNumber, [["position-index"], ["account"], ["position-live"]]);
+            setPhase({ at: "done", hash, newId: null, text: "Acted, and the Watcher calls it again from the next swap (its failure count is cleared)." });
+          } catch (e2) {
+            await refreshWhenIndexed(qc, chain.id, receipt.blockNumber, [["position-index"], ["account"], ["position-live"]]);
+            setPhase({ at: "done", hash, newId: null, text: `Acted: its result is in the activity list. Its watch didn't restart (${why(e2)}), so the Watcher still holds it: Renew it from its menu.` });
+          }
           return;
         }
       }
@@ -314,7 +329,7 @@ export function RuleTxDialog({
       const newId = moved?.eventName === "Lineage" ? moved.args.newTokenId : null;
       setPhase({ at: "done", hash, newId, text: newId != null ? `Acted: re-ranged into #${newId}, with its rules.` : "Acted. Its result is in the activity list." });
     } catch (e) {
-      setPhase({ at: "error", text: words(e) });
+      setPhase({ at: "error", text: extended ? `Its next step now ends with the new date, but the renewal itself didn't go through (${why(e)}).` : words(e) });
     }
   };
 

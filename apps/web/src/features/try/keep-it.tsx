@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { CheckIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
-import { type Address, type Hex, createPublicClient, createWalletClient, erc20Abi, http, parseAbi } from "viem";
+import { type Address, BaseError, ContractFunctionRevertedError, type Hex, createPublicClient, createWalletClient, erc20Abi, http, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia, unichainSepolia } from "viem/chains";
 import { ChainLogo } from "@/components/marks/token-pair";
@@ -46,7 +46,7 @@ type Step = {
 const viemChain = (c: ChainConfig) => (c.id === unichainSepolia.id ? unichainSepolia : baseSepolia);
 
 /** What the test wallet holds on each chain, as the steps that move it. */
-async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[]; transit: number }> {
+async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[]; transit: number | null }> {
   const account = await indexer.account(from).catch(() => null);
   const rules = (account?.rules ?? []).filter((r) => r.status !== STATUS.DELETED && r.status !== STATUS.COMPLETED);
   const steps: Step[] = [];
@@ -77,7 +77,14 @@ async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[]; t
     // positions it holds now (an index row may be stale: the chain decides)
     const ids = [...new Set([...owned, ...(account?.positions ?? []).filter((p) => p.chainId === c.id && p.state === "open").map((p) => BigInt(p.tokenId))].map(String))].map(BigInt);
     for (const id of ids) {
-      const owner = await client.readContract({ address: c.positionManager, abi: parseAbi(["function ownerOf(uint256) view returns (address)"]), functionName: "ownerOf", args: [id] }).catch(() => null);
+      // a revert means the position no longer exists (burned by a close or a move): skip it. Any other failure is a
+      // read we didn't get, and stops the plan rather than leave a position behind
+      const owner = await client
+        .readContract({ address: c.positionManager, abi: parseAbi(["function ownerOf(uint256) view returns (address)"]), functionName: "ownerOf", args: [id] })
+        .catch((e: unknown) => {
+          if (e instanceof BaseError && e.walk((x) => x instanceof ContractFunctionRevertedError)) return null;
+          throw new Error(`Can't read who holds position #${id} on ${c.name} right now. Nothing has moved; try again in a minute.`);
+        });
       if (owner?.toLowerCase() === from.toLowerCase()) steps.push({ key: `pos-${c.id}-${id}`, chain: c, kind: "position", tokenId: id, label: `Send position #${id}`, state: "todo" });
     }
     for (const t of c.tokens) {
@@ -87,7 +94,8 @@ async function plan(from: Address): Promise<{ steps: Step[]; rules: RuleRow[]; t
     steps.push({ key: `eth-${c.id}`, chain: c, kind: "eth", label: "Send its ETH (keeping ≈ 0.0002 for gas)", state: "todo" });
   }
   // a cross-chain Move still bridging lands in the test wallet after this: say so, and keep reminding
-  const transit = (account?.moves ?? []).filter((m) => m.state === "bridging" && m.owner?.toLowerCase() === from.toLowerCase()).length;
+  // unknown (the index unreadable) counts as "maybe": the reminder stays until a read confirms nothing is in transit
+  const transit = account ? account.moves.filter((m) => m.state === "bridging" && m.owner?.toLowerCase() === from.toLowerCase()).length : null;
   return { steps, rules, transit };
 }
 
@@ -156,7 +164,7 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
         return;
       }
     }
-    markTestWalletKept(planned.data.transit > 0);
+    markTestWalletKept(planned.data.transit !== 0);
     void qc.invalidateQueries();
   };
 
@@ -209,11 +217,13 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
             ))}
           </ol>
         )}
-        {!!planned.data?.transit && (
+        {planned.data && planned.data.transit !== 0 && (
           <Alert>
             <AlertDescription>
-              {planned.data.transit === 1 ? "A cross-chain Move is" : `${planned.data.transit} cross-chain Moves are`} still bridging: what arrives lands in the test wallet after
-              this. Portfolio reminds you, and Keep it again moves it.
+              {planned.data.transit == null
+                ? "Couldn't check for a cross-chain Move still bridging into the test wallet."
+                : `${planned.data.transit === 1 ? "A cross-chain Move is" : `${planned.data.transit} cross-chain Moves are`} still bridging: what arrives lands in the test wallet after this.`}{" "}
+              Portfolio keeps reminding you, and Keep it again moves anything that lands.
             </AlertDescription>
           </Alert>
         )}

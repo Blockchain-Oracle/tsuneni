@@ -69,7 +69,7 @@ function covers(r: { eth: bigint; weth: bigint; usdc: bigint } | null, need: { e
 }
 
 /** Reserve today's grants for a test wallet (idempotent: a grant still on its way is returned, not doubled). */
-export async function requestFunding(wallet: Address, ip: string, opts: { judge?: boolean } = {}): Promise<FundingResult> {
+export async function requestFunding(wallet: Address, ip: string, opts: { judge?: boolean; verified?: boolean } = {}): Promise<FundingResult> {
   const sql = await ledger();
   const operator = process.env.TRY_OPERATOR_KEY;
   if (!sql || !operator) return { ok: false, condition: "faucet-down" };
@@ -94,14 +94,16 @@ export async function requestFunding(wallet: Address, ip: string, opts: { judge?
       await tx`select pg_advisory_xact_lock(hashtext('try-judge-wallets'))`;
       const [{ n }] = await tx`select count(*)::int as n from try_ledger.wallets where judge`;
       judge = n < TRY_LIMITS.judgeWallets;
+      // the last slot went to another request meanwhile: this one skipped the human check, so it can't go on as an
+      // ordinary visit either
+      if (!judge && !opts.verified) return { ok: false as const, condition: "funding-check-failed" as const };
     }
     if (!known) {
       const [{ n }] = await tx`select count(*)::int as n from try_ledger.wallets
         where ip = ${ip} and day = (now() at time zone 'utc')::date`;
       if (n >= TRY_LIMITS.walletsPerIpPerDay && !judge) return { ok: false as const, condition: "try-ip-limit" as const };
-      await tx`insert into try_ledger.wallets (address, ip, judge) values (${address}, ${ip}, ${judge})`;
-    } else if (judge && !known.judge) {
-      await tx`update try_ledger.wallets set judge = true where address = ${address}`;
+      // marked a judge wallet below, only once a grant is queued (a slot isn't spent on a request that funds nothing)
+      await tx`insert into try_ledger.wallets (address, ip) values (${address}, ${ip})`;
     }
     const out: ChainGrant[] = [];
     for (let i = 0; i < chains.length; i++) {
@@ -137,6 +139,7 @@ export async function requestFunding(wallet: Address, ip: string, opts: { judge?
         values (${address}, ${c.id}, ${n.eth.toString()}, ${n.weth.toString()}, ${n.usdc.toString()}, ${n.budget.toString()})`;
       out.push({ chainId: c.id, status: "queued" });
     }
+    if (judge && !known?.judge && out.some((g) => g.status === "queued")) await tx`update try_ledger.wallets set judge = true where address = ${address}`;
     return { ok: true as const, chains: out };
   });
   if (result.ok) for (const g of result.chains) if (g.status === "queued") kick(g.chainId);
