@@ -1,0 +1,19 @@
+---
+title: Tokens
+description: "Each token you hold on each chain: its balance and worth, WETH's price with your orders' levels, the orders that trade it, its allowances, and Wrap / Unwrap."
+icon: Coins
+---
+
+Open a token from the Portfolio's **Tokens** tab, from ⌘K (type its name), or from another token's page. Every token Tsuneni reads on Testnet has one: ETH, WETH and USDC on Base Sepolia and on Unichain Sepolia.
+
+| Part | What it shows |
+|---|---|
+| **Your balance · Worth · Price** | What the wallet holds, its worth in USDC at the chain's Testnet pool price (USDC at 1), and WETH's price |
+| **WETH in USDC** | The price over time from the indexed swaps, with each of your orders' levels on it, and a link to the pool |
+| **Your orders** | Every order that sells this token or buys it, with its state and its menu (Pause, Resume, Renew, Retry now, Delete). A rule that no longer acts says why, in red, with **Renew** when it can start again |
+| **Allowances** | Whether the token is approved to Permit2 (once, shared by every app that uses Permit2), what Tsuneni's Executor may still pull and until when, a warning when that ends within three days while an order needs it, and a link to revoke it in Settings |
+| **Wrap / Unwrap** | On ETH and WETH: one for one through the chain's WETH contract. **Max** keeps 0.0003 ETH for gas |
+
+**Add order** opens [New order](/docs/guide/orders) on this token's chain, set to sell WETH, or to spend USDC on WETH.
+
+Orders and our pools trade WETH, not ETH, so ETH's page says so, with **Wrap into WETH** and a link to WETH's page. When an order's last try skipped because the wallet held too little or its allowance ran short, the page says when, and what to fix.

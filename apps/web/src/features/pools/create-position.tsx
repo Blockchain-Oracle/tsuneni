@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useBudgets, usePoolPrice, useWallet } from "@/features/data/hooks";
+import { useBudgets, usePoolPrice, usePrices, useWallet } from "@/features/data/hooks";
 import { defaultDraft, encode, pctToTicks, seedPrice } from "@/features/position/add-rule/encode";
 import { StepDot } from "@/features/position/add-rule/sign-step";
 import { type Moved, type OpenStep, openWithRules } from "@/features/try/open-with-rules";
@@ -33,6 +33,7 @@ import { indexer } from "@/lib/indexer";
 import { frameFor, priceAt, rangeAt, tickAt } from "@/lib/price";
 import { type ChainConfig, type Pool, chainList, explorerTx } from "@/modes/testnet";
 import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
+import { backtest } from "./backtest";
 import { LiquidityBars } from "./liquidity-bars";
 import { feeTier, span } from "./pool-stats";
 
@@ -151,6 +152,16 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
   const ready = !!address && !!range && typed > 0n && problems.length === 0;
 
   const historyDays = detail.data?.pool.historySince ? (detail.data.now - Number(detail.data.pool.historySince)) / 86_400 : 0;
+  const prices = usePrices(chain.id, pool.id);
+  const bt =
+    width !== "full" && prices.data && detail.data
+      ? backtest(
+          prices.data.map((p) => ({ time: Number(p.time), price: priceAt(frame, p.tick) })),
+          edge.low,
+          edge.high,
+          { keep, bufferPct: 0, exitPct: exit ? Number(exitPct) : null, now: detail.data.now, maxDays: BACKTEST_DAYS },
+        )
+      : null;
 
   const run = async () => {
     if (!range || tick == null || price == null || !address) return;
@@ -332,15 +343,30 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               )}
             </Field>
 
-            {/* backtest: a condition, never a made-up result */}
-            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-ink-2">
+            {/* backtest: this range and these rules replayed on the pool's own indexed prices; never a made-up result */}
+            <div className="rounded-md border border-dashed px-3 py-2 text-xs text-ink-2">
               <span className="font-medium text-foreground">Backtest · </span>
-              {detail.data
-                ? historyDays >= BACKTEST_DAYS
-                  ? "Coming with Mainnet pools."
-                  : `Not enough pool history (${span(Math.max(0, historyDays * 86_400))} of the ${BACKTEST_DAYS} days a backtest needs). Testnet pools are new.`
-                : "Reading the pool's history…"}
-            </p>
+              {width === "full" ? (
+                "A full range is always in range: nothing to replay."
+              ) : bt ? (
+                <>
+                  over the last {span(bt.span)} ({bt.swaps.toLocaleString("en-US")} swaps), the same width opened then would have been in range{" "}
+                  <span className="font-medium text-foreground num">{Math.round(bt.inRangeShare * 100)}%</span> of the time
+                  {keep && (
+                    <>
+                      ; with Keep in range, <span className="font-medium text-foreground num">{Math.round(bt.keptShare * 100)}%</span>, after{" "}
+                      <span className="num">{bt.reRanges}</span> re-range{bt.reRanges === 1 ? "" : "s"}
+                    </>
+                  )}
+                  {exit && (bt.exitAt ? `; the exit would have closed it ${new Date(bt.exitAt * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "; the exit wouldn't have fired")}
+                  . Prices only: fees depend on everyone else&apos;s liquidity, so they aren&apos;t estimated.
+                </>
+              ) : prices.isLoading || !detail.data ? (
+                "Reading the pool's history…"
+              ) : (
+                `Not enough pool history to replay (${span(Math.max(0, historyDays * 86_400))}, at least a day and 20 swaps needed). Testnet pools are new.`
+              )}
+            </div>
 
             {/* rules */}
             <div className="flex flex-col gap-2">

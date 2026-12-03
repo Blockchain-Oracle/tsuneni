@@ -22,3 +22,21 @@ Funding comes from our TestnetFunder contract on each chain, sent in batches fro
 <Callout title="Testnet only">
 A test wallet's key lives unencrypted in the browser that made it. Export it from **Settings** to use it elsewhere; never send it real funds. A test wallet's rules expire seven days after they're saved, and each visit renews those with less than six days left.
 </Callout>
+
+## Keep it
+
+When you connect your own wallet while a test wallet is still in this browser, the Portfolio and **Settings → Test wallet** offer **Keep it**: everything the test wallet holds moves to your wallet, on both chains, step by step:
+
+| Step | What happens |
+|---|---|
+| Stop its rules and send its gas budget | `leave(your wallet)` on each chain's Executor: its rules are deleted and the budget (and any payout held for it) goes to your wallet |
+| Send each position | The position NFT, straight to your wallet |
+| Send its tokens | WETH and USDC, all of it |
+| Send its ETH | All but about 0.0002, kept so anything that lands later can be moved with **Keep it again** |
+
+The test wallet signs each step in the page, so there are no pop-ups, and a step that fails says what's already moved; **Try again** picks up there. A position that changes hands can't keep another wallet's rules, so they stop on the way: each moved position's page lists the rules it had, with **Set up again** (Add rule, prefilled, signed by your wallet) and **Dismiss**.
+
+## The tour
+
+A three-step tour (your position, your rules, the proof) opens once on your first visit to your own Portfolio. **Help → Take the tour**, or ⌘K → *tour*, plays it again anytime.
+
