@@ -55,9 +55,10 @@ async function reserveOf(c: ChainConfig) {
 
 /** Public Try stops while the reserve holds only the judge link's wallets (flows/first-run.md "The reserve"), and a
  *  grant is queued only when what's left above that floor covers it (else `try-reserve-empty`, never a failed send). */
-function covers(r: { eth: bigint; weth: bigint; usdc: bigint } | null, need: { eth: bigint; weth: bigint; usdc: bigint; budget: bigint }) {
+function covers(r: { eth: bigint; weth: bigint; usdc: bigint } | null, need: { eth: bigint; weth: bigint; usdc: bigint; budget: bigint }, judge = false) {
   if (!r) return false;
-  const n = TRY_LIMITS.reserveFloorWallets;
+  // the judge link draws on what public Try leaves held back
+  const n = judge ? 0n : TRY_LIMITS.reserveFloorWallets;
   return (
     r.eth >= n * (TRY_GRANT.eth.grant + TRY_GRANT.budget.grant) + need.eth + need.budget &&
     r.weth >= n * TRY_GRANT.weth.grant + need.weth &&
@@ -66,7 +67,7 @@ function covers(r: { eth: bigint; weth: bigint; usdc: bigint } | null, need: { e
 }
 
 /** Reserve today's grants for a test wallet (idempotent: a grant still on its way is returned, not doubled). */
-export async function requestFunding(wallet: Address, ip: string): Promise<FundingResult> {
+export async function requestFunding(wallet: Address, ip: string, opts: { judge?: boolean } = {}): Promise<FundingResult> {
   const sql = await ledger();
   const operator = process.env.TRY_OPERATOR_KEY;
   if (!sql || !operator) return { ok: false, condition: "faucet-down" };
@@ -88,7 +89,7 @@ export async function requestFunding(wallet: Address, ip: string): Promise<Fundi
     if (!known) {
       const [{ n }] = await tx`select count(*)::int as n from try_ledger.wallets
         where ip = ${ip} and day = (now() at time zone 'utc')::date`;
-      if (n >= TRY_LIMITS.walletsPerIpPerDay) return { ok: false as const, condition: "try-ip-limit" as const };
+      if (n >= TRY_LIMITS.walletsPerIpPerDay && !opts.judge) return { ok: false as const, condition: "try-ip-limit" as const };
       await tx`insert into try_ledger.wallets (address, ip) values (${address}, ${ip})`;
     }
     const out: ChainGrant[] = [];
@@ -110,7 +111,7 @@ export async function requestFunding(wallet: Address, ip: string): Promise<Fundi
         out.push({ chainId: c.id, status: "funded" });
         continue;
       }
-      if (!covers(stock[i], n)) {
+      if (!covers(stock[i], n, opts.judge)) {
         out.push({ chainId: c.id, status: "empty" });
         continue;
       }

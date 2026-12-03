@@ -2,6 +2,7 @@
 // The first-run checklist's data: what the wallet holds on each Testnet chain against Try's grant (ETH · WETH · USDC ·
 // gas budget), the funding route's answer, and the grant on its way. A test wallet asks for funds by itself; your own
 // wallet asks with a button. Balances are read from the chains; the ledger only says what was sent.
+import { judgeCode } from "@/lib/judge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { Address } from "viem";
@@ -40,7 +41,7 @@ async function ask(address: Address): Promise<Requested> {
   } catch {
     return { at: Date.now(), result: null, error: "check" };
   }
-  const res = await fetch("/api/try/fund", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address, token }) }).catch(
+  const res = await fetch("/api/try/fund", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address, token, judge: judgeCode() }) }).catch(
     () => null,
   );
   const body = (await res?.json().catch(() => null)) as FundingResult | null;

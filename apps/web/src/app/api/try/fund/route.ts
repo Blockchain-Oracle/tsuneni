@@ -1,6 +1,6 @@
 // POST /api/try/fund {address, token?}: reserve a test wallet's grants on both chains (Try on Testnet).
 // The client IP is the one Coolify's proxy saw (it strips what clients send); an IPv6 address counts per /64.
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { asAddress } from "@/lib/address";
 import { requestFunding } from "@/server/try/funding";
@@ -30,12 +30,21 @@ async function human(token: unknown, ip: string): Promise<boolean> {
   return !!body?.success;
 }
 
+/** The judge link's code (TRY_JUDGE_CODE), compared in constant time. */
+function isJudge(code: unknown): boolean {
+  const secret = process.env.TRY_JUDGE_CODE;
+  if (!secret || typeof code !== "string" || code.length !== secret.length) return false;
+  return timingSafeEqual(Buffer.from(code), Buffer.from(secret));
+}
+
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { address?: string; token?: string };
+  const body = (await req.json().catch(() => ({}))) as { address?: string; token?: string; judge?: string };
   const wallet = asAddress(body.address ?? "");
   if (!wallet) return NextResponse.json({ ok: false, condition: "bad-address" }, { status: 400 });
   const ip = clientIp(req);
-  if (!(await human(body.token, ip))) return NextResponse.json({ ok: false, condition: "funding-check-failed" }, { status: 403 });
-  const result = await requestFunding(wallet, ipKey(ip)).catch(() => ({ ok: false as const, condition: "faucet-down" as const }));
+  const judge = isJudge(body.judge);
+  // a judge link skips the human check and the per-IP limit, and may use the held-back reserve
+  if (!judge && !(await human(body.token, ip))) return NextResponse.json({ ok: false, condition: "funding-check-failed" }, { status: 403 });
+  const result = await requestFunding(wallet, ipKey(ip), { judge }).catch(() => ({ ok: false as const, condition: "faucet-down" as const }));
   return NextResponse.json(result, { status: result.ok ? 200 : result.condition === "faucet-down" ? 503 : 429 });
 }
