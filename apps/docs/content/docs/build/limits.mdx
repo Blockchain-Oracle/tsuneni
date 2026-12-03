@@ -5,7 +5,7 @@ icon: TriangleAlert
 ---
 
 - **Testnet only.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet contracts are not deployed.
-- **Rebalance and v3 → v4 Move** run on-chain (with proof) but have no screen in the app yet; they were saved with `contracts/script/Scenario.s.sol`. Rebalance runs on a schedule, so it keeps a cron subscription (and its Watcher fuel) alive while it exists.
+- **Rebalance** runs on-chain (with proof) but has no screen in the app yet; it was saved with `contracts/script/Scenario.s.sol`. It runs on a schedule, so it keeps a cron subscription (and its Watcher fuel) alive while it exists. (Moving a Uniswap v3 position to v4 is in the app: Portfolio → your v3 positions → Move to v4.)
 - **Move from the app hasn't fired live yet.** The Move dialog builds the same calls as the scripted cross-chain proof, checked against the current contracts by simulation; the proof itself is from the previous generation.
 - **Test pools are thin.** Your own position can be most of a test pool's liquidity, so a re-centre's or a one-token payout's price-limited swap can fill only part; the rest comes back to your wallet, and the app says so.
 - **The bot comparison is five pairs,** from the previous generation's contracts.
