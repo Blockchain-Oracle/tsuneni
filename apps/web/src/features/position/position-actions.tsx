@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { ArrowRightIcon, ChevronDownIcon, CrosshairIcon, HandCoinsIcon, Loader2Icon, XCircleIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { type Hex, encodeAbiParameters, parseAbi, parseEventLogs } from "viem";
 import { useAccount } from "wagmi";
@@ -31,6 +32,7 @@ export type ManageKind = "collect" | "recenter" | "close";
 
 const posmWriteAbi = parseAbi(["function modifyLiquidities(bytes unlockData, uint256 deadline) payable"]);
 const transferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 indexed id)"]);
+const erc20TransferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
 const DECREASE_LIQUIDITY = 0x01;
 const TAKE_PAIR = 0x11;
 const SLIPPAGE_BPS = 100;
@@ -54,7 +56,7 @@ export function centred(live: LivePosition) {
   return { lower, upper: lower + width, already: Math.abs(lower - live.tickLower) < sp };
 }
 
-type Phase = { at: "idle" } | { at: "allowing" } | { at: "signing" } | { at: "confirming"; hash: Hex } | { at: "done"; hash: Hex; newId: bigint | null } | { at: "error"; text: string };
+type Phase = { at: "idle" } | { at: "allowing" } | { at: "signing" } | { at: "confirming"; hash: Hex } | { at: "done"; hash: Hex; newId: bigint | null; back: [bigint, bigint] } | { at: "error"; text: string };
 
 const titles: Record<ManageKind, string> = { collect: "Collect fees", recenter: "Re-center the range", close: "Close the position" };
 
@@ -69,6 +71,7 @@ function explain(e: unknown) {
 export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind; live: LivePosition; frame: PriceFrame; onClose: () => void }) {
   const { address, connector } = useAccount();
   const qc = useQueryClient();
+  const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
   const [payout, setPayout] = useState<"both" | "quote" | "base">("both");
   const dec = live.symbols.map((_, i) => (i === 0 ? frame.dec0 : frame.dec1));
@@ -105,7 +108,12 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
       const minted = parseEventLogs({ abi: transferAbi, logs: receipt.logs, eventName: "Transfer" }).find(
         (l) => l.address.toLowerCase() === live.chain.positionManager.toLowerCase() && l.args.from === "0x0000000000000000000000000000000000000000",
       );
-      setPhase({ at: "done", hash, newId: minted?.args.id ?? null });
+      // what reached the wallet: fees, the payout, or a re-centre's leftover (ERC-20 only; a native-ETH side shows on the explorer)
+      const transfers = parseEventLogs({ abi: erc20TransferAbi, logs: receipt.logs, eventName: "Transfer" });
+      const back = [live.poolKey.currency0, live.poolKey.currency1].map((cur) =>
+        transfers.filter((l) => l.address.toLowerCase() === cur.toLowerCase() && l.args.to.toLowerCase() === address.toLowerCase()).reduce((sum, l) => sum + l.args.value, 0n),
+      ) as [bigint, bigint];
+      setPhase({ at: "done", hash, newId: minted?.args.id ?? null, back });
       void refreshWhenIndexed(qc, live.chain.id, receipt.blockNumber, [["position-live"], ["position-index"], ["wallet"], ["owned"], ["account"]]);
     } catch (e) {
       setPhase({ at: "error", text: explain(e) });
@@ -130,6 +138,20 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
             <p className="font-medium text-up">
               {kind === "collect" ? "In your wallet" : kind === "recenter" && phase.newId != null ? `Now #${phase.newId}` : "Paid out to your wallet"}
             </p>
+            {(phase.back[0] > 0n || phase.back[1] > 0n) && (
+              <ul className="flex flex-col gap-1">
+                {kind === "recenter" && <li className="text-xs text-ink-2">Back in your wallet: what the swap couldn&apos;t fit in the new range</li>}
+                {[0, 1].map((i) =>
+                  phase.back[i]! > 0n ? (
+                    <li key={i} className="flex items-center gap-2">
+                      <TokenLogo token={{ symbol: sym[i]!, logo: "" }} size={16} />
+                      <span className="flex-1">{sym[i]}</span>
+                      <span className="num">+{units(phase.back[i]!, dec[i]!, 6)}</span>
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+            )}
             <a href={explorerTx(live.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
               {shortHash(phase.hash)}
             </a>
@@ -164,7 +186,7 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
                         {fmtPrice(low)} – {fmtPrice(high)} {frame.quote.symbol}
                       </dd>
                       <dt className="text-ink-3">Swap</dt>
-                      <dd>About half the position, within {SLIPPAGE_BPS / 100}% slippage</dd>
+                      <dd>About half the position, within {SLIPPAGE_BPS / 100}% slippage · what doesn&apos;t fit comes back to your wallet</dd>
                     </dl>
                   </>
                 )}
@@ -218,7 +240,15 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
           {phase.at === "done" ? (
             kind === "recenter" && phase.newId != null ? (
               <Button asChild>
-                <Link href={`/position/${live.chain.key}/${phase.newId}`} onClick={onClose}>
+                <Link
+                  href={`/position/${live.chain.key}/${phase.newId}`}
+                  onClick={(e) => {
+                    // navigate first, then close: the dialog unmounting mid-click must not drop the navigation
+                    e.preventDefault();
+                    router.push(`/position/${live.chain.key}/${phase.newId}`);
+                    onClose();
+                  }}
+                >
                   Open #{phase.newId.toString()} <ArrowRightIcon data-icon="inline-end" />
                 </Link>
               </Button>
