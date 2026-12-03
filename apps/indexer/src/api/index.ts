@@ -120,6 +120,47 @@ async function withProofs(rows: (typeof schema.action.$inferSelect)[]) {
     .map((a) => ({ ...a, proof: a.proofKey ? (byKey.get(a.proofKey) ?? null) : null }));
 }
 
+/**
+ * Every Reactive loop on record, oldest first, for the README's transaction list (PROOFS.md): the three hashes, the
+ * rule's kind, the chains, the latency and the outcome. Owner-run and bot actions are left out (no reactive leg).
+ */
+app.get("/proofs", async (c) => {
+  const rows = await db
+    .select()
+    .from(schema.action)
+    .where(eq(schema.action.kind, "reactive"))
+    .orderBy(schema.action.callbackTimeMs, schema.action.id);
+  const keys = rows.map((a) => a.ruleKey).filter((k): k is string => !!k);
+  const rules = keys.length ? await db.select().from(schema.rule).where(inArray(schema.rule.id, keys)) : [];
+  const byKey = new Map(rules.map((r) => [r.id, r]));
+  const out = (await withProofs(rows))
+    .sort((a, b) => Number(a.callbackTimeMs ?? 0n) - Number(b.callbackTimeMs ?? 0n))
+    .map((a) => {
+      const r = a.ruleKey ? byKey.get(a.ruleKey) : undefined;
+      const p = a.proof;
+      return {
+        chainId: a.chainId,
+        executor: a.executor,
+        ruleId: a.ruleId,
+        owner: a.owner,
+        trigger: r?.trigger ?? null,
+        action: r?.action ?? null,
+        triggerChainId: r?.triggerChainId ?? null,
+        status: a.status,
+        reason: a.reason,
+        originChainId: p?.originChainId ?? null,
+        originKind: p?.originKind ?? null,
+        originTx: p?.originTx ?? null,
+        reactiveTx: p?.reactiveTx ?? null,
+        callbackTx: a.callbackTx,
+        callbackTimeMs: a.callbackTimeMs,
+        latencyMs: p?.latencyMs ?? null,
+        precision: p?.precision ?? null,
+      };
+    });
+  return c.body(json(out), 200, { "content-type": "application/json", "cache-control": "max-age=30" });
+});
+
 /** Home: an address's rules, the positions they act on, recent actions with proof, budgets and moves. */
 app.get("/account/:address", async (c) => {
   const address = c.req.param("address").toLowerCase() as `0x${string}`;
