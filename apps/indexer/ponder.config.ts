@@ -27,8 +27,11 @@ const rpc = (id: number, fallback: string) => process.env[`PONDER_RPC_URL_${id}`
 const ws = (id: number, fallback: string) => process.env[`PONDER_WS_URL_${id}`] ?? fallback;
 /** A contract name only Testnet deployed (earlier generations, the price movers, Try's funders): on Mainnet it points at
  *  a dead address for one block, so it indexes nothing and costs no log requests. */
-const only = (address: unknown, startBlock: number | undefined) =>
-  MAINNET ? { address: DEAD, startBlock, endBlock: startBlock } : { address: address as `0x${string}` | `0x${string}`[], startBlock };
+const only = (address: unknown, startBlock: number | undefined, endBlock?: number) =>
+  MAINNET ? { address: DEAD, startBlock, endBlock: startBlock } : { address: address as `0x${string}` | `0x${string}`[], startBlock, ...(endBlock ? { endBlock } : {}) };
+// Retired Executor generations end where generation 4 starts: their history stays indexed, and they leave the live
+// log filter, which PublicNode caps at 10 addresses per request (an 11th stopped Base indexing on 2026-12-03).
+const retired = (chain: typeof BASE | typeof UNI) => deployments.v4Start[chain];
 
 export default createConfig({
   ordering: "multichain",
@@ -57,24 +60,24 @@ export default createConfig({
       abi: ExecutorV1Abi,
       includeTransactionReceipts: true,
       chain: {
-        [B]: only(deployments.executors.v1[BASE], deployments.start[BASE]),
-        [U]: only(deployments.executors.v1[UNI], deployments.start[UNI]),
+        [B]: only(deployments.executors.v1[BASE], deployments.start[BASE], retired(BASE)),
+        [U]: only(deployments.executors.v1[UNI], deployments.start[UNI], retired(UNI)),
       },
     },
     ExecutorV2: {
       abi: ExecutorV2Abi,
       includeTransactionReceipts: true,
       chain: {
-        [B]: only(deployments.executors.v2[BASE], deployments.v2Start[BASE]),
-        [U]: only(deployments.executors.v2[UNI], deployments.v2Start[UNI]),
+        [B]: only(deployments.executors.v2[BASE], deployments.v2Start[BASE], retired(BASE)),
+        [U]: only(deployments.executors.v2[UNI], deployments.v2Start[UNI], retired(UNI)),
       },
     },
     ExecutorV3: {
       abi: ExecutorV3Abi,
       includeTransactionReceipts: true,
       chain: {
-        [B]: only(deployments.executors.v3[BASE], deployments.v3Start[BASE]),
-        [U]: only(deployments.executors.v3[UNI], deployments.v3Start[UNI]),
+        [B]: only(deployments.executors.v3[BASE], deployments.v3Start[BASE], retired(BASE)),
+        [U]: only(deployments.executors.v3[UNI], deployments.v3Start[UNI], retired(UNI)),
       },
     },
     ExecutorV4: {
