@@ -486,7 +486,11 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
         <TabsContent value="chart" className="mt-4">{chart}</TabsContent>
         <TabsContent value="rules" className="mt-4 flex flex-col gap-6">
           {rulesSection}
-          {activity}
+          {/* titled as on a desktop: an empty list alone read as "Nothing yet" about nothing */}
+          <section aria-labelledby="act-h-phone" className="flex flex-col gap-3">
+            <h2 id="act-h-phone" className="text-base font-semibold">Activity</h2>
+            {activity}
+          </section>
         </TabsContent>
       </Tabs>
 
