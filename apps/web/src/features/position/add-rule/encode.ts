@@ -42,6 +42,10 @@ export type Draft = {
   thenAt: string;
   /** how long it lasts, in days (0 = until you delete it); a test wallet's rules renew weekly instead */
   endsDays: number;
+  /** fees: act only when they're worth at least this much, in the quote token ("" = any amount) */
+  minFeesQuote: string;
+  /** fees: a saved rule's minimum as the contract holds it (currency1), kept while the field above is untouched */
+  minFeesKeep: bigint;
 };
 
 /** A price trigger on another pool: its chain, id, and the frame and tick spacing its levels are read in. */
@@ -72,6 +76,8 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     thenWhen: "falls",
     thenAt: "",
     endsDays: 0,
+    minFeesQuote: "",
+    minFeesKeep: 0n,
   };
 }
 
@@ -161,8 +167,22 @@ export function check(d: Draft, price: number | null): Problem[] {
   return out;
 }
 
-/** `at`: the position (a live one, or `{ tokenId: 0n, poolKey }` for the one `openWithRules` mints). */
-export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame, trigger: TriggerAt = null, expiresAt = 0): RuleInputArg {
+/** A fee minimum in the quote token, as the contract compares it: in currency1, at `price` (quote per base). */
+export function minFeesRaw(quote: number, frame: PriceFrame, price: number | null): bigint {
+  if (!(quote > 0)) return 0n;
+  // the quote is currency0 when the frame is inverted (USDC/WETH): currency1 is then the base, worth `price` each
+  const inCurrency1 = frame.inverted ? (price && price > 0 ? quote / price : 0) : quote;
+  return BigInt(Math.floor(inCurrency1 * 10 ** frame.dec1));
+}
+/** The other way round, for showing a saved minimum. */
+export function minFeesQuote(raw: bigint, frame: PriceFrame, price: number | null): number | null {
+  const x = Number(raw) / 10 ** frame.dec1;
+  return frame.inverted ? (price ? x * price : null) : x;
+}
+
+/** `at`: the position (a live one, or `{ tokenId: 0n, poolKey }` for the one `openWithRules` mints). `price` (quote per
+ *  base) turns a fee minimum into the contract's units. */
+export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame, trigger: TriggerAt = null, expiresAt = 0, price: number | null = null): RuleInputArg {
   const spacing = live.poolKey.tickSpacing;
   const base: RuleInputArg = {
     trigger: TRIGGER.OUT_OF_RANGE,
@@ -232,6 +252,7 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
         trigger: TRIGGER.SCHEDULE,
         action: d.feeMode === "compound" ? ACTION.COMPOUND : ACTION.COLLECT,
         interval: d.intervalS,
+        minFees: d.minFeesQuote.trim() ? minFeesRaw(parsePrice(d.minFeesQuote), frame, price) : d.minFeesKeep,
       };
   }
 }
@@ -314,7 +335,7 @@ export function draftFrom(r: RuleRow, frame: PriceFrame, tf: PriceFrame = frame,
     return { ...common, kind: "keep", bufferPct: r.buffer ? pctOf(r.buffer) : "0", centred: !!((r.options ?? 0) & OPT.SWAP), feesToWallet: !!((r.options ?? 0) & OPT.FEES_TO_WALLET) };
   }
   if (r.action === ACTION.COLLECT || r.action === ACTION.COMPOUND) {
-    return { ...common, kind: "fees", feeMode: r.action === ACTION.COMPOUND ? "compound" : "collect", intervalS: r.interval ?? 3600 };
+    return { ...common, kind: "fees", feeMode: r.action === ACTION.COMPOUND ? "compound" : "collect", intervalS: r.interval ?? 3600, minFeesKeep: BigInt(r.minFees ?? 0) };
   }
   if (r.action !== ACTION.EXIT) return null;
   const quoteIs0 = frame.inverted;

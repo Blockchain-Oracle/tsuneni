@@ -99,3 +99,19 @@ export function priceAtSqrt(sqrtPrice: bigint, decimals0: number, decimals1: num
 export function priceAtTick(tick: number, decimals0: number, decimals1: number) {
   return 1.0001 ** tick * 10 ** (decimals0 - decimals1);
 }
+
+/**
+ * The most liquidity two amounts can add to a range at the current price (v4-periphery's LiquidityAmounts
+ * .getLiquidityForAmounts): below the range only token0 counts, above it only token1, inside it the smaller of the two.
+ */
+export function liquidityForAmounts(sqrtPrice: bigint, lower: number, upper: number, amount0: bigint, amount1: bigint): bigint {
+  const a = sqrtPriceAtTick(lower);
+  const b = sqrtPriceAtTick(upper);
+  const from0 = (x: bigint, lo: bigint, hi: bigint) => (hi > lo ? (x * ((lo * hi) / Q96)) / (hi - lo) : 0n);
+  const from1 = (y: bigint, lo: bigint, hi: bigint) => (hi > lo ? (y * Q96) / (hi - lo) : 0n);
+  if (sqrtPrice <= a) return from0(amount0, a, b);
+  if (sqrtPrice >= b) return from1(amount1, a, b);
+  const l0 = from0(amount0, sqrtPrice, b);
+  const l1 = from1(amount1, a, sqrtPrice);
+  return l0 < l1 ? l0 : l1;
+}

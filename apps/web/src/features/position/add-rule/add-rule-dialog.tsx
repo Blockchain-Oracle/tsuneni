@@ -29,7 +29,7 @@ import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
 import { useNow } from "@/hooks/use-now";
 import { priceAt as displayPrice } from "@/lib/price";
-import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, draftFrom, emptyPermits, encode, encodeThen, exitLevel, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
+import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, draftFrom, emptyPermits, encode, encodeThen, exitLevel, minFeesQuote, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { useNetworkFee } from "@/features/data/use-network-fee";
 import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
@@ -158,7 +158,7 @@ export function AddRuleDialog({
   const set = <K extends keyof Draft>(k: K, val: Draft[K]) => setDraft((d) => ({ ...d, [k]: val }));
   // the levels as the contract will see them, snapped to the watched pool's spacing: one that lands on (or past) the
   // live tick fires at once, and "whichever first" needs two distinct ticks (check() reads only the typed prices)
-  const encoded = typedProblems.length || (watched && !trigger) ? null : encode(draft, live, frame, trigger);
+  const encoded = typedProblems.length || (watched && !trigger) ? null : encode(draft, live, frame, trigger, 0, v.price);
   const liveTick = watched ? watchedSlot.data?.tick : live.tick;
   const snapProblems: { field: keyof Draft; text: string }[] = [];
   if (encoded && liveTick != null && draft.kind === "exit") {
@@ -318,7 +318,7 @@ export function AddRuleDialog({
       if (editing) {
         // the same rule, a new version: a request in flight for the old one skips as "rule changed"; its expiry stays
         // (a test wallet's moves to a week from now, as every visit does)
-        const call = { address: chain.executor, abi: executorAbi, functionName: "updateRule", args: [BigInt(editing.ruleId), { ...encode(draft, live, frame, trigger, editExpiry), nextIndex: 0 }], chainId: chain.id } as const;
+        const call = { address: chain.executor, abi: executorAbi, functionName: "updateRule", args: [BigInt(editing.ruleId), { ...encode(draft, live, frame, trigger, editExpiry, v.price), nextIndex: 0 }], chainId: chain.id } as const;
         setPhase({ at: "saving" });
         const sim = await simulateContract(wagmiConfig, { ...call, account: address });
         const hash = await writeContract(wagmiConfig, { ...sim.request, gas: await executorGas(call) });
@@ -334,7 +334,7 @@ export function AddRuleDialog({
       // with a next step ends with that step's token allowance (90 days), so it never starts an order that can't fill
       if (replaceBroken) return;
       const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : thenOn ? thenUntil() : draft.endsDays ? nowS() + draft.endsDays * 86_400 : 0;
-      const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl), nextIndex: thenOn ? 2 : 0 }];
+      const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl, v.price), nextIndex: thenOn ? 2 : 0 }];
       let permits = emptyPermits;
       if (thenOn && tt) {
         setPhase({ at: "signing" });
@@ -688,6 +688,23 @@ export function AddRuleDialog({
                     ))}
                   </ToggleGroup>
                   <FieldDescription>Each run is charged to your gas budget, even with few fees to collect.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="min-fees">Only when they&apos;re worth at least ({frame.quote.symbol})</FieldLabel>
+                  <Input
+                    id="min-fees"
+                    inputMode="decimal"
+                    placeholder={draft.minFeesKeep > 0n ? `${fmt(minFeesQuote(draft.minFeesKeep, frame, v.price) ?? 0, 4)}, as saved` : "Any amount"}
+                    value={draft.minFeesQuote}
+                    onChange={(e) => set("minFeesQuote", e.target.value)}
+                    className="num"
+                    aria-invalid={(!!draft.minFeesQuote.trim() && !(parsePrice(draft.minFeesQuote) >= 0)) || undefined}
+                  />
+                  <FieldDescription>
+                    {draft.minFeesQuote.trim() && parsePrice(draft.minFeesQuote) > 0
+                      ? `It checks on the schedule and ${draft.feeMode === "compound" ? "compounds" : "collects"} only once the fees are worth ${fmt(parsePrice(draft.minFeesQuote), 4)} ${frame.quote.symbol} or more. A check below that is a skip, charged like a run.`
+                      : "Leave it empty to act on any amount."}
+                  </FieldDescription>
                 </Field>
               </>
             )}

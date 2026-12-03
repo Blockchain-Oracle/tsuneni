@@ -301,7 +301,7 @@ export const reasonText: Record<number, string> = {
   13: "out of gas",
   14: "already placed",
   15: "daily limit reached",
-  16: "under your threshold",
+  16: "the fees were under your minimum",
   17: "balance or allowance short",
   18: "not time yet",
   19: "expired",

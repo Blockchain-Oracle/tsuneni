@@ -47,6 +47,8 @@ export type RuleRow = {
   wait?: number | null;
   /** wei per gas: above it, the action skips (0 = no ceiling) */
   maxGasPrice?: string | null;
+  /** collect and compound: the least the fees must be worth, in currency1 (0 = any) */
+  minFees?: string | null;
   /** the Watcher dropped it after its expiry */
   expired?: boolean | null;
   /** the Watcher couldn't list it: its pool was at the rule cap */
