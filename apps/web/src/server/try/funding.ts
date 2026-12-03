@@ -99,6 +99,8 @@ export async function requestFunding(wallet: Address, ip: string, opts: { judge?
       if (!judge && !opts.verified) return { ok: false as const, condition: "funding-check-failed" as const };
     }
     if (!known) {
+      // one IP's new wallets are counted and inserted under one lock, so concurrent ones can't each pass the cap
+      await tx`select pg_advisory_xact_lock(hashtext(${`try-ip:${ip}`}))`;
       const [{ n }] = await tx`select count(*)::int as n from try_ledger.wallets
         where ip = ${ip} and day = (now() at time zone 'utc')::date`;
       if (n >= TRY_LIMITS.walletsPerIpPerDay && !judge) return { ok: false as const, condition: "try-ip-limit" as const };
