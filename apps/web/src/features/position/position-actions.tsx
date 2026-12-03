@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccountIndex } from "@/features/data/hooks";
 import { useNetworkFee } from "@/features/data/use-network-fee";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { isTestWallet } from "@/features/try/way-in";
@@ -108,6 +109,9 @@ export function ManageDialog({
   const [payout, setPayout] = useState<"both" | "quote" | "base">("both");
   const [slip, setSlip] = useState(SLIPPAGES[0]!);
   const [frozen, setFrozen] = useState<Snap | null>(null);
+  // the rules as the dialog opened: after a re-centre they belong to the new position, and the done state names them
+  const [rulesAtOpen] = useState(stopping);
+  const account = useAccountIndex(kind === "close" && address ? address : "");
   const { live, frame } = frozen ?? (liveNow?.owner && frameNow && liveNow.tokenId === opened.live.tokenId ? { live: liveNow, frame: frameNow } : opened);
 
   const dec = [frame.dec0, frame.dec1];
@@ -133,7 +137,7 @@ export function ManageDialog({
     chainId: live.chain.id,
     query: { enabled: kind !== "collect" && !live.executorApproved && !!live.owner },
   });
-  const allowOne = stopping.length === 0;
+  const allowOne = rulesAtOpen.length === 0;
   const needsAllow = kind !== "collect" && !live.executorApproved && approvedOne.data?.toLowerCase() !== live.chain.executor.toLowerCase();
   const noFees = kind === "collect" && live.fees0 === 0n && live.fees1 === 0n;
   const busy = phase.at === "allowing" || phase.at === "signing" || phase.at === "confirming";
@@ -193,8 +197,12 @@ export function ManageDialog({
   const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
   const action = kind === "collect" ? "Collect" : kind === "recenter" ? "Re-centre" : "Close position";
   const done = phase.at === "done";
-  const rulesLine = stopping.length ? `${stopping.length === 1 ? "Its rule" : `Its ${stopping.length} rules`} (${stopping.join(", ")})` : null;
-  const one = stopping.length === 1; // verb agreement: "its rule stops", "its 2 rules stop"
+  const rulesLine = rulesAtOpen.length ? `${rulesAtOpen.length === 1 ? "Its rule" : `Its ${rulesAtOpen.length} rules`} (${rulesAtOpen.join(", ")})` : null;
+  const one = rulesAtOpen.length === 1; // verb agreement: "its rule stops", "its 2 rules stop"
+  // after a close: does anything else on this chain still use Tsuneni? If not, offer the way out (money.md)
+  const othersHere = (account.data?.rules ?? []).filter(
+    (r) => r.chainId === live.chain.id && r.executor.toLowerCase() === live.chain.executor.toLowerCase() && [1, 2, 3, 7].includes(r.status) && r.tokenId !== live.tokenId.toString(),
+  ).length;
   // fees are often below a cent: show their real size instead of "0.00"
   const worthText = worth !== 0 && Math.abs(worth) < 0.01 ? amount(worth, 3) : quoteValue(worth);
 
@@ -241,6 +249,15 @@ export function ManageDialog({
             {rulesLine && kind !== "collect" && (
               <p className="text-ink-2">{kind === "close" ? `${rulesLine} stopped.` : `${rulesLine} moved to #${phase.newId}.`}</p>
             )}
+            {kind === "close" && account.data && othersHere === 0 && (
+              <p className="text-ink-2">
+                Nothing else on {live.chain.name} uses Tsuneni now. Take your gas budget back or revoke its permission in{" "}
+                <Link href="/settings" className="text-signal underline-offset-2 hover:underline" onClick={onClose}>
+                  Settings
+                </Link>
+                .
+              </p>
+            )}
             <a href={explorerTx(live.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {live.chain.name}&apos;s explorer
             </a>
@@ -264,14 +281,30 @@ export function ManageDialog({
                   <p className="text-sm text-ink-2">Already centred on the price · nothing to move.</p>
                 ) : (
                   <>
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-xs text-ink-3">Now · {fmtPrice(nowLow)} – {fmtPrice(nowHigh)} {frame.quote.symbol}</span>
-                      <WatchLine low={nowLow} high={nowHigh} price={px} size="full" />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-xs text-ink-3">After · {fmtPrice(low)} – {fmtPrice(high)} {frame.quote.symbol}</span>
-                      <WatchLine low={low} high={high} price={px} size="full" />
-                    </div>
+                    <WatchLine
+                      low={low}
+                      high={high}
+                      price={px}
+                      size="full"
+                      notches={[
+                        { price: nowLow, kind: "keep", label: "now" },
+                        { price: nowHigh, kind: "keep", label: "now" },
+                      ]}
+                    />
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                      <dt className="text-ink-3">Now</dt>
+                      <dd className="num">
+                        {fmtPrice(nowLow)} – {fmtPrice(nowHigh)} {frame.quote.symbol}
+                      </dd>
+                      <dt className="text-ink-3">After</dt>
+                      <dd className="num">
+                        {fmtPrice(low)} – {fmtPrice(high)} {frame.quote.symbol}
+                      </dd>
+                      <dt className="text-ink-3">Takes out</dt>
+                      <dd className="num">
+                        ≈ {units(live.amount0 + live.fees0, dec[0]!, 6)} {sym[0]} + {units(live.amount1 + live.fees1, dec[1]!, 6)} {sym[1]}
+                      </dd>
+                    </dl>
                     <p className="text-sm text-ink-2">One swap of about half the position, within the slippage below; what doesn&apos;t fit comes back to your wallet.</p>
                   </>
                 )}
@@ -315,6 +348,10 @@ export function ManageDialog({
               </>
             )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-ink-3">Position</dt>
+              <dd className="num">
+                #{live.tokenId.toString()} · {live.chain.name}
+              </dd>
               {!(kind === "recenter" && next.already) && (
                 <>
                   <dt className="text-ink-3">{kind === "collect" ? "Worth" : "Value"}</dt>
@@ -416,10 +453,15 @@ export function ManageDialog({
               <Button onClick={onClose}>Done</Button>
             )
           ) : (
+            <>
+            <Button variant="outline" onClick={onClose} disabled={busy}>
+              Back
+            </Button>
             <Button onClick={run} disabled={busy || noFees || (kind === "recenter" && next.already)} variant={kind === "close" ? "destructive" : "default"}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
               {phase.at === "allowing" ? "Allowing…" : phase.at === "signing" ? signing : phase.at === "confirming" ? "Confirming…" : phase.at === "error" ? "Try again" : needsAllow ? `Allow, then ${action.toLowerCase()}` : action}
             </Button>
+            </>
           )}
         </DialogFooter>
       </DialogContent>

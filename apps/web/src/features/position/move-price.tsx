@@ -25,7 +25,7 @@ import { type LivePosition, clientFor } from "@/lib/chain";
 import { pct, price as fmtPrice, shortHash } from "@/lib/format";
 import { indexer, type RuleRow } from "@/lib/indexer";
 import { type PriceFrame, directionOf, priceAt } from "@/lib/price";
-import { type GlyphKind, TRIGGER, glyphOf, ruleName, stateOf } from "@/lib/rules";
+import { type GlyphKind, TRIGGER, glyphOf, ruleName, stateOf, watchesElsewhere } from "@/lib/rules";
 import { actionTitle } from "@/features/activity/activity-list";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { cn } from "@/lib/utils";
@@ -68,7 +68,8 @@ export type MoveTarget = { key: string; rule: RuleRow; tick: number; tickDown: b
 /** Each watching rule's trigger on this pool, as a tick a few ticks past it, nearest first. */
 export function moveTargets(rules: RuleRow[], frame: PriceFrame, tick: number): MoveTarget[] {
   const out: MoveTarget[] = [];
-  for (const r of rules) {
+  // a rule watching another pool isn't fired by moving this one
+  for (const r of rules.filter((x) => !watchesElsewhere(x))) {
     const buf = r.buffer ?? 0;
     const add = (t: number, tickDown: boolean, edge: string) =>
       out.push({ key: `${r.id}-${tickDown ? "d" : "u"}`, rule: r, tick: tickDown ? t - PAST_TICKS : t + PAST_TICKS, tickDown, price: priceAt(frame, tickDown ? t - PAST_TICKS : t + PAST_TICKS), edge });

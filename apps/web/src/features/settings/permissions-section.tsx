@@ -78,7 +78,10 @@ function Permissions({ address }: { address: Address }) {
                   </span>
                   <span className="text-ink-2">
                     {l.approved ? `May act on your positions${rules ? ` · ${rules} rule${rules === 1 ? "" : "s"} use it` : ""}` : "No permission over your positions"}
-                    {" · "}gas budget <span className="num">{units(l.balance, 18, 3)}</span> ETH
+                    {" · "}
+                    <span className="whitespace-nowrap">
+                      gas budget <span className="num">{units(l.balance, 18, 3)}</span> ETH
+                    </span>
                     {l.owed > 0n && <span className="text-down"> · owes {units(l.owed, 18, 3)} ETH</span>}
                   </span>
                 </div>
@@ -186,6 +189,9 @@ function RevokeDialog({ line, rules, onClose }: { line: BudgetLine; rules: numbe
   );
 }
 
+/** A finished step's label: "Stop 2 rules and return…" → "Stopped 2 rules and returned…". */
+const pastTense = (label: string) => label.replace(/^Stop /, "Stopped ").replace(" and return ", " and returned ").replace(/^Return /, "Returned ").replace(/^Revoke /, "Revoked ");
+
 type Step = { key: string; line: BudgetLine; kind: "leave" | "withdraw" | "revoke"; label: string; state: "todo" | "active" | "done" | "failed"; hash?: Hex };
 
 /** J9: on each Executor, stop the rules and take the budget back (`leave` on the current one, `withdraw` on an
@@ -263,11 +269,11 @@ function LeaveDialog({ address, lines, rules, onClose }: { address: Address; lin
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className="flex items-center gap-1.5">
-                  <NetworkLogo chain={s.line.chain} size={12} /> {s.label}
+                  <NetworkLogo chain={s.line.chain} size={12} /> {s.state === "done" ? pastTense(s.label) : s.label}
                 </span>
                 {s.hash && (
-                  <a href={explorerTx(s.line.chain.id, s.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
-                    {shortHash(s.hash)}
+                  <a href={explorerTx(s.line.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+                    <span className="font-mono">{shortHash(s.hash)}</span> on {s.line.chain.name}&apos;s explorer
                   </a>
                 )}
               </span>

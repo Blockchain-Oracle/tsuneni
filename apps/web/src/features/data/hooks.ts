@@ -13,6 +13,7 @@ export function useAccountIndex(address: string) {
   return useQuery({
     queryKey: ["account", address.toLowerCase()],
     queryFn: () => indexer.account(address),
+    enabled: !!address,
     refetchInterval: 10_000,
   });
 }

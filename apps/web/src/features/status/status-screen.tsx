@@ -138,8 +138,21 @@ function Latency() {
         <Skeleton className="h-28 w-full" />
       )}
       {q.data && q.data.indexed.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <div>
+          <ul className="flex flex-col divide-y text-sm sm:hidden">
+            <li className="pb-1.5 text-[11px] uppercase tracking-wide text-ink-3">Every loop</li>
+            {q.data.indexed.map((r) => (
+              <li key={r.pair} className="flex flex-col gap-0.5 py-2">
+                <span>
+                  {label(r.pair).route} <span className="text-ink-3">· {label(r.pair).kind}</span>
+                </span>
+                <span className="num text-ink-2">
+                  {r.samples} loops · median {latency(r.medianMs, r.precision)} · p90 {latency(r.p90Ms, r.precision)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <table className="hidden w-full text-sm sm:table">
             <thead>
               <tr className="text-left text-[11px] uppercase tracking-wide text-ink-3">
                 <th className="py-1.5 pr-4 font-normal">Every loop</th>

@@ -1,7 +1,7 @@
 // A rule in plain words, its glyph and its status, from the contract's numbers (contracts/src/Types.sol). Prices go
 // through lib/price.ts so a tick condition always reads in the direction people see the price move.
 import type { RuleRow } from "@/lib/indexer";
-import { chainById } from "@/modes/testnet";
+import { chainById, poolOn } from "@/modes/testnet";
 import { type PriceFrame, directionOf, priceAt, rangeAt } from "@/lib/price";
 import { price as fmtPrice } from "@/lib/format";
 
@@ -73,9 +73,22 @@ export const ruleName: Record<GlyphKind, string> = {
 const every = (s: number) => (s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`);
 
 /** "Re-ranges if WETH leaves 2,910–3,420 USDC", in the frame's direction. */
+/** A price trigger: the rule watches another pool (on this chain or the other) than the one it acts on. */
+export function watchesElsewhere(r: Pick<RuleRow, "chainId" | "triggerChainId" | "triggerPool" | "actionPool">): boolean {
+  if (r.triggerChainId != null && r.triggerChainId !== r.chainId) return true;
+  return !!r.triggerPool && !!r.actionPool && r.triggerPool.toLowerCase() !== r.actionPool.toLowerCase();
+}
+
+/** "Unichain Sepolia's USDC/WETH 0.25% pool", for a rule that watches another pool. */
+export function watchedPoolName(r: Pick<RuleRow, "chainId" | "triggerChainId" | "triggerPool">): string {
+  const chain = chainById(r.triggerChainId ?? r.chainId);
+  const pool = chain && r.triggerPool ? poolOn(chain, r.triggerPool) : undefined;
+  return chain ? `${chain.name}'s ${pool?.label ?? "other"} pool` : "another pool";
+}
+
 export function describe(r: RuleRow, frame?: PriceFrame): string {
   const q = frame ? `\u00a0${frame.quote.symbol}` : "";
-  const b = frame?.base.symbol ?? "the price";
+  const b = (frame?.base.symbol ?? "the price") + (watchesElsewhere(r) ? ` on ${watchedPoolName(r)}` : "");
   const p = (t: number | null) => (frame && t != null ? fmtPrice(priceAt(frame, t)) + q : `tick ${t}`);
   const sold = frame && r.tokenIn ? (r.tokenIn.toLowerCase() === frame.base.address.toLowerCase() ? [frame.base, frame.quote] : [frame.quote, frame.base]) : null;
   const what =
@@ -111,6 +124,8 @@ export function describe(r: RuleRow, frame?: PriceFrame): string {
 
 /** The rule's trigger levels as ticks, for the watch line's notches. */
 export function triggerTicks(r: RuleRow): number[] {
+  // another pool's levels don't belong on this position's price
+  if (watchesElsewhere(r)) return [];
   switch (r.trigger) {
     case TRIGGER.OUT_OF_RANGE:
       return [r.lower, r.upper].filter((t): t is number => t != null).map((t, i) => (i === 0 ? t - (r.buffer ?? 0) : t + (r.buffer ?? 0)));

@@ -23,7 +23,7 @@ import { type LivePosition, positionManagerAbi, readBudgets } from "@/lib/chain"
 import { indexer, type RuleRow } from "@/lib/indexer";
 import { amount as fmt, pct, price as fmtPrice } from "@/lib/format";
 import type { PriceFrame } from "@/lib/price";
-import { describe, type GlyphKind, shortLabel, triggerTicks, TRIGGER } from "@/lib/rules";
+import { describe, type GlyphKind, shortLabel, triggerTicks, TRIGGER, watchesElsewhere, watchedPoolName } from "@/lib/rules";
 import { executorGas, wagmiConfig } from "@/lib/wagmi";
 import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
@@ -600,6 +600,7 @@ function Saved({ chainName, chainId, hash, ruleId, executor, tokenId }: { chainN
       chainId={chainId}
       hash={hash}
       watching={watching}
+      watchedPool={r && watchesElsewhere(r) ? watchedPoolName(r) : undefined}
       elapsedS={Math.round((now - since) / 1000)}
       slow={slow}
       resent={resent}
