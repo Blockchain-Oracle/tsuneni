@@ -6,6 +6,9 @@ export const DOCS_URL = (process.env.DOCS_URL ?? "https://docs.tsuneni.84.46.247
 /** Tsuneni's own demo wallet on Testnet: its rules run all day, so anyone can watch one act */
 export const DEMO_WALLET = (process.env.DEMO_WALLET ?? (MODE === "testnet" ? "0xeB56Cd93bBFe22bD410D638bF37bBee915cC3664" : "")).toLowerCase();
 export const TESTNET = MODE === "testnet";
+/** The bot's @username, for t.me links that open one of its screens (set from getMe at start). */
+export const BOT = { username: process.env.TELEGRAM_BOT_USERNAME ?? "TsuneniBot" };
+export const startLink = (payload: string) => `https://t.me/${BOT.username}?start=${payload}`;
 
 // The profile (set from code on every start: profile.ts)
 export const COMMANDS = [

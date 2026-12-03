@@ -1,5 +1,6 @@
 // The bot's cards, 1200×630 on washi: each one a screen of the bot or an alert, in the app's look and words. Every
 // number on a card is also in its caption (Telegram shows captions in notifications, search and to screen readers).
+import encodeQR from "qr";
 import type { ActionV, LoopData, PositionV, PositionsData, WhyData } from "../data.ts";
 import { ago, date, money, pct, price, seconds, short, shortHash, signed } from "../format.ts";
 import { C, type El, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
@@ -16,7 +17,17 @@ const glyph = (kind: string, size = 40) => img(glyphUri(kind), size, { height: M
 /** Range, in the app's colours. */
 const rangeChip = (p: PositionV, size = 24) => (p.closed ? chip("Closed", "muted", size) : chip(p.inRange ? "In range" : "Out of range", p.inRange ? "up" : "down", size));
 const pnlText = (p: PositionV) => (p.pnl ? `${signed(p.pnl.amount)} ${p.quoteSymbol}${p.pnl.pct != null ? ` (${pct(p.pnl.pct)})` : ""}` : "PnL —");
-const pnlColor = (x: number | null | undefined) => (x == null ? C.ink2 : x > 0 ? C.up : x < 0 ? C.down : C.ink2);
+/** Coloured by the number as written: one that reads 0.00 is never red or green. */
+const pnlColor = (x: number | null | undefined) => (x == null || Math.abs(x) < 0.00005 ? C.ink2 : x > 0 ? C.up : C.down);
+/** A QR code as an image (ink on paper), for a card someone else may scan. */
+function qrImg(url: string, size: number): El {
+  const cells = encodeQR(url, "raw", { ecc: "medium", border: 1 });
+  const n = cells.length;
+  let d = "";
+  cells.forEach((row, y) => row.forEach((on, x) => on && (d += `M${x} ${y}h1v1h-1z`)));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#ffffff"/><path d="${d}" fill="${C.ink}"/></svg>`;
+  return img(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`, size, { borderRadius: 10 });
+}
 
 /** First visit: what Tsuneni is, and the loop that proves it. */
 export function bannerCard(medianMs: number | null): El {
@@ -29,16 +40,16 @@ export function bannerCard(medianMs: number | null): El {
       box({ fontSize: 28, color: C.ink2, maxWidth: 980 }, "I tell you here when they act, with the proof, and when one needs you."),
     ),
     box(
-      { alignItems: "center", gap: 28, padding: "18px 26px", borderRadius: 18, background: C.card, border: `2px solid ${C.line}`, alignSelf: "flex-start" },
+      { alignItems: "center", gap: 18, padding: "18px 24px", borderRadius: 18, background: C.card, border: `2px solid ${C.line}`, alignSelf: "flex-start" },
       img(logo("base.svg"), 34, { borderRadius: 6 }),
-      box({ fontSize: 26, color: C.ink2 }, "swap"),
+      box({ fontSize: 26, color: C.ink2 }, "Swap on Base"),
       box({ fontSize: 26, color: C.ink3 }, "→"),
       img(logo("reactive-mark.svg"), 34),
       box({ fontSize: 26, color: C.ink2 }, "Reactive"),
       box({ fontSize: 26, color: C.ink3 }, "→"),
       img(logo("base.svg"), 34, { borderRadius: 6 }),
-      box({ fontSize: 26, color: C.ink2 }, "callback"),
-      box({ fontSize: 30, fontWeight: 600, color: C.signal, marginLeft: 10 }, medianMs != null ? `${seconds(medianMs)} median` : "about a second"),
+      box({ fontSize: 26, color: C.ink2 }, "Callback on Base"),
+      box({ fontSize: 30, fontWeight: 600, color: C.signal, marginLeft: 8 }, medianMs != null ? `${seconds(medianMs)} median` : "about a second"),
     ),
   );
 }
@@ -49,17 +60,17 @@ function row(p: PositionV, width: number): El {
     { alignItems: "center", gap: 20, width, paddingBottom: 14, borderBottom: `2px solid ${C.line}` },
     pairOf(p, 44),
     box(
-      { flexDirection: "column", width: 290, gap: 2 },
-      box({ fontSize: 26, fontWeight: 600 }, `#${p.tokenId}`),
-      box({ fontSize: 20, color: C.ink3 }, `${p.chainName} · ${p.feeTier}`),
+      { flexDirection: "column", width: 230, gap: 2 },
+      box({ fontSize: 30, fontWeight: 600 }, `#${p.tokenId}`),
+      box({ fontSize: 26, color: C.ink3 }, p.chainName.replace(/ Sepolia$/, "")),
     ),
     box(
-      { flexDirection: "column", width: 230, gap: 2 },
-      box({ fontSize: 26, fontWeight: 500 }, p.value != null ? `${money(p.value)} ${p.quoteSymbol}` : "—"),
-      box({ fontSize: 20, color: pnlColor(p.pnl?.amount) }, p.pnl ? `${signed(p.pnl.amount)}${p.pnl.pct != null ? ` · ${pct(p.pnl.pct)}` : ""}` : "PnL —"),
+      { flexDirection: "column", width: 250, gap: 2 },
+      box({ fontSize: 30, fontWeight: 500 }, p.value != null ? `${money(p.value)}` : "—"),
+      box({ fontSize: 26, color: pnlColor(p.pnl?.amount) }, p.pnl ? `${signed(p.pnl.amount)}${p.pnl.pct != null ? ` · ${pct(p.pnl.pct)}` : ""}` : "PnL —"),
     ),
     p.low != null && p.high != null ? watchLineMini(p, 260) : box({ width: 260 }),
-    box({ flex: 1, justifyContent: "flex-end" }, p.needsYou ? chip("Needs you", "down", 20) : rangeChip(p, 20)),
+    box({ flex: 1, justifyContent: "flex-end" }, p.needsYou ? chip("Needs you", "down", 24) : rangeChip(p, 24)),
   );
 }
 function watchLineMini(p: PositionV, width: number): El {
@@ -70,12 +81,12 @@ function watchLineMini(p: PositionV, width: number): El {
 export function homeCard(d: PositionsData, label: string): El {
   const s = d.summary;
   return stage(
-    { title: label, testnet: TESTNET, right: box({ fontSize: 22, color: C.ink3 }, short(d.address)) },
+    { title: label, testnet: TESTNET, right: box({ fontSize: 26, color: C.ink3 }, short(d.address)) },
     box(
       { alignItems: "flex-end", justifyContent: "space-between" },
       box(
         { flexDirection: "column", gap: 4 },
-        box({ fontSize: 24, color: C.ink3 }, `${s.open} position${s.open === 1 ? "" : "s"} on Base and Unichain`),
+        box({ fontSize: 28, color: C.ink3 }, `${s.open} position${s.open === 1 ? "" : "s"} on Base and Unichain`),
         box({ fontSize: 92, fontWeight: 600, letterSpacing: -3, lineHeight: 1 }, `${money(s.value)} ${s.quote}`),
         box({ fontSize: 30, fontWeight: 500, color: pnlColor(s.pnl) }, s.pnl != null ? `PnL ${signed(s.pnl)} ${s.quote}` : "PnL appears once a deposit is indexed"),
       ),
@@ -93,9 +104,8 @@ export function homeCard(d: PositionsData, label: string): El {
 /** A page of positions (4 at most), what needs you first. */
 export function positionsCard(rows: PositionV[], page: number, pages: number, label: string): El {
   return stage(
-    { title: `Positions · ${label}`, testnet: TESTNET, right: pages > 1 ? box({ fontSize: 22, color: C.ink3 }, `page ${page + 1} of ${pages}`) : null },
-    box({ flexDirection: "column", gap: 16, marginTop: 10 }, ...rows.map((p) => row(p, 1088))),
-    box({ fontSize: 20, color: C.ink3 }, TESTNET ? "Values at the Testnet pool price · PnL across each position's re-ranges" : "PnL across each position's re-ranges"),
+    { title: `Positions · ${label}`, testnet: TESTNET, right: pages > 1 ? box({ fontSize: 26, color: C.ink3 }, `page ${page + 1} of ${pages}`) : null },
+    box({ flexDirection: "column", gap: 14, marginTop: 4 }, ...rows.map((p) => row(p, 1088))),
   );
 }
 
@@ -110,14 +120,14 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
       box(
         { flexDirection: "column", gap: 2 },
         box({ fontSize: 62, fontWeight: 600, letterSpacing: -2, lineHeight: 1 }, p.value != null ? `${money(p.value)} ${p.quoteSymbol}` : "—"),
-        box({ fontSize: 26, fontWeight: 500, color: pnlColor(p.pnl?.amount) }, p.pnl ? `PnL ${pnlText(p)} since ${date(p.pnl.since)}` : "PnL —"),
+        box({ fontSize: 30, fontWeight: 500, color: pnlColor(p.pnl?.amount) }, p.pnl ? `PnL ${pnlText(p)} since ${date(p.pnl.since)}` : "PnL —"),
       ),
       box({ flex: 1, justifyContent: "flex-end", gap: 10 }, rangeChip(p, 24)),
     ),
     p.low != null && p.high != null
       ? box(
           { flexDirection: "column", gap: 6 },
-          box({ fontSize: 20, color: C.ink3 }, `${p.pair} over the last 7 days · the range shaded${triggers.length ? " · dashed: where its rules act" : ""}`),
+          box({ fontSize: 26, color: C.ink3 }, `Last 7 days · range shaded${triggers.length ? " · dashed: its rules" : ""}`),
           rangeChart({ prices: prices.length ? prices : p.price ? [p.price] : [], low: p.low, high: p.high, inRange: p.inRange, triggers, width: 1088, height: 170, fmt: price }),
         )
       : null,
@@ -126,10 +136,10 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
       box(
         { flexDirection: "column", gap: 8, maxWidth: 700 },
         ...(p.rules.length
-          ? p.rules.slice(0, 2).map((r) => box({ alignItems: "center", gap: 12, fontSize: 24 }, glyph(r.glyph, 34), box({ fontWeight: 600 }, r.name), box({ color: C.ink3 }, `· ${r.state}${r.next ? ` · next ${r.next}` : ""}`)))
-          : [box({ fontSize: 24, color: C.down }, "No rule watches this position")]),
+          ? p.rules.slice(0, 2).map((r) => box({ alignItems: "center", gap: 12, fontSize: 28 }, glyph(r.glyph, 36), box({ fontWeight: 600 }, r.name), box({ color: C.ink3 }, `· ${r.next ? `next ${r.next.replace(/ · .*$/, "")}` : r.state}`)))
+          : [box({ fontSize: 28, color: C.down }, "No rule watches this position")]),
       ),
-      last && last.latencyMs != null ? box({ flexDirection: "column", alignItems: "flex-end", gap: 4 }, box({ fontSize: 20, color: C.ink3 }, `last action ${ago(last.at)}`), stopwatch(last.latencyMs, [!!last.swap, !!last.reaction, true], 44)) : null,
+      last && last.latencyMs != null ? box({ flexDirection: "column", alignItems: "flex-end", gap: 4 }, box({ fontSize: 26, color: C.ink3 }, `last action ${ago(last.at)}`), stopwatch(last.latencyMs, [!!last.swap, !!last.reaction, true], 44)) : null,
     ),
   );
 }
@@ -180,18 +190,18 @@ export function statusCard(w: WhyData, watcher: { state: string; balance: number
       { justifyContent: "space-between", alignItems: "flex-end" },
       box(
         { flexDirection: "column", gap: 8 },
-        box({ fontSize: 24, color: C.ink3 }, "Swap → Reactive → callback, measured median"),
+        box({ fontSize: 26, color: C.ink3 }, "Swap → Reactive → callback, measured median"),
         stopwatch(w.median?.ms ?? null, [true, true, true], 120),
-        box({ fontSize: 24, color: C.ink2 }, w.median ? `p90 ${seconds(w.median.p90)} · ${w.median.samples} loops on Base Sepolia` : "—"),
+        box({ fontSize: 26, color: C.ink2 }, w.median ? `p90 ${seconds(w.median.p90)} · ${w.median.samples} loops on Base Sepolia` : "—"),
       ),
       box(
         { flexDirection: "column", gap: 12, alignItems: "flex-end" },
-        box({ alignItems: "center", gap: 12, fontSize: 26 }, img(logo("reactive-mark.svg"), 36), "Watcher on Reactive Lasna"),
+        box({ alignItems: "center", gap: 12, fontSize: 28 }, img(logo("reactive-mark.svg"), 36), TESTNET ? "Watcher on Reactive Lasna" : "Watcher on Reactive"),
         chip(watcher.state, watcher.state === "active" ? "up" : "down", 26),
-        box({ fontSize: 24, color: C.ink2 }, watcher.balance != null ? `${watcher.balance.toFixed(2)} ${watcher.fuel} of fuel` : "fuel —"),
+        box({ alignItems: "baseline", gap: 8, fontSize: 26, color: C.ink2 }, watcher.balance != null ? `fuel ${watcher.balance.toFixed(2)}` : "fuel —", box({ fontFamily: "JetBrains Mono", fontSize: 24 }, watcher.fuel)),
       ),
     ),
-    w.bot ? box({ fontSize: 24, color: C.ink2 }, `A bot polling every ${seconds(w.bot.pollMs)} on the same swaps: median ${seconds(w.bot.medianMs)}, p90 ${seconds(w.bot.p90Ms)}, and a server to run.`) : null,
+    w.bot ? box({ fontSize: 26, color: C.ink2 }, `A bot polling every ${seconds(w.bot.pollMs)} on the same swaps: p90 ${seconds(w.bot.p90Ms)}, median ${seconds(w.bot.medianMs)}, and a server to run.`) : null,
   );
 }
 
@@ -214,20 +224,28 @@ export function loopCard(d: LoopData, label: string): El {
   );
 }
 
-/** Share: a position's PnL, the receipt kind (proof, not promotion). */
+/** Share: a position's PnL, the receipt kind (proof, not promotion): its rules, its range, and a QR to it. */
 export function pnlCard(p: PositionV, actions: number, medianMs: number | null): El {
-  const up = (p.pnl?.amount ?? 0) >= 0;
+  const big = p.pnl?.pct != null ? pct(p.pnl.pct) : p.pnl ? signed(p.pnl.amount) : "—";
+  const tone = p.pnl?.pct != null ? (big.startsWith("+") ? C.up : big.startsWith("−") ? C.down : C.ink2) : pnlColor(p.pnl?.amount);
   return stage(
     { testnet: TESTNET, right: chainTag(chainLogo(p.chainName), p.chainName) },
     box(
-      { alignItems: "center", gap: 20 },
-      pairOf(p, 56),
-      box({ flexDirection: "column" }, box({ fontSize: 34, fontWeight: 600 }, `${p.pair} · #${p.tokenId}`), box({ fontSize: 22, color: C.ink3 }, p.pnl ? `since ${date(p.pnl.since)}` : "")),
-    ),
-    box(
-      { flexDirection: "column", gap: 6 },
-      box({ fontSize: 150, fontWeight: 600, letterSpacing: -6, lineHeight: 1, color: p.pnl ? (up ? C.up : C.down) : C.ink2 }, p.pnl?.pct != null ? pct(p.pnl.pct) : p.pnl ? signed(p.pnl.amount) : "—"),
-      box({ fontSize: 30, color: C.ink2 }, `${p.pnl ? `${signed(p.pnl.amount)} ${p.quoteSymbol} · ` : ""}worth ${p.value != null ? money(p.value) : "—"} ${p.quoteSymbol}${actions ? ` · ${actions} action${actions === 1 ? "" : "s"} by its rules${medianMs != null ? `, median ${seconds(medianMs)}` : ""}` : ""}`),
+      { justifyContent: "space-between", alignItems: "flex-start" },
+      box(
+        { flexDirection: "column", gap: 14 },
+        box(
+          { alignItems: "center", gap: 20 },
+          pairOf(p, 56),
+          box({ flexDirection: "column" }, box({ fontSize: 34, fontWeight: 600 }, `${p.pair} · #${p.tokenId}`), box({ fontSize: 26, color: C.ink3 }, p.pnl ? `since ${date(p.pnl.since)}` : "")),
+        ),
+        box({ fontSize: 140, fontWeight: 600, letterSpacing: -6, lineHeight: 1, color: tone }, big),
+        box({ fontSize: 28, color: C.ink2, maxWidth: 820 }, `${p.pnl ? `${signed(p.pnl.amount)} ${p.quoteSymbol} · ` : ""}worth ${p.value != null ? money(p.value) : "—"} ${p.quoteSymbol}${actions ? ` · ${actions} action${actions === 1 ? "" : "s"} by its rules${medianMs != null ? `, median ${seconds(medianMs)}` : ""}` : ""}`),
+        ...(p.rules.length
+          ? [box({ alignItems: "center", gap: 12, fontSize: 28 }, glyph(p.rules[0]!.glyph, 36), box({ fontWeight: 600 }, p.rules[0]!.name), box({ color: C.ink3 }, `· ${p.rules[0]!.state}${p.rules.length > 1 ? ` · +${p.rules.length - 1} more` : ""}`))]
+          : []),
+      ),
+      box({ flexDirection: "column", alignItems: "center", gap: 8 }, qrImg(p.url, 190), box({ fontSize: 22, color: C.ink3 }, "Open in Tsuneni")),
     ),
     p.low != null && p.high != null ? watchLine({ low: p.low, high: p.high, price: p.price, inRange: p.inRange, notches: [...p.notches, ...p.keepNotches].map((n) => n.price), width: 1088, fmt: price }) : null,
   );

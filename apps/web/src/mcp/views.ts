@@ -83,6 +83,8 @@ export type PositionV = {
 export type ActionV = {
   id: string;
   chainId: number;
+  /** the rule that acted (its RuleV key), when the index knows it */
+  ruleKey: string | null;
   at: number;
   outcome: "done" | "skipped" | "failed" | "unknown";
   title: string;

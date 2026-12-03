@@ -36,6 +36,9 @@ importers:
       postgres:
         specifier: 4.1.1
         version: 4.1.1
+      qr:
+        specifier: 0.7.2
+        version: 0.7.2
       satori:
         specifier: 0.33.5
         version: 0.33.5

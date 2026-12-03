@@ -19,7 +19,7 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<T> 
   const json = raw.trimStart().startsWith("{") ? raw : (raw.split("\n").filter((l) => l.startsWith("data: ")).at(-1)?.slice(6) ?? "");
   const body = JSON.parse(json || "null") as { result?: { isError?: boolean; structuredContent?: T; content?: { text?: string }[] } } | null;
   const r = body?.result;
-  if (!r || r.isError || !r.structuredContent) throw new DataError(r?.content?.[0]?.text ?? `Tsuneni didn't answer (${res.status})`);
+  if (!r || r.isError || !r.structuredContent) throw new DataError(r?.content?.[0]?.text ?? "Tsuneni's app didn't answer");
   return r.structuredContent;
 }
 
@@ -34,7 +34,7 @@ async function cached<T>(key: string, ms: number, load: () => Promise<T>, fresh 
   return value;
 }
 
-export const positions = (address: string, fresh = false) => cached(`pos:${address.toLowerCase()}`, 15_000, () => call<PositionsData>("tsuneni_positions", { address }), fresh);
+export const positions = (address: string, fresh = false) => cached(`pos:${address.toLowerCase()}`, 15_000, () => call<PositionsData>("tsuneni_positions", { address, limit: 40 }), fresh);
 export const position = (chain: string, tokenId: string, fresh = false) => cached(`one:${chain}:${tokenId}`, 10_000, () => call<PositionData>("tsuneni_position", { chain, tokenId }), fresh);
 export const loop = (fresh = false) => cached("loop", 4_000, () => call<LoopData>("tsuneni_live_loop", {}), fresh);
 export const why = () => cached("why", 60_000, () => call<WhyData>("tsuneni_why_omni", {}));
@@ -44,7 +44,7 @@ export const activity = (address: string, fresh = false) => cached(`act:${addres
 // Straight from the indexer: what the connector doesn't carry (the Watcher's fuel, a pool's price history, budgets)
 async function index<T>(path: string): Promise<T> {
   const r = await fetch(`${INDEXER}${path}`, { signal: AbortSignal.timeout(12_000) });
-  if (!r.ok) throw new DataError(`Tsuneni's index answered ${r.status}`);
+  if (!r.ok) throw new DataError("Tsuneni's index didn't answer");
   return (await r.json()) as T;
 }
 export type Watcher = { watcher: string; state: "active" | "in-debt" | "paused" | "unknown"; balance?: string; debt?: string };

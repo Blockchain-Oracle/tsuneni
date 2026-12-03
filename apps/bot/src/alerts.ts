@@ -101,7 +101,7 @@ export async function message(a: Action, label: string | null) {
     kb.url("Callback ↗", txUrl(a.chainId, a.callbackTx)).row();
     kb.url("🧾 See the proof ↗", proofUrl(a)).primary().row();
     const tid = (a.newTokenId && a.newTokenId !== "0" ? a.newTokenId : a.tokenId) ?? "";
-    if (tid && tid !== "0") kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${tid}`).text(`🔕 Quiet #${tid}`, `v1:pq:${codeOf(a.chainId)}:${tid}`);
+    if (tid && tid !== "0") kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${tid}`).text(`🔕 Silence #${tid}`, `v1:pq:${codeOf(a.chainId)}:${tid}`);
     const text = [
       `✅ <b>${esc(name)}: ${esc(headline)}</b> · ${esc(chainName(a.chainId))}`,
       latency != null ? `<b>${seconds(latency)}</b> from the swap to the callback${unichain ? " (Unichain's blocks count whole seconds)" : ""}, on-chain.${tag(label)}` : `On-chain; its latency shows once Reactive's leg is indexed.${tag(label)}`,
@@ -117,13 +117,13 @@ export async function message(a: Action, label: string | null) {
   if (a.status === 2 || need) {
     const fix = need?.fix ?? "See what happened";
     kb.url(`⚠️ ${fix} ↗`, need ? need.to(a) : proofUrl(a)).danger().row();
-    if (a.tokenId && a.tokenId !== "0") kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${a.tokenId}`).text(`🔕 Quiet #${a.tokenId}`, `v1:pq:${codeOf(a.chainId)}:${a.tokenId}`);
+    if (a.tokenId && a.tokenId !== "0") kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${a.tokenId}`).text(`🔕 Silence #${a.tokenId}`, `v1:pq:${codeOf(a.chainId)}:${a.tokenId}`);
     const text = [`⚠️ <b>${esc(name)} ${a.status === 2 ? "failed" : "skipped"} on ${esc(where)} · needs you</b> · ${esc(chainName(a.chainId))}`, `${esc(Why)}. Nothing moved.${tag(label)}`, `Fix: ${esc(fix)}.`, foot].join("\n");
     const draw = () => needsCard({ glyph, ruleName: name, tokenId: a.tokenId && a.tokenId !== "0" ? a.tokenId : "—", chainName: chainName(a.chainId), why: `${Why}. Nothing moved.`, fix });
     return { text, kb, complete: true, draw };
   }
-  kb.url("Why ↗", proofUrl(a)).text("🔕 Quiet skips", "v1:qk:skipped");
-  const text = [`↷ <b>${esc(name)} skipped</b> · ${esc(where)} · ${esc(chainName(a.chainId))}`, `${esc(Why)}. Nothing moved.${tag(label)}`, foot].join("\n");
+  kb.url("Why ↗", proofUrl(a)).text("⬜ Skip alerts off", "v1:qk:skipped");
+  const text = [`⏭ <b>${esc(name)} skipped</b> · ${esc(where)} · ${esc(chainName(a.chainId))}`, `${esc(Why)}. Nothing moved.${tag(label)}`, foot].join("\n");
   return { text, kb, complete: true, draw: null };
 }
 
@@ -160,12 +160,13 @@ export async function tickActions(bot: Bot) {
       const c = await chat(f.chatId);
       const how = delivery(c, kind, f.linked);
       if (!how) continue;
-      if (a.tokenId && (await mutedPositions(f.chatId)).has(`${a.chainId}:${a.tokenId}`)) continue;
+      // a silenced position's alerts still come, without sound (🔕 means silent everywhere; nothing is dropped)
+      const silent = how.silent || (!!a.tokenId && (await mutedPositions(f.chatId)).has(`${a.chainId}:${a.tokenId}`));
       const key = `action:${a.id}`;
       if (!(await claim(key, f.chatId))) continue;
       try {
         const m = await message(a, f.label);
-        const id = await deliver(bot, f.chatId, m, how.silent);
+        const id = await deliver(bot, f.chatId, m, silent);
         await sentMessage(key, f.chatId, id, m.complete);
         health.sent++;
         // a stop it already told about isn't told again by the state check
@@ -197,10 +198,10 @@ async function tell(bot: Bot, address: string, kind: AlertKind, build: (label: s
     const c = await chat(f.chatId);
     const how = delivery(c, kind, f.linked);
     if (!how) continue;
-    if (tokenKey && (await mutedPositions(f.chatId)).has(tokenKey)) continue;
+    const silent = how.silent || (!!tokenKey && (await mutedPositions(f.chatId)).has(tokenKey));
     const m = build(f.label);
     try {
-      await bot.api.sendMessage(f.chatId, m.text, { parse_mode: "HTML", reply_markup: m.kb, disable_notification: how.silent, link_preview_options: { is_disabled: true } });
+      await bot.api.sendMessage(f.chatId, m.text, { parse_mode: "HTML", reply_markup: m.kb, disable_notification: silent, link_preview_options: { is_disabled: true } });
       health.sent++;
     } catch (e) {
       health.lastError = String(e).slice(0, 200);
@@ -220,7 +221,7 @@ async function checkAddress(bot: Bot, address: string) {
   for (const p of ps.positions) {
     const pk = `${p.chainId}:${p.tokenId}`;
     const c = chainCode(p.chainKey);
-    const posButton = (kb: InlineKeyboard) => kb.text("📈 Position", `v1:o:p:${c}:${p.tokenId}`).text(`🔕 Quiet #${p.tokenId}`, `v1:pq:${c}:${p.tokenId}`);
+    const posButton = (kb: InlineKeyboard) => kb.text("📈 Position", `v1:o:p:${c}:${p.tokenId}`).text(`🔕 Silence #${p.tokenId}`, `v1:pq:${c}:${p.tokenId}`);
     const hasKeep = p.rules.some((r) => r.glyph === "keep" && r.tone === "signal");
     const range = p.low != null && p.high != null ? `${price(p.low)}–${price(p.high)} ${esc(p.quoteSymbol)}` : "its range";
     const prev = await swapState(address, `pos:${pk}`, p.closed ? "closed" : p.inRange ? "in" : "out");

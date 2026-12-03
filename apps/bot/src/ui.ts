@@ -40,17 +40,23 @@ async function media(pic: Pic): Promise<string | InputFile> {
   return fileIds.get(pic.key) ?? new InputFile(await png(pic.draw()), `${pic.key}.png`);
 }
 
+/** Telegram draws its own corner arrow on a link button: the label's "↗" would make two. */
+function tidy(kb: InlineKeyboard): InlineKeyboard {
+  for (const row of kb.inline_keyboard) for (const b of row) if ("url" in b) b.text = b.text.replace(/\s*↗$/, "");
+  return kb;
+}
+
 const notModified = (e: unknown) => e instanceof GrammyError && /not modified/i.test(e.description);
 const cantEdit = (e: unknown) => e instanceof GrammyError && /can't be edited|not found|no text in the message|no media|message to edit/i.test(e.description);
 
 /** Send a screen as a new message; the message id. */
 export async function send(api: Api, chatId: number, p: Panel, opts: { silent?: boolean } = {}): Promise<number> {
   if (p.pic) {
-    const m = await api.sendPhoto(chatId, await media(p.pic), { caption: fit(p.text, CAPTION), parse_mode: "HTML", reply_markup: p.kb, disable_notification: opts.silent });
+    const m = await api.sendPhoto(chatId, await media(p.pic), { caption: fit(p.text, CAPTION), parse_mode: "HTML", reply_markup: tidy(p.kb), disable_notification: opts.silent });
     remember(p.pic.key, m);
     return m.message_id;
   }
-  const m = await api.sendMessage(chatId, fit(p.text, TEXT), { parse_mode: "HTML", reply_markup: p.kb, link_preview_options: { is_disabled: true }, disable_notification: opts.silent });
+  const m = await api.sendMessage(chatId, fit(p.text, TEXT), { parse_mode: "HTML", reply_markup: tidy(p.kb), link_preview_options: { is_disabled: true }, disable_notification: opts.silent });
   return m.message_id;
 }
 
@@ -58,12 +64,12 @@ export async function send(api: Api, chatId: number, p: Panel, opts: { silent?: 
 export async function replace(api: Api, chatId: number, messageId: number, hadPhoto: boolean, p: Panel): Promise<number> {
   try {
     if (p.pic) {
-      const m = await api.editMessageMedia(chatId, messageId, { type: "photo", media: await media(p.pic), caption: fit(p.text, CAPTION), parse_mode: "HTML" }, { reply_markup: p.kb });
+      const m = await api.editMessageMedia(chatId, messageId, { type: "photo", media: await media(p.pic), caption: fit(p.text, CAPTION), parse_mode: "HTML" }, { reply_markup: tidy(p.kb) });
       remember(p.pic.key, m);
       return messageId;
     }
     if (!hadPhoto) {
-      await api.editMessageText(chatId, messageId, fit(p.text, TEXT), { parse_mode: "HTML", reply_markup: p.kb, link_preview_options: { is_disabled: true } });
+      await api.editMessageText(chatId, messageId, fit(p.text, TEXT), { parse_mode: "HTML", reply_markup: tidy(p.kb), link_preview_options: { is_disabled: true } });
       return messageId;
     }
   } catch (e) {
@@ -116,15 +122,14 @@ export function grid(kb: InlineKeyboard, buttons: [string, string][], perRow = 2
   return kb;
 }
 
-/** A row that does nothing when tapped: a section heading, or a page number. */
+/** Old screens' do-nothing taps (headings and page numbers are disabled buttons now). */
 export const NOOP = "v1:x";
 
-/** ◀ 1/3 ▶ under a paged list (only with more than one page). */
+/** ◀ 1 / 3 ▶ under a paged list (only with more than one page); an end with nowhere to go has no arrow. */
 export function pager(kb: InlineKeyboard, page: number, pages: number, to: (p: number) => string) {
   if (pages <= 1) return kb;
-  kb.text(page > 0 ? "◀" : "·", page > 0 ? to(page - 1) : NOOP)
-    .text(`${page + 1} / ${pages}`, NOOP)
-    .text(page < pages - 1 ? "▶" : "·", page < pages - 1 ? to(page + 1) : NOOP)
-    .row();
-  return kb;
+  if (page > 0) kb.text("◀", to(page - 1));
+  kb.disabled(`${page + 1} / ${pages}`);
+  if (page < pages - 1) kb.text("▶", to(page + 1));
+  return kb.row();
 }

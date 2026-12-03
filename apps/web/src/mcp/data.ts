@@ -175,6 +175,7 @@ export function actionV(a: ActionRow, rule: RuleRow | undefined, app: string): A
   return {
     id: a.id,
     chainId: a.chainId,
+    ruleKey: rule?.id ?? null,
     at: Number(a.callbackTimeMs ?? 0),
     outcome: status,
     title: actionTitle(a, rule),
@@ -190,7 +191,8 @@ export function actionV(a: ActionRow, rule: RuleRow | undefined, app: string): A
 
 /** A wallet's positions on both chains, the way Portfolio lists them: what it holds now (Blockscout) and what the index
  *  knows, each read live. No address = Tsuneni's demo wallet, said so in the answer. */
-export async function positionsData(address: string | undefined, app: string): Promise<PositionsData> {
+export async function positionsData(address: string | undefined, app: string, limit = LIST_MAX): Promise<PositionsData> {
+  const show = Math.max(1, Math.min(READ_MAX, Math.floor(limit)));
   const who = (address ?? testnet.demoWallet) as Address;
   const demo = !address || who.toLowerCase() === testnet.demoWallet.toLowerCase();
   const problems: string[] = [];
@@ -241,9 +243,9 @@ export async function positionsData(address: string | undefined, app: string): P
     frame: frameOf(app),
     address: who,
     demo,
-    positions: all.slice(0, LIST_MAX),
+    positions: all.slice(0, show),
     // open positions past the list, and position NFTs not read here at all (some may be closed)
-    more: Math.max(0, all.length - LIST_MAX),
+    more: Math.max(0, all.length - show),
     unread: Math.max(0, order.length - candidates.length),
     partial: problems.length ? `${problems.join("; ")}.` : null,
     summary: {

@@ -13,6 +13,7 @@
     "@resvg/resvg-wasm": "2.4.1",
     "grammy": "1.48.0",
     "postgres": "4.1.1",
+    "qr": "0.7.2",
     "satori": "0.33.5"
   },
   "engines": {

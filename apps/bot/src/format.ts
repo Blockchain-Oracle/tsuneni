@@ -19,9 +19,13 @@ export function money(x: number): string {
   if (!Number.isFinite(x)) return "—";
   return (x < 0 ? "−" : "") + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
-/** A change with its sign; one that rounds to 0.00 has none (never "−0.00"). */
-export const signed = (x: number) =>
-  !Number.isFinite(x) ? "—" : Math.abs(x) < 0.005 ? "0.00" : `${x > 0 ? "+" : "−"}${Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** A change with its sign. Under a cent it keeps four decimals (never "0.00" next to "+1.8%"); a true zero has no sign. */
+export const signed = (x: number) => {
+  if (!Number.isFinite(x)) return "—";
+  const a = Math.abs(x);
+  if (a < 0.00005) return "0.00";
+  return `${x > 0 ? "+" : "−"}${a.toLocaleString("en-US", a < 0.01 ? { minimumFractionDigits: 4, maximumFractionDigits: 4 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
 export function pct(x: number, sign = true): string {
   if (!Number.isFinite(x)) return "—";
   const v = Math.abs(x) >= 100 ? Math.abs(x).toFixed(0) : Math.abs(x).toFixed(1);

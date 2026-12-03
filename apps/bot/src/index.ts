@@ -9,6 +9,7 @@ import { health, startAlerts } from "./alerts.ts";
 import { wire } from "./bot.ts";
 import { db } from "./db.ts";
 import { setProfile } from "./profile.ts";
+import { BOT } from "./words.ts";
 
 const token = process.env.TELEGRAM_BOT_TOKEN ?? (process.env.TELEGRAM_BOT_TOKEN_FILE ? readFileSync(process.env.TELEGRAM_BOT_TOKEN_FILE, "utf8").trim() : "");
 const state = { telegram: "no token" as string, username: null as string | null, profile: [] as string[] };
@@ -38,6 +39,7 @@ if (!token) {
   });
   const me = await bot.api.getMe();
   state.username = me.username ?? null;
+  if (me.username) BOT.username = me.username;
   state.profile = await setProfile(bot);
   startAlerts(bot);
   state.telegram = "polling";

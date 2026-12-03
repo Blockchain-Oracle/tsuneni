@@ -26,6 +26,7 @@ import {
   trouble,
   tzPanel,
   unfollowAsk,
+  walletPanel,
   walletsPanel,
   watchAsk,
 } from "./panels.ts";
@@ -173,7 +174,7 @@ async function onTap(ctx: Context) {
         const chainId = CHAIN_ID[a as "b" | "u"];
         const on = !(await mutedPositions(chatId)).has(`${chainId}:${b}`);
         await mutePosition(chatId, chainId, b!, on);
-        return on ? `#${b}'s alerts are quiet now (Position → Alerts on to undo)` : `#${b}'s alerts are back on`;
+        return on ? `#${b}'s alerts arrive without sound now (its screen turns sound back on)` : `#${b}'s alerts have sound again`;
       }
       case "qk": {
         if (!(ALERT_KINDS as readonly string[]).includes(a ?? "")) return;
@@ -198,7 +199,7 @@ async function onTap(ctx: Context) {
         const on = !(await mutedPositions(chatId)).has(`${chainId}:${b}`);
         await mutePosition(chatId, chainId, b!, on);
         await load(ctx, data, () => positionPanel(chatId, a!, b!));
-        return on ? `#${b}'s alerts are quiet now` : `#${b}'s alerts are back on`;
+        return on ? `#${b}'s alerts arrive without sound now` : `#${b}'s alerts have sound again`;
       }
       case "rules":
         return load(ctx, data, () => rulesPanel(chatId, Number(a) || 0, fresh(b)));
@@ -218,20 +219,21 @@ async function onTap(ctx: Context) {
           await askFor(ctx, `What should I call <code>${short(a)}</code>? (a short name, up to 24 letters)`, "Main, Whale LP…");
           return;
         }
+        if (b === "m") return load(ctx, "v1:w", () => walletPanel(chatId, a));
         if (b === "del") return load(ctx, "v1:w", () => unfollowAsk(chatId, a));
         if (b === "delok") {
           await unfollow(chatId, a);
           const c0 = await chat(chatId);
           if (c0.active === a) await setActive(chatId, null);
           await load(ctx, "v1:w", () => walletsPanel(chatId));
-          return "Stopped following it";
+          return "Stopped watching it";
         }
         return;
       }
       case "watch": {
         if (a && ADDRESS.test(a)) {
           const r = await followAndShow(ctx, a, { note: `👀 <b>Watching</b> <code>${short(a)}</code>: read-only. I'll tell you when its rules act.` });
-          if (r === "full") return void (await ctx.answerCallbackQuery({ text: "I follow 5 wallets for you already. Stop following one in 👛 Wallets first.", show_alert: true }));
+          if (r === "full") return void (await ctx.answerCallbackQuery({ text: "I watch 5 wallets for you already: stop one in 👛 Wallets first.", show_alert: true }));
           return;
         }
         await setPrompt(chatId, "watch");
@@ -243,7 +245,7 @@ async function onTap(ctx: Context) {
           label: "Demo wallet",
           note: "🧪 <b>Watching Tsuneni's demo wallet</b>: its rules run all day on Testnet. Press the live loop in 📡 Status to make one act.",
         });
-        if (r === "full") return void (await ctx.answerCallbackQuery({ text: "I follow 5 wallets for you already. Stop following one in 👛 Wallets first.", show_alert: true }));
+        if (r === "full") return void (await ctx.answerCallbackQuery({ text: "I watch 5 wallets for you already: stop one in 👛 Wallets first.", show_alert: true }));
         return;
       }
       case "set": {
@@ -275,6 +277,7 @@ async function onTap(ctx: Context) {
       }
       case "tz": {
         if (a == null) return load(ctx, "v1:set", async () => tzPanel("s"));
+        if (a.startsWith("h")) return load(ctx, "v1:tz", async () => tzPanel(b ?? "s", Number(a.slice(1)) || 0));
         const minutes = Number(a);
         if (!Number.isFinite(minutes)) return;
         const c0 = await chat(chatId);
@@ -335,7 +338,7 @@ async function onTap(ctx: Context) {
         const c0 = await chat(chatId);
         if (c0.panel) await ctx.api.unpinChatMessage(chatId, c0.panel).catch(() => {});
         await forget(chatId);
-        await render(ctx, { text: "Done: I keep nothing for this chat now. Your rules keep running in Tsuneni.\n/start to begin again.", kb: new InlineKeyboard() });
+        await render(ctx, { text: "Done: I keep nothing for this chat now. The messages above stay until you delete them. Your rules keep running in Tsuneni.\n/start to begin again.", kb: new InlineKeyboard() });
         return "Forgotten";
       }
       default:
@@ -355,7 +358,7 @@ async function onText(ctx: Context) {
     if (!ADDRESS.test(text)) return void (await askFor(ctx, "That isn't a wallet address. Send it like <code>0x3f…9a2c</code> (42 characters).", "0x…"));
     await setPrompt(chatId, null);
     const r = await followAndShow(ctx, text, { note: `👀 <b>Watching</b> <code>${short(text)}</code>: read-only. I'll tell you when its rules act.` });
-    if (r === "full") await ctx.reply("I follow 5 wallets for you already. Stop following one in 👛 Wallets first.");
+    if (r === "full") await ctx.reply("I watch 5 wallets for you already: stop one in 👛 Wallets first.");
     return;
   }
   if (asked?.kind === "rename" && asked.arg) {
@@ -401,7 +404,7 @@ export function wire(bot: Bot) {
         linked: true,
         note: "✅ <b>Linked.</b> I'll tell you here when your rules act or need you. I never ask for a seed phrase, a private key or a Telegram code.",
       });
-      if (f === "full") await ctx.reply("I follow 5 wallets for you already. Stop following one in 👛 Wallets, then link again.");
+      if (f === "full") await ctx.reply("I watch 5 wallets for you already: stop one in 👛 Wallets, then link again.");
       return;
     }
     if (payload === "demo") return void (await followAndShow(ctx, DEMO_WALLET, { label: "Demo wallet", note: "🧪 <b>Watching Tsuneni's demo wallet</b>." }));
@@ -429,7 +432,7 @@ export function wire(bot: Bot) {
       return void (await askFor(ctx, "Send the <b>0x… address</b> to watch. Read-only: I can't touch it.", "0x…"));
     }
     const r = await followAndShow(ctx, a, { note: `👀 <b>Watching</b> <code>${short(a)}</code>: read-only.` });
-    if (r === "full") await ctx.reply("I follow 5 wallets for you already. Stop following one in 👛 Wallets first.");
+    if (r === "full") await ctx.reply("I watch 5 wallets for you already: stop one in 👛 Wallets first.");
   });
   bot.command("unwatch", async (ctx) => {
     const a = ctx.match?.trim().toLowerCase() ?? "";

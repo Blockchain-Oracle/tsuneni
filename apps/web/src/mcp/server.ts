@@ -94,14 +94,18 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
       title: "Positions and their rules",
       description:
         "A wallet's Uniswap v4 positions on both chains: in or out of range, value, and each rule in plain words with its state and next trigger. Without an address: Tsuneni's demo wallet (the answer says so).",
-      inputSchema: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().describe("The wallet (0x…)"), mode: modeArg }),
+      inputSchema: z.object({
+        address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().describe("The wallet (0x…)"),
+        limit: z.number().int().min(1).max(40).optional().describe("How many positions to list (default 8; the summary always counts them all)"),
+        mode: modeArg,
+      }),
       annotations: { readOnlyHint: true, openWorldHint: true },
       _meta: CARD_META,
     },
     async (args) => {
       if (args.mode && args.mode !== MODE) return forward("tsuneni_positions", args);
       try {
-        const d = await positionsData(args.address, app);
+        const d = await positionsData(args.address, app, args.limit);
         return answer(d, positionsText(d));
       } catch (e) {
         return failed(e);
