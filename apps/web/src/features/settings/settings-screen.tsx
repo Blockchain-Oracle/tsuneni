@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMounted } from "@/hooks/use-mounted";
 import { PermissionsSection } from "./permissions-section";
+import { TelegramSection } from "./telegram-section";
 import { TestWalletSection } from "./test-wallet-section";
 import { IS_TESTNET, MODE_NAME, OTHER_MODE_URL } from "@/modes/testnet";
 
@@ -108,6 +109,7 @@ export function SettingsScreen() {
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       {IS_TESTNET && <TestWalletSection />}
       <PermissionsSection />
+      <TelegramSection />
       <Appearance />
       <Mode />
       <AboutData />

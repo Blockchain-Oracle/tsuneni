@@ -1,0 +1,19 @@
+{
+  "name": "@tsuneni/bot",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tsuneni's Telegram messenger: tells a linked wallet what its rules did, with the proof. Not a keeper: rules run on-chain without it.",
+  "scripts": {
+    "start": "node src/index.ts"
+  },
+  "dependencies": {
+    "@grammyjs/auto-retry": "2.0.2",
+    "@grammyjs/transformer-throttler": "1.2.1",
+    "grammy": "1.48.0",
+    "postgres": "4.1.1"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
