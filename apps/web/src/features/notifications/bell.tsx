@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAccountIndex } from "@/features/data/hooks";
 import { useNow } from "@/hooks/use-now";
 import { ago, latency } from "@/lib/format";
@@ -79,16 +80,25 @@ export function NotificationBell({ address }: { address: string }) {
         <Button variant="ghost" size="icon" aria-label={unread ? `What your rules did: ${unread} new` : "What your rules did"} className="relative">
           <BellIcon />
           {unread > 0 && (
-            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-signal px-1 text-[10px] leading-4 font-semibold text-signal-foreground num">{unread > 9 ? "9+" : unread}</span>
+            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-sm bg-signal px-1 text-[10px] leading-4 font-semibold text-signal-foreground num">{unread > 9 ? "9+" : unread}</span>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      {/* on a phone, nearly the screen's width with a margin; a 320 px panel on a desktop */}
+      <PopoverContent align="end" collisionPadding={8} className="w-[calc(100vw-1rem)] p-0 sm:w-80">
         <div className="border-b px-4 py-3">
           <p className="text-sm font-medium">What your rules did</p>
-          <p className="text-xs text-ink-3">Each opens its proof: the swap, Reactive&apos;s reaction and the callback.</p>
+          <p className="text-xs text-ink-3">Each opens its proof.</p>
         </div>
-        {actions.length === 0 ? (
+        {idx.isLoading ? (
+          <div className="flex flex-col gap-3 px-4 py-4" aria-label="Loading">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ) : !idx.data && idx.isError ? (
+          // the index down: unknown, never "nothing"
+          <p className="px-4 py-6 text-center text-sm text-ink-2">Can&apos;t reach the index right now · retrying</p>
+        ) : actions.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-ink-2">Nothing yet. When a rule acts, it shows here.</p>
         ) : (
           <ul className="max-h-96 divide-y overflow-y-auto">
@@ -120,6 +130,9 @@ export function NotificationBell({ address }: { address: string }) {
             })}
           </ul>
         )}
+        <Link href={`/account/${address}?tab=activity`} className="block border-t px-4 py-2.5 text-sm text-signal hover:bg-muted/50">
+          All activity →
+        </Link>
       </PopoverContent>
     </Popover>
   );

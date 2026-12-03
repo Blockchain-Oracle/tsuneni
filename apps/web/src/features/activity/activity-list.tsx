@@ -7,7 +7,6 @@ import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
 import { ChainLogo } from "@/components/marks/token-pair";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import baselineBook from "@tsuneni/shared/latency/testnet-baseline.json";
 import { ago, units } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
@@ -66,12 +65,9 @@ export function ActivityList({ actions, rules, limit, empty, unavailable }: { ac
   const rows = limit ? actions.slice(0, limit) : actions;
   if (!rows.length)
     return (
-      <Empty className="border border-dashed py-10">
-        <EmptyHeader>
-          <EmptyTitle>{unavailable ? "Can't reach the index right now" : "Nothing yet"}</EmptyTitle>
-          {unavailable ? <EmptyDescription>Activity shows when it answers.</EmptyDescription> : empty && <EmptyDescription>{empty}</EmptyDescription>}
-        </EmptyHeader>
-      </Empty>
+      <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-ink-2">
+        {unavailable ? "Can't reach the index right now · activity shows when it answers." : `Nothing yet${empty ? ` · ${empty}` : "."}`}
+      </p>
     );
   return (
     <ul className="divide-y rounded-lg border bg-card">

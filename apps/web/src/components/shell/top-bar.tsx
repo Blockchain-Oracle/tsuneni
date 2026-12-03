@@ -67,7 +67,7 @@ export function TopBar() {
   const home = address ? `/account/${address}` : "/";
   const onHome = pathname === "/" || pathname.startsWith("/account");
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
+    <header className="border-b bg-background">
       <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-3 px-4 md:px-6">
         <Link href={home} className="flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-ring" aria-label="Tsuneni home">
           <Seal size={22} />
@@ -120,7 +120,7 @@ export const demoHref = `/account/${testnet.demoWallet}`;
 /** The top bar's frame while the live one (route- and wallet-aware) streams in. */
 export function TopBarFrame() {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background">
+    <header className="border-b bg-background">
       <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-2 px-4 md:px-6">
         <Seal size={22} />
         <span className="text-[17px] font-semibold tracking-tight">Tsuneni</span>

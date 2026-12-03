@@ -1,4 +1,5 @@
 "use client";
+import { LReact } from "@/components/marks/lreact";
 // Status (S06 core; S07 completes it): everything that runs the rules, read live. The Watcher and its fuel, how
 // fast the loop is against a polling bot on the same swaps, Try's reserve, and every contract with its verified
 // source. Conditions that say "See status" (faucet down, Watcher paused, mover refilling) land here.
@@ -51,7 +52,9 @@ function Watcher() {
               <div className="label-micro">Fuel</div>
               <div className="flex items-baseline gap-1.5">
                 <span className="num-display text-xl font-medium">{units(d.balance, 18, 3)}</span>
-                <span className="text-sm text-ink-3">lREACT</span>
+                <span className="text-sm text-ink-3">
+                  <LReact />
+                </span>
               </div>
             </div>
           )}
@@ -60,7 +63,9 @@ function Watcher() {
               <div className="label-micro">Debt</div>
               <div className="flex items-baseline gap-1.5 text-down">
                 <span className="num-display text-xl font-medium">{units(d.debt, 18, 3)}</span>
-                <span className="text-sm">lREACT</span>
+                <span className="text-sm">
+                  <LReact />
+                </span>
               </div>
             </div>
           )}

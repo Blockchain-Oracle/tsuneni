@@ -3,7 +3,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -88,6 +88,8 @@ export function AccountScreen({ address }: { address: string }) {
   const [settling, setSettling] = useState<BudgetLine | null>(null);
   // "?open=1" opens the preset on arrival (Try's Continue)
   const [opening, setOpening] = useQueryFlag("open");
+  // ?tab=rules|activity opens that tab (the bell's "All activity" lands here)
+  const tabParam = useSearchParams().get("tab");
   const testWallet = isTestWallet(connector);
   const [ordering, setOrdering] = useState(false);
   // a token order's Pause / Resume / Delete, kept with the page so its done state outlives the row
@@ -142,6 +144,8 @@ export function AccountScreen({ address }: { address: string }) {
   const indexDown = !idx.data && (idx.isError || idx.failureCount > 0);
   const rules = (idx.data?.rules ?? []).filter((r) => stateOf(r) !== "deleted");
   const liveRules = rules.filter((r) => ["watching", "mirroring", "waiting", "arrival"].includes(stateOf(r)));
+  // "on watch" means watching now: a next step waiting for its exit (or an arrival) isn't yet, as the position page counts
+  const onWatch = rules.filter((r) => ["watching", "mirroring"].includes(stateOf(r)));
   // a stop that needs the person: its position is still open here (permission revoked, sold, or failing);
   // rules stopped because their position was closed on purpose stay in the Rules tab, not in red on top
   // "open" means the wallet holds it now (the live reads behind the table), not the index's last word
@@ -215,8 +219,8 @@ export function AccountScreen({ address }: { address: string }) {
           <div>
             <dt className="label-micro">Rules on watch</dt>
             <dd className="flex items-center gap-2 num-display text-xl font-medium md:text-2xl">
-              {indexDown ? <span className="text-ink-3">—</span> : liveRules.length}
-              {liveRules.length > 0 && <LiveDot />}
+              {indexDown ? <span className="text-ink-3">—</span> : onWatch.length}
+              {onWatch.length > 0 && <LiveDot />}
             </dd>
           </div>
         </dl>
@@ -315,7 +319,7 @@ export function AccountScreen({ address }: { address: string }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <Tabs defaultValue="positions">
+          <Tabs defaultValue={["rules", "activity"].includes(tabParam ?? "") ? tabParam! : "positions"}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <TabsList>
                 <TabsTrigger value="positions">
@@ -435,7 +439,7 @@ export function AccountScreen({ address }: { address: string }) {
         </div>
 
         <aside>
-          <div className="xl:sticky xl:top-20">
+          <div className="xl:sticky xl:top-24">
             <MoneyPanel
               mine={mine}
               positionsValue={positionsLoading || (!priced.length && unpriced > 0) ? null : value}

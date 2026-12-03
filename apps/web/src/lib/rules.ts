@@ -109,7 +109,18 @@ function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
   const p = (t: number | null) => (frame && t != null ? fmtPrice(priceAt(frame, t)) + q : `tick ${t}`);
   const sold = frame && r.tokenIn ? (r.tokenIn.toLowerCase() === frame.base.address.toLowerCase() ? [frame.base, frame.quote] : [frame.quote, frame.base]) : null;
   const what =
-    r.action === ACTION.EXIT ? "Exits" : r.action === ACTION.SWAP ? (sold ? `Sells ${sold[0]!.symbol} for ${sold[1]!.symbol}` : "Sells") : r.action === ACTION.MOVE ? "Moves" : "Acts";
+    r.action === ACTION.EXIT
+      ? "Exits"
+      : r.action === ACTION.SWAP
+        ? // said from the base token's side, as the price is: an order spending the quote token buys the base
+          sold && frame
+          ? sold[0]!.address.toLowerCase() === frame.base.address.toLowerCase()
+            ? `Sells ${frame.base.symbol} for ${frame.quote.symbol}`
+            : `Buys ${frame.base.symbol} with ${frame.quote.symbol}`
+          : "Trades"
+        : r.action === ACTION.MOVE
+          ? "Moves"
+          : "Acts";
   switch (r.trigger) {
     case TRIGGER.OUT_OF_RANGE: {
       if (!frame || r.lower == null || r.upper == null) return "Re-ranges when the price leaves the range";

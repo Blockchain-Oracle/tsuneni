@@ -58,7 +58,16 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
 
   return (
     <CommandDialog open onOpenChange={(o) => !o && onClose()}>
-      <CommandInput value={q} onValueChange={setQ} placeholder="Search, or paste an address or a position id" />
+      <CommandInput
+        value={q}
+        onValueChange={setQ}
+        placeholder="Search, or paste an address or a position id"
+        aside={
+          <button type="button" onClick={onClose} className="shrink-0 text-sm text-signal sm:hidden">
+            Cancel
+          </button>
+        }
+      />
       <CommandList>
         {/* cmdk leaves forceMount items out of its filter: the typed groups mount themselves, and "nothing matches"
             only shows when the input isn't an address or an id */}
@@ -97,7 +106,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
           </CommandItem>
         </CommandGroup>
         <CommandSeparator />
-        <CommandGroup heading="Do">
+        <CommandGroup heading="Actions">
           {address ? (
             <CommandItem value="open a position with rules new" onSelect={() => go(`/account/${address}?open=1`)}>
               <PlusIcon /> Open a position with rules
@@ -132,7 +141,8 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
           </>
         )}
       </CommandList>
-      <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-ink-3">
+      {/* key hints only where there's a keyboard */}
+      <div className="hidden items-center justify-between border-t px-3 py-2 text-xs text-ink-3 sm:flex">
         <span>↑↓ to move · ↵ to open</span>
         <CommandShortcut>⌘K</CommandShortcut>
       </div>

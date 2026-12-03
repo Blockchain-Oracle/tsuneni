@@ -126,9 +126,10 @@
   --primary-foreground: #11100e;
   --secondary: #201e1b;
   --secondary-foreground: #f2efe8;
-  --muted: #201e1b;
+  /* one step above raised/popover: a highlighted row (⌘K, menus, selects, the bell) must show on a raised surface */
+  --muted: #2c2a26;
   --muted-foreground: #aba698;
-  --accent: #201e1b;
+  --accent: #2c2a26;
   --accent-foreground: #f2efe8;
   --destructive: #f2685c;
   --border: #2a2824;

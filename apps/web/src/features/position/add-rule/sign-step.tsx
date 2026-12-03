@@ -141,6 +141,8 @@ type SavedProps = {
   watching: boolean;
   /** a price trigger's pool ("Unichain Sepolia's WETH/USDC 0.25% pool"); default "this pool" */
   watchedPool?: string;
+  /** the next step saved with it, in the card's words */
+  then?: string;
   elapsedS: number;
   /** no mirror after 60 s: offer to send the rule to the Watcher again */
   slow: boolean;
@@ -159,6 +161,12 @@ export function SavedView(p: SavedProps) {
           <p className="text-xs text-ink-2">{p.watching ? `It runs on its own from here, on every swap of ${p.watchedPool ?? "this pool"}.` : `${p.elapsedS} s · it usually takes a few seconds`}</p>
         </div>
       </div>
+      {p.then && (
+        <p className="text-sm text-ink-2">
+          <span className="font-medium text-foreground">Then · </span>
+          {p.then} · starts when this one acts
+        </p>
+      )}
       <a href={explorerTx(p.chainId, p.hash)} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 font-mono text-xs text-signal hover:underline">
         Saved in {shortHash(p.hash)} <ExternalLinkIcon className="size-3" />
       </a>

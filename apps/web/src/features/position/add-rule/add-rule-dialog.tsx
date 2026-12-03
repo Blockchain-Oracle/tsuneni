@@ -23,7 +23,7 @@ import { type LivePosition, positionManagerAbi, readBudgets } from "@/lib/chain"
 import { indexer, type RuleRow } from "@/lib/indexer";
 import { amount as fmt, pct, price as fmtPrice } from "@/lib/format";
 import type { PriceFrame } from "@/lib/price";
-import { describe, type GlyphKind, shortLabel, triggerTicks, TRIGGER, watchesElsewhere, watchedPoolName } from "@/lib/rules";
+import { describe, glyphOf, type GlyphKind, shortLabel, triggerTicks, TRIGGER, watchesElsewhere, watchedPoolName } from "@/lib/rules";
 import { executorGas, wagmiConfig } from "@/lib/wagmi";
 import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
@@ -128,7 +128,8 @@ export function AddRuleDialog({
   const thenFires = thenOn && parsePrice(draft.thenAt) > 0 ? priceAt(frame, tickCondition(frame, draft.thenWhen, parsePrice(draft.thenAt), live.poolKey.tickSpacing).tick) : null;
   const thenWords =
     tt && thenFires != null
-      ? `${draft.payout === "base" ? `Sell the ${tt.sell.symbol} for ${tt.buy.symbol}` : `Buy ${tt.buy.symbol} back with the ${tt.sell.symbol}`} when ${frame.base.symbol} ${draft.thenWhen === "falls" ? "falls to" : "rises to"} ${fmtPrice(thenFires)} ${frame.quote.symbol}`
+      ? // the words the rule's card will use (describe() for an order), so the read-back and the card agree
+        `${draft.payout === "base" ? `Sells ${frame.base.symbol} for ${frame.quote.symbol}` : `Buys ${frame.base.symbol} with ${frame.quote.symbol}`} if ${frame.base.symbol} ${draft.thenWhen === "falls" ? "falls to" : "rises to"} ${fmtPrice(thenFires)} ${frame.quote.symbol}`
       : null;
   const permit2Allowance = useReadContract({
     address: tt?.sell.address,
@@ -168,7 +169,19 @@ export function AddRuleDialog({
   const preview = (() => {
     if (!input || v.price == null) return null;
     const lines: { price: number; tone: "signal"; title: string }[] = [];
-    const draftRule = { ...input, lower: live.tickLower, upper: live.tickUpper, tokenId: live.tokenId.toString() } as unknown as RuleRow;
+    // the draft as the index will show it: numbers for chain ids, no trigger pool when it watches its own (the
+    // encoder's 0n and zero pool id would read as "another pool")
+    const ownPool = !trigger;
+    const draftRule = {
+      ...input,
+      chainId: chain.id,
+      triggerChainId: ownPool ? chain.id : Number(input.triggerChainId),
+      triggerPool: ownPool ? null : input.triggerPool,
+      actionPool: live.poolId,
+      lower: live.tickLower,
+      upper: live.tickUpper,
+      tokenId: live.tokenId.toString(),
+    } as unknown as RuleRow;
     let now = "Nothing yet. It watches every swap on this pool.";
     if (draft.kind === "keep") {
       const [lo, hi] = [v.low!, v.high!];
@@ -203,7 +216,7 @@ export function AddRuleDialog({
     } else {
       now = `First ${draft.feeMode === "compound" ? "compound" : "collect"} after ${draft.intervalS >= 3600 ? `${draft.intervalS / 3600} h` : `${draft.intervalS / 60} min`}, then on that schedule.`;
     }
-    return { lines, now, words: describe(draftRule, frame) };
+    return { lines, now, words: describe(draftRule, frame), glyph: glyphOf(draftRule, frame) };
   })();
 
   const needsAllow = !live.executorApproved;
@@ -274,6 +287,16 @@ export function AddRuleDialog({
     }
   }
 
+  const [discarding, setDiscarding] = useState(false);
+  const close = () => {
+    // the next open starts fresh
+    setStep(1);
+    setPhase({ at: "idle" });
+    setDraft(defaultDraft("keep", v.price));
+    setDiscarding(false);
+    onOpenChange(false);
+  };
+
   const busy = phase.at === "switching" || phase.at === "allowing" || phase.at === "approving" || phase.at === "signing" || phase.at === "saving";
   const saved = phase.at === "saved";
 
@@ -282,14 +305,10 @@ export function AddRuleDialog({
       open={open}
       onOpenChange={(o) => {
         if (busy) return;
-        if (!o && step > 1 && !saved && !confirm("Close and lose this draft?")) return;
-        if (!o) {
-          // the next open starts fresh
-          setStep(1);
-          setPhase({ at: "idle" });
-          setDraft(defaultDraft("keep", v.price));
-        }
-        onOpenChange(o);
+        // a draft past step 1 asks first, in the dialog itself (never the browser's confirm)
+        if (!o && step > 1 && !saved) return setDiscarding(true);
+        if (!o) close();
+        else onOpenChange(o);
       }}
     >
       <DialogContent
@@ -478,11 +497,12 @@ export function AddRuleDialog({
                   <FieldDescription>Fees are always paid out with it. If the swap can&apos;t be done, you get both tokens.</FieldDescription>
                 </Field>
                 <div className="flex flex-col gap-3 rounded-lg border p-3">
-                  <label className="flex items-start justify-between gap-3">
-                    <span>
-                      <span className="block text-sm font-medium">Then, trade it back</span>
-                      <span className="block text-xs text-ink-2">
-                        A next step saved with this exit. It waits until the exit is done, then {draft.payout === "base" ? `sells the ${frame.base.symbol} again` : `buys ${frame.base.symbol} back`} at your price.
+                  <label className="flex items-center justify-between gap-3">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-sm font-medium">Then, trade it back</span>
+                      {/* the chain, drawn: this exit first, then the order it starts */}
+                      <span className="inline-flex items-center gap-1 text-[11px] text-ink-3 num" aria-hidden>
+                        <span className="rounded-sm bg-muted px-1.5 py-0.5">1 Exit</span>→<span className="rounded-sm bg-muted px-1.5 py-0.5">2 {draft.payout === "base" ? `Sell ${frame.base.symbol}` : `Buy ${frame.base.symbol} back`}</span>
                       </span>
                     </span>
                     <Switch
@@ -498,31 +518,27 @@ export function AddRuleDialog({
                     />
                   </label>
                   {draft.then && tt && (
-                    <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-start">
-                      <ToggleGroup type="single" variant="outline" value={draft.thenWhen} onValueChange={(x) => x && set("thenWhen", x as Draft["thenWhen"])} aria-label="When">
-                        <ToggleGroupItem value="falls" className="text-xs">Falls to</ToggleGroupItem>
-                        <ToggleGroupItem value="rises" className="text-xs">Rises to</ToggleGroupItem>
+                    <>
+                      <ToggleGroup type="single" variant="outline" value={draft.thenWhen} onValueChange={(x) => x && set("thenWhen", x as Draft["thenWhen"])} aria-label="When" className="w-full">
+                        <ToggleGroupItem value="falls" className="flex-1 text-xs">falls to</ToggleGroupItem>
+                        <ToggleGroupItem value="rises" className="flex-1 text-xs">rises to</ToggleGroupItem>
                       </ToggleGroup>
                       <Field data-invalid={!!err("thenAt") || undefined}>
-                        <Input
-                          inputMode="decimal"
-                          aria-label={`${frame.base.symbol} ${draft.thenWhen === "falls" ? "falls" : "rises"} to (${frame.quote.symbol})`}
-                          value={draft.thenAt}
-                          onChange={(e) => set("thenAt", e.target.value)}
-                          className="num"
-                          aria-invalid={!!err("thenAt") || undefined}
-                        />
+                        <FieldLabel htmlFor="then-at">
+                          When {frame.base.symbol} {draft.thenWhen === "falls" ? "falls" : "rises"} to ({frame.quote.symbol})
+                        </FieldLabel>
+                        <Input id="then-at" inputMode="decimal" value={draft.thenAt} onChange={(e) => set("thenAt", e.target.value)} className="num" aria-invalid={!!err("thenAt") || undefined} />
                         {err("thenAt") ? (
                           <FieldError>{err("thenAt")}</FieldError>
                         ) : (
                           <FieldDescription className="num">
                             {thenBlocked
-                              ? "This position holds nothing to trade back yet."
-                              : `${frame.quote.symbol} per ${frame.base.symbol}, on this pool · trades up to ${spendText} ${tt.sell.symbol}, about what the exit pays at ${fmtPrice(exitLevel(draft))}, and never more than your wallet holds when it fires.`}
+                              ? "Nothing to trade back yet: this position holds nothing."
+                              : `${thenFires != null && exitLevel(draft) > 0 ? `${pct(((thenFires - exitLevel(draft)) / exitLevel(draft)) * 100, true)} from the exit · ` : ""}≤ ${spendText} ${tt.sell.symbol}, never more than your wallet holds`}
                           </FieldDescription>
                         )}
                       </Field>
-                    </div>
+                    </>
                   )}
                 </div>
               </>
@@ -593,7 +609,7 @@ export function AddRuleDialog({
           <div className="flex flex-col gap-4">
             <div className="rounded-lg border bg-sunken p-4">
               <div className="flex items-center gap-2 text-sm font-medium">
-                <RuleGlyph kind={KINDS.find((k) => k.kind === draft.kind)!.glyph} />
+                <RuleGlyph kind={preview.glyph} />
                 {preview.words}
               </div>
               <p className="mt-2 text-sm text-ink-2">{preview.now}</p>
@@ -632,7 +648,7 @@ export function AddRuleDialog({
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
               <dt className="text-ink-3">Paid from</dt>
               <dd className="num">
-                the owner&apos;s gas budget on {chain.name}: {current ? `${fmt(Number(formatEther(current.balance)), 4)} ETH` : "…"}
+                {isOwner ? "your" : "the owner\u2019s"} gas budget on {chain.name}: {current ? `${fmt(Number(formatEther(current.balance)), 4)} ETH` : "…"}
                 {perAction ? ` · ≈\u00a0${fmt(Number(formatEther(perAction)), 3)}\u00a0ETH per\u00a0action` : ""}
                 <span className="block text-xs text-ink-3">Skips are charged too: the callback is paid either way.</span>
               </dd>
@@ -666,11 +682,25 @@ export function AddRuleDialog({
           />
         )}
 
-        {saved && <Saved chainName={chain.name} chainId={chain.id} hash={phase.hash} ruleId={phase.ruleId} executor={chain.executor} tokenId={live.tokenId.toString()} />}
+        {saved && <Saved chainName={chain.name} chainId={chain.id} hash={phase.hash} ruleId={phase.ruleId} executor={chain.executor} tokenId={live.tokenId.toString()} then={thenOn ? (thenWords ?? undefined) : undefined} />}
+
+        {discarding && (
+          <div role="alertdialog" aria-label="Discard this rule?" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-wait/40 bg-wait-soft px-4 py-3 text-sm">
+            <span className="font-medium">Discard this rule?</span>
+            <span className="flex gap-2">
+              <Button size="sm" variant="ghost" autoFocus onClick={() => setDiscarding(false)}>
+                Keep editing
+              </Button>
+              <Button size="sm" variant="destructive" onClick={close}>
+                Discard
+              </Button>
+            </span>
+          </div>
+        )}
 
         <DialogFooter className="gap-2">
           {saved ? (
-            <Button onClick={() => onOpenChange(false)}>Done</Button>
+            <Button onClick={close}>Done</Button>
           ) : (
             <>
               {step > 1 && (
@@ -686,7 +716,7 @@ export function AddRuleDialog({
                 owner?.toLowerCase() === testnet.demoWallet.toLowerCase() ? (
                   <Button
                     onClick={() => {
-                      onOpenChange(false);
+                      close();
                       wayIn.open({ action: "add rules to a position of your own" });
                     }}
                   >
@@ -712,7 +742,7 @@ export function AddRuleDialog({
 }
 
 /** After saving: the rule's mirror state from the index, shown by SavedView; Resend after 60 s. */
-function Saved({ chainName, chainId, hash, ruleId, executor, tokenId }: { chainName: string; chainId: ChainId; hash: Hex; ruleId: bigint | null; executor: `0x${string}`; tokenId: string }) {
+function Saved({ chainName, chainId, hash, ruleId, executor, tokenId, then }: { chainName: string; chainId: ChainId; hash: Hex; ruleId: bigint | null; executor: `0x${string}`; tokenId: string; then?: string }) {
   const now = useNow();
   const [since, setSince] = useState(0);
   if (!since && now) setSince(now);
@@ -732,6 +762,7 @@ function Saved({ chainName, chainId, hash, ruleId, executor, tokenId }: { chainN
       hash={hash}
       watching={watching}
       watchedPool={r && watchesElsewhere(r) ? watchedPoolName(r) : undefined}
+      then={then}
       elapsedS={Math.round((now - since) / 1000)}
       slow={slow}
       resent={resent}

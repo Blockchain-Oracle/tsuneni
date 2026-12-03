@@ -220,7 +220,7 @@ export function MoneyPanel(p: Props) {
         />
         <Line label="In transit" value={inTransit.length} />
       </div>
-      <p className="border-t px-5 py-3 text-xs text-ink-3">Only your gas budget is held (and a payout your wallet refused, to claim) · withdraw any time</p>
+      <p className="border-t px-5 py-3 text-xs text-ink-3">Tsuneni holds only your gas budget, and any payout your wallet couldn&apos;t take (Claim it in Settings) · withdraw any time</p>
       {dialog && (
         <BudgetDialog
           open

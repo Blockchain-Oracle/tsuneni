@@ -1,4 +1,5 @@
 "use client";
+import { LReact } from "@/components/marks/lreact";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNow } from "@/hooks/use-now";
@@ -34,7 +35,11 @@ export function StatusBar() {
           >
             <LiveDot tone={w.state === "active" ? "signal" : w.state === "in-debt" || w.state === "paused" ? "down" : "muted"} />
             Watcher {w.state === "active" ? "active" : w.state === "in-debt" ? "in debt · reactions stopped" : w.state === "paused" ? "paused · reactions stopped" : "status unknown"}
-            {w.balance && <span className="num">· {(Number(w.balance) / 1e18).toFixed(2)} lREACT</span>}
+            {w.balance && (
+              <span className="num">
+                · {(Number(w.balance) / 1e18).toFixed(2)} <LReact />
+              </span>
+            )}
           </a>
         )}
         {rows.map((r) => {

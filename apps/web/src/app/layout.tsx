@@ -32,11 +32,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <Providers>
           <div className="flex min-h-dvh flex-col">
-            <TestnetStrip />
-            <OfflineBanner />
-            <Suspense fallback={<TopBarFrame />}>
-              <TopBar />
-            </Suspense>
+            {/* the mode stays in view: the strip, the offline line and the bar scroll as one sticky block */}
+            <div className="sticky top-0 z-40">
+              <TestnetStrip />
+              <OfflineBanner />
+              <Suspense fallback={<TopBarFrame />}>
+                <TopBar />
+              </Suspense>
+            </div>
             <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pt-6 pb-24 sm:pb-16 md:px-6 md:pt-8">{children}</main>
             <Suspense>
               <StatusBar />

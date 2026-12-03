@@ -21,7 +21,8 @@ function CommandDialog({
 }: React.ComponentProps<typeof Dialog> & { title?: string; description?: string; className?: string }) {
   return (
     <Dialog {...props}>
-      <DialogContent className={cn("top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-[520px]", className)} showCloseButton={false}>
+      {/* near the top on a phone, where the on-screen keyboard leaves room for results; a third down on a desktop */}
+      <DialogContent className={cn("top-3 translate-y-0 overflow-hidden p-0 sm:top-1/3 sm:max-w-[520px]", className)} showCloseButton={false}>
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{description}</DialogDescription>
         {/* cmdk's parts read their store from this root: without it, the input and items crash on mount */}
@@ -31,7 +32,7 @@ function CommandDialog({
   )
 }
 
-function CommandInput({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+function CommandInput({ className, aside, ...props }: React.ComponentProps<typeof CommandPrimitive.Input> & { aside?: React.ReactNode }) {
   return (
     <div data-slot="command-input-wrapper" className="flex items-center gap-2 border-b px-3">
       <SearchIcon className="size-4 shrink-0 text-ink-3" />
@@ -40,6 +41,7 @@ function CommandInput({ className, ...props }: React.ComponentProps<typeof Comma
         className={cn("h-11 w-full bg-transparent text-sm outline-hidden placeholder:text-ink-3 disabled:cursor-not-allowed disabled:opacity-50", className)}
         {...props}
       />
+      {aside}
     </div>
   )
 }
