@@ -1,0 +1,224 @@
+{
+  "measuredAt": "2026-12-03T11:49:10.639Z",
+  "source": "Binance ETHUSDT 1-second klines, public REST (https://api.binance.com/api/v3/klines, interval=1s), the close of each second",
+  "window": {
+    "from": "2026-11-03T00:00:00.000Z",
+    "to": "2026-12-03T00:00:00.000Z",
+    "days": 30,
+    "seconds": 2592000,
+    "secondsWithoutTrades": 0
+  },
+  "method": "A stop-loss level is every round $5 price. A crossing is a second in which ETH closed below a level it had closed above for the whole previous hour (at most one per second). For each crossing, ETH's spot price 1, 2, 7, 12, 30, 60 seconds later is compared with its price at the crossing: how far the market moved while a stop waited that long (positive = lower, so a stop acting then sells lower; negative = the price came back; 1 bp of $10,000 = $1). \"Already falling fast\" = down at least 0.5% in the 60 seconds before the crossing (known when the rule fires). Drift: the share of crossings in both directions where the price moved more than the bound in that time, the case where a re-range with that drift bound refuses to act. A spot-price proxy from one-second closes (a crossing is known to the second, not within it), not a pool's executable exit: no position inventory, pool depth, fees or slippage are modelled. Seconds without trades keep the previous close.",
+  "latencies": [
+    1,
+    2,
+    7,
+    12,
+    30,
+    60
+  ],
+  "levelUsd": 5,
+  "freshSeconds": 3600,
+  "stopLoss": {
+    "n": 774,
+    "perL": {
+      "1": {
+        "recoveredPct": 47.3,
+        "meanBps": -0.23,
+        "medianBps": 0,
+        "p90Bps": 3.6,
+        "p99Bps": 24.5,
+        "worstBps": 63.9,
+        "usdPer10k": {
+          "mean": -0.23,
+          "p90": 4,
+          "p99": 24
+        }
+      },
+      "2": {
+        "recoveredPct": 47.3,
+        "meanBps": -0.07,
+        "medianBps": 0,
+        "p90Bps": 4.8,
+        "p99Bps": 33.3,
+        "worstBps": 70.1,
+        "usdPer10k": {
+          "mean": -0.07,
+          "p90": 5,
+          "p99": 33
+        }
+      },
+      "7": {
+        "recoveredPct": 52.6,
+        "meanBps": -0.13,
+        "medianBps": -0.42,
+        "p90Bps": 10.2,
+        "p99Bps": 47.3,
+        "worstBps": 173.3,
+        "usdPer10k": {
+          "mean": -0.13,
+          "p90": 10,
+          "p99": 47
+        }
+      },
+      "12": {
+        "recoveredPct": 56.1,
+        "meanBps": -0.41,
+        "medianBps": -1.07,
+        "p90Bps": 12.4,
+        "p99Bps": 73.4,
+        "worstBps": 285.5,
+        "usdPer10k": {
+          "mean": -0.41,
+          "p90": 12,
+          "p99": 73
+        }
+      },
+      "30": {
+        "recoveredPct": 58.4,
+        "meanBps": -0.15,
+        "medianBps": -1.43,
+        "p90Bps": 17,
+        "p99Bps": 95.2,
+        "worstBps": 348.1,
+        "usdPer10k": {
+          "mean": -0.15,
+          "p90": 17,
+          "p99": 95
+        }
+      },
+      "60": {
+        "recoveredPct": 54.7,
+        "meanBps": -0.52,
+        "medianBps": -1.42,
+        "p90Bps": 23.3,
+        "p99Bps": 108.2,
+        "worstBps": 248.6,
+        "usdPer10k": {
+          "mean": -0.52,
+          "p90": 23,
+          "p99": 108
+        }
+      }
+    },
+    "daysWithCrossings": 30
+  },
+  "fastDrops": {
+    "n": 165,
+    "perL": {
+      "1": {
+        "recoveredPct": 60.6,
+        "meanBps": -0.57,
+        "medianBps": -1.83,
+        "p90Bps": 9.6,
+        "p99Bps": 59.9,
+        "worstBps": 63.9,
+        "usdPer10k": {
+          "mean": -0.57,
+          "p90": 10,
+          "p99": 60
+        }
+      },
+      "2": {
+        "recoveredPct": 53.9,
+        "meanBps": -0.24,
+        "medianBps": -1.89,
+        "p90Bps": 14.2,
+        "p99Bps": 58.6,
+        "worstBps": 70.1,
+        "usdPer10k": {
+          "mean": -0.24,
+          "p90": 14,
+          "p99": 59
+        }
+      },
+      "7": {
+        "recoveredPct": 54.5,
+        "meanBps": -0.06,
+        "medianBps": -1.22,
+        "p90Bps": 31.1,
+        "p99Bps": 138.1,
+        "worstBps": 173.3,
+        "usdPer10k": {
+          "mean": -0.06,
+          "p90": 31,
+          "p99": 138
+        }
+      },
+      "12": {
+        "recoveredPct": 64.8,
+        "meanBps": -2.83,
+        "medianBps": -6.63,
+        "p90Bps": 31.8,
+        "p99Bps": 207.1,
+        "worstBps": 285.5,
+        "usdPer10k": {
+          "mean": -2.83,
+          "p90": 32,
+          "p99": 207
+        }
+      },
+      "30": {
+        "recoveredPct": 64.2,
+        "meanBps": -2.03,
+        "medianBps": -9.2,
+        "p90Bps": 49.6,
+        "p99Bps": 294.2,
+        "worstBps": 348.1,
+        "usdPer10k": {
+          "mean": -2.03,
+          "p90": 50,
+          "p99": 294
+        }
+      },
+      "60": {
+        "recoveredPct": 55.8,
+        "meanBps": -5.75,
+        "medianBps": -9.41,
+        "p90Bps": 51.8,
+        "p99Bps": 216.4,
+        "worstBps": 248.6,
+        "usdPer10k": {
+          "mean": -5.75,
+          "p90": 52,
+          "p99": 216
+        }
+      }
+    },
+    "priorSeconds": 60,
+    "priorDropBps": 50
+  },
+  "drift": {
+    "n": 1386,
+    "boundsBps": [
+      50,
+      100
+    ],
+    "sharePct": {
+      "1": {
+        "over50bps": 0.29,
+        "over100bps": 0
+      },
+      "2": {
+        "over50bps": 0.29,
+        "over100bps": 0
+      },
+      "7": {
+        "over50bps": 1.23,
+        "over100bps": 0.36
+      },
+      "12": {
+        "over50bps": 2.24,
+        "over100bps": 0.65
+      },
+      "30": {
+        "over50bps": 4.62,
+        "over100bps": 0.87
+      },
+      "60": {
+        "over50bps": 6.49,
+        "over100bps": 1.8
+      }
+    }
+  }
+}
