@@ -229,7 +229,9 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
                 </SelectContent>
               </Select>
               <FieldDescription>
-                {cross ? `Across bridges it as ${routeSym || "the route's token"}; it opens beside the price there.` : "It reopens around that pool's price, the same width, and its rules follow."}
+                {cross
+                  ? `Across bridges it as ${routeSym || "the route's token"}; it opens beside the price there, the same width (±${(((1.0001 ** ((live.tickUpper - live.tickLower) / 2) - 1) * 100)).toFixed(1)}%).`
+                  : "It reopens around that pool's price, the same width, and its rules follow."}
               </FieldDescription>
             </Field>
             <Field>
@@ -246,7 +248,11 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
             <Field data-invalid={!!levelError || undefined}>
               <FieldLabel htmlFor="move-level">Price ({frame.quote.symbol})</FieldLabel>
               <Input id="move-level" inputMode="decimal" value={level} onChange={(e) => setLevel(e.target.value)} className="num" aria-invalid={!!levelError || undefined} />
-              {levelError ? <FieldError>{levelError}</FieldError> : <FieldDescription className="num">{`${pct(((lvl - px) / px) * 100, true)} from ${fmtPrice(px)} now`}</FieldDescription>}
+              {levelError ? (
+                <FieldError>{levelError}</FieldError>
+              ) : (
+                <FieldDescription className="num">{`${pct(((lvl - px) / px) * 100, true)} from ${fmtPrice(px)} now${fires ? ` · fires at ${fmtPrice(priceAt(frame, fires.tick))}, the nearest level the pool can trigger on` : ""}`}</FieldDescription>
+              )}
             </Field>
             {cross && (
               <>
@@ -259,7 +265,9 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
-                  <FieldDescription>If Across can&apos;t fill it, it refunds you on {chain.name}.</FieldDescription>
+                  <FieldDescription className="num">
+                    At most ≈ {fmtAmount((worthQuote * fee) / 10_000, 4)} {frame.quote.symbol} on this position. If Across can&apos;t fill it, it refunds you on {chain.name}.
+                  </FieldDescription>
                 </Field>
                 <label className="flex items-center justify-between gap-3 text-sm">
                   Keep it in range on {target.chain.name}
