@@ -116,10 +116,23 @@ export function AddRuleDialog({
     setDraft((d) => ({ ...d, fallsTo: seedPrice(watchedPrice * 0.95), risesTo: seedPrice(watchedPrice * 1.05) }));
   }
 
-  const problems = check(draft, refPrice);
+  const typedProblems = check(draft, refPrice);
   const set = <K extends keyof Draft>(k: K, val: Draft[K]) => setDraft((d) => ({ ...d, [k]: val }));
+  // the levels as the contract will see them, snapped to the watched pool's spacing: one that lands on (or past) the
+  // live tick fires at once, and "whichever first" needs two distinct ticks (check() reads only the typed prices)
+  const encoded = typedProblems.length || (watched && !trigger) ? null : encode(draft, live, frame, trigger);
+  const liveTick = watched ? watchedSlot.data?.tick : live.tick;
+  const snapProblems: { field: keyof Draft; text: string }[] = [];
+  if (encoded && liveTick != null && draft.kind === "exit") {
+    if (encoded.trigger === TRIGGER.EITHER && encoded.below >= encoded.above) snapProblems.push({ field: "risesTo", text: "Too close together for this pool: they land on the same level" });
+    if ((encoded.trigger === TRIGGER.BELOW || encoded.trigger === TRIGGER.EITHER) && liveTick <= encoded.below)
+      snapProblems.push({ field: frame.inverted ? "risesTo" : "fallsTo", text: "Too close to the price: on this pool's levels it would act at once" });
+    if ((encoded.trigger === TRIGGER.ABOVE || encoded.trigger === TRIGGER.EITHER) && liveTick >= encoded.above)
+      snapProblems.push({ field: frame.inverted ? "fallsTo" : "risesTo", text: "Too close to the price: on this pool's levels it would act at once" });
+  }
+  const problems = [...typedProblems, ...snapProblems];
   const err = (f: keyof Draft) => problems.find((p) => p.field === f)?.text;
-  const input = problems.length || (watched && !trigger) ? null : encode(draft, live, frame, trigger);
+  const input = snapProblems.length ? null : encoded;
 
   // a chained next step: trade what the exit pays out back at a price, on this pool
   const thenOn = draft.kind === "exit" && draft.then && draft.payout !== "both";
@@ -250,8 +263,9 @@ export function AddRuleDialog({
         setPhase({ at: "allowing", hash });
         await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
       }
-      // a test wallet's rules expire in 7 days (renewed on each visit), like every other way of saving one
-      const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : 0;
+      // a test wallet's rules expire in 7 days (renewed on each visit), like every other way of saving one; an exit
+      // with a next step ends with that step's token allowance (90 days), so it never starts an order that can't fill
+      const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : thenOn ? nowS() + THEN_PERMIT_S : 0;
       const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl), nextIndex: thenOn ? 2 : 0 }];
       let permits = emptyPermits;
       if (thenOn && tt) {
@@ -690,7 +704,9 @@ export function AddRuleDialog({
             phase={phase}
             then={thenOn && tt && thenWords ? { words: thenWords, symbol: tt.sell.symbol, spend: spendText, needsApprove } : undefined}
             fee={saveFee.data ?? null}
-            active={isTestWallet(connector) ? "7 days, renewed each time you visit (a test wallet's rules)" : "until you pause or delete it"}
+            active={
+              isTestWallet(connector) ? "7 days, renewed each time you visit (a test wallet's rules)" : thenOn ? "90 days, with its next step's token allowance" : "until you pause or delete it"
+            }
           />
         )}
 

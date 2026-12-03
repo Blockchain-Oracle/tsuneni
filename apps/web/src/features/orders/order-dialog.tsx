@@ -125,7 +125,16 @@ export function OrderDialog({ owner, onClose }: { owner: Address; onClose: () =>
   const fires2 = when === "either" && lvl2 > 0 ? tickCondition(frame, "rises", lvl2, sp) : null;
   const firesAt = fires ? priceAt(frame, fires.tick) : null;
   const firesAt2 = fires2 ? priceAt(frame, fires2.tick) : null;
-  const ready = !levelError && !level2Error && !amountError && (when === "trailing" || (!!fires && (when !== "either" || !!fires2)));
+  // on the pool's levels (snapped to its spacing), a level that lands on or past the live tick acts at once
+  const tick = slot.data?.tick;
+  const snapsNow = (c: typeof fires) => c != null && tick != null && (c.trigger === "BELOW" ? tick <= c.tick : tick >= c.tick);
+  const snapError =
+    when !== "trailing" && (snapsNow(fires) || snapsNow(fires2))
+      ? "Too close to the price: on this pool's levels it would act at once"
+      : when === "either" && fires && fires2 && fires.tick === fires2.tick
+        ? "Too close together for this pool: they land on the same level"
+        : null;
+  const ready = !levelError && !level2Error && !snapError && !amountError && (when === "trailing" || (!!fires && (when !== "either" || !!fires2)));
   // the save's own network fee for the read-back, estimated without the Permit2 signature (it adds little)
   const feeInput = ready && fires
     ? ({
@@ -142,7 +151,9 @@ export function OrderDialog({ owner, onClose }: { owner: Address; onClose: () =>
     if (!ready) return;
     try {
       await onChain(chain.id);
-      if (await needsPermit2Approval(chain.id, owner, tokenIn.address, allOfIt ? (balance.data ?? 1n) : amt)) {
+      // "All of it" sells whatever the wallet holds when it fires: that needs the unlimited approval to Permit2, not
+      // one sized to today's balance
+      if (await needsPermit2Approval(chain.id, owner, tokenIn.address, allOfIt ? 1n << 255n : amt)) {
         setPhase({ at: "approving" });
         await approvePermit2(chain.id, tokenIn.address);
       }
@@ -330,8 +341,8 @@ export function OrderDialog({ owner, onClose }: { owner: Address; onClose: () =>
                   <Field data-invalid={!!levelError || undefined}>
                     <FieldLabel htmlFor="order-level">{when === "either" ? "Falls to" : "Price"} ({frame.quote.symbol})</FieldLabel>
                     <Input id="order-level" inputMode="decimal" value={level} onChange={(e) => setLevel(e.target.value)} className="num" aria-invalid={!!levelError || undefined} />
-                    {levelError ? (
-                      <FieldError>{levelError}</FieldError>
+                    {levelError || snapError ? (
+                      <FieldError>{levelError ?? snapError}</FieldError>
                     ) : (
                       <FieldDescription className="num">
                         {price ? `${pct(((lvl - price) / price) * 100, true)} from ${fmtPrice(price)} now${firesAt ? ` · fires at ${fmtPrice(firesAt)}` : ""}` : "Reading the pool's price…"}
