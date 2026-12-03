@@ -2,11 +2,12 @@
 // manager's permitForAll and a Permit2 batch signed beforehand, so a first-time wallet needs only the one-time token
 // approvals and a test wallet needs no prompt at all. Domains and types from the installed v4-periphery and Permit2.
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { type Address, type Hex, erc20Abi, maxUint256, parseAbi, parseEventLogs, zeroAddress } from "viem";
+import { type Abi, type Address, type Hex, erc20Abi, maxUint256, parseAbi, parseEventLogs, zeroAddress } from "viem";
 import { readContract, signTypedData, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { positionManagerAbi } from "@/lib/chain";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import type { ChainConfig, ChainId, PoolKey } from "@/modes/testnet";
+import { type Approval, canBatch, sendApprovals } from "@/lib/batch";
 import { PERMIT2, permit2Details } from "@/lib/permit2";
 import { emptyPermits, type RuleInputArg } from "@/features/position/add-rule/encode";
 
@@ -47,18 +48,11 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
   ].filter((t) => t.amount > 0n && t.token !== "0x0000000000000000000000000000000000000000");
 
   // 1 · one-time: each token approved to Permit2 (an ERC-20 approval, not a spend)
+  const short: { token: Address; amount: bigint }[] = [];
   for (const t of tokens) {
     const allowed = await readContract(wagmiConfig, { address: t.token, abi: erc20Abi, functionName: "allowance", args: [a.owner, PERMIT2], chainId });
-    if (allowed >= t.amount) continue;
-    a.onStep?.("approve-token");
-    const hash = await writeContract(wagmiConfig, { address: t.token, abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256], chainId });
-    await waitForTransactionReceipt(wagmiConfig, { hash, chainId });
+    if (allowed < t.amount) short.push(t);
   }
-
-  const now = Math.floor(Date.now() / 1000);
-  const permits = { ...emptyPermits };
-
-  // 2 · the Executor allowed on the owner's positions (a signature, consumed inside the same call)
   const approved = await readContract(wagmiConfig, {
     address: a.chain.positionManager,
     abi: positionManagerAbi,
@@ -67,7 +61,27 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
     chainId,
   });
   // a position with no rules needs no permission: it's minted to the wallet and stays there
-  if (!approved && a.rules.length > 0) {
+  const needsPermission = !approved && a.rules.length > 0;
+  const approvals: Approval[] = short.map((t) => ({ address: t.token, abi: erc20Abi as Abi, functionName: "approve", args: [PERMIT2, maxUint256] }));
+  // a wallet that batches signs the approvals and the position permission as one prompt (no permit signature then)
+  const batched = approvals.length + (needsPermission ? 1 : 0) > 1 && (await canBatch(chainId));
+  if (batched) {
+    a.onStep?.("approve-token");
+    if (needsPermission) approvals.push({ address: a.chain.positionManager, abi: positionManagerAbi as Abi, functionName: "setApprovalForAll", args: [a.chain.executor, true] });
+    await sendApprovals(chainId, approvals);
+  } else {
+    for (const c of approvals) {
+      a.onStep?.("approve-token");
+      const hash = await writeContract(wagmiConfig, { address: c.address, abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256], chainId });
+      await waitForTransactionReceipt(wagmiConfig, { hash, chainId });
+    }
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const permits = { ...emptyPermits };
+
+  // 2 · the Executor allowed on the owner's positions (a signature, consumed inside the same call)
+  if (needsPermission && !batched) {
     a.onStep?.("allow-positions");
     const nonce = BigInt(Math.floor(Math.random() * 2 ** 48)) * 256n + BigInt(Math.floor(Math.random() * 256)); // unordered
     const deadline = BigInt(now + 30 * 60);

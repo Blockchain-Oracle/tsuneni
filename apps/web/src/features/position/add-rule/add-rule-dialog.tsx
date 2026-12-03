@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { ChevronDownIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { type Abi, type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, erc20Abi, formatEther, formatUnits, parseEther } from "viem";
+import { type Abi, type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, erc20Abi, formatEther, formatUnits, maxUint256, parseEther } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -33,7 +33,8 @@ import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaul
 import { isTestWallet } from "@/features/try/way-in";
 import { useNetworkFee } from "@/features/data/use-network-fee";
 import { TRY_RULE_TTL_S } from "@/modes/try";
-import { PERMIT2, approvePermit2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
+import { type Approval, sendApprovals } from "@/lib/batch";
+import { PERMIT2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
 import { type Phase, SavedView, SignStep, signLabel } from "./sign-step";
 import { frameFor, priceAt, tickCondition } from "@/lib/price";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -280,17 +281,17 @@ export function AddRuleDialog({
         setPhase({ at: "switching" });
         await switchChain(wagmiConfig, { chainId: chain.id });
       }
-      if (needsAllow) {
-        setPhase({ at: "allowing" });
-        const hash = await writeContract(wagmiConfig, {
-          address: chain.positionManager,
-          abi: positionManagerAbi,
-          functionName: "setApprovalForAll",
-          args: [chain.executor, true],
-          chainId: chain.id,
-        });
-        setPhase({ at: "allowing", hash });
-        await waitForTransactionReceipt(wagmiConfig, { hash, chainId: chain.id });
+      // the one-time approvals this save needs (the position permission; a next step's token to Permit2): one prompt
+      // for a wallet that batches, else one each
+      const thenApprove = thenOn && tt && (await needsPermit2Approval(chain.id, address, tt.sell.address, spend));
+      const approvals: Approval[] = [
+        ...(needsAllow ? [{ address: chain.positionManager, abi: positionManagerAbi as Abi, functionName: "setApprovalForAll", args: [chain.executor, true] }] : []),
+        ...(thenApprove && tt ? [{ address: tt.sell.address, abi: erc20Abi as Abi, functionName: "approve", args: [PERMIT2, maxUint256] }] : []),
+      ];
+      if (approvals.length) {
+        setPhase({ at: needsAllow ? "allowing" : "approving" });
+        const hashes = await sendApprovals(chain.id, approvals);
+        if (needsAllow && hashes[0]) setPhase({ at: "allowing", hash: hashes[0] });
       }
       if (editing) {
         // the same rule, a new version: a request in flight for the old one skips as "rule changed"; its expiry stays
@@ -313,10 +314,6 @@ export function AddRuleDialog({
       const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl), nextIndex: thenOn ? 2 : 0 }];
       let permits = emptyPermits;
       if (thenOn && tt) {
-        if (await needsPermit2Approval(chain.id, address, tt.sell.address, spend)) {
-          setPhase({ at: "approving" });
-          await approvePermit2(chain.id, tt.sell.address);
-        }
         setPhase({ at: "signing" });
         const { batch, batchSig } = await signPermit2Batch(chain.id, address, chain.executor, [{ token: tt.sell.address, amount: spend }], nowS() + THEN_PERMIT_S);
         permits = { ...emptyPermits, batch, batchSig };

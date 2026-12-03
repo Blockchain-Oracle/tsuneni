@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { amountsForLiquidity } from "@tsuneni/shared";
 import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
-import { type Address, type Hex, encodeAbiParameters, encodeFunctionData, erc20Abi, formatUnits, parseAbi, parseEventLogs, parseUnits } from "viem";
+import { type Abi, type Address, type Hex, encodeAbiParameters, encodeFunctionData, erc20Abi, formatUnits, maxUint256, parseAbi, parseEventLogs, parseUnits } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { TokenPair } from "@/components/marks/token-pair";
@@ -23,7 +23,8 @@ import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { isTestWallet } from "@/features/try/way-in";
 import type { LivePosition } from "@/lib/chain";
 import { amount as fmtAmount, shortHash } from "@/lib/format";
-import { approvePermit2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
+import { sendApprovals } from "@/lib/batch";
+import { PERMIT2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
 import type { PriceFrame } from "@/lib/price";
 import { onChain, wagmiConfig } from "@/lib/wagmi";
 import { type ChainId, explorerTx } from "@/modes/testnet";
@@ -145,11 +146,15 @@ export function LiquidityDialog({ kind, live, frame, onClose }: { kind: "add" | 
           { token: live.poolKey.currency0, amount: max0 },
           { token: live.poolKey.currency1, amount: max1 },
         ].filter((t) => t.amount > 1n);
-        for (const t of tokens) {
-          if (await needsPermit2Approval(chainId, address, t.token, t.amount)) {
-            setPhase({ at: "approving" });
-            await approvePermit2(chainId, t.token);
-          }
+        // each token approved to Permit2 once: one prompt for a wallet that batches, else one each
+        const short = [];
+        for (const t of tokens) if (await needsPermit2Approval(chainId, address, t.token, t.amount)) short.push(t);
+        if (short.length) {
+          setPhase({ at: "approving" });
+          await sendApprovals(
+            chainId,
+            short.map((t) => ({ address: t.token, abi: erc20Abi as Abi, functionName: "approve", args: [PERMIT2, maxUint256] })),
+          );
         }
         setPhase({ at: "signing" });
         // the PositionManager pulls through Permit2: the batch permit and the add in one multicall
