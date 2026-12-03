@@ -63,16 +63,22 @@ def main():
     o_block = int(rcpt["blockNumber"], 16)
     o_time, o_unit = block_time(origin, o_block)
 
-    # the Watcher's request for this rule (Requested(chainId idx, ruleId idx, requestId idx, ...)), newest first
+    # the Watcher's request for this rule that followed this origin (generation 4: Requested(chainId idx, ruleId idx,
+    # requestId idx, tokenId, tick, crossedAt)): the first one at or after the origin's time, not merely the latest
     lasna_head = int(rpc("lasna", "eth_blockNumber", []), 16)
-    req_topic = keccak("Requested(uint256,uint256,uint64,uint256,int24)")
+    head_s = int(rpc("lasna", "eth_getBlockByNumber", [hex(lasna_head), False])["timestamp"], 16)
+    origin_s = o_time / 1000  # block_time returns milliseconds either way
+    # Lasna makes about a block a second: start a little before the origin, at most 3,000 blocks after it
+    start = max(0, lasna_head - int(head_s - origin_s) - 60)
+    req_topic = keccak("Requested(uint256,uint256,uint64,uint256,int24,uint48)")
     logs = rpc("lasna", "eth_getLogs", [{
-        "fromBlock": hex(max(0, lasna_head - 3000)), "toBlock": "latest", "address": watcher,
+        "fromBlock": hex(start), "toBlock": hex(min(lasna_head, start + 3000)), "address": watcher,
         "topics": [req_topic, "0x%064x" % chain_id, "0x%064x" % rule_id],
     }])
-    if not logs:
-        raise SystemExit("no request on Lasna yet for this rule")
-    req = logs[-1]
+    after = [l for l in logs if int(rpc("lasna", "eth_getBlockByNumber", [l["blockNumber"], False])["timestamp"], 16) >= origin_s - 2]
+    if not after:
+        raise SystemExit("no request on Lasna yet for this rule after this origin")
+    req = after[0]
     request_id = int(req["topics"][3], 16)
 
     # the Executor's ack for that request (Ack(requestId idx, ruleId idx, status, reason, tokenId))
