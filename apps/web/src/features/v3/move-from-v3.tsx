@@ -5,7 +5,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRightIcon, CheckIcon, Loader2Icon } from "lucide-react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Hex } from "viem";
 import { useAccount } from "wagmi";
@@ -44,6 +44,7 @@ const stepText: Partial<Record<OpenStep, string>> = {
 
 export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () => void }) {
   const qc = useQueryClient();
+  const router = useRouter();
   const { address, connector } = useAccount();
   const chain = p.chain;
   // our v4 pools in the same two tokens (every Testnet pool is WETH/USDC)
@@ -128,8 +129,8 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
         {phase.at === "done" ? (
           <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
             <p className="font-medium text-up">
-              v3 #{p.tokenId.toString()} is now v4 {phase.tokenId != null ? `#${phase.tokenId}` : "a new position"}
-              {keep || exit ? ", with its rules watching" : ""}.
+              v3 #{p.tokenId.toString()} is now v4 {phase.tokenId != null ? `#${phase.tokenId}` : "a new position"} in your wallet
+              {keep || exit ? ", with its rules saved: the Watcher picks them up in a few seconds" : ""}.
             </p>
             <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
@@ -212,10 +213,14 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
         <DialogFooter>
           {phase.at === "done" ? (
             phase.tokenId != null ? (
-              <Button asChild>
-                <Link href={`/position/${chain.key}/${phase.tokenId}`} onClick={onClose}>
-                  Open #{phase.tokenId.toString()} <ArrowRightIcon data-icon="inline-end" />
-                </Link>
+              <Button
+                onClick={() => {
+                  // navigate first: closing unmounts this dialog (and a link inside it) before the click lands
+                  router.push(`/position/${chain.key}/${phase.tokenId}`);
+                  onClose();
+                }}
+              >
+                Open #{phase.tokenId.toString()} <ArrowRightIcon data-icon="inline-end" />
               </Button>
             ) : (
               <Button onClick={onClose}>
