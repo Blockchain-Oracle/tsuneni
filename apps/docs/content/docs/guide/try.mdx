@@ -15,7 +15,7 @@ icon: FlaskConical
 | USDC | 4 | 1 |
 | Gas budget for your rules (held by the Executor) | 0.0002 ETH | 0.00004 ETH |
 
-On a chain where the wallet has no rules yet, the gas budget arrives as 0.0002 ETH more in the wallet, and the checklist says **Added with your first rule**: the first rule you save there adds it to the budget in the same transaction. A budget sent straight to the Executor is an event the Watcher pays to react to, on both chains, while most visits use one. Once a chain has your rules, its budget is topped up directly, so they keep acting.
+On a chain where the wallet has no rules yet, the gas budget arrives as 0.0002 ETH more in the wallet, and the checklist says **With your first rule**: the first rule you save there adds it to the budget in the same transaction. A budget sent straight to the Executor is an event the Watcher pays to react to, on both chains, while most visits use one. Once a chain has your rules, its budget is topped up directly, so they keep acting.
 
 Funding comes from our TestnetFunder contract on each chain, sent in batches from a queue so visitors arriving together don't collide. Limits keep the reserve for everyone: three top-ups a day per chain per wallet, and 25 new wallets a day per IP. If the reserve runs low, the app says so and offers public faucets.
 

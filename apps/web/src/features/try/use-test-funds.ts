@@ -118,7 +118,7 @@ export function useTestFunds(address: Address, opts: { auto: boolean }) {
     const budgetLine = lines[3]!;
     const noRules = ruleCounts[i]?.data === 0;
     if (budgetLine.state !== "ok" && noRules && budget != null && eth != null && eth >= TRY_GRANT.eth.below + TRY_GRANT.budget.grant - budget) {
-      lines[3] = { ...budgetLine, state: "ok", note: "Added with your first rule" };
+      lines[3] = { ...budgetLine, state: "ok", note: "With your first rule" };
     }
     return { chain, lines, grant, pending, ready: lines.every((l) => l.state === "ok") };
   });

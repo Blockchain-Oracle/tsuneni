@@ -475,7 +475,8 @@ export function AccountScreen({ address }: { address: string }) {
         <div className="min-w-0">
           <Tabs value={tab} onValueChange={setTab}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <TabsList>
+              {/* a phone scrolls the tabs in their own row rather than the page sideways */}
+              <TabsList className="max-w-full overflow-x-auto">
                 <TabsTrigger value="positions">
                   Positions <span className="ml-1 text-ink-3 num">{open.length}</span>
                   {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-down-soft px-1 text-[11px] text-down num">{outOfRange.length} out</span>}
@@ -488,7 +489,7 @@ export function AccountScreen({ address }: { address: string }) {
                 </TabsTrigger>
                 <TabsTrigger value="activity">Activity</TabsTrigger>
               </TabsList>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
               {mine && open.length > 0 && (
                 <Button size="sm" variant="outline" onClick={() => setOpening(true)}>
                   <PlusIcon data-icon="inline-start" /> New position

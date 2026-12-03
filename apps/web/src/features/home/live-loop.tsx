@@ -145,9 +145,9 @@ export function LiveLoop() {
               </span>
             </div>
             <ol className="grid gap-1.5 text-sm">
-              <Leg n={1} label="Swap on Base Sepolia" chainId={testnet.chains.base.id} hash={shown.tx} />
-              <Leg n={2} label="Reaction on Reactive Lasna" chainId={testnet.reactive.id} hash={shown.reactiveTx} />
-              <Leg n={3} label="Callback on Base Sepolia" chainId={testnet.chains.base.id} hash={shown.callbackTx} />
+              <Leg n={1} label="Swap on Base Sepolia" short="Swap · Base" chainId={testnet.chains.base.id} hash={shown.tx} />
+              <Leg n={2} label="Reaction on Reactive Lasna" short="Reaction · Lasna" chainId={testnet.reactive.id} hash={shown.reactiveTx} />
+              <Leg n={3} label="Callback on Base Sepolia" short="Callback · Base" chainId={testnet.chains.base.id} hash={shown.callbackTx} />
             </ol>
             <p className="text-xs text-ink-3">
               {shown.status === "done" && shown.latencyMs != null ? `${latency(shown.latencyMs, "ms")} from the swap's block to the callback's block, as Base Sepolia stamps them. ` : ""}
@@ -166,13 +166,16 @@ export function LiveLoop() {
   );
 }
 
-function Leg({ n, label, chainId, hash }: { n: number; label: string; chainId: number; hash: string | null }) {
+function Leg({ n, label, short, chainId, hash }: { n: number; label: string; short: string; chainId: number; hash: string | null }) {
   return (
     <li className="flex items-center gap-2">
-      <span className={`flex size-5 items-center justify-center rounded-full text-[10px] font-semibold num ${hash ? "bg-signal text-white" : "border text-ink-3"}`}>{n}</span>
-      <span className={hash ? "" : "text-ink-3"}>{label}</span>
+      <span className={`flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold num ${hash ? "bg-signal text-white" : "border text-ink-3"}`}>{n}</span>
+      <span className={hash ? "min-w-0 truncate" : "min-w-0 truncate text-ink-3"}>
+        <span className="sm:hidden">{short}</span>
+        <span className="hidden sm:inline">{label}</span>
+      </span>
       {hash ? (
-        <a href={chainId === testnet.reactive.id ? `${testnet.reactive.explorer}/tx/${hash}` : explorerTx(chainId, hash as `0x${string}`)} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 font-mono text-xs text-signal hover:underline">
+        <a href={chainId === testnet.reactive.id ? `${testnet.reactive.explorer}/tx/${hash}` : explorerTx(chainId, hash as `0x${string}`)} target="_blank" rel="noreferrer" className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-xs text-signal hover:underline">
           {shortHash(hash)} <ExternalLinkIcon className="size-3" aria-hidden />
         </a>
       ) : (
