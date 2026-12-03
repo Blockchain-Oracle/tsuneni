@@ -9,7 +9,7 @@ icon: TriangleAlert
 - **Move from the app hasn't fired live yet.** The Move dialog builds the same calls as the scripted cross-chain proof, checked against the current contracts by simulation; the proof itself is from the previous generation.
 - **Test pools are thin.** Your own position can be most of a test pool's liquidity, so a re-centre's or a one-token payout's price-limited swap can fill only part; the rest comes back to your wallet, and the app says so.
 - **The bot comparison is five pairs,** from the previous generation's contracts.
-- **The Watcher's fuel is ours.** Each reaction cost about 0.05 lREACT in our testing; Status shows the balance. Rules on a schedule keep a cron subscription alive while they exist.
+- **The Watcher's fuel is ours.** Each reaction cost about 0.05 lREACT in our testing; Status shows the balance. Rules on a schedule keep a cron subscription alive while they exist; it ticks about every 3 hours (Cron10000), and a schedule is also checked on every swap in its pool.
 - **The app has helpers:** Try's funding route and the indexer. Neither is in a rule's loop: if both are down, rules still fire.
 - **A test wallet's key lives unencrypted** in the browser that made it, for Testnet funds only.
 - **The Watcher counts its ack timeout and backoff in Lasna blocks;** every timer on Base and Unichain uses timestamps.

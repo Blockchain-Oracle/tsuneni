@@ -414,7 +414,7 @@ Without the Try settings below, Try says its faucet is down and offers public fa
 ## Honest limits
 
 - **Testnet only.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet contracts are not deployed.
-- **Rebalance is on-chain but not in the app:** it was saved with [`Scenario.s.sol`](contracts/script/Scenario.s.sol) and fired with the proof above; a schedule keeps the Watcher's cron running, which costs fuel every few minutes, so we hold it back. The v3 → v4 Move is in the app and was walked live (v3 #86214 → v4 #34616).
+- **Rebalance is on-chain but not in the app:** it was saved with [`Scenario.s.sol`](contracts/script/Scenario.s.sol) and fired with the proof above; a schedule keeps the Watcher's cron running (now about every 3 hours, plus every swap in its pool), and we hold it back until its fuel cost is settled. The v3 → v4 Move is in the app and was walked live (v3 #86214 → v4 #34616).
 - **A next step is linked when its exit is saved:** the contract chains a step only to the exit saved in the same call, so **Add a next step** on an existing exit saves it again with the step, then deletes the old one (two signatures).
 - **A registered cross-chain arrival can't be cancelled:** if the Move's save on the first chain never happens, its registration on the other chain lapses when it expires (30 days).
 - **Test pools are thin.** In our test pools, your own position can be most of the liquidity, so a re-centre's or a one-token payout's price-limited swap can fill only part; the rest comes back to your wallet and the app says so.
