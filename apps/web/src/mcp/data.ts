@@ -2,10 +2,10 @@
 // card's data (src/mcp/views.ts). The same sources and words as the app: the index for rules and actions, the chain
 // for live price and amounts (lib/chain), lib/rules and lib/actions for every sentence. Read-only: nothing here signs.
 import replay from "@tsuneni/shared/latency/price-replay.json";
-import type { Address } from "viem";
+import type { Address, Hex } from "viem";
 import { actionTitle, backLine, swapLine } from "@/lib/actions";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { type LivePosition, clientFor, ownedPositionIds, readPosition } from "@/lib/chain";
+import { type LivePosition, clientFor, ownedPositionIds, readPosition, readSlot0 } from "@/lib/chain";
 import { price as fmtPrice } from "@/lib/format";
 import { pnlOf } from "@/features/position/pnl";
 import { type ActionRow, type CashFlowRow, IndexerError, type PoolStats, type RuleRow, indexer } from "@/lib/indexer";
@@ -390,7 +390,21 @@ export async function whyData(app: string): Promise<WhyData> {
 
 /** Every rule of a wallet that still acts or needs it, in the app's words: what needs you first. */
 export async function rulesData(address: string, app: string): Promise<RulesData> {
-  const [account, poolMap] = await Promise.all([indexer.account(address).catch(() => null), pools()]);
+  const [account, indexed] = await Promise.all([indexer.account(address).catch(() => null), pools()]);
+  // pools the index doesn't list (the live loop's, a Try pool): their price is read on-chain, so every rule says how far its trigger is
+  const poolMap = new Map(indexed);
+  const missing = new Map<string, { chainId: number; poolId: Hex }>();
+  for (const r of account?.rules ?? []) {
+    if (!current(r)) continue;
+    for (const [chainId, poolId] of [[r.chainId, r.actionPool], [r.triggerChainId || r.chainId, r.triggerPool]] as const)
+      if (poolId && !poolMap.has(`${chainId}:${poolId.toLowerCase()}`)) missing.set(`${chainId}:${poolId.toLowerCase()}`, { chainId, poolId: poolId as Hex });
+  }
+  await Promise.all(
+    [...missing.entries()].map(async ([k, p]) => {
+      const s = await readSlot0(p.chainId, p.poolId).catch(() => null);
+      if (s) poolMap.set(k, { chainId: p.chainId, poolId: p.poolId, tick: s.tick } as PoolStats);
+    }),
+  );
   const rows: RuleRowV[] = [];
   for (const r of account?.rules ?? []) {
     if (!current(r)) continue;
