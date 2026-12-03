@@ -452,7 +452,7 @@ export function AddRuleDialog({
                   <FieldDescription className="num">
                     {watched
                       ? watchedPrice
-                        ? `A price trigger: ${frame.base.symbol} is ${fmtPrice(watchedPrice)} ${frame.quote.symbol} there now${watched.chain.id !== chain.id ? `; it acts here on ${chain.name}` : ""}.`
+                        ? `A price trigger: ${frame.base.symbol} is ${fmtPrice(watchedPrice)} ${frame.quote.symbol} on ${watched.chain.name}'s ${watched.pool.label} pool now${watched.chain.id !== chain.id ? `; it acts here, on ${chain.name}` : ""}.`
                         : "Reading that pool's price…"
                       : `${frame.base.symbol} is ${fmtPrice(v.price ?? 0)} ${frame.quote.symbol} here now.`}
                   </FieldDescription>
