@@ -640,6 +640,9 @@ function LoopView({ d }: { d: LoopData }) {
   const [st, setSt] = useState(d.state);
   const [msg, setMsg] = useState<string | null>(null);
   const [nextAt, setNextAt] = useState(d.nextAt);
+  const [used, setUsed] = useState(d.usedToday);
+  /** a press made in this card (its latency is the headline; an older one is labelled with its age) */
+  const [mine, setMine] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -680,6 +683,9 @@ function LoopView({ d }: { d: LoopData }) {
     setMsg(null);
     const r = await fetch(d.api, { method: "POST", cache: "no-store" }).then((x) => x.json()).catch(() => null);
     if (r?.ok && r.loop?.id) {
+      setMine(true);
+      setUsed((n) => n + 1);
+      setLast({ id: r.loop.id as number, status: "sending", at: Date.now(), latencyMs: null, outcome: null, swap: null, reaction: null, callback: null, error: null });
       app.updateModelContext({ content: [{ type: "text", text: "The person pressed Run it now on the Tsuneni live loop: the swap is sent; the card follows the reaction and the callback." }] }).catch(() => {});
       return follow(r.loop.id as number);
     }
@@ -726,7 +732,7 @@ function LoopView({ d }: { d: LoopData }) {
       footer={
         <>
           <span className="num">
-            {d.usedToday} of {d.cap} today · pressed from your browser
+            {used} of {d.cap} today · pressed from your browser
           </span>
           <Ext url={d.positionUrl}>Watch it in the demo wallet</Ext>
         </>
@@ -734,7 +740,7 @@ function LoopView({ d }: { d: LoopData }) {
     >
       <div className="flex items-end justify-between gap-3">
         <div className="flex flex-col">
-          <span className="label-micro">{done ? "Swap → callback" : "Measured median"}</span>
+          <span className="label-micro">{done ? (mine ? "Swap → callback" : `Last press · ${ago(last!.at)}`) : "Measured median"}</span>
           <span className="num-display text-display font-medium leading-none">{done ? secs(last!.latencyMs!) : d.median ? secs(d.median.ms) : "—"}</span>
           {!done && d.median && <span className="text-[11px] text-ink-3 num">p90 {secs(d.median.p90)} · {d.median.samples} loops</span>}
         </div>
