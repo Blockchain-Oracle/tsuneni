@@ -44,6 +44,8 @@ export type ChainConfig = {
   tryPools: Pool[];
   /** the landing's one-tap live loop: its own pool (named in Activity, never offered as a choice; Testnet, Base only) */
   loopPool?: Pool;
+  /** the evidence pack's bench pool: measured loops only (named in Activity, never offered as a choice; Testnet) */
+  benchPool?: Pool;
 };
 
 export type ModeConfig = {

@@ -256,7 +256,7 @@ export function ProtectAllDialog({ owner, positions, rules, onClose }: { owner: 
                   {shortHash(s.hash!)}
                 </a>
                 <span className="text-xs text-ink-2">
-                  {s.ids && s.listed === s.ids.length ? "· the Watcher lists every one" : `· the Watcher lists ${s.listed ?? 0} of ${s.ids?.length ?? s.saved}…`}
+                  {s.ids?.length && s.listed === s.ids.length ? "· the Watcher lists every one" : `· the Watcher lists ${s.listed ?? 0} of ${s.ids?.length || s.saved}…`}
                 </span>
               </p>
             ))}

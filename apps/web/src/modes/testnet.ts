@@ -24,9 +24,10 @@ export const OTHER_MODE_URL = process.env.NEXT_PUBLIC_OTHER_MODE_URL ?? "";
 type BookPool = PoolKey & { poolId: string };
 const pct = (fee: number) => `${(fee / 10_000).toFixed(2)}%`;
 /** The landing's live-loop pool from the address book (SeedLoop.s.sol), once seeded. */
-function loopPoolOf(entry: object): Pool | undefined {
-  const l = (entry as { loop?: BookPool }).loop;
-  return l ? { id: l.poolId as Hex, key: { currency0: l.currency0, currency1: l.currency1, fee: l.fee, tickSpacing: l.tickSpacing, hooks: l.hooks }, label: `WETH/USDC ${pct(l.fee)} · live loop` } : undefined;
+function loopPoolOf(entry: object, field: "loop" | "bench" = "loop"): Pool | undefined {
+  const l = (entry as { loop?: BookPool; bench?: BookPool })[field];
+  const tag = field === "loop" ? "live loop" : "bench";
+  return l ? { id: l.poolId as Hex, key: { currency0: l.currency0, currency1: l.currency1, fee: l.fee, tickSpacing: l.tickSpacing, hooks: l.hooks }, label: `WETH/USDC ${pct(l.fee)} · ${tag}` } : undefined;
 }
 /** Try's pools from the address book (written by the generation-4 deploy); before it, every pool but the demo one. */
 function tryPoolsOf(entry: object, fallback: Pool[]): Pool[] {
@@ -80,6 +81,7 @@ const testnetConfig = {
         { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "WETH/USDC 0.20%" },
       ]),
       loopPool: loopPoolOf(book.baseSepolia),
+      benchPool: loopPoolOf(book.baseSepolia, "bench"),
     },
     unichain: {
       key: "unichain",
@@ -105,6 +107,7 @@ const testnetConfig = {
       tryPools: tryPoolsOf(book.unichainSepolia, [
         { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "WETH/USDC 0.30%" },
       ]),
+      benchPool: loopPoolOf(book.unichainSepolia, "bench"),
     },
   } satisfies ModeConfig["chains"],
   /** Our own Testnet wallet with S01–S03 positions and live rules: "View demo wallet". */
@@ -126,7 +129,7 @@ export function tokenOn(chain: ChainConfig, address: string): Token | undefined 
 
 /** Any of our pools on a chain: the demo and trigger pools, and Try's. */
 export function poolOn(chain: ChainConfig, poolId: string) {
-  return [...chain.pools, ...chain.tryPools, ...(chain.loopPool ? [chain.loopPool] : [])].find((p) => p.id.toLowerCase() === poolId.toLowerCase());
+  return [...chain.pools, ...chain.tryPools, ...(chain.loopPool ? [chain.loopPool] : []), ...(chain.benchPool ? [chain.benchPool] : [])].find((p) => p.id.toLowerCase() === poolId.toLowerCase());
 }
 
 /** The landing's one-tap live loop (Testnet, Base Sepolia): its pool, the demo wallet's Keep-in-range rule there, and
