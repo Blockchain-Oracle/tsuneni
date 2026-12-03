@@ -25,7 +25,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useBudgets, usePoolPrice, useWallet } from "@/features/data/hooks";
 import { defaultDraft, encode, pctToTicks, seedPrice } from "@/features/position/add-rule/encode";
 import { StepDot } from "@/features/position/add-rule/sign-step";
-import { type OpenStep, openWithRules } from "@/features/try/open-with-rules";
+import { type Moved, type OpenStep, openWithRules } from "@/features/try/open-with-rules";
 import { isTestWallet, useWayIn } from "@/features/try/way-in";
 import { poolLoad } from "@/lib/chain";
 import { amount as fmtAmount, price as fmtPrice, shortHash } from "@/lib/format";
@@ -57,7 +57,7 @@ const STEPS: { step: OpenStep; label: string; rulesOnly?: boolean }[] = [
 type Phase =
   | { at: "idle" }
   | { at: "running"; step: OpenStep; hash?: `0x${string}`; done: OpenStep[] }
-  | { at: "done"; hash: `0x${string}`; tokenId: bigint | null }
+  | { at: "done"; hash: `0x${string}`; tokenId: bigint | null; moved: Moved[] }
   | { at: "error"; text: string; done: OpenStep[]; failed: OpenStep };
 
 function explain(e: unknown): string {
@@ -186,7 +186,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
           setPhase({ at: "running", step, hash, done: [...done] });
         },
       });
-      setPhase({ at: "done", hash: r.hash, tokenId: r.tokenId });
+      setPhase({ at: "done", hash: r.hash, tokenId: r.tokenId, moved: r.moved });
       for (const k of [["owned", chain.id], ["wallet", chain.id], ["budgets", chain.id], ["account"], ["pool-load", chain.id], ["pools"], ["pool", chain.id]]) void qc.invalidateQueries({ queryKey: k });
     } catch (e) {
       setPhase({ at: "error", text: explain(e), done: [...done], failed: current });
@@ -226,6 +226,30 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                 <p className="text-xs text-ink-2">{rulesOn > 0 ? "Its rules show Watching once the Watcher on Reactive has picked them up, usually within seconds." : "No rules: add one from the position whenever you like."}</p>
               </div>
             </div>
+            {/* from the receipt: what went into the position, and what came back to the wallet */}
+            {(() => {
+              const tok = (m: Moved) => (m.token.toLowerCase() === base.address.toLowerCase() ? base : quote);
+              const fmtT = (m: Moved, x: bigint) => `${fmtAmount(Number(formatUnits(x, tok(m).decimals)))} ${tok(m).symbol}`;
+              const into = phase.moved.filter((m) => m.out > m.back).map((m) => fmtT(m, m.out - m.back));
+              const back = phase.moved.filter((m) => m.back > 0n).map((m) => fmtT(m, m.back));
+              return (
+                <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
+                  <dt className="text-ink-3">In the position</dt>
+                  <dd className="num">{into.join(" + ") || "—"}</dd>
+                  {back.length > 0 && (
+                    <>
+                      <dt className="text-ink-3">Came back</dt>
+                      <dd className="num">
+                        {back.join(" + ")}
+                        <span className="block text-xs text-ink-3">
+                          What didn&apos;t fit the range{mode !== "both" ? ": on a thin pool the swap stops at its 1% limit, so less of the other token is bought" : ""}. It&apos;s in your wallet.
+                        </span>
+                      </dd>
+                    </>
+                  )}
+                </dl>
+              );
+            })()}
             <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="w-fit font-mono text-xs text-signal hover:underline">
               Opened in {shortHash(phase.hash)}
             </a>

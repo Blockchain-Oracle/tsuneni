@@ -11,6 +11,11 @@ import { PERMIT2, permit2Details } from "@/lib/permit2";
 import { emptyPermits, type RuleInputArg } from "@/features/position/add-rule/encode";
 
 const transferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 indexed id)"]);
+// the same topic as an ERC-721 Transfer, but the amount isn't indexed: decoding with this ABI keeps only token moves
+const erc20TransferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
+
+/** What a token did in the open: pulled from the wallet, and what came back to it (what didn't fit, dust). */
+export type Moved = { token: Address; out: bigint; back: bigint };
 
 export type OpenStep = "approve-token" | "allow-positions" | "sign-tokens" | "open" | "confirming";
 
@@ -33,7 +38,7 @@ export type OpenArgs = {
 };
 
 /** Runs the whole sequence; returns the transaction and the new position's id (from its mint) once mined. */
-export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: bigint | null }> {
+export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: bigint | null; moved: Moved[] }> {
   const chainId = a.chain.id;
   await onChain(chainId);
   const tokens = [
@@ -126,5 +131,15 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
   const minted = parseEventLogs({ abi: transferAbi, logs: receipt.logs, eventName: "Transfer" }).find(
     (l) => l.address.toLowerCase() === a.chain.positionManager.toLowerCase() && l.args.from === zeroAddress && l.args.to.toLowerCase() === a.owner.toLowerCase(),
   );
-  return { hash, tokenId: minted?.args.id ?? null };
+  // reconcile from the receipt: what each of the pool's tokens took from the wallet and gave back
+  const owner = a.owner.toLowerCase();
+  const pair = [a.key.currency0, a.key.currency1].map((t) => t.toLowerCase());
+  const moves = parseEventLogs({ abi: erc20TransferAbi, logs: receipt.logs.filter((l) => pair.includes(l.address.toLowerCase())), eventName: "Transfer", strict: false });
+  const moved = pair.map((token) => {
+    const mine = moves.filter((m) => m.address.toLowerCase() === token);
+    const out = mine.filter((m) => m.args.from?.toLowerCase() === owner).reduce((x, m) => x + (m.args.value ?? 0n), 0n);
+    const back = mine.filter((m) => m.args.to?.toLowerCase() === owner).reduce((x, m) => x + (m.args.value ?? 0n), 0n);
+    return { token: token as Address, out, back };
+  });
+  return { hash, tokenId: minted?.args.id ?? null, moved };
 }
