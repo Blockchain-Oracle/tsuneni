@@ -300,3 +300,27 @@ export const grant = onchainTable(
   }),
   (g) => ({ walletIdx: index().on(g.wallet) }),
 );
+
+/**
+ * What an owner did that isn't an action (Activity's other rows): a rule saved, edited, paused, resumed, renewed or
+ * deleted, and a gas budget topped up, funded by someone else (Try's grant) or taken back. One row per event.
+ */
+export const ledger = onchainTable(
+  "ledger",
+  (t) => ({
+    id: t.text().primaryKey(), // tx-logIndex
+    chainId: t.integer().notNull(),
+    executor: t.hex().notNull(),
+    owner: t.hex().notNull(),
+    kind: t.text().notNull(), // created · edited · paused · resumed · renewed · started · deleted · topped-up · funded · withdrew
+    ruleId: t.bigint(),
+    ruleKey: t.text(),
+    version: t.integer(),
+    amount: t.bigint(), // budget events: the change, in wei (positive)
+    balance: t.bigint(),
+    tx: t.hex().notNull(),
+    block: t.bigint().notNull(),
+    time: t.bigint().notNull(),
+  }),
+  (r) => ({ ownerIdx: index().on(r.owner) }),
+);

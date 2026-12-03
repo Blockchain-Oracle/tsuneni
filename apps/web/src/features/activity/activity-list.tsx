@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRightIcon, ExternalLinkIcon, MinusCircleIcon, PlusCircleIcon } from "lucide-react";
+import { ChevronRightIcon, ExternalLinkIcon, FuelIcon, MinusCircleIcon, PlusCircleIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -9,8 +9,8 @@ import { Stopwatch } from "@/components/marks/stopwatch";
 import { ChainLogo } from "@/components/marks/token-pair";
 import baselineBook from "@tsuneni/shared/latency/testnet-baseline.json";
 import { ago, units } from "@/lib/format";
-import type { ActionRow, CashFlowRow, RuleRow } from "@/lib/indexer";
-import { ACTION, glyphOf, outcome, reasonText } from "@/lib/rules";
+import type { ActionRow, CashFlowRow, LedgerRow, RuleRow } from "@/lib/indexer";
+import { ACTION, glyphOf, outcome, reasonText, ruleName } from "@/lib/rules";
 import { chainById, explorerTx, tokenOn, poolOn } from "@/modes/testnet";
 
 /** The bot baseline's measured loop per bot transaction (apps/baseline), for its rows' stopwatch. */
@@ -92,6 +92,52 @@ function FlowRow({ f }: { f: CashFlowRow }) {
   );
 }
 
+const ledgerTitle: Record<LedgerRow["kind"], string> = {
+  created: "Rule saved",
+  edited: "Rule edited",
+  paused: "Rule paused",
+  resumed: "Rule resumed",
+  renewed: "Rule renewed",
+  started: "Next step started",
+  deleted: "Rule deleted",
+  "topped-up": "Gas budget topped up",
+  funded: "Gas budget funded by Try",
+  withdrew: "Gas budget taken back",
+};
+
+/** A rule change or a budget move (not an action): what it was, on which rule, with its transaction. */
+function LedgerItem({ l, rule }: { l: LedgerRow; rule: RuleRow | undefined }) {
+  const chain = chainById(l.chainId);
+  const budgetMove = l.kind === "topped-up" || l.kind === "funded" || l.kind === "withdrew";
+  const detail = budgetMove
+    ? `${l.kind === "withdrew" ? "−" : "+"}${units(l.amount ?? "0", 18, 4)} ETH · now ${units(l.balance ?? "0", 18, 4)} ETH`
+    : rule
+      ? `${ruleName[glyphOf(rule)]}${rule.tokenId && rule.tokenId !== "0" ? ` · #${rule.tokenId}` : " · order"}${l.version && l.version > 1 ? ` · v${l.version}` : ""}`
+      : `rule ${l.ruleId ?? ""}`;
+  return (
+    <li>
+      <a href={chain ? explorerTx(chain.id, l.tx as `0x${string}`) : "#"} target="_blank" rel="noreferrer" className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+          {budgetMove ? <FuelIcon className="size-4 text-ink-2" /> : rule ? <RuleGlyph kind={glyphOf(rule)} /> : <PlusCircleIcon className="size-4 text-ink-2" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium">{ledgerTitle[l.kind]}</span>
+            <StatusChip tone="muted">{l.kind === "funded" ? "Try" : "Owner"}</StatusChip>
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
+            {chain && <ChainLogo chain={chain} size={12} />}
+            <span className="num">{detail}</span>
+            <span aria-hidden>·</span>
+            <span className="num">{ago(Number(l.time) * 1000)}</span>
+          </span>
+        </span>
+        <ExternalLinkIcon className="size-4 shrink-0 text-ink-3" aria-hidden />
+      </a>
+    </li>
+  );
+}
+
 /** `unavailable`: the index can't be reached, so an empty list means unknown, not "nothing yet". `flows`: the
  *  position's own liquidity changes; those made by an action (a re-range's, an exit's) are already its row. */
 export function ActivityList({
@@ -101,6 +147,7 @@ export function ActivityList({
   empty,
   unavailable,
   flows = [],
+  ledger = [],
 }: {
   actions: ActionRow[];
   rules: RuleRow[];
@@ -108,6 +155,8 @@ export function ActivityList({
   empty?: string;
   unavailable?: boolean;
   flows?: CashFlowRow[];
+  /** rule changes and budget moves, merged in by time */
+  ledger?: LedgerRow[];
 }) {
   const href = useProofHref();
   const byKey = new Map(rules.map((r) => [r.id, r]));
@@ -115,8 +164,9 @@ export function ActivityList({
   const own = flows.filter((f) => !actionTxs.has(f.tx.toLowerCase()));
   // one list, newest first: actions by their callback time, flows by their block time
   const merged = [
-    ...actions.map((a) => ({ at: a.callbackTimeMs ? Number(a.callbackTimeMs) : 0, a, f: null as CashFlowRow | null })),
-    ...own.map((f) => ({ at: Number(f.time) * 1000, a: null as ActionRow | null, f })),
+    ...actions.map((a) => ({ at: a.callbackTimeMs ? Number(a.callbackTimeMs) : 0, a, f: null as CashFlowRow | null, l: null as LedgerRow | null })),
+    ...own.map((f) => ({ at: Number(f.time) * 1000, a: null as ActionRow | null, f, l: null as LedgerRow | null })),
+    ...ledger.map((l) => ({ at: Number(l.time) * 1000, a: null as ActionRow | null, f: null as CashFlowRow | null, l })),
   ].sort((x, y) => y.at - x.at);
   const entries = limit ? merged.slice(0, limit) : merged;
   if (!entries.length)
@@ -129,6 +179,7 @@ export function ActivityList({
     <ul className="divide-y rounded-lg border bg-card">
       {entries.map((e) => {
         if (e.f) return <FlowRow key={e.f.id} f={e.f} />;
+        if (e.l) return <LedgerItem key={e.l.id} l={e.l} rule={e.l.ruleKey ? byKey.get(e.l.ruleKey) : undefined} />;
         const a = e.a!;
         const rule = a.ruleKey ? byKey.get(a.ruleKey) : undefined;
         const chain = chainById(a.chainId);

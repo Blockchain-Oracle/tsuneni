@@ -614,6 +614,7 @@ export function AccountScreen({ address }: { address: string }) {
                   return true;
                 })}
                 rules={idx.data?.rules ?? []}
+                ledger={(idx.data?.ledger ?? []).filter((l) => (actKind === "all" || actKind === "yours") && (actChain === "all" || chainById(l.chainId)?.key === actChain))}
                 unavailable={indexDown}
                 empty={actKind === "all" && actChain === "all" ? undefined : "nothing matches these filters"}
               />

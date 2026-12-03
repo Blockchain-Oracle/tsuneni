@@ -141,13 +141,15 @@ app.get("/account/:address", async (c) => {
   const mirrors = rules.length
     ? await db.select().from(schema.mirror).where(inArray(schema.mirror.id, rules.map((r) => r.id)))
     : [];
+  // what the owner did that isn't an action: rule changes and budget moves (Activity), newest first
+  const ledgerRows = await db.select().from(schema.ledger).where(eq(schema.ledger.owner, address)).orderBy(desc(schema.ledger.time)).limit(60);
   // a crossing the Watcher holds before acting (a rule's wait): the card says when it acts
   const waits = rules.length
     ? await db.select().from(schema.ruleWait).where(and(inArray(schema.ruleWait.id, rules.map((r) => r.id)), eq(schema.ruleWait.state, "waiting")))
     : [];
   return c.body(
     json({
-      address, rules, mirrors, positions, actions: await withProofs(actions), budgets, moves, waits,
+      address, rules, mirrors, positions, actions: await withProofs(actions), budgets, moves, waits, ledger: ledgerRows,
       totals: totals.map((t) => ({ chainId: t.chainId, count: Number(t.count), charged: (t.charged ?? "0").split(".")[0] })),
     }),
     200,

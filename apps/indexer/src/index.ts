@@ -4,7 +4,7 @@
 // Chains index independently ("multichain"), so either leg may come first; whichever completes the pair computes the
 // latency. Charges, payouts, swaps and lineage attach to their action by transaction hash.
 import { ponder } from "ponder:registry";
-import { action, budget, cashFlow, grant, mirror, move, pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait } from "ponder:schema";
+import { action, budget, cashFlow, grant, ledger, mirror, move, pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait } from "ponder:schema";
 import { amountsForDelta } from "@tsuneni/shared";
 import { type Hex, decodeAbiParameters, decodeFunctionData } from "viem";
 import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
@@ -272,12 +272,32 @@ type View = {
   driftBps?: number; spent1?: bigint; wait?: number; maxGasPrice?: bigint;
 };
 
+/** What a RuleSaved means to its owner, against the row before it (status codes: rule table). */
+type Shape = { status: number; version: number; below?: number | null; above?: number | null; trail?: number | null; buffer?: number | null; slippageBps?: number | null; maxPerDay?: number | null; interval?: number | null; payout?: number | null; wait?: number | null };
+const sameSettings = (a: Shape, b: Shape) =>
+  (["below", "above", "trail", "buffer", "slippageBps", "maxPerDay", "interval", "payout", "wait"] as const).every((k) => (a[k] ?? 0) === (b[k] ?? 0));
+
+function ruleChange(before: Shape | undefined, v: Shape): string | null {
+  if (!before) return v.status === 3 ? null : "created"; // a waiting next step is part of its exit's save
+  if (before.status !== v.status) {
+    if (v.status === 2) return "paused";
+    if (v.status === 1 && before.status === 2) return "resumed";
+    if (v.status === 1 && before.status === 3) return "started";
+    if (v.status === 1 && before.status === 6) return "renewed";
+    if (v.status === 5) return "deleted";
+    return null; // completed or stopped: the action or the stop says so
+  }
+  // a new version with the same settings is a renewal (renewRules); otherwise an edit (updateRule)
+  if (before.version !== v.version) return v.status === 1 && before.status === 1 ? (sameSettings(before, v) ? "renewed" : "edited") : null;
+  return null;
+}
+
 async function onRuleSaved(
   event: {
     args: { ruleId: bigint; owner: Hex; seq: bigint; rule: View };
     transaction: { hash: Hex };
-    block: { timestamp: bigint };
-    log: { address: Hex };
+    block: { timestamp: bigint; number: bigint };
+    log: { address: Hex; logIndex: number };
   },
   context: Ctx,
   build: number,
@@ -307,6 +327,19 @@ async function onRuleSaved(
     ...(v.status !== 6 ? { stopReason: null } : {}),
   };
   await context.db.insert(rule).values({ id, chainId, executor, build, ruleId, ...values }).onConflictDoUpdate(values);
+  // the owner's side of it, for Activity: what changed, if anything they did (an action's own bookkeeping, a
+  // completion or an expiry-only renewal adds no row)
+  const kind = ruleChange(existing ?? undefined, v);
+  if (kind) {
+    await context.db
+      .insert(ledger)
+      .values({
+        id: `${event.transaction.hash}-${event.log.logIndex}`,
+        chainId, executor, owner: lower(owner), kind, ruleId, ruleKey: id, version: v.version,
+        tx: event.transaction.hash, block: event.block.number, time: event.block.timestamp,
+      })
+      .onConflictDoNothing();
+  }
   if (v.tokenId !== 0n && v.action !== 5 && v.action !== 7) {
     await openPosition(context, chainId, v.tokenId, lower(owner), v.actionPool, v.lower, v.upper, event.block.timestamp);
   }
@@ -472,9 +505,28 @@ for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3", "ExecutorV4"] as cons
       await setBudget(context, event, event.args.user, event.args.balance, undefined);
     }
   });
-  ponder.on(`${c}:BudgetChanged`, ({ event, context }) =>
-    setBudget(context, event, event.args.user, event.args.balance, event.args.owed),
-  );
+  ponder.on(`${c}:BudgetChanged`, async ({ event, context }) => {
+    // a top-up, Try's grant (someone else paid), or a withdrawal / leaving: one Activity row each
+    const executor = lower(event.log.address);
+    const user = lower(event.args.user);
+    const prev = await context.db.find(budget, { id: `${context.chain.id}-${executor}-${user}` });
+    const before = prev?.balance ?? 0n;
+    const after = event.args.balance;
+    if (after !== before) {
+      const up = after > before;
+      await context.db
+        .insert(ledger)
+        .values({
+          id: `${event.transaction.hash}-${event.log.logIndex}`,
+          chainId: context.chain.id, executor, owner: user,
+          kind: up ? (lower(event.transaction.from) === user ? "topped-up" : "funded") : "withdrew",
+          amount: up ? after - before : before - after, balance: after,
+          tx: event.transaction.hash, block: event.block.number, time: event.block.timestamp,
+        })
+        .onConflictDoNothing();
+    }
+    await setBudget(context, event, event.args.user, event.args.balance, event.args.owed);
+  });
 }
 
 for (const c of ["ExecutorV2", "ExecutorV3", "ExecutorV4"] as const) {

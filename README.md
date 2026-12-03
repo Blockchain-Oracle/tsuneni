@@ -199,13 +199,13 @@ Every "can't" in the app comes from one table of conditions with its own wording
 <details>
 <summary><b>The indexer</b>: history and latency, read-only, never in the loop</summary>
 
-Ponder 0.18.9 indexes only our contracts (both Executors, the Watcher, the PriceMovers, the funders) and our test pools, into Postgres ([`ponder.schema.ts`](apps/indexer/ponder.schema.ts): 14 tables). Live at [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency).
+Ponder 0.18.9 indexes only our contracts (both Executors, the Watcher, the PriceMovers, the funders) and our test pools, into Postgres ([`ponder.schema.ts`](apps/indexer/ponder.schema.ts): 15 tables). Live at [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency).
 
 | Route | Returns |
 |---|---|
 | `/latency` | Median, p90, min and max per chain pair, from completed proofs, plus the bot comparison |
 | `/proof/:chainId/:requestId` | One action's three legs with explorer links |
-| `/account/:address` · `/position/:chainId/:tokenId` · `/action/:id` | What the app's pages read (with each rule's failed attempts and stop reason, and per-chain action totals) |
+| `/account/:address` · `/position/:chainId/:tokenId` · `/action/:id` | What the app's pages read (with each rule's failed attempts and stop reason, per-chain action totals, and the owner's rule changes and budget moves) |
 | `/account/:address/actions?before=` | Older actions, 40 at a time (Activity's Show older) |
 | `/recent` | The latest reactions anyone's rules got, with proof and rule (Status) |
 | `/watcher` | The Watcher's lREACT balance, debt and paused state, read from Lasna |

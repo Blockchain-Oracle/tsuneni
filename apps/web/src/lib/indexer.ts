@@ -146,6 +146,23 @@ export type MoveRow = {
 };
 export type CashFlowRow = { id: string; chainId: number; tokenId: string; poolId: string; liquidityDelta: string; amount0: string; amount1: string; tick: number; tx: string; block: string; time: string };
 
+/** What an owner did that isn't an action: a rule change or a budget move (indexer `ledger`). */
+export type LedgerRow = {
+  id: string;
+  chainId: number;
+  executor: string;
+  owner: string;
+  kind: "created" | "edited" | "paused" | "resumed" | "renewed" | "started" | "deleted" | "topped-up" | "funded" | "withdrew";
+  ruleId: string | null;
+  ruleKey: string | null;
+  version: number | null;
+  amount: string | null;
+  balance: string | null;
+  tx: string;
+  block: string;
+  time: string;
+};
+
 export type AccountData = {
   address: string;
   rules: RuleRow[];
@@ -158,6 +175,8 @@ export type AccountData = {
   totals?: { chainId: number; count: number; charged: string }[];
   /** crossings the Watcher is holding before acting (a rule's wait) */
   waits?: { id: string; chainId: number; ruleId: string; tick: number; dueAt: string | null }[];
+  /** rule changes and budget moves, newest first */
+  ledger?: LedgerRow[];
 };
 
 export type PositionData = {
