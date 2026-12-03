@@ -56,6 +56,15 @@ const nextBit = (r: RuleV) => {
 const when_ = (words: string) => words.replace(/^[A-Z][a-z-]+s (if|when|at|every|once) /, "$1 ");
 /** In lists the mode is already said: "Base", not "Base Sepolia". */
 const chainShort = (name: string) => name.replace(/ Sepolia$/, "");
+/** For buttons: "Base", "Uni". */
+const chainTag = (name: string) => (name.startsWith("Unichain") ? "Uni" : name.split(" ")[0]!);
+/** Which side an out-of-range position left by: the nearer edge (an inverted pair's edge tick reads as the other end's price). */
+const sideOf = (p: PositionV) => (p.price == null || p.low == null || p.high == null ? null : Math.abs(p.price - p.low) <= Math.abs(p.price - p.high) ? "below" : "above");
+/** An action's title in plain words: a skipped order's "bound" is its price limit; a re-range's is the drift limit. */
+const actTitle = (a: ActionV, dropSkipped = false) => {
+  const t = a.title.replace("past your bound", /^Token order/.test(a.detail) ? "past your order's limit" : "past the drift limit");
+  return dropSkipped ? t.replace(/^Skipped · /, "") : t;
+};
 /** Rule names short enough for a button. */
 const shortRule = (name: string) => (name === "Keep in range" ? "Keep" : name);
 const link = (url: string, label: string) => `<a href="${esc(url)}">${esc(label)}</a>`;
@@ -67,7 +76,7 @@ const idLink = (chainKey: "base" | "unichain", tokenId: string) => `<a href="${s
 function needs(ps: PositionV[], rs: RuleRowV[] | null, accountUrl: string) {
   const list: { line: string; fix: { label: string; url: string } }[] = [];
   for (const p of ps.filter((x) => x.needsYou))
-    list.push({ line: `🔴 ${idLink(p.chainKey, p.tokenId)} ${esc(chainShort(p.chainName))} · out, no rule on it`, fix: { label: `＋ Keep #${p.tokenId} in range ↗`, url: `${p.url}?add=keep` } });
+    list.push({ line: `🔴 ${idLink(p.chainKey, p.tokenId)} ${esc(chainShort(p.chainName))} · out${sideOf(p) ? `, ${sideOf(p)}` : ""}, no rule on it`, fix: { label: `＋ Keep #${p.tokenId} in range ↗`, url: `${p.url}?add=keep` } });
   for (const r of (rs ?? []).filter((x) => x.needsYou))
     list.push({
       line: `🔴 ${r.tokenId ? `${idLink(r.chainKey, r.tokenId)} ` : ""}${esc(chainShort(r.chainName))} · ${esc(r.name)}: ${esc(r.needsYou!)}`,
@@ -78,9 +87,10 @@ function needs(ps: PositionV[], rs: RuleRowV[] | null, accountUrl: string) {
 
 /** When Tsuneni can't be read: the screen says so and offers the same tap again. */
 export function trouble(e: unknown, again: string): Panel {
-  const why = String((e as Error)?.message ?? e).slice(0, 180);
+  const raw = String((e as Error)?.message ?? e);
+  const why = /index/i.test(raw) ? "Tsuneni's index didn't answer." : /timeout|abort/i.test(raw) ? "Tsuneni took too long to answer." : "Tsuneni's app didn't answer.";
   return {
-    text: `⚠️ <b>I can't read Tsuneni right now.</b>\n${esc(why)}\n\nYour rules keep running on-chain: they don't need me.`,
+    text: `⚠️ <b>I can't read Tsuneni right now.</b>\n${why} Try again in a moment.\n\nYour rules keep running on-chain: they don't need me.`,
     kb: new InlineKeyboard().text("🔄 Try again", again).primary().row().text("📡 Status", "v1:status").text("🏠 Home", "v1:home"),
   };
 }
@@ -97,9 +107,11 @@ export async function welcome(): Promise<Panel> {
     .row()
     .text("🧪 Watch the demo wallet", "v1:demo")
     .row()
-    .text("👀 Watch an address", "v1:watch");
-  if (TESTNET) kb.text("▶️ Run the live loop", "v1:loop");
-  kb.row().text("❓ How it works", "v1:help").url("Open Tsuneni ↗", APP_URL);
+    .row()
+    .text("👀 Watch an address", "v1:watch")
+    .row();
+  if (TESTNET) kb.text("▶️ Run the live loop", "v1:loop").row();
+  kb.text("❓ How it works", "v1:help").url("Open Tsuneni ↗", APP_URL);
   return {
     pic: { key: picKey("banner", median, MODE), draw: () => bannerCard(median) },
     text: [
@@ -121,12 +133,17 @@ export async function home(chatId: number, o: { fresh?: boolean; note?: string }
   const others = v.wallets.length - 1;
   const ruleCount = rs?.rules.length ?? s.watching;
 
+  // PnL across the positions with a known deposit: % of what went in, since the first deposit
+  const known = ps.positions.filter((p) => p.pnl && p.quoteSymbol === s.quote);
+  const deposited = known.reduce((n, p) => n + p.pnl!.deposited, 0);
+  const pnlPct = s.pnl != null && deposited > 0 ? (s.pnl / deposited) * 100 : null;
+  const since = known.length ? Math.min(...known.map((p) => p.pnl!.since)) : null;
   const lastBit = last ? ` · ${link(last.proofUrl, `last acted ${ago(last.at)}${last.latencyMs != null ? ` in ${seconds(last.latencyMs).replace(/\u00a0/g, " ")}` : ""}`)}` : "";
   const lines = [
     `<b>${esc(v.label)}</b> · <code>${short(addr)}</code>${v.active.linked ? "" : " · watching"}${others > 0 ? ` · +${others} wallet${others === 1 ? "" : "s"}` : ""}`,
     ...(o.note ? ["", o.note] : []),
     "",
-    ...(s.open ? [`<b>Value</b> ${money(s.value)} ${esc(s.quote)}${s.pnl != null ? ` · <b>PnL</b> ${signed(s.pnl)} ${esc(s.quote)}` : ""}`] : []),
+    ...(s.open ? [`<b>Value</b> ${money(s.value)} ${esc(s.quote)}${s.pnl != null ? ` · <b>PnL</b> ${signed(s.pnl)} ${esc(s.quote)}${pnlPct != null ? ` (${pct(pnlPct)})` : ""}${since ? ` since ${date(since)}` : ""}` : ""}`] : []),
     s.open ? `<b>Positions</b> ${s.open} · ${s.open - s.outOfRange} in range${s.outOfRange ? ` · <b>${s.outOfRange} out</b>` : ""}` : "<b>Positions</b> none open",
     `<b>Rules</b> ${s.watching} watching${lastBit}`,
     ...(v.chat.pausedUntil ? [`🔕 Muted until ${clock(v.chat.pausedUntil, v.chat.tz)}: alerts arrive without sound`] : []),
@@ -135,7 +152,7 @@ export async function home(chatId: number, o: { fresh?: boolean; note?: string }
           "",
           `⚠️ <b>${list.length === 1 ? "Needs you" : `${list.length} need you`}</b>`,
           ...list.slice(0, 3).map((n) => n.line),
-          ...(list.length > 3 ? [`…and ${list.length - 3} more: Positions and Rules list them first`] : []),
+          ...(list.length > 3 ? [`…and ${list.length - 3} more, first in ${`<a href="${startLink("positions")}">Positions</a>`}`] : []),
         ]
       : []),
     ...(ps.partial ? ["", `ⓘ ${esc(ps.partial)}`] : []),
@@ -148,7 +165,7 @@ export async function home(chatId: number, o: { fresh?: boolean; note?: string }
   kb.text(`📈 Positions · ${s.open}`, "v1:pos:0").text(`⚡ Rules · ${ruleCount}`, "v1:rules:0").row();
   kb.text("🧾 Activity", "v1:act:0:a").text(`👛 Wallets · ${v.wallets.length}`, "v1:w").row();
   kb.text("⚙️ Settings", "v1:set").text("📡 Status", "v1:status").row();
-  if (!s.open && TESTNET) kb.url("🧪 Open one on Testnet ↗", ps.tryUrl).row();
+  if (!s.open && TESTNET) kb.url("🧪 Try it on Testnet ↗", ps.tryUrl).row();
   kb.url("Open Tsuneni ↗", ps.accountUrl).primary().row();
   kb.text("🔄 Refresh", "v1:home:r").text(v.chat.pausedUntil ? "🔔 Unmute" : "🔕 Mute", v.chat.pausedUntil ? "v1:mute:0" : "v1:mute");
 
@@ -175,9 +192,9 @@ export async function positionsPanel(chatId: number, page: number, fresh = false
 
   if (!rows.length) {
     const kb = new InlineKeyboard();
-    if (TESTNET) kb.url("🧪 Open one with rules on Testnet ↗", ps.tryUrl).primary().row();
+    if (TESTNET) kb.url("🧪 Try it on Testnet ↗", ps.tryUrl).primary().row();
     kb.url("Open Tsuneni ↗", ps.accountUrl).row().text("🏠 Home", "v1:home");
-    return { text: `<b>Positions</b> · ${esc(v.label)}\n\nNo open positions in <code>${short(v.active.address)}</code>.${TESTNET ? "\nTry on Testnet opens one with its rules, no wallet needed." : ""}`, kb };
+    return { text: `<b>Positions</b> · ${esc(v.label)}\n\nNo open positions in <code>${short(v.active.address)}</code>.${TESTNET ? "\n🧪 Try it on Testnet opens one with its rules, no wallet needed." : ""}`, kb };
   }
 
   const s = ps.summary;
@@ -186,10 +203,10 @@ export async function positionsPanel(chatId: number, page: number, fresh = false
     const range = p.low != null && p.high != null ? ` ${price(p.low)}–${price(p.high)}` : "";
     const first = p.rules.find((r) => r.next);
     const n = first ? nextOf(first) : null;
-    const rulesBit = p.needsYou ? "no rule" : n ? `⚡ ${esc(shortRule(first!.name))} at ${esc(n.text)}` : p.watching ? `⚡ ${p.watching} rule${p.watching === 1 ? "" : "s"}` : "no rules";
+    const rulesBit = p.needsYou ? "no rule" : n ? `⚡ ${esc(first!.name)} acts at ${esc(n.text)}` : p.watching ? `⚡ ${p.watching} rule${p.watching === 1 ? "" : "s"}` : "no rules";
     lines.push(
       "",
-      `${p.needsYou ? "⚠️" : p.inRange ? "🟢" : "🔴"} <b>#${p.tokenId}</b> · ${esc(p.pair.replace(/ /g, ""))} · ${esc(chainShort(p.chainName))} · ${p.closed ? "closed" : p.inRange ? `in range${range}` : `<b>out</b>${range}`}`,
+      `${p.needsYou ? "⚠️" : p.inRange ? "🟢" : "🔴"} <b>#${p.tokenId}</b> · ${esc(p.pair.replace(/ /g, ""))} · ${esc(chainShort(p.chainName))} · ${p.closed ? "closed" : p.inRange ? `in range${range}` : `<b>out${sideOf(p) ? `, ${sideOf(p)}` : ""}</b>${range}`}`,
       `${p.value != null ? `${money(p.value)} ${esc(p.quoteSymbol)}` : "—"} · ${p.pnl ? `PnL ${signed(p.pnl.amount)}${p.pnl.pct != null ? ` (${pct(p.pnl.pct)})` : ""}` : "PnL —"} · ${rulesBit}${muted.has(`${p.chainId}:${p.tokenId}`) ? " · 🔕" : ""}`,
     );
   }
@@ -198,7 +215,7 @@ export async function positionsPanel(chatId: number, page: number, fresh = false
 
   const kb = grid(
     new InlineKeyboard(),
-    rows.map((p) => [`${p.needsYou ? "⚠️ " : p.inRange ? "" : "🔴 "}#${p.tokenId} · ${p.chainName.split(" ")[0]}`, `v1:p:${chainCode(p.chainKey)}:${p.tokenId}`] as [string, string]),
+    rows.map((p) => [`${p.needsYou ? "⚠️ " : p.inRange ? "" : "🔴 "}#${p.tokenId} · ${chainTag(p.chainName)}`, `v1:p:${chainCode(p.chainKey)}:${p.tokenId}`] as [string, string]),
   );
   pager(kb, at, pages, (n) => `v1:pos:${n}`);
   kb.text("🔄 Refresh", `v1:pos:${at}:r`).text("🏠 Home", "v1:home");
@@ -238,9 +255,15 @@ export async function positionPanel(chatId: number, c: string, tokenId: string, 
     `<b>PnL</b> ${p.pnl ? `${signed(p.pnl.amount)} ${esc(p.quoteSymbol)}${p.pnl.pct != null ? ` (${pct(p.pnl.pct)})` : ""} since ${date(p.pnl.since)}` : "shows once its deposit is indexed"}`,
     "",
     p.rules.length ? "<b>Rules</b>" : "<b>No rules</b>: nothing acts on it.",
-    ...p.rules.map((r) => `${ruleMark(r)} ${esc(r.name)} · ${esc(r.words)}${nextBit(r)}${r.needsYou ? `\n   ⚠️ ${esc(r.needsYou)}` : ""}`),
+    ...p.rules.map((r) => `${ruleMark(r)} ${esc(r.name)} ${esc(when_(r.words))}${nextBit(r)}${r.needsYou ? `\n   ⚠️ ${esc(r.needsYou)}` : ""}`),
     ...(!p.approved && p.rules.length ? ["⚠️ Tsuneni isn't allowed on this position, so its rules skip until you allow it again."] : []),
-    ...(last ? ["", `<b>Last</b> ${ACT_MARK[last.outcome]} ${esc(last.title)} · ${esc(last.detail)}${last.latencyMs != null ? ` · ${seconds(last.latencyMs)}` : ""} · ${ago(last.at)} · ${link(last.proofUrl, "proof")}`] : []),
+    ...(last
+      ? [
+          "",
+          `<b>Last</b> ${ACT_MARK[last.outcome]} ${esc(actTitle(last))} · ${esc(last.detail)}${last.latencyMs != null ? ` · ${seconds(last.latencyMs)}` : ""} · ${ago(last.at)}`,
+          [last.swap && link(last.swap.url, "Swap"), last.reaction && link(last.reaction.url, "Reactive"), link(last.callback.url, "Callback"), link(last.proofUrl, "proof")].filter(Boolean).join(" · "),
+        ]
+      : []),
     ...(quiet ? ["🔕 Its alerts arrive without sound."] : []),
     "──────",
     updated(v.chat),
@@ -254,7 +277,7 @@ export async function positionPanel(chatId: number, c: string, tokenId: string, 
   else if (!p.closed) kb.url("＋ Add a rule ↗", `${p.url}?add=1`).primary().row();
   if (last) kb.url("🧾 Last proof ↗", last.proofUrl);
   kb.text("📤 Share PnL", `v1:pnl:${c}:${p.tokenId}`).row();
-  kb.text(quiet ? `🔔 Sound on for #${p.tokenId}` : `🔕 Silence #${p.tokenId}`, `v1:pm:${c}:${p.tokenId}`).text("🔄 Refresh", `v1:p:${c}:${p.tokenId}:r`).row();
+  kb.text(quiet ? "🔔 Sound on" : "🔕 Silence", `v1:pm:${c}:${p.tokenId}`).text("🔄 Refresh", `v1:p:${c}:${p.tokenId}:r`).row();
   kb.url("Open position ↗", p.url).row();
   kb.text("← Positions", "v1:pos:0").text("🏠 Home", "v1:home");
   return {
@@ -276,7 +299,7 @@ export async function pnlShare(c: string, tokenId: string): Promise<Panel> {
   const line = `${p.pair} #${p.tokenId} on ${p.chainName}: ${p.pnl ? `PnL ${signed(p.pnl.amount)} ${p.quoteSymbol}${p.pnl.pct != null ? ` (${pct(p.pnl.pct)})` : ""} since ${date(p.pnl.since)}` : "PnL —"}, worth ${p.value != null ? `${money(p.value)} ${p.quoteSymbol}` : "—"}.${range}${ruleBit}${done.length ? ` ${done.length} action${done.length === 1 ? "" : "s"} by its rules${median != null ? `, median ${seconds(median)} from the swap` : ""}.` : ""}`;
   return {
     pic: { key: picKey("pnl", p, done.length, median), draw: () => pnlCard(p, done.length, median) },
-    text: `${esc(line)}${TESTNET ? " Testnet." : ""}\n${link(p.url, "See it in Tsuneni")}`,
+    text: `${esc(line)}${TESTNET ? " Testnet." : ""}`,
     kb: new InlineKeyboard().url("Forward ↗", `https://t.me/share/url?url=${encodeURIComponent(p.url)}&text=${encodeURIComponent(line)}`).url("Open position ↗", p.url),
   };
 }
@@ -298,8 +321,8 @@ export async function rulesPanel(chatId: number, page: number, fresh = false): P
   const d = await rules(v.active.address, fresh);
   if (!d.rules.length) {
     return {
-      text: `<b>Rules</b> · ${esc(v.label)}\n\nNo rules yet. Add one on a position in Tsuneni: keep it in range, exit at a price, a trailing exit, collect or compound its fees.`,
-      kb: new InlineKeyboard().url("Open Tsuneni ↗", d.accountUrl).primary().row().text("🏠 Home", "v1:home"),
+      text: `<b>Rules</b> · ${esc(v.label)}\n\nNo rules yet. Add one on a position in Tsuneni: keep it in range, exit at a price, a trailing exit, collect or compound its fees.${TESTNET ? "\n🧪 Try it on Testnet opens a position with its rules, no wallet needed." : ""}`,
+      kb: (TESTNET ? new InlineKeyboard().url("🧪 Try it on Testnet ↗", APP_URL).primary().row().url("Open Tsuneni ↗", d.accountUrl) : new InlineKeyboard().url("Open Tsuneni ↗", d.accountUrl).primary()).row().text("🏠 Home", "v1:home"),
     };
   }
   const pages = Math.max(1, Math.ceil(d.rules.length / RULES_PER_PAGE));
@@ -348,7 +371,7 @@ export async function rulePanel(chatId: number, c: string, ruleId: string, token
   const budgetLine =
     wei == null
       ? null
-      : `<b>Gas budget</b> ${(Number(wei) / 1e18).toFixed(6)} ETH on ${esc(chainShort(r.chainName))} · ${wei < LOW_BUDGET_WEI ? "⚠️ low: top it up in Tsuneni" : `about ${(wei / PER_ACTION_WEI).toString()} actions`}`;
+      : `<b>Gas budget</b> for your ${esc(chainShort(r.chainName))} rules: ${(Number(wei) / 1e18).toFixed(6)} ETH · ${wei < LOW_BUDGET_WEI ? "⚠️ low: top it up in Tsuneni" : `about ${(wei / PER_ACTION_WEI).toString()} actions`}`;
   const last = acted?.find((a) => a.ruleKey === r.key) ?? null;
   const n = nextOf(r);
   const lines = [
@@ -358,7 +381,7 @@ export async function rulePanel(chatId: number, c: string, ruleId: string, token
     ...(r.needsYou ? ["", `⚠️ <b>Needs you:</b> ${esc(r.needsYou)}`] : []),
     "",
     last
-      ? `<b>Last acted</b> ${when(last.at, v.chat.tz)} · ${ACT_MARK[last.outcome]} ${esc(last.title)}${last.latencyMs != null ? ` in ${seconds(last.latencyMs)}` : ""} · ${link(last.proofUrl, "proof")}`
+      ? `<b>Last acted</b> ${when(last.at, v.chat.tz)} · ${ACT_MARK[last.outcome]} ${esc(actTitle(last))}${last.latencyMs != null ? ` in ${seconds(last.latencyMs)}` : ""} · ${link(last.proofUrl, "proof")}`
       : "<b>Last acted</b> not yet",
     ...(budgetLine ? [budgetLine] : []),
     "",
@@ -396,13 +419,13 @@ export async function activityPanel(chatId: number, page: number, filter: string
   const shown = list.slice(at * ACT_PER_PAGE, at * ACT_PER_PAGE + ACT_PER_PAGE);
   const lines = [
     `<b>Activity</b> · ${esc(v.label)} · ${d.total} action${d.total === 1 ? "" : "s"}${d.median != null ? ` · this wallet's median ${seconds(d.median)} from the swap` : ""}`,
-    `<i>The latest ${d.actions.length}, newest first${f !== "a" ? ` · ${FILTERS[f]!.label.toLowerCase()} only` : ""}</i>`,
+    `<i>Newest first${f !== "a" ? `, ${FILTERS[f]!.label.toLowerCase()} only` : ""} · the last ${d.actions.length} here, all ${d.total} in Tsuneni</i>`,
     "",
   ];
   if (!shown.length) lines.push(d.actions.length ? "Nothing of that kind in the latest actions." : "Nothing yet: when a rule acts, it shows here with its proof.");
   for (const a of shown)
     lines.push(
-      `${ACT_MARK[a.outcome]} ${when(a.at, v.chat.tz)} · <b>${esc(a.title)}</b> · ${esc(a.detail)} · ${esc(chainShort(chainName(a.chainId)))}${a.latencyMs != null ? ` · ${seconds(a.latencyMs)}` : ""} · ${link(a.proofUrl, "proof")}`,
+      `${ACT_MARK[a.outcome]} ${when(a.at, v.chat.tz)} · <b>${esc(actTitle(a, f === "s"))}</b> · ${esc(a.detail)} · ${esc(chainShort(chainName(a.chainId)))}${a.latencyMs != null ? ` · ${seconds(a.latencyMs)}` : ""} · ${link(a.proofUrl, "proof")}`,
     );
   lines.push("──────", updated(v.chat));
   const kb = new InlineKeyboard();
@@ -417,16 +440,21 @@ export async function activityPanel(chatId: number, page: number, filter: string
 
 export async function walletsPanel(chatId: number): Promise<Panel> {
   const v = await viewer(chatId);
-  const lines = [`<b>Wallets</b> · ${v.wallets.length} of 5`, "⭐ is the one Home shows: tap a name to switch. Watching is read-only.", ""];
+  const lines = [
+    `<b>Wallets</b> · ${v.wallets.length} of 5`,
+    "⭐ on Home · 🔗 linked from Tsuneni, every alert · 👀 watching, alerts when its rules act. Tap a name to show it on Home.",
+    "",
+  ];
   const kb = new InlineKeyboard();
   for (const w of v.wallets) {
     const on = w.address === v.active?.address;
     const named = labelOf(w) !== short(w.address);
-    lines.push(`${on ? "⭐" : w.linked ? "🔗" : "👀"} ${named ? `<b>${esc(labelOf(w))}</b> · ` : ""}<code>${short(w.address)}</code> · ${w.linked ? "linked from Tsuneni" : "watching: alerts when its rules act"}`);
+    lines.push(`${on ? "⭐" : w.linked ? "🔗" : "👀"} ${named ? `<b>${esc(labelOf(w))}</b> · ` : ""}<code>${short(w.address)}</code>${on ? (w.linked ? " · 🔗" : " · 👀") : ""}`);
     kb.text(`${on ? "⭐ " : ""}${labelOf(w)}`, `v1:w:${w.address}:use`).text("⋯ Manage", `v1:w:${w.address}:m`).row();
   }
   if (!v.wallets.length) lines.push("None yet.");
   if (v.wallets.length < 5) kb.text("＋ Watch another address", "v1:watch").row();
+  else lines.push("", "5 of 5: to watch another, stop one first (⋯ Manage).");
   kb.url("🔗 Link from Tsuneni ↗", `${APP_URL}/settings#telegram`).row();
   kb.text("🏠 Home", "v1:home");
   return { text: lines.join("\n"), kb };
@@ -471,12 +499,12 @@ export const KIND_LABEL: Record<AlertKind, string> = {
   acted: "Acted",
   skipped: "Skipped",
   needs: "Needs you",
-  budget: "Gas budget low",
+  budget: "Low budget",
   out: "Out of range",
   back: "Back in range",
   edge: "Near the edge",
   trigger: "Near a trigger",
-  moves: "Cross-chain moves",
+  moves: "Moves",
   digest: "Daily summary",
 };
 const MARK: Record<Level, string> = { on: "✅", silent: "🔕", off: "⬜" };
@@ -491,15 +519,15 @@ export async function settingsPanel(chatId: number): Promise<Panel> {
   head("Your rules");
   grid(kb, [L("acted"), L("skipped"), L("needs"), L("budget")]);
   head("Your positions");
-  grid(kb, [L("out"), L("back"), L("edge"), L("trigger"), [`✎ Near: within ${c.near}%`, "v1:near"], L("moves")]);
+  grid(kb, [L("out"), L("back"), L("edge"), L("trigger"), [`✎ Near: ${c.near}%`, "v1:near"], L("moves")]);
   head("When");
   grid(kb, [L("digest"), [`✎ at ${c.dailyHour != null ? hh(localHour(c.dailyHour, c.tz)) : "09:00"}`, "v1:dg"]]);
-  grid(kb, [[`${c.quiet ? "✅" : "⬜"} Quiet 22–07`, "v1:qh"], [`🕐 Your time ${c.tz == null ? "?" : clock(Date.now(), c.tz)}`, "v1:tz"]]);
+  grid(kb, [[`${c.quiet ? "✅" : "⬜"} Quiet 22–07`, "v1:qh"], [`🕐 ${c.tz == null ? "Your time" : clock(Date.now(), c.tz)}`, "v1:tz"]]);
   head("You");
   grid(kb, [[`👛 Wallets · ${ws.length}`, "v1:w"], ["🗑 Forget me", "v1:forget"]]);
   kb.text("❓ Help", "v1:help").text("🏠 Home", "v1:home");
   return {
-    text: ["<b>Settings</b> · what I send you", "✅ with sound · 🔕 silent · ⬜ off. Tap to change."].join("\n"),
+    text: ["<b>Settings</b> · what I send you", "✅ with sound · 🔕 silent · ⬜ off. Tap to change.", `🕐 is your clock (${c.tz == null ? "not set" : clock(Date.now(), c.tz)}): times, quiet hours and the summary use it.`].join("\n"),
     kb,
   };
 }
@@ -515,10 +543,14 @@ export function tzPanel(then: string, minutes = 0): Panel {
   }
   options.sort((a, b) => a[0].localeCompare(b[0]));
   const kb = grid(new InlineKeyboard(), options, 4);
-  const shifts = [0, 30, 45].filter((m) => m !== minutes);
-  for (const m of shifts) kb.text(m === 0 ? "On the hour" : `My clock is :${m} off`, `v1:tz:h${m}:${then}`);
+  // the same times with the minutes a half- or quarter-hour zone shows, named by those minutes (":20", ":05")
+  const utcMin = new Date(now).getUTCMinutes();
+  for (const m of [0, 30, 45].filter((x) => x !== minutes)) kb.text(`Times at :${String((utcMin + m) % 60).padStart(2, "0")}`, `v1:tz:h${m}:${then}`);
   kb.row().text("← Back", "v1:set");
-  return { text: "🕐 <b>What time is it where you are?</b>\nTap the time on your clock: I use it for quiet hours, the daily summary and the times I show.", kb };
+  return {
+    text: "🕐 <b>What time is it where you are?</b>\nTap the time on your clock: I use it for quiet hours, the daily summary and the times I show. Minutes don't match? Tap the minutes your clock shows below.",
+    kb,
+  };
 }
 
 export async function digestPanel(chatId: number): Promise<Panel> {
@@ -584,7 +616,7 @@ export async function statusPanel(chatId: number, alertsReadAt: number): Promise
 }
 
 const LOOP_STATE: Record<string, string> = {
-  ready: "ready: one tap runs it",
+  ready: "ready, one tap runs it",
   busy: "a press is on its way now",
   cooldown: "cooling down between presses",
   capped: "today's presses are used; it opens again tomorrow (UTC)",

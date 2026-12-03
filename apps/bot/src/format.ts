@@ -38,12 +38,13 @@ export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 5) return "just now";
   if (s < 60) return `${s} s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 3570) return `${Math.max(1, Math.round(s / 60))} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 export const date = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-export const seconds = (ms: number) => (ms < 1000 ? `${ms}\u00a0ms` : `${(ms / 1000).toFixed(1)}\u00a0s`);
+/** Latency, always in seconds so lists compare at a glance: "0.8 s", "1.2 s". */
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}\u00a0s`;
 /** A pool tick as the position's price (apps/web/src/lib/price.ts priceAt). */
 export function tickPrice(tick: number, f: { inverted: boolean; dec0: number; dec1: number }): number {
   const raw = 1.0001 ** tick * 10 ** (f.dec0 - f.dec1);

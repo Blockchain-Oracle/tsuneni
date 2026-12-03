@@ -409,6 +409,7 @@ export function wire(bot: Bot) {
     }
     if (payload === "demo") return void (await followAndShow(ctx, DEMO_WALLET, { label: "Demo wallet", note: "🧪 <b>Watching Tsuneni's demo wallet</b>." }));
     if (payload === "loop" && TESTNET) return panelCommand(ctx, "v1:loop", () => loopPanel(chatId, { fresh: true }));
+    if (payload === "positions") return panelCommand(ctx, "v1:pos:0", () => positionsPanel(chatId, 0, true));
     const pos = payload.match(/^p_([bu])_(\d{1,20})$/);
     if (pos) return panelCommand(ctx, `v1:p:${pos[1]}:${pos[2]}`, () => positionPanel(chatId, pos[1]!, pos[2]!));
     await homeAnew(ctx);

@@ -24,7 +24,7 @@ Home is one message, pinned and edited in place as you tap: nothing piles up in 
 |---|---|---|
 | **Home** | Value and PnL, positions in and out of range, rules watching and when one last acted (a link to its proof), what needs you first (each `#id` opens its position) | The fix for the first thing that needs you, Positions, Rules, Activity, Wallets, Settings, Status, **Open Tsuneni** |
 | **Positions** | Every open position, four to a page, what needs you first: range, value, PnL and the next trigger with its rule | One per position, ◀ ▶ |
-| **A position** | Range and where the price sits, value, fees waiting, PnL since it opened, each rule in words with how far its trigger is, the last action with its proof, and the price over 7 days with the range and every trigger drawn | Each rule, **Add a rule** (or **Keep it in range** when nothing watches it), **Last proof**, **Share PnL**, **Silence #id** |
+| **A position** | Range and where the price sits, value, fees waiting, PnL since it opened, each rule in words with how far its trigger is, the last action with its swap, Reactive's reaction and callback, and the price over 7 days with the range and every trigger drawn | Each rule, **Add a rule** (or **Keep it in range** when nothing watches it), **Share PnL**, **Silence** |
 | **Rules** | Grouped: needs you, watching, waiting, paused or done, each with its next trigger | One per rule, a red **Fix** for the first that needs you |
 | **A rule** | Its words, how far to its trigger, when it last acted (with proof), its gas budget on that chain in actions left | **Edit**, **Pause** or **Resume**, **Delete**: each opens that step in Tsuneni, where you sign |
 | **Activity** | What the rules did, newest first: what, which position and chain, how fast, and its proof | All, Acted, Skipped, Failed |
@@ -38,23 +38,23 @@ Home is one message, pinned and edited in place as you tap: nothing piles up in 
 | **Acted** | A rule did its job: re-ranged, closed, collected, moved. With the latency from the swap to the callback and the three transactions | On |
 | **Skipped** | A rule held back on purpose (the price came back, the price moved past your bound) and nothing moved | Silent |
 | **Needs you** | A rule stopped and only you can fix it: gas budget empty, Tsuneni no longer allowed on the position, the position left your wallet, a token balance or allowance short, the rule expired. The red button opens the fix in Tsuneni | On |
-| **Gas budget low** | A chain's budget covers fewer than about 10 actions | On |
+| **Low budget** | A chain's gas budget covers fewer than about 10 actions | On |
 | **Out of range** · **Back in range** | A position with no rule keeping it in range left its range, or came back | On · Silent |
 | **Near the edge** · **Near a trigger** | The price is within 1, 2 or 5 % (your pick) of an edge or a rule's trigger | Off |
-| **Cross-chain moves** | A Move arrived on the other chain | On |
+| **Moves** | A cross-chain Move set off, and arrived on the other chain as its new position | On |
 | **Daily summary** | Once a day at your hour: value, PnL, what the rules did in 24 hours, what needs you | Off |
 
-<Shot src="/shots/telegram/acted.webp" alt="An Acted alert's picture: MOVE, Moved #34619 on Base Sepolia, 1.2 s with swap, Reactive and callback marked, and the three short transaction hashes" caption="An acted alert: what the rule did, the time from swap to callback, and the three transactions, each a button to its explorer." />
+<Shot src="/shots/telegram/acted.webp" alt="An Acted alert's picture: MOVE, Moved #34619 to Unichain, arriving through Across, 1.2 s from the swap through Reactive to the callback, and the three short transaction hashes" caption="An acted alert: what the rule did, the time from swap to callback, and the three transactions, each a button to its explorer." />
 
 An acted alert sent before Reactive's leg is indexed is edited in place once it is. Linking never floods the chat with history: only actions newer than the link, and than ten minutes, are sent.
 
 ## Settings
 
 - **Each alert kind:** ✅ with sound, 🔕 silent, ⬜ off. One tap moves it along.
-- **Silence a position:** **Silence #id** on a position or its alert sends that position's alerts without sound. Nothing is dropped.
+- **Silence a position:** **Silence** on a position or its alert sends that position's alerts without sound. Nothing is dropped.
 - **Mute:** 1 hour, 8 hours, until 08:00, or until you unmute. Alerts still arrive, without sound.
 - **Quiet hours:** 22:00 to 07:00 on your clock, without sound.
-- **Your time:** Telegram doesn't tell a bot your time zone, so you tap the time on your clock (half- and quarter-hour zones included). Times, quiet hours and the summary follow it.
+- **Your time:** Telegram doesn't tell a bot your time zone, so you tap the time on your clock; if its minutes differ (a half- or quarter-hour zone), **Times at :mm** shows them. Times, quiet hours and the summary follow it.
 - **Forget me:** deletes the wallets it watches for you, your settings and its log of what it sent. The messages stay in the chat.
 
 ## Share, the live loop and status

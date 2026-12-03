@@ -90,7 +90,7 @@ const TONE: Record<Tone, [string, string]> = {
   muted: [C.ink2, C.muted],
 };
 /** A status chip, in the app's colours: indigo for "the rules are on it", green/red for range, amber for waiting. */
-export function chip(label: string, tone: Tone, size = 24): El {
+export function chip(label: string, tone: Tone, size = 28): El {
   const [fg, bg] = TONE[tone];
   return box({ padding: `${Math.round(size * 0.25)}px ${Math.round(size * 0.55)}px`, borderRadius: 10, background: bg, color: fg, fontSize: size, fontWeight: 500 }, label);
 }
@@ -116,8 +116,8 @@ export function watchLine(o: { low: number; high: number; price: number | null; 
     ...(o.notches ?? []).map((n) => box({ position: "absolute", left: x(n) - 2, top: 26, width: 4, height: 38, borderRadius: 2, background: notch })),
     o.price != null ? box({ position: "absolute", left: x(o.price) - 2, top: 18, width: 4, height: 52, background: C.ink }) : null,
     o.price != null ? box({ position: "absolute", left: x(o.price) - 8, top: 8, width: 16, height: 16, borderRadius: 999, border: `3px solid ${C.bg}`, background: o.inRange ? C.ink : C.down }) : null,
-    box({ position: "absolute", left: Math.max(0, x(o.low) - 140), width: 136, top: 64, justifyContent: "flex-end", fontSize: 22, color: C.ink3 }, o.fmt(o.low)),
-    box({ position: "absolute", left: Math.min(o.width - 136, x(o.high) + 4), width: 136, top: 64, fontSize: 22, color: C.ink3 }, o.fmt(o.high)),
+    box({ position: "absolute", left: Math.max(0, x(o.low) - 140), width: 136, top: 64, justifyContent: "flex-end", fontSize: 26, color: C.ink3 }, o.fmt(o.low)),
+    box({ position: "absolute", left: Math.min(o.width - 136, x(o.high) + 4), width: 136, top: 64, fontSize: 26, color: C.ink3 }, o.fmt(o.high)),
   );
 }
 
@@ -126,15 +126,18 @@ export function watchLine(o: { low: number; high: number; price: number | null; 
  * trigger as a dashed line, the price as a line ending in a dot. An SVG picture (satori draws it as an image).
  */
 export function rangeChart(o: { prices: number[]; low: number; high: number; inRange: boolean; triggers?: number[]; width: number; height: number; fmt: (x: number) => string }): El {
-  const all = [...o.prices, o.low, o.high, ...(o.triggers ?? [])].filter((v) => Number.isFinite(v) && v > 0);
-  const min = Math.min(...all);
-  const max = Math.max(...all);
-  const pad = (max - min) * 0.12 || max * 0.03;
+  // the scale is the range, its triggers and the price now (with room around them), so a spike earlier in the week
+  // can't squeeze the range into a strip; the trace is clipped where it leaves (the card's caption gives the week's low and high)
+  const last0 = o.prices.at(-1);
+  const core = [o.low, o.high, ...(o.triggers ?? []), ...(last0 != null ? [last0] : [])].filter((v) => Number.isFinite(v) && v > 0);
+  const min = Math.min(...core);
+  const max = Math.max(...core);
+  const pad = (max - min) * 0.3 || max * 0.03;
   const lo = min - pad;
   const hi = max + pad;
   const W = o.width - 120; // room for the price labels on the right
   const H = o.height;
-  const y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
+  const y = (v: number) => Math.min(H - 2, Math.max(2, H - ((v - lo) / (hi - lo)) * H));
   const n = o.prices.length;
   const pts = o.prices.map((p, i) => `${((i / Math.max(1, n - 1)) * W).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
   const band = o.inRange ? [C.up, C.upSoft] : [C.down, C.downSoft];
@@ -150,10 +153,10 @@ ${last != null ? `<circle cx="${W}" cy="${y(last).toFixed(1)}" r="7" fill="${o.i
   const placed: number[] = [];
   const tags: El[] = [];
   const put = (v: number, color: string, weight: number) => {
-    const top = Math.round(y(v)) - 14;
-    if (placed.some((t) => Math.abs(t - top) < 26)) return;
+    const top = Math.round(y(v)) - 16;
+    if (placed.some((t) => Math.abs(t - top) < 32)) return;
     placed.push(top);
-    tags.push(box({ position: "absolute", left: W + 14, top, fontSize: 22, color, fontWeight: weight }, o.fmt(v)));
+    tags.push(box({ position: "absolute", left: W + 14, top, fontSize: 26, color, fontWeight: weight }, o.fmt(v)));
   };
   for (const t of o.triggers ?? []) put(t, C.signal, 500);
   put(o.high, C.ink3, 400);
@@ -167,15 +170,17 @@ ${last != null ? `<circle cx="${W}" cy="${y(last).toFixed(1)}" r="7" fill="${o.i
 
 /** The loop stopwatch: the time in condensed numerals, a dot per leg (swap · Reactive · callback), filled when known. */
 export function stopwatch(ms: number | null, legs: [boolean, boolean, boolean], size = 96, precision: "ms" | "s" = "ms"): El {
-  const t = ms == null ? "—" : precision === "s" ? `≈ ${(ms / 1000).toFixed(0)} s` : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+  const t = ms == null ? "—" : precision === "s" ? `≈ ${(ms / 1000).toFixed(0)} s` : `${(ms / 1000).toFixed(1)} s`;
+  const names = ["swap", "Reactive", "callback"] as const;
   return box(
     { flexDirection: "column", gap: 12 },
     box({ fontSize: size, fontWeight: 600, letterSpacing: -3, lineHeight: 1 }, t),
     box(
-      { gap: 22, fontSize: 22, color: C.ink3, alignItems: "center" },
-      ...(["swap", "Reactive", "callback"] as const).map((n, i) =>
-        box({ alignItems: "center", gap: 8 }, box({ width: 14, height: 14, borderRadius: 999, background: legs[i] ? C.signal : "transparent", border: `2px solid ${legs[i] ? C.signal : C.line}` }), n),
-      ),
+      { gap: 10, fontSize: Math.max(26, Math.round(size * 0.24)), color: C.ink3, alignItems: "center" },
+      ...names.flatMap((n, i) => [
+        ...(i ? [box({ color: C.line }, "→")] : []),
+        box({ color: legs[i] ? C.ink2 : C.ink3 }, legs[i] ? n : `${n} (indexing)`),
+      ]),
     ),
   );
 }
@@ -186,7 +191,7 @@ export function stage(o: { title?: string; testnet: boolean; right?: Child }, ..
   return box(
     { width: "100%", height: "100%", flexDirection: "column", color: C.ink, fontFamily: "Instrument Sans", background: C.bg },
     o.testnet
-      ? box({ height: 40, background: C.testnet, alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 600, letterSpacing: 3, color: C.ink }, "TESTNET · TEST FUNDS ONLY")
+      ? box({ height: 40, background: C.testnet, alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 600, letterSpacing: 3, color: C.ink }, "TESTNET · TEST FUNDS ONLY")
       : null,
     box(
       { flex: 1, flexDirection: "column", justifyContent: "space-between", padding: "34px 56px 40px" },
@@ -201,7 +206,7 @@ export function stage(o: { title?: string; testnet: boolean; right?: Child }, ..
 }
 
 /** A chain's logo and name, for a card's top right. */
-export const chainTag = (logoUri: string, name: string) => box({ alignItems: "center", gap: 10, fontSize: 24, color: C.ink2 }, img(logoUri, 30, { borderRadius: 6 }), name);
+export const chainTag = (logoUri: string, name: string) => box({ alignItems: "center", gap: 10, fontSize: 28, color: C.ink2 }, img(logoUri, 34, { borderRadius: 6 }), name);
 
 let ready: Promise<{ fonts: { name: string; data: Buffer; weight: 400 | 500 | 600; style: "normal" }[] }> | null = null;
 function engine() {

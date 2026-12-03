@@ -50,7 +50,7 @@ function delivery(c: Chat, kind: AlertKind, linked: boolean): { silent: boolean 
 }
 
 const tag = (label: string | null) => (label ? ` #${label.replace(/[^\p{L}\p{N}_]/gu, "")}` : "");
-const foot = TESTNET ? `\n<i>${MODE_NAME} · your rules run on-chain without me</i>` : "\n<i>your rules run on-chain without me</i>";
+const foot = TESTNET ? `\n<i>${MODE_NAME}</i>` : "";
 
 // reasons a rule can't fix on its own: the owner has to do something
 const NEEDS: Record<number, { fix: string; to: (a: Action) => string }> = {
@@ -86,7 +86,9 @@ export async function message(a: Action, label: string | null) {
   const rule = p?.rules.find((r) => r.ruleId === a.ruleId);
   const name = rule?.name ?? (a.rule ? ruleName(a.rule) : "A rule");
   const glyph = rule?.glyph ?? (a.rule?.action === 1 ? "keep" : a.rule?.action === 2 ? (a.rule.trigger === 5 ? "trailing" : "exit-falls") : a.rule?.action === 3 || a.rule?.action === 4 ? "fees" : a.rule?.action === 5 ? "order" : a.rule?.action === 6 ? "move" : "keep");
-  const where = a.tokenId && a.tokenId !== "0" ? `#${a.tokenId}` : "your wallet";
+  const onPosition = !!(a.tokenId && a.tokenId !== "0");
+  const where = onPosition ? `#${a.tokenId}` : (label ?? "your wallet");
+  const hashtag = onPosition ? tag(label) : ""; // a token rule already names its wallet in the title
   const pr = a.proof;
   const complete = !!(pr?.originTx && pr.reactiveTx && pr.latencyMs != null);
   const latency = pr?.latencyMs != null ? Number(pr.latencyMs) : null;
@@ -95,35 +97,43 @@ export async function message(a: Action, label: string | null) {
 
   if (a.status === 0) {
     const moved = a.newTokenId && a.newTokenId !== "0" && a.newTokenId !== a.tokenId ? ` → #${a.newTokenId}` : "";
-    const headline = `${didWhat(a.rule?.action ?? null)} ${where}${moved}`;
+    const other = chainName(a.chainId === CHAIN_ID.u ? CHAIN_ID.b : CHAIN_ID.u).replace(/ Sepolia$/, "");
+    const headline =
+      a.kind === "arrival"
+        ? `Arrived on ${chainName(a.chainId).replace(/ Sepolia$/, "")} as #${a.newTokenId && a.newTokenId !== "0" ? a.newTokenId : a.tokenId}`
+        : a.rule?.action === 6 && !moved
+          ? `Moved ${where} to ${other} · arriving through Across`
+          : `${didWhat(a.rule?.action ?? null)} ${where}${moved}`;
+    const nameBit = a.kind === "arrival" || a.rule?.action === 6 || a.rule?.action === 7 ? "" : ` · ${esc(name)}`;
     if (pr?.originTx) kb.url("Swap ↗", txUrl(pr.originChainId ?? a.chainId, pr.originTx));
     if (pr?.reactiveTx) kb.url("Reactive ↗", `${REACTIVE_TX}${pr.reactiveTx}`);
     kb.url("Callback ↗", txUrl(a.chainId, a.callbackTx)).row();
     kb.url("🧾 See the proof ↗", proofUrl(a)).primary().row();
     const tid = (a.newTokenId && a.newTokenId !== "0" ? a.newTokenId : a.tokenId) ?? "";
-    if (tid && tid !== "0") kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${tid}`).text(`🔕 Silence #${tid}`, `v1:pq:${codeOf(a.chainId)}:${tid}`);
+    const leftChain = a.kind !== "arrival" && a.rule?.action === 6 && !moved; // a cross-chain Move: the arrival alert opens the new one
+    if (tid && tid !== "0" && !leftChain) kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${tid}`).text("📤 Share", `v1:pnl:${codeOf(a.chainId)}:${tid}`).text("🔕 Silence", `v1:pq:${codeOf(a.chainId)}:${tid}`);
     const text = [
-      `✅ <b>${esc(name)}: ${esc(headline)}</b> · ${esc(chainName(a.chainId))}`,
-      latency != null ? `<b>${seconds(latency)}</b> from the swap to the callback${unichain ? " (Unichain's blocks count whole seconds)" : ""}, on-chain.${tag(label)}` : `On-chain; its latency shows once Reactive's leg is indexed.${tag(label)}`,
+      `✅ <b>${esc(headline)}</b>${nameBit} · ${esc(chainName(a.chainId))}`,
+      latency != null ? `<b>${seconds(latency)}</b> from the swap to the callback${unichain ? " (Unichain's blocks count whole seconds)" : ""}, on-chain.${hashtag}` : `On-chain; its latency shows once Reactive's leg is indexed.${hashtag}`,
       foot,
     ].join("\n");
     const draw = () => actedCard({ glyph, ruleName: name, headline, chainName: chainName(a.chainId), latencyMs: latency, precision: unichain ? "s" : "ms", swap: pr?.originTx ?? null, reaction: pr?.reactiveTx ?? null, callback: a.callbackTx, position: p });
     return { text, kb, complete, draw };
   }
 
-  const why = a.reason ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "no reason given";
+  const why = a.reason === 8 ? (a.rule?.action === 5 ? "price moved past your order's limit" : "price moved past the drift limit") : a.reason ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "no reason given";
   const Why = why[0]!.toUpperCase() + why.slice(1);
   const need = a.reason != null ? NEEDS[a.reason] : undefined;
   if (a.status === 2 || need) {
     const fix = need?.fix ?? "See what happened";
     kb.url(`⚠️ ${fix} ↗`, need ? need.to(a) : proofUrl(a)).danger().row();
-    if (a.tokenId && a.tokenId !== "0") kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${a.tokenId}`).text(`🔕 Silence #${a.tokenId}`, `v1:pq:${codeOf(a.chainId)}:${a.tokenId}`);
-    const text = [`⚠️ <b>${esc(name)} ${a.status === 2 ? "failed" : "skipped"} on ${esc(where)} · needs you</b> · ${esc(chainName(a.chainId))}`, `${esc(Why)}. Nothing moved.${tag(label)}`, `Fix: ${esc(fix)}.`, foot].join("\n");
+    if (onPosition) kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${a.tokenId}`).text("🔕 Silence", `v1:pq:${codeOf(a.chainId)}:${a.tokenId}`);
+    const text = [`⚠️ <b>${esc(name)} on ${esc(where)} needs you</b> · ${esc(chainName(a.chainId))}`, `${esc(Why)}${a.status === 2 ? ": the action failed" : ""}. Nothing moved.${hashtag}`, foot].join("\n");
     const draw = () => needsCard({ glyph, ruleName: name, tokenId: a.tokenId && a.tokenId !== "0" ? a.tokenId : "—", chainName: chainName(a.chainId), why: `${Why}. Nothing moved.`, fix });
     return { text, kb, complete: true, draw };
   }
-  kb.url("Why ↗", proofUrl(a)).text("⬜ Skip alerts off", "v1:qk:skipped");
-  const text = [`⏭ <b>${esc(name)} skipped</b> · ${esc(where)} · ${esc(chainName(a.chainId))}`, `${esc(Why)}. Nothing moved.${tag(label)}`, foot].join("\n");
+  kb.url("Why ↗", proofUrl(a)).text("Turn off skip alerts", "v1:qk:skipped");
+  const text = [`⏭ <b>${esc(name)} skipped</b> · ${esc(where)} · ${esc(chainName(a.chainId))}`, `${esc(Why)}. Nothing moved.${hashtag}`, foot].join("\n");
   return { text, kb, complete: true, draw: null };
 }
 
@@ -221,7 +231,7 @@ async function checkAddress(bot: Bot, address: string) {
   for (const p of ps.positions) {
     const pk = `${p.chainId}:${p.tokenId}`;
     const c = chainCode(p.chainKey);
-    const posButton = (kb: InlineKeyboard) => kb.text("📈 Position", `v1:o:p:${c}:${p.tokenId}`).text(`🔕 Silence #${p.tokenId}`, `v1:pq:${c}:${p.tokenId}`);
+    const posButton = (kb: InlineKeyboard) => kb.text("📈 Position", `v1:o:p:${c}:${p.tokenId}`).text("🔕 Silence", `v1:pq:${c}:${p.tokenId}`);
     const hasKeep = p.rules.some((r) => r.glyph === "keep" && r.tone === "signal");
     const range = p.low != null && p.high != null ? `${price(p.low)}–${price(p.high)} ${esc(p.quoteSymbol)}` : "its range";
     const prev = await swapState(address, `pos:${pk}`, p.closed ? "closed" : p.inRange ? "in" : "out");
@@ -275,7 +285,7 @@ async function checkAddress(bot: Bot, address: string) {
         address,
         "needs",
         (label) => ({
-          text: `⚠️ <b>${esc(r.name)}${r.tokenId ? ` on #${r.tokenId}` : ""} stopped · needs you</b> · ${esc(r.chainName)}\n${esc(r.needsYou!)}.${tag(label)}${foot}`,
+          text: `⚠️ <b>${esc(r.name)}${r.tokenId ? ` on #${r.tokenId}` : ""} needs you</b> · ${esc(r.chainName)}\n${esc(r.needsYou!)}.${tag(label)}${foot}`,
           kb: new InlineKeyboard().url("⚠️ Fix it in Tsuneni ↗", r.positionUrl ?? rs!.accountUrl).danger(),
         }),
         r.tokenId ? `${r.chainId}:${r.tokenId}` : undefined,
