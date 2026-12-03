@@ -2,19 +2,17 @@
 
 import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useState } from "react";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { Seal } from "@/components/brand/seal";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { testnet, DOCS_URL } from "@/modes/testnet";
 import { cn } from "@/lib/utils";
 import { useMounted } from "@/hooks/use-mounted";
-import { asAddress } from "@/lib/address";
+import { usePalette } from "@/features/palette/command-palette";
 
 /** The Testnet strip: always on top in Testnet, in its reserved colour (modes.md). */
 export function TestnetStrip() {
@@ -28,29 +26,20 @@ export function TestnetStrip() {
   );
 }
 
-function AddressLookup() {
-  const router = useRouter();
-  const [value, setValue] = useState("");
-  const account = asAddress(value);
-  const valid = !!account;
+/** The bar's search: opens the ⌘K palette (places, your positions, any address or position id). */
+function PaletteTrigger() {
+  const palette = usePalette();
   return (
-    <form
-      className="relative hidden md:block"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (account) router.push(`/account/${account}`);
-      }}
+    <button
+      type="button"
+      onClick={palette.open}
+      className="hidden h-8 w-60 items-center gap-2 rounded-md border bg-transparent px-2.5 text-left text-xs text-ink-3 transition-colors hover:bg-muted md:flex"
+      aria-label="Search, or paste an address or a position id (⌘K)"
     >
-      <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-      <Input
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="View any address"
-        aria-label="View any address"
-        aria-invalid={value.length > 0 && !valid}
-        className="h-8 w-60 pl-8 font-mono text-xs"
-      />
-    </form>
+      <SearchIcon className="size-3.5" aria-hidden />
+      <span className="flex-1 truncate">Search or paste an address</span>
+      <kbd className="rounded border px-1 font-sans text-[10px]">⌘K</kbd>
+    </button>
   );
 }
 
@@ -103,7 +92,7 @@ export function TopBar() {
           </a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <AddressLookup />
+          <PaletteTrigger />
           <span className="hidden h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium sm:inline-flex" title="Mode: Testnet">
             <span className="size-1.5 rounded-full bg-testnet" aria-hidden />
             Testnet
