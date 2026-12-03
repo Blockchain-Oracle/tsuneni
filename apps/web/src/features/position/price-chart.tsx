@@ -119,7 +119,9 @@ export function PriceChart({ points, live, lines, height = 300 }: Props) {
         color: css(l.tone === "signal" ? "--signal" : l.tone === "up" ? "--up" : l.tone === "down" ? "--down" : "--ink-3"),
         lineWidth: l.tone === "signal" ? 2 : 1,
         lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
-        axisLabelVisible: true,
+        // muted lines (other rules, for context) keep their title on the line but no chip on the axis: the chips are
+        // for what you're looking at, or they stack up at the edge
+        axisLabelVisible: l.tone !== "muted",
         title: l.title,
       }),
     );

@@ -217,6 +217,10 @@ export function AddRuleDialog({
     } else {
       now = `First ${draft.feeMode === "compound" ? "compound" : "collect"} after ${draft.intervalS >= 3600 ? `${draft.intervalS / 3600} h` : `${draft.intervalS / 60} min`}, then on that schedule.`;
     }
+    // a level you already have on this position: say so rather than draw two lines on top of each other
+    const have = existing.filter((r) => !watchesElsewhere(r)).flatMap((r) => triggerTicks(r).map((t) => displayPrice(frame, t)));
+    const repeat = lines.find((l) => have.some((h) => Math.abs(h - l.price) <= l.price * 0.0005));
+    if (repeat) now += ` You already have a rule at ${fmtPrice(repeat.price)} on this position.`;
     return { lines, now, words: describe(draftRule, frame), glyph: glyphOf(draftRule, frame) };
   })();
 
