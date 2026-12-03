@@ -77,7 +77,7 @@ export function SignStep(p: SignProps) {
         {p.needsAllow && (
           <li className="flex items-center gap-3">
             <StepDot state={phase.at === "allowing" ? "active" : phase.at === "saving" ? "done" : "todo"} n={1} />
-            Allow Tsuneni to act on the owner&apos;s positions on {p.chainName} (once per chain; revoke any time)
+            Allow Tsuneni to act on the owner&apos;s positions on {p.chainName} (once per chain; revoke it any time in Settings)
           </li>
         )}
         <li className="flex items-center gap-3">

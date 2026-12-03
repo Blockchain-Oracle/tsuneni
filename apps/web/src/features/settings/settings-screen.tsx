@@ -1,11 +1,11 @@
 "use client";
-// Settings (S06 part): the test wallet, appearance and mode. Permissions, gas budgets and Leave cleanly join here
-// with J9 (context/acceptance/S06.md build order 7).
+// Settings: the test wallet, permissions and gas budgets (with Leave cleanly, J9), appearance and mode.
 
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMounted } from "@/hooks/use-mounted";
+import { PermissionsSection } from "./permissions-section";
 import { TestWalletSection } from "./test-wallet-section";
 
 function Appearance() {
@@ -55,6 +55,7 @@ export function SettingsScreen() {
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       <TestWalletSection />
+      <PermissionsSection />
       <Appearance />
       <Mode />
     </div>

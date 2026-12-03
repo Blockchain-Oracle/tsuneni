@@ -11,6 +11,7 @@ import { formatEther } from "viem";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { FundsCard } from "@/features/try/funds-checklist";
 import { OpenPresetDialog } from "@/features/try/open-preset";
+import { useRenewTestRules } from "@/features/try/use-renew-test-rules";
 import { isTestWallet } from "@/features/try/way-in";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
@@ -86,6 +87,8 @@ export function AccountScreen({ address }: { address: string }) {
   // "?open=1" opens the preset on arrival (Try's Continue)
   const [opening, setOpening] = useQueryFlag("open");
   const testWallet = isTestWallet(connector);
+  // a test wallet's visit renews its rules near expiry (they lapse a week after the last visit)
+  useRenewTestRules(address, idx.data?.rules, mine && testWallet);
 
   // positions: what the wallet holds now (Blockscout) plus what our index knows it owns
   const keys = useMemo(() => {
