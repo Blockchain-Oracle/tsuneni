@@ -3,7 +3,7 @@
 import encodeQR from "qr";
 import type { ActionV, LoopData, PositionV, PositionsData, WhyData } from "../data.ts";
 import { ago, date, money, pct, price, seconds, short, shortHash, signed } from "../format.ts";
-import { C, type El, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
+import { C, type El, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
 import { glyphUri } from "./glyph.ts";
 
 const TESTNET = (process.env.MODE ?? "testnet") !== "mainnet";
@@ -251,6 +251,29 @@ export function pnlCard(p: PositionV, actions: number, medianMs: number | null):
       box({ flexDirection: "column", alignItems: "center", gap: 8 }, qrImg(p.url, 190), box({ fontSize: 28, color: C.ink3 }, "Open in Tsuneni")),
     ),
     p.low != null && p.high != null ? watchLine({ low: p.low, high: p.high, price: p.price, inRange: p.inRange, notches: [...p.notches, ...p.keepNotches].map((n) => n.price), width: 1088, fmt: price }) : null,
+  );
+}
+
+export const STRIP = { width: 1200, height: 360 } as const;
+const clipWords = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+/** The strip on a screen of words (Rules, Activity, Wallets, Settings, Help…): what it is, its one number, a few chips.
+ *  Every screen of the panel is a picture so a tap edits the one pinned message: Telegram can't edit a picture into
+ *  plain text, and the fresh message it would take drops the pin. */
+export function stripCard(o: { title: string; big: string; sub?: string; chips?: [string, Tone][] }): El {
+  return stage(
+    { title: clipWords(o.title, 44), testnet: TESTNET },
+    box(
+      { flexDirection: "column", gap: 10 },
+      box({ fontSize: 58, fontWeight: 600, letterSpacing: -1.5, lineHeight: 1.05 }, clipWords(o.big, 32)),
+      o.sub || o.chips?.length
+        ? box(
+            { alignItems: "center", gap: 14 },
+            ...(o.chips ?? []).slice(0, 4).map(([l, t]) => chip(l, t, 26)),
+            o.sub ? box({ fontSize: 28, color: C.ink2 }, clipWords(o.sub, o.chips?.length ? 40 : 70)) : null,
+          )
+        : null,
+    ),
   );
 }
 

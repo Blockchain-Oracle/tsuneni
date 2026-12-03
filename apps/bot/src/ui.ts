@@ -6,24 +6,29 @@ import { type Api, type Context, GrammyError, InlineKeyboard, InputFile } from "
 import type { El } from "./render/draw.ts";
 import { png } from "./render/draw.ts";
 
-/** A picture: a key for its content (the same key, the same picture) and how to draw it. */
-export type Pic = { key: string; draw: () => El };
+/** A picture: a key for its content (the same key, the same picture), how to draw it, and its size (1200×630 unless
+ *  said: the strip on a screen of words is shorter). */
+export type Pic = { key: string; draw: () => El; size?: { width: number; height: number } };
 export type Panel = { text: string; kb: InlineKeyboard; pic?: Pic };
 
 const CAPTION = 1024;
 const TEXT = 4096;
 
-/** Cut to Telegram's limit on a line break, never inside a tag. */
+/** What Telegram counts against its limits: the text after it parses the HTML (tags and link targets out, an entity
+ *  as one character). Counting the raw HTML cut Home's last lines with 300 characters to spare. */
+const shown = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&(?:#\d+|#x[0-9a-f]+|[a-z]+);/gi, "x").length;
+
+/** Cut to Telegram's limit on a line break, never inside a tag, and never ending on a divider. */
 export function fit(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const lines = text.split("\n");
+  if (shown(text) <= max) return text;
   const out: string[] = [];
   let n = 0;
-  for (const l of lines) {
-    if (n + l.length + 1 > max - 2) break;
+  for (const l of text.split("\n")) {
+    if (n + shown(l) + 1 > max - 2) break;
     out.push(l);
-    n += l.length + 1;
+    n += shown(l) + 1;
   }
+  while (out.length && /^[─\s]*$/.test(out.at(-1)!)) out.pop();
   return `${out.join("\n")}\n…`;
 }
 
@@ -37,7 +42,7 @@ function remember(key: string, msg: { photo?: { file_id: string }[] } | true) {
   if (fileIds.size > 400) fileIds.delete(fileIds.keys().next().value!);
 }
 async function media(pic: Pic): Promise<string | InputFile> {
-  return fileIds.get(pic.key) ?? new InputFile(await png(pic.draw()), `${pic.key}.png`);
+  return fileIds.get(pic.key) ?? new InputFile(await png(pic.draw(), pic.size), `${pic.key}.png`);
 }
 
 /** Telegram draws its own corner arrow on a link button: the label's "↗" would make two. */

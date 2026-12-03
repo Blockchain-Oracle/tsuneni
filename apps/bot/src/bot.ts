@@ -43,6 +43,16 @@ async function homeAnew(ctx: Context, o: { note?: string } = {}) {
   const chatId = ctx.chat!.id;
   const c = await chat(chatId);
   const p = await home(chatId, { fresh: true, note: o.note }).catch((e) => trouble(e, "v1:home"));
+  // a tap on the pinned panel itself (Watch the demo wallet on the welcome) edits it: a fresh message would pin again,
+  // and every pin leaves a "Tsuneni pinned …" line in the chat
+  const here = ctx.callbackQuery?.message?.message_id;
+  if (here && here === c.panel) {
+    const id = await show(ctx, p);
+    if (id === here) return;
+    await ctx.api.pinChatMessage(chatId, id, { disable_notification: true }).catch(() => {});
+    await ctx.api.deleteMessage(chatId, here).catch(() => {});
+    return void (await setPanel(chatId, id));
+  }
   const id = await send(ctx.api, chatId, p);
   await ctx.api.pinChatMessage(chatId, id, { disable_notification: true }).catch(() => {});
   if (c.panel && c.panel !== id) await ctx.api.deleteMessage(chatId, c.panel).catch(() => {});
