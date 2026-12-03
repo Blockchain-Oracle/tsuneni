@@ -29,9 +29,13 @@ import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
 import { useNow } from "@/hooks/use-now";
 import { priceAt as displayPrice } from "@/lib/price";
-import { type Draft, type Kind, check, defaultDraft, emptyPermits, encode, parsePrice } from "./encode";
+import { type Draft, type Kind, type TriggerAt, check, defaultDraft, emptyPermits, encode, parsePrice, seedPrice } from "./encode";
 import { type Phase, SavedView, SignStep, signLabel } from "./sign-step";
-import { priceAt, tickCondition } from "@/lib/price";
+import { frameFor, priceAt, tickCondition } from "@/lib/price";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { NetworkLogo } from "@/components/marks/token-pair";
+import { usePoolPrice } from "@/features/data/hooks";
+import { chainList } from "@/modes/testnet";
 
 const KINDS: { kind: Kind; glyph: GlyphKind; name: string; line: string }[] = [
   { kind: "keep", glyph: "keep", name: "Keep in range", line: "Re-centres your range on the price when it leaves, with one swap" },
@@ -79,10 +83,32 @@ export function AddRuleDialog({
   const [topUp, setTopUp] = useState(true);
   const chain = live.chain;
 
-  const problems = check(draft, v.price);
+  // a price trigger: an exit can watch any other pool we index, on either chain (the Watcher subscribes to it)
+  const others = chainList.flatMap((c) =>
+    [...c.pools, ...c.tryPools]
+      .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i && !(c.id === chain.id && p.id.toLowerCase() === live.poolId.toLowerCase()))
+      .map((p) => ({ value: `${c.id}:${p.id}`, chain: c, pool: p })),
+  );
+  const watched = draft.kind === "exit" && draft.watch ? others.find((o) => o.value === draft.watch) : undefined;
+  const watchedSlot = usePoolPrice(watched?.chain.id ?? chain.id, open ? watched?.pool.id : undefined);
+  const watchedFrame = watched ? frameFor(watched.chain, watched.pool.key.currency0, watched.pool.key.currency1) : undefined;
+  const watchedPrice = watched && watchedFrame && watchedSlot.data ? priceAt(watchedFrame, watchedSlot.data.tick) : null;
+  const trigger: TriggerAt = watched && watchedFrame ? { chainId: watched.chain.id, poolId: watched.pool.id, frame: watchedFrame, spacing: watched.pool.key.tickSpacing } : null;
+  // the price the levels are read against: the watched pool's, or this position's
+  const refPrice = watched ? watchedPrice : v.price;
+  const tf = trigger?.frame ?? frame;
+  const ts = trigger?.spacing ?? live.poolKey.tickSpacing;
+  // once the watched pool's price is known, seed its levels ±5% from it (pools can sit far apart on Testnet)
+  const [seededFor, setSeededFor] = useState("");
+  if (watched && watchedPrice && seededFor !== draft.watch) {
+    setSeededFor(draft.watch);
+    setDraft((d) => ({ ...d, fallsTo: seedPrice(watchedPrice * 0.95), risesTo: seedPrice(watchedPrice * 1.05) }));
+  }
+
+  const problems = check(draft, refPrice);
   const set = <K extends keyof Draft>(k: K, val: Draft[K]) => setDraft((d) => ({ ...d, [k]: val }));
   const err = (f: keyof Draft) => problems.find((p) => p.field === f)?.text;
-  const input = problems.length ? null : encode(draft, live, frame);
+  const input = problems.length || (watched && !trigger) ? null : encode(draft, live, frame, trigger);
 
   // what pays: the action chain's budget, measured cost per action
   // the owner's budget pays (whoever is looking), and the cost per action is what this chain's actions charged
@@ -107,7 +133,8 @@ export function AddRuleDialog({
   const value = short && topUp ? topUpWei : 0n;
 
   // the rule as a preview: what would happen now, where its lines sit
-  const preview = useMemo(() => {
+  // cheap to compute: no memo (the watched pool's frame is a fresh object each render)
+  const preview = (() => {
     if (!input || v.price == null) return null;
     const lines: { price: number; tone: "signal"; title: string }[] = [];
     const draftRule = { ...input, lower: live.tickLower, upper: live.tickUpper, tokenId: live.tokenId.toString() } as unknown as RuleRow;
@@ -122,18 +149,27 @@ export function AddRuleDialog({
           : "Acts at once: the price is already outside the range.";
     } else if (draft.kind === "exit") {
       // the levels the pool can actually trigger on (snapped to its tick spacing), as the read-back says them
-      const at = (dir: "falls" | "rises", p: string) => priceAt(frame, tickCondition(frame, dir, parsePrice(p), live.poolKey.tickSpacing).tick);
-      if (draft.exitMode !== "rises") lines.push({ price: at("falls", draft.fallsTo), tone: "signal", title: "exit" });
-      if (draft.exitMode !== "falls") lines.push({ price: at("rises", draft.risesTo), tone: "signal", title: "exit" });
-      const parts = lines.map((l) => `${fmtPrice(l.price)} (${pct(((l.price - v.price!) / v.price!) * 100, true)})`);
-      now = `Nothing yet. It closes the position at ${parts.join(" or ")} and pays out ${draft.payout === "both" ? "both tokens" : draft.payout === "quote" ? `all in ${frame.quote.symbol}` : `all in ${frame.base.symbol}`}.`;
+      const at = (dir: "falls" | "rises", p: string) => priceAt(tf, tickCondition(tf, dir, parsePrice(p), ts).tick);
+      const levels: number[] = [];
+      if (draft.exitMode !== "rises") levels.push(at("falls", draft.fallsTo));
+      if (draft.exitMode !== "falls") levels.push(at("rises", draft.risesTo));
+      const ref = refPrice ?? v.price!;
+      const parts = levels.map((l) => `${fmtPrice(l)} (${pct(((l - ref) / ref) * 100, true)})`);
+      const pays = draft.payout === "both" ? "both tokens" : draft.payout === "quote" ? `all in ${frame.quote.symbol}` : `all in ${frame.base.symbol}`;
+      if (watched) {
+        // another pool's price: its levels don't belong on this position's chart
+        now = `Nothing yet. It watches ${frame.base.symbol} on ${watched.chain.name}'s ${watched.pool.label} pool and closes this position when it reaches ${parts.join(" or ")}; pays out ${pays}.`;
+      } else {
+        levels.forEach((l) => lines.push({ price: l, tone: "signal", title: "exit" }));
+        now = `Nothing yet. It closes the position at ${parts.join(" or ")} and pays out ${pays}.`;
+      }
     } else if (draft.kind === "trailing") {
       now = `It tracks ${frame.base.symbol}'s best price from now and closes the position if it turns ${draft.trailPct}% from there.`;
     } else {
       now = `First ${draft.feeMode === "compound" ? "compound" : "collect"} after ${draft.intervalS >= 3600 ? `${draft.intervalS / 3600} h` : `${draft.intervalS / 60} min`}, then on that schedule.`;
     }
     return { lines, now, words: describe(draftRule, frame) };
-  }, [input, v, draft, frame, live]);
+  })();
 
   const needsAllow = !live.executorApproved;
 
@@ -305,19 +341,51 @@ export function AddRuleDialog({
                     <ToggleGroupItem value="either" className="flex-1 text-xs">whichever first</ToggleGroupItem>
                   </ToggleGroup>
                 </Field>
+                <Field>
+                  <FieldLabel>Watch the price on</FieldLabel>
+                  <Select value={draft.watch || "this"} onValueChange={(x) => set("watch", x === "this" ? "" : x)}>
+                    <SelectTrigger className="w-full" aria-label="Watch the price on">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="this">This position&apos;s pool</SelectItem>
+                      </SelectGroup>
+                      {chainList.map((c) => (
+                        <SelectGroup key={c.id}>
+                          <SelectLabel>{c.name}</SelectLabel>
+                          {others
+                            .filter((o) => o.chain.id === c.id)
+                            .map((o) => (
+                              <SelectItem key={o.value} value={o.value}>
+                                <NetworkLogo chain={o.chain} size={12} /> {o.pool.label}
+                              </SelectItem>
+                            ))}
+                        </SelectGroup>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FieldDescription className="num">
+                    {watched
+                      ? watchedPrice
+                        ? `A price trigger: ${frame.base.symbol} is ${fmtPrice(watchedPrice)} ${frame.quote.symbol} there now${watched.chain.id !== chain.id ? `; it acts here on ${chain.name}` : ""}.`
+                        : "Reading that pool's price…"
+                      : `${frame.base.symbol} is ${fmtPrice(v.price ?? 0)} ${frame.quote.symbol} here now.`}
+                  </FieldDescription>
+                </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {draft.exitMode !== "rises" && (
                     <Field data-invalid={!!err("fallsTo") || undefined}>
                       <FieldLabel htmlFor="falls">Falls to ({frame.quote.symbol})</FieldLabel>
                       <Input id="falls" inputMode="decimal" value={draft.fallsTo} onChange={(e) => set("fallsTo", e.target.value)} className="num" aria-invalid={!!err("fallsTo") || undefined} />
-                      {err("fallsTo") ? <FieldError>{err("fallsTo")}</FieldError> : <FieldDescription className="num">{v.price && parsePrice(draft.fallsTo) > 0 ? `${pct(((parsePrice(draft.fallsTo) - v.price) / v.price) * 100, true)} from now · fires at ${fmtPrice(priceAt(frame, tickCondition(frame, "falls", parsePrice(draft.fallsTo), live.poolKey.tickSpacing).tick))}, the nearest level the pool can trigger on` : ""}</FieldDescription>}
+                      {err("fallsTo") ? <FieldError>{err("fallsTo")}</FieldError> : <FieldDescription className="num">{refPrice && parsePrice(draft.fallsTo) > 0 ? `${pct(((parsePrice(draft.fallsTo) - refPrice) / refPrice) * 100, true)} from now · fires at ${fmtPrice(priceAt(tf, tickCondition(tf, "falls", parsePrice(draft.fallsTo), ts).tick))}, the nearest level the pool can trigger on` : ""}</FieldDescription>}
                     </Field>
                   )}
                   {draft.exitMode !== "falls" && (
                     <Field data-invalid={!!err("risesTo") || undefined}>
                       <FieldLabel htmlFor="rises">Rises to ({frame.quote.symbol})</FieldLabel>
                       <Input id="rises" inputMode="decimal" value={draft.risesTo} onChange={(e) => set("risesTo", e.target.value)} className="num" aria-invalid={!!err("risesTo") || undefined} />
-                      {err("risesTo") ? <FieldError>{err("risesTo")}</FieldError> : <FieldDescription className="num">{v.price && parsePrice(draft.risesTo) > 0 ? `${pct(((parsePrice(draft.risesTo) - v.price) / v.price) * 100, true)} from now · fires at ${fmtPrice(priceAt(frame, tickCondition(frame, "rises", parsePrice(draft.risesTo), live.poolKey.tickSpacing).tick))}, the nearest level the pool can trigger on` : ""}</FieldDescription>}
+                      {err("risesTo") ? <FieldError>{err("risesTo")}</FieldError> : <FieldDescription className="num">{refPrice && parsePrice(draft.risesTo) > 0 ? `${pct(((parsePrice(draft.risesTo) - refPrice) / refPrice) * 100, true)} from now · fires at ${fmtPrice(priceAt(tf, tickCondition(tf, "rises", parsePrice(draft.risesTo), ts).tick))}, the nearest level the pool can trigger on` : ""}</FieldDescription>}
                     </Field>
                   )}
                 </div>

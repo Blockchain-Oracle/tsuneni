@@ -32,7 +32,12 @@ export type Draft = {
   waitS: number;
   /** the most it pays for gas, in gwei per gas ("" = no ceiling) */
   maxGasGwei: string;
+  /** exit: whose price it watches. "" = this position's pool; "chainId:poolId" = another pool, on either chain */
+  watch: string;
 };
+
+/** A price trigger on another pool: its chain, id, and the frame and tick spacing its levels are read in. */
+export type TriggerAt = { chainId: number; poolId: Hex; frame: PriceFrame; spacing: number } | null;
 
 export function defaultDraft(kind: Kind, price: number | null): Draft {
   const p = price ?? 0;
@@ -54,6 +59,7 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     waitS: kind === "keep" ? 60 : 0,
     maxGasGwei: "",
     maxDriftPct: "1",
+    watch: "",
   };
 }
 
@@ -119,7 +125,7 @@ export function check(d: Draft, price: number | null): Problem[] {
 }
 
 /** `at`: the position (a live one, or `{ tokenId: 0n, poolKey }` for the one `openWithRules` mints). */
-export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame): RuleInputArg {
+export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame, trigger: TriggerAt = null): RuleInputArg {
   const spacing = live.poolKey.tickSpacing;
   const base: RuleInputArg = {
     trigger: TRIGGER.OUT_OF_RANGE,
@@ -163,15 +169,18 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
       // which of the pool's tokens is the quote: PAY_TOKEN0 = 1, PAY_TOKEN1 = 2
       const quoteIs0 = frame.inverted;
       const payout = d.payout === "both" ? 0 : d.payout === "quote" ? (quoteIs0 ? 1 : 2) : quoteIs0 ? 2 : 1;
-      const out = { ...base, action: ACTION.EXIT, payout };
+      // a price trigger: the levels are the watched pool's ticks, read in its own frame and spacing
+      const tf = trigger?.frame ?? frame;
+      const ts = trigger?.spacing ?? spacing;
+      const out = { ...base, action: ACTION.EXIT, payout, ...(trigger && { triggerChainId: BigInt(trigger.chainId), triggerPool: trigger.poolId }) };
       if (d.exitMode === "either") {
-        const a = tickCondition(frame, "falls", parsePrice(d.fallsTo), spacing);
-        const b = tickCondition(frame, "rises", parsePrice(d.risesTo), spacing);
+        const a = tickCondition(tf, "falls", parsePrice(d.fallsTo), ts);
+        const b = tickCondition(tf, "rises", parsePrice(d.risesTo), ts);
         const below = a.trigger === "BELOW" ? a.tick : b.tick;
         const above = a.trigger === "ABOVE" ? a.tick : b.tick;
         return { ...out, trigger: TRIGGER.EITHER, below, above };
       }
-      const c = tickCondition(frame, d.exitMode, parsePrice(d.exitMode === "falls" ? d.fallsTo : d.risesTo), spacing);
+      const c = tickCondition(tf, d.exitMode, parsePrice(d.exitMode === "falls" ? d.fallsTo : d.risesTo), ts);
       return c.trigger === "BELOW" ? { ...out, trigger: TRIGGER.BELOW, below: c.tick } : { ...out, trigger: TRIGGER.ABOVE, above: c.tick };
     }
     case "trailing": {
