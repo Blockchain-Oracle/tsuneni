@@ -122,7 +122,7 @@ export function LandingSections() {
         )}
       </section>
 
-      <WhatASecondBuys />
+      <WhatASecondBuys medianMs={base?.medianMs ?? null} />
 
       <section aria-labelledby="safe" className="flex flex-col gap-6">
         <div>
@@ -160,49 +160,59 @@ export function LandingSections() {
 /** What the seconds are worth to a stop-loss, from a replay of 30 days of real one-second ETH prices
  *  (apps/baseline/src/replay.ts): in a fast drop, how much lower one stop in ten sold for acting that much later. */
 const DELAYS = [
-  { s: 1, who: "this loop (median 1.0 s)" },
-  { s: 7, who: "a block every seven seconds" },
+  { s: 1, who: "Tsuneni on Reactive Omni" },
+  { s: 7, who: "Reactive before Omni (7 s blocks)" },
   { s: 12, who: "a keeper checking every 12 s" },
   { s: 60, who: "a job that runs every minute" },
 ] as const;
 
-function WhatASecondBuys() {
+function WhatASecondBuys({ medianMs }: { medianMs: number | null }) {
   const per = replay.fastDrops.perL as unknown as Record<string, { p90Bps: number; p99Bps: number }>;
   const max = Math.max(...DELAYS.map((d) => per[d.s]?.p90Bps ?? 0));
+  // 1 bp of $10,000 is $1
+  const gap = Math.round((per[7]?.p90Bps ?? 0) - (per[1]?.p90Bps ?? 0));
   return (
     <section aria-labelledby="second" className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="label-micro">Why it needs Omni</p>
-          <h2 id="second" className="mt-1 text-2xl font-semibold tracking-tight">What a second is worth to a stop-loss</h2>
+          <p className="label-micro">What a second is worth</p>
+          <h2 id="second" className="mt-1 text-2xl font-semibold tracking-tight">Why a stop-loss needs Reactive Omni</h2>
           <p className="mt-1 max-w-[70ch] text-sm text-ink-2">
-            30 days of real one-second ETH prices. Each time ETH fell through a level while already falling fast ({replay.fastDrops.n} times), how much lower one stop in ten sold for acting that much later, per $10,000.
+            In {replay.fastDrops.n} fast ETH drops over 30 days of real one-second prices, a stop acting at 7 s sold ${gap} lower per $10,000 than at 1 s, one time in ten.
           </p>
         </div>
         <a href={`${DOCS_URL}/docs/reactive/why-omni`} className="inline-flex items-center gap-1 text-sm text-signal hover:underline">
           The method and every number <ArrowRightIcon className="size-3.5" />
         </a>
       </div>
-      <ul className="flex flex-col gap-2.5 rounded-xl border bg-card p-5">
-        {DELAYS.map((d) => {
-          const bps = per[d.s]?.p90Bps ?? 0;
-          return (
-            <li key={d.s} className="grid grid-cols-[4.5rem_minmax(0,1fr)_5rem] items-center gap-3 text-sm">
-              <span className="num font-medium">after {d.s} s</span>
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="h-2.5 rounded-full bg-muted">
-                  <span className={d.s === 1 ? "block h-full rounded-full bg-signal" : "block h-full rounded-full bg-down/70"} style={{ width: `${Math.max(4, (bps / max) * 100)}%` }} />
+      <div className="rounded-xl border bg-card p-5">
+        <div className="mb-3 grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] gap-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_7rem]">
+          <span className="label-micro">Acting after</span>
+          <span />
+          <span className="label-micro text-right">Worst 1 in 10 · per $10,000</span>
+        </div>
+        <ul className="flex flex-col gap-3">
+          {DELAYS.map((d) => {
+            const bps = per[d.s]?.p90Bps ?? 0;
+            return (
+              <li key={d.s} className="grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm sm:grid-cols-[4.5rem_minmax(0,1fr)_7rem]">
+                <span className="num font-medium">{d.s} s</span>
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="h-2.5 rounded-[2px] bg-muted">
+                    <span className={d.s === 1 ? "block h-full rounded-[2px] bg-signal" : "block h-full rounded-[2px] bg-down/70"} style={{ width: `${Math.max(4, (bps / max) * 100)}%` }} />
+                  </span>
+                  <span className="text-xs text-ink-3">
+                    {d.who}
+                    {d.s === 1 && medianMs != null ? ` · median ${latency(medianMs, "ms")}, measured` : ""}
+                  </span>
                 </span>
-                <span className="truncate text-xs text-ink-3">{d.who}</span>
-              </span>
-              <span className="num text-right">${Math.round(bps)}</span>
-            </li>
-          );
-        })}
-        <li className="pt-1 text-xs text-ink-3">
-          The average is close to zero at every delay: the price comes back about as often as it keeps falling. The cost of a slow loop is the bad tail, which is what a stop-loss is for. A spot-price replay, not a modelled pool exit.
-        </li>
-      </ul>
+                <span className="num text-right">${Math.round(bps)}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-4 text-xs text-ink-3">The average is near zero at every delay; the cost is the bad tail. A spot-price replay, not a modelled pool exit.</p>
+      </div>
     </section>
   );
 }

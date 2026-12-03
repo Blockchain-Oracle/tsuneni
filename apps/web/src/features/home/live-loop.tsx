@@ -1,29 +1,24 @@
 "use client";
 // The landing's one-tap live loop (Testnet): one press, no wallet. The server moves a test pool's price on Base
 // Sepolia; the Watcher on Reactive Lasna sees that swap and calls back the Executor, which re-ranges the demo wallet's
-// position there. The card lights each leg as its transaction lands (swap, Reactive, callback), with a running clock,
-// then the measured latency from the blocks. Limits live on the server (one at a time, a cooldown, daily and per-IP
-// caps, a floor on the Watcher's fuel); the card only says which one applies.
+// position there. The card lights each leg as its transaction lands (swap, Reactive, callback), counts the time since
+// the press while it waits, then shows the latency measured between the swap's and the callback's blocks. Limits live
+// on the server (one at a time, a cooldown, daily and per-IP caps, a floor on the Watcher's fuel); the card says which
+// one applies and what to do instead. `LiveLoopView` draws any state from plain data (the /dev gallery uses it).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLinkIcon, Loader2Icon, PlayIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Stopwatch } from "@/components/marks/stopwatch";
+import { NetworkLogo } from "@/components/marks/token-pair";
 import { Button } from "@/components/ui/button";
-import { latency, shortHash } from "@/lib/format";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useWayIn } from "@/features/try/way-in";
+import { ago, latency, shortHash } from "@/lib/format";
 import { IS_TESTNET, explorerTx, testnet } from "@/modes/testnet";
 import type { LoopRow, LoopState } from "@/server/loop";
 
 type Fire = { ok: true; loop: LoopRow } | { ok: false; condition: string; error?: string };
-
-const words: Record<string, string> = {
-  cooldown: "Someone just fired one. The next press opens in a moment.",
-  capped: "Today's live loops are used. Every one is on Status, and Try on Testnet fires one on your own position.",
-  "ip-capped": "That's today's loops from your network. Try on Testnet fires one on your own position.",
-  "low-fuel": "Paused to keep the Watcher's fuel for everyone's rules. Status shows its balance.",
-  off: "The live loop is off right now. Every recorded loop is on Status.",
-};
 
 /** The clock, ticking while `on` (0 until mounted: the page prerenders without one). */
 function useNow(on: boolean) {
@@ -50,8 +45,7 @@ export function LiveLoop() {
     enabled: IS_TESTNET,
   });
   // the press being watched: this visitor's own, or the one in flight when they arrived
-  const [mine, setMine] = useState<{ id: number; startedAt: number } | null>(null);
-  const [pressing, setPressing] = useState(false);
+  const [mine, setMine] = useState<{ id: number | null; startedAt: number } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const watchId = mine?.id ?? (state.data?.last && ["sent", "slow"].includes(state.data.last.status) ? state.data.last.id : null);
   const press = useQuery<LoopRow>({
@@ -64,43 +58,89 @@ export function LiveLoop() {
     enabled: !!watchId,
     refetchInterval: (q) => (q.state.data?.status === "done" || q.state.data?.status === "failed" ? false : q.state.data?.status === "slow" ? 3_000 : 600),
   });
-  const shown: LoopRow | null = (watchId ? press.data : null) ?? state.data?.last ?? null;
-  const running = !!shown && (shown.status === "sending" || shown.status === "sent" || shown.status === "slow");
+  const pressing = !!mine && mine.id == null;
+  const shown: LoopRow | null = pressing ? null : ((watchId ? press.data : null) ?? state.data?.last ?? null);
+  const running = pressing || (!!shown && (shown.status === "sending" || shown.status === "sent" || shown.status === "slow"));
   const now = useNow(running || state.data?.state === "cooldown");
   useEffect(() => {
     if (press.data?.status === "done") void qc.invalidateQueries({ queryKey: ["live-loop"], exact: true });
   }, [press.data?.status, qc]);
+  const way = useWayIn();
 
   if (!IS_TESTNET) return null;
 
   const fire = async () => {
-    setPressing(true);
     setRefused(null);
-    const startedAt = Date.now();
+    setMine({ id: null, startedAt: Date.now() });
     try {
       const r = await fetch("/api/loop", { method: "POST", cache: "no-store" });
       const body = (await r.json()) as Fire;
       if (body.ok) {
-        setMine({ id: body.loop.id, startedAt });
         qc.setQueryData(["live-loop", body.loop.id], body.loop);
+        setMine((m) => ({ id: body.loop.id, startedAt: m?.startedAt ?? Date.now() }));
       } else {
-        setRefused(body.condition === "failed" ? `The move didn't go through${body.error ? `: ${body.error}` : ""}. Nothing fired, and nothing was charged.` : (words[body.condition] ?? "Not right now."));
+        setMine(null);
+        setRefused(body.condition === "failed" ? `The move didn't go through${body.error ? ` (${body.error})` : ""}. Nothing fired, and nothing was charged.` : body.condition);
       }
     } catch {
+      setMine(null);
       setRefused("Couldn't reach the server. Nothing fired.");
     } finally {
-      setPressing(false);
       void state.refetch();
     }
   };
 
-  const st = state.data?.state;
-  const legs: [boolean, boolean, boolean] = [!!shown?.tx, !!shown?.reactiveTx || !!shown?.callbackTx, !!shown?.callbackTx];
-  // while it runs: the clock from the swap's block (or the press) to now; once done, the measured time between blocks
-  const since = shown?.originMs ?? mine?.startedAt ?? null;
-  const ms = shown?.status === "done" ? shown.latencyMs : running && since ? Math.max(0, now - since) : (shown?.latencyMs ?? null);
-  const waitS = st === "cooldown" && state.data?.nextAt ? Math.max(0, Math.ceil((state.data.nextAt - now) / 1000)) : 0;
+  return (
+    <LiveLoopView
+      state={state.data ?? null}
+      loading={state.isPending}
+      unreachable={state.isError}
+      shown={shown}
+      mine={!!mine && (mine.id == null || mine.id === shown?.id)}
+      startedAt={mine?.startedAt ?? null}
+      pressing={pressing}
+      running={running}
+      refused={refused}
+      now={now}
+      onFire={fire}
+      onTry={() => way.open({ action: "fire a loop on your own position" })}
+    />
+  );
+}
+
+export type LiveLoopViewProps = {
+  state: LoopState | null;
+  loading: boolean;
+  unreachable: boolean;
+  /** the press on show: this visitor's, the one in flight, or the latest */
+  shown: LoopRow | null;
+  /** the press on show is this visitor's own */
+  mine: boolean;
+  /** when this visitor pressed (their clock) */
+  startedAt: number | null;
+  pressing: boolean;
+  running: boolean;
+  /** a refused press: a condition name, or a sentence */
+  refused: string | null;
+  now: number;
+  onFire: () => void;
+  onTry: () => void;
+};
+
+export function LiveLoopView(p: LiveLoopViewProps) {
+  const st = p.state?.state;
+  const left = p.state ? Math.max(0, p.state.cap - p.state.usedToday) : null;
+  const waitS = st === "cooldown" && p.state?.nextAt ? Math.max(0, Math.ceil((p.state.nextAt - p.now) / 1000)) : 0;
   const ready = st === "ready" || (st === "cooldown" && waitS === 0);
+  const s = p.shown;
+  const done = s?.status === "done";
+  const proofHref = done && s?.callbackTx ? `/account/${testnet.demoWallet}?action=${testnet.chains.base.id}-${s.callbackTx}` : null;
+  // while it runs: seconds since the press (the measured figure replaces it once the callback lands)
+  const sinceS = p.running && p.startedAt && p.now ? Math.max(0, (p.now - p.startedAt) / 1000) : null;
+
+  // why the button is off, and what to do instead
+  const condition = p.refused && !p.refused.includes(" ") ? p.refused : p.refused ? null : st !== "ready" ? (st ?? null) : null;
+  const note = p.refused?.includes(" ") ? <span>{p.refused}</span> : condition ? <ConditionLine condition={condition} waitS={waitS} mine={p.mine} onTry={p.onTry} /> : null;
 
   return (
     <section aria-labelledby="live-loop" className="grid gap-5 rounded-2xl border bg-card p-5 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:p-7">
@@ -109,55 +149,81 @@ export function LiveLoop() {
         <h2 id="live-loop" className="text-2xl font-semibold tracking-tight">
           Fire one loop now
         </h2>
-        <p className="text-sm text-ink-2">
-          One press moves a test pool&apos;s price on Base Sepolia. Reactive&apos;s Watcher on Lasna sees that swap and calls back the Executor, which re-ranges a position in our demo wallet. No wallet needed: the press is ours, the rule it sets off runs on-chain.
-        </p>
+        <p className="text-sm text-ink-2">One press moves a test pool&apos;s price on Base Sepolia. Watch Reactive answer. No wallet needed.</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <Button size="lg" onClick={fire} disabled={!ready || pressing || running}>
-            {pressing ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
-            {pressing ? "Moving the price…" : running ? "Running…" : "Fire a live loop"}
+          <Button size="lg" onClick={p.onFire} disabled={!ready || p.pressing || p.running}>
+            {p.pressing ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
+            {p.pressing ? "Moving the price…" : p.running ? "Waiting for the callback…" : "Fire a live loop"}
           </Button>
-          {state.data && (
-            <span className="text-xs text-ink-3 num">
-              {st === "cooldown" && waitS > 0 ? `Next press in ${waitS} s · ` : ""}
-              {state.data.usedToday} of {state.data.cap} today
-            </span>
-          )}
+          {p.loading ? <Skeleton className="h-4 w-24" /> : left != null && <span className="text-xs text-ink-3 num">{left} left today</span>}
         </div>
-        {(refused || (st && words[st] && !running)) && <p className="text-sm text-ink-2">{refused ?? words[st!]}</p>}
+        {note && <p className="text-sm text-ink-2">{note}</p>}
       </div>
 
       <div className="flex flex-col justify-between gap-4 rounded-xl bg-muted/40 p-4">
-        {shown ? (
+        {p.pressing || s ? (
           <>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <Stopwatch ms={ms} precision="ms" legs={legs} names={["swap", "Reactive", "callback"]} size="lg" />
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+              {done && s?.latencyMs != null ? (
+                <span className="flex flex-col gap-1">
+                  {proofHref ? (
+                    <Link href={proofHref} className="num-display text-display font-medium leading-none hover:text-signal" title="Open this loop's proof">
+                      {latency(s.latencyMs, "ms")}
+                    </Link>
+                  ) : (
+                    <span className="num-display text-display font-medium leading-none">{latency(s.latencyMs, "ms")}</span>
+                  )}
+                  <span className="text-xs text-ink-3">from the swap&apos;s block to the callback&apos;s block</span>
+                </span>
+              ) : (
+                <span className="flex flex-col gap-1">
+                  <span className="num-display text-display font-medium leading-none text-ink-3">{sinceS != null ? `${sinceS.toFixed(1)} s` : "—"}</span>
+                  <span className="text-xs text-ink-3">{sinceS != null ? "since you pressed; the measured time shows when the callback lands" : s?.status === "failed" ? "this press didn't fire" : ""}</span>
+                </span>
+              )}
               <span className="text-xs text-ink-3">
-                {shown.status === "done"
-                  ? shown.outcome === 0
-                    ? "Re-ranged · swap block to callback block"
-                    : "Acted, and the Executor skipped it (it says why on Status)"
-                  : shown.status === "slow"
-                    ? "Reactive is slower than usual right now; the callback shows here when it lands"
-                    : shown.status === "failed"
-                      ? "Didn't fire"
-                      : "Waiting for the callback…"}
+                {done ? (s?.outcome === 0 ? "Re-ranged the demo position" : "The Executor skipped it, and says why on Status") : ""}
+                {!p.running && s ? `${done ? " · " : ""}${ago(s.at, p.now || undefined)}` : ""}
               </span>
             </div>
             <ol className="grid gap-1.5 text-sm">
-              <Leg n={1} label="Swap on Base Sepolia" short="Swap · Base" chainId={testnet.chains.base.id} hash={shown.tx} />
-              <Leg n={2} label="Reaction on Reactive Lasna" short="Reaction · Lasna" chainId={testnet.reactive.id} hash={shown.reactiveTx} />
-              <Leg n={3} label="Callback on Base Sepolia" short="Callback · Base" chainId={testnet.chains.base.id} hash={shown.callbackTx} />
+              <Leg label="Swap on Base Sepolia" short="Swap · Base" chain="base" hash={s?.tx ?? null} />
+              <Leg label="Reaction on Reactive Lasna" short="Reaction · Lasna" chain="reactive" hash={s?.reactiveTx ?? null} />
+              <Leg
+                label="Callback on Base Sepolia"
+                short="Callback · Base"
+                chain="base"
+                hash={s?.callbackTx ?? null}
+                after={done && s?.latencyMs != null ? `+${latency(s.latencyMs, "ms")}` : null}
+              />
             </ol>
             <p className="text-xs text-ink-3">
-              {shown.status === "done" && shown.latencyMs != null ? `${latency(shown.latencyMs, "ms")} from the swap's block to the callback's block, as Base Sepolia stamps them. ` : ""}
+              {s?.status === "slow"
+                ? "The callback hasn't landed yet; it shows here when it does. "
+                : s?.status === "failed"
+                  ? `The move didn't go through${s.error ? ` (${s.error})` : ""}. Nothing fired, and nothing was charged. `
+                  : ""}
+              {proofHref && (
+                <Link href={proofHref} className="text-signal hover:underline">
+                  Open the proof
+                </Link>
+              )}
+              {proofHref && " · "}
               <Link href={`/account/${testnet.demoWallet}?tab=activity`} className="text-signal hover:underline">
-                See it in the demo wallet
+                The demo wallet
               </Link>
             </p>
           </>
-        ) : state.isError ? (
-          <p className="text-sm text-ink-2">The live loop can&apos;t be reached right now. Every recorded loop is on Status.</p>
+        ) : p.loading ? (
+          <Skeleton className="h-28 w-full" />
+        ) : p.unreachable ? (
+          <p className="text-sm text-ink-2">
+            The live loop can&apos;t be reached right now. Every recorded loop is on{" "}
+            <Link href="/status" className="text-signal hover:underline">
+              Status
+            </Link>
+            .
+          </p>
         ) : (
           <p className="text-sm text-ink-2">The three transactions show here as they land: the swap, the Watcher&apos;s reaction, the callback.</p>
         )}
@@ -166,17 +232,56 @@ export function LiveLoop() {
   );
 }
 
-function Leg({ n, label, short, chainId, hash }: { n: number; label: string; short: string; chainId: number; hash: string | null }) {
+/** Why the button is off, with the way forward. */
+function ConditionLine({ condition, waitS, mine, onTry }: { condition: string; waitS: number; mine: boolean; onTry: () => void }) {
+  const status = (
+    <Link href="/status" className="text-signal hover:underline">
+      Status
+    </Link>
+  );
+  const tryIt = (
+    <button type="button" onClick={onTry} className="text-signal hover:underline">
+      Try on Testnet
+    </button>
+  );
+  switch (condition) {
+    case "cooldown":
+      return waitS > 0 ? <span className="num">{mine ? `The next press opens in ${waitS} s.` : `Someone just fired one. The next press opens in ${waitS} s.`}</span> : null;
+    case "busy":
+      return <span>A loop is running now; watch it land here.</span>;
+    case "capped":
+      return (
+        <span>
+          Today&apos;s live loops are used; more open at 00:00 UTC. Every loop is on {status}, and {tryIt} fires one on your own position.
+        </span>
+      );
+    case "ip-capped":
+      return <span>That&apos;s today&apos;s loops from your network. {tryIt} fires one on your own position.</span>;
+    case "low-fuel":
+      return <span>Paused to keep the Watcher&apos;s fuel for everyone&apos;s rules; {status} shows its balance. {tryIt} still works.</span>;
+    case "off":
+      return <span>The live loop is off right now. Every recorded loop is on {status}.</span>;
+    default:
+      return null;
+  }
+}
+
+function Leg({ label, short, chain, hash, after }: { label: string; short: string; chain: "base" | "reactive"; hash: string | null; after?: string | null }) {
+  const c = chain === "base" ? testnet.chains.base : undefined;
+  const href = hash ? (chain === "reactive" ? `${testnet.reactive.explorer}/tx/${hash}` : explorerTx(testnet.chains.base.id, hash as `0x${string}`)) : null;
   return (
     <li className="flex items-center gap-2">
-      <span className={`flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold num ${hash ? "bg-signal text-white" : "border text-ink-3"}`}>{n}</span>
+      <span className={hash ? "shrink-0" : "shrink-0 opacity-40"}>
+        <NetworkLogo chain={c} size={16} />
+      </span>
       <span className={hash ? "min-w-0 truncate" : "min-w-0 truncate text-ink-3"}>
         <span className="sm:hidden">{short}</span>
         <span className="hidden sm:inline">{label}</span>
       </span>
-      {hash ? (
-        <a href={chainId === testnet.reactive.id ? `${testnet.reactive.explorer}/tx/${hash}` : explorerTx(chainId, hash as `0x${string}`)} target="_blank" rel="noreferrer" className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-xs text-signal hover:underline">
-          {shortHash(hash)} <ExternalLinkIcon className="size-3" aria-hidden />
+      {after && <span className="shrink-0 text-xs text-signal num">{after}</span>}
+      {href ? (
+        <a href={href} target="_blank" rel="noreferrer" className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-xs text-signal hover:underline">
+          {shortHash(hash!)} <ExternalLinkIcon className="size-3" aria-hidden />
         </a>
       ) : (
         <span className="ml-auto text-xs text-ink-3">…</span>

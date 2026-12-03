@@ -33,6 +33,7 @@ import type { GlyphKind } from "@/lib/rules";
 import { ruleName } from "@/lib/rules";
 import { testnet } from "@/modes/testnet";
 import { TryGallery } from "@/features/dev/try-gallery";
+import { LiveLoopGallery } from "@/features/dev/live-loop-gallery";
 
 const KINDS: GlyphKind[] = ["keep", "exit-falls", "exit-rises", "either", "trailing", "fees", "order", "move", "rebalance", "price-trigger"];
 
@@ -363,6 +364,8 @@ export function Gallery() {
       </Section>
 
       <TryGallery Section={Section} />
+
+      <LiveLoopGallery Section={Section} />
 
       <Section title="Add rule (live position #34582 on Base Sepolia)">
         <div className="flex items-center gap-3">

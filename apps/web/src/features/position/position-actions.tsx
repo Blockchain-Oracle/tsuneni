@@ -434,7 +434,13 @@ export function ManageDialog({
                   : `First, one approval: Tsuneni may act on your positions on ${live.chain.name}, which their rules need. You can revoke it in Settings.`}
               </p>
             )}
-            {noFees && <p className="text-sm text-ink-2">No fees to collect right now.</p>}
+            {noFees && (
+              <p className="text-sm text-ink-2">
+                {kind === "compound" && (live.fees0 > 0n || live.fees1 > 0n)
+                  ? "These fees are too small to add any liquidity at today's price. Collect them instead, or wait for more."
+                  : `No fees to ${kind === "compound" ? "compound" : "collect"} right now.`}
+              </p>
+            )}
           </div>
         )}
 

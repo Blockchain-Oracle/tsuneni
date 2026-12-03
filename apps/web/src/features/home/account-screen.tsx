@@ -510,14 +510,14 @@ export function AccountScreen({ address }: { address: string }) {
                   )}
                 </>
               )}
-              <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain">
-                <ToggleGroupItem value="all" className="px-2.5 text-xs">
+              <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain" className="w-full sm:w-auto">
+                <ToggleGroupItem value="all" className="flex-1 px-2.5 text-xs sm:flex-none">
                   All
                 </ToggleGroupItem>
                 {chainList.map((c) => (
-                  <ToggleGroupItem key={c.key} value={c.key} className="gap-1.5 px-2.5 text-xs" aria-label={c.name}>
+                  <ToggleGroupItem key={c.key} value={c.key} className="flex-1 gap-1.5 px-2.5 text-xs sm:flex-none" aria-label={c.name}>
                     <ChainLogo chain={c} size={12} />
-                    <span className="hidden sm:inline">{c.name.replace(" Sepolia", "")}</span>
+                    <span>{c.name.replace(" Sepolia", "")}</span>
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
