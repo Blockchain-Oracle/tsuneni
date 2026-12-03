@@ -6,14 +6,11 @@ import { type Address, type Hex, erc20Abi, maxUint256, parseAbi, parseEventLogs,
 import { readContract, signTypedData, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { positionManagerAbi } from "@/lib/chain";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
-import type { ChainConfig, PoolKey } from "@/modes/testnet";
+import type { ChainConfig, ChainId, PoolKey } from "@/modes/testnet";
+import { PERMIT2, permit2Details } from "@/lib/permit2";
 import { emptyPermits, type RuleInputArg } from "@/features/position/add-rule/encode";
 
-const PERMIT2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 const transferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 indexed id)"]);
-const permit2Abi = parseAbi([
-  "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)",
-]);
 
 export type OpenStep = "approve-token" | "allow-positions" | "sign-tokens" | "open" | "confirming";
 
@@ -79,12 +76,8 @@ export async function openWithRules(a: OpenArgs): Promise<{ hash: Hex; tokenId: 
   // 3 · Permit2: the Executor may pull these amounts once, within 30 minutes
   if (tokens.length) {
     a.onStep?.("sign-tokens");
-    const details = await Promise.all(
-      tokens.map(async (t) => {
-        const [, , nonce] = await readContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "allowance", args: [a.owner, t.token, a.chain.executor], chainId });
-        return { token: t.token, amount: t.amount, expiration: now + 3600, nonce };
-      }),
-    );
+    // added to what an open order may still pull, never replacing it
+    const details = await permit2Details(chainId as ChainId, a.owner, a.chain.executor, tokens, now + 3600);
     const sigDeadline = BigInt(now + 30 * 60);
     permits.batch = { details, spender: a.chain.executor, sigDeadline };
     permits.batchSig = await signTypedData(wagmiConfig, {

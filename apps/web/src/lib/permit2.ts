@@ -29,15 +29,31 @@ export async function approvePermit2(chainId: ChainId, token: Address) {
   return hash;
 }
 
-/** Signs a PermitBatch letting `spender` pull each amount until `expiresAt` (seconds); the signature is valid 30 min. */
-export async function signPermit2Batch(chainId: ChainId, owner: Address, spender: Address, tokens: { token: Address; amount: bigint }[], expiresAt: number): Promise<{ batch: PermitBatch; batchSig: Hex }> {
+const MAX_UINT160 = (1n << 160n) - 1n;
+
+/**
+ * One PermitBatch entry per token that *adds* `amount` to what the spender may still pull, keeping the later expiry.
+ * A Permit2 permit replaces the allowance outright: signing only the new amount would shrink (or, once it's pulled,
+ * zero) the allowance an open order on the same token still relies on, and that order would then skip with
+ * "balance or allowance short" (flows/transaction.md: raise it, never lower what's pending).
+ */
+export async function permit2Details(chainId: ChainId, owner: Address, spender: Address, tokens: { token: Address; amount: bigint }[], expiresAt: number): Promise<PermitDetail[]> {
   const now = Math.floor(Date.now() / 1000);
-  const details = await Promise.all(
+  return Promise.all(
     tokens.map(async (t) => {
-      const [, , nonce] = await readContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "allowance", args: [owner, t.token, spender], chainId });
-      return { token: t.token, amount: t.amount, expiration: expiresAt, nonce };
+      const [held, expiration, nonce] = await readContract(wagmiConfig, { address: PERMIT2, abi: permit2Abi, functionName: "allowance", args: [owner, t.token, spender], chainId });
+      const live = expiration > now;
+      const amount = (live ? held : 0n) + t.amount;
+      return { token: t.token, amount: amount > MAX_UINT160 ? MAX_UINT160 : amount, expiration: live && expiration > expiresAt ? expiration : expiresAt, nonce };
     }),
   );
+}
+
+/** Signs a PermitBatch letting `spender` pull each amount on top of what it may already pull, until at least
+ *  `expiresAt` (seconds); the signature is valid 30 min. */
+export async function signPermit2Batch(chainId: ChainId, owner: Address, spender: Address, tokens: { token: Address; amount: bigint }[], expiresAt: number): Promise<{ batch: PermitBatch; batchSig: Hex }> {
+  const now = Math.floor(Date.now() / 1000);
+  const details = await permit2Details(chainId, owner, spender, tokens, expiresAt);
   const sigDeadline = BigInt(now + 30 * 60);
   const batch = { details, spender, sigDeadline };
   const batchSig = await signTypedData(wagmiConfig, {
