@@ -1,0 +1,62 @@
+"use client";
+// Settings (S06 part): the test wallet, appearance and mode. Permissions, gas budgets and Leave cleanly join here
+// with J9 (context/acceptance/S06.md build order 7).
+
+import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { useTheme } from "next-themes";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useMounted } from "@/hooks/use-mounted";
+import { TestWalletSection } from "./test-wallet-section";
+
+function Appearance() {
+  const { theme, setTheme } = useTheme();
+  const mounted = useMounted();
+  return (
+    <section aria-labelledby="appearance" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
+      <div>
+        <h2 id="appearance" className="font-medium">
+          Appearance
+        </h2>
+        <p className="mt-0.5 text-sm text-ink-2">Follows your device unless you pick one.</p>
+      </div>
+      <ToggleGroup type="single" variant="outline" size="sm" value={mounted ? (theme ?? "system") : "system"} onValueChange={(v) => v && setTheme(v)} aria-label="Theme">
+        <ToggleGroupItem value="system" className="gap-1.5 px-3 text-xs">
+          <MonitorIcon /> System
+        </ToggleGroupItem>
+        <ToggleGroupItem value="light" className="gap-1.5 px-3 text-xs">
+          <SunIcon /> Light
+        </ToggleGroupItem>
+        <ToggleGroupItem value="dark" className="gap-1.5 px-3 text-xs">
+          <MoonIcon /> Dark
+        </ToggleGroupItem>
+      </ToggleGroup>
+    </section>
+  );
+}
+
+function Mode() {
+  return (
+    <section aria-labelledby="mode" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
+      <div>
+        <h2 id="mode" className="font-medium">
+          Mode
+        </h2>
+        <p className="mt-0.5 text-sm text-ink-2">Testnet: Base Sepolia, Unichain Sepolia and Reactive Lasna, with test funds. Mainnet opens with its beta.</p>
+      </div>
+      <span className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium">
+        <span className="size-1.5 rounded-full bg-testnet" aria-hidden /> Testnet
+      </span>
+    </section>
+  );
+}
+
+export function SettingsScreen() {
+  return (
+    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+      <TestWalletSection />
+      <Appearance />
+      <Mode />
+    </div>
+  );
+}

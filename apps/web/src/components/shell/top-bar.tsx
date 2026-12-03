@@ -1,6 +1,5 @@
 "use client";
 
-import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -8,6 +7,7 @@ import { useTheme } from "next-themes";
 import { useState } from "react";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { Seal } from "@/components/brand/seal";
+import { AccountMenu } from "@/components/shell/account-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -100,7 +100,7 @@ export function TopBar() {
           </span>
           <ThemeToggle />
           {/* no chain picker: each action asks the wallet to switch when it needs to (flows/first-run.md "The mode switch") */}
-          <ConnectButton chainStatus="none" accountStatus="address" showBalance={false} label="Connect" />
+          <AccountMenu />
         </div>
       </div>
     </header>
