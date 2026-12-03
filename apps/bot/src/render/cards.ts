@@ -129,7 +129,13 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
     p.low != null && p.high != null
       ? box(
           { flexDirection: "column", gap: 6 },
-          box({ fontSize: 30, color: C.ink3 }, `Last 7 days${prices.length > 1 ? `, ${price(Math.min(...prices))} to ${price(Math.max(...prices))}` : ""} · range shaded${triggers.length ? " · dashed: its rules" : ""}`),
+          // a pool the index keeps no prices for (the live loop's, a Try pool) has only the price now: say so, not "7 days"
+          box(
+            { fontSize: 30, color: C.ink3 },
+            prices.length > 1
+              ? `Last 7 days, ${price(Math.min(...prices))} to ${price(Math.max(...prices))} · range shaded${triggers.length ? " · dashed: its rules" : ""}`
+              : `The price now (no week of prices for this pool)${triggers.length ? " · dashed: its rules" : ""}`,
+          ),
           rangeChart({ prices: prices.length ? prices : p.price ? [p.price] : [], low: p.low, high: p.high, inRange: p.inRange, triggers, width: 1088, height: 170, fmt: price }),
         )
       : null,
@@ -147,7 +153,7 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
 }
 
 /** A rule acted: what it did, how fast (swap → Reactive → callback), and the three transactions. */
-export function actedCard(o: { glyph: string; ruleName: string; headline: string; chainName: string; latencyMs: number | null; precision: "ms" | "s"; swap: string | null; reaction: string | null; callback: string; position: PositionV | null }): El {
+export function actedCard(o: { glyph: string; ruleName: string; headline: string; chainName: string; latencyMs: number | null; precision: "ms" | "s"; swap: string | null; reaction: string | null; callback: string; position: PositionV | null; beside?: boolean }): El {
   const p = o.position;
   return stage(
     { testnet: TESTNET, right: chainTag(chainLogo(o.chainName), o.chainName) },
@@ -160,7 +166,7 @@ export function actedCard(o: { glyph: string; ruleName: string; headline: string
         o.headline.includes(" · ") ? box({ fontSize: 30, color: C.ink2, marginTop: -6 }, o.headline.split(" · ").slice(1).join(" · ")) : null,
         stopwatch(o.latencyMs, [!!o.swap, !!o.reaction, true], 110, o.precision),
       ),
-      p ? box({ flexDirection: "column", alignItems: "flex-end", gap: 12 }, pairOf(p, 56), rangeChip(p)) : null,
+      p ? box({ flexDirection: "column", alignItems: "flex-end", gap: 12 }, pairOf(p, 56), o.beside ? chip("Beside the price", "wait") : rangeChip(p)) : null,
     ),
     box(
       { gap: 34, fontFamily: "JetBrains Mono", fontSize: 28, color: C.ink2 },

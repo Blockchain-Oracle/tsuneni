@@ -112,12 +112,22 @@ export async function message(a: Action, label: string | null) {
     const tid = (a.newTokenId && a.newTokenId !== "0" ? a.newTokenId : a.tokenId) ?? "";
     const leftChain = a.kind !== "arrival" && a.rule?.action === 6 && !moved; // a cross-chain Move: the arrival alert opens the new one
     if (tid && tid !== "0" && !leftChain) kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${tid}`).text("📤 Share", `v1:pnl:${codeOf(a.chainId)}:${tid}`).text("🔕 Silence", `v1:pq:${codeOf(a.chainId)}:${tid}`);
+    // Keep in range without a swap re-mints the same width just beside the price, all in one token, so the new position
+    // starts out of range on purpose: said the way the app's proof sheet says it (the price isn't inside the new range)
+    const beside = a.rule?.action === 1 && !!moved && p && !p.closed && !p.inRange && p.price != null && p.low != null && p.high != null ? p : null;
+    const above = !!beside && beside.price! > beside.high!;
+    const besideLine = beside
+      ? `Placed beside the price, all in ${esc(above ? beside.quoteSymbol : beside.baseSymbol)}, so no swap was needed. It earns again once ${esc(beside.baseSymbol)} is back ${above ? "under" : "over"} ${price(above ? beside.high! : beside.low!)} ${esc(beside.quoteSymbol)}.`
+      : null;
     const text = [
       `✅ <b>${esc(headline)}</b>${nameBit} · ${esc(chainName(a.chainId))}`,
       latency != null ? `<b>${seconds(latency)}</b> from the swap to the callback${unichain ? " (Unichain's blocks count whole seconds)" : ""}, on-chain.${hashtag}` : `On-chain; its latency shows once Reactive's leg is indexed.${hashtag}`,
+      besideLine,
       foot,
-    ].join("\n");
-    const draw = () => actedCard({ glyph, ruleName: name, headline, chainName: chainName(a.chainId), latencyMs: latency, precision: unichain ? "s" : "ms", swap: pr?.originTx ?? null, reaction: pr?.reactiveTx ?? null, callback: a.callbackTx, position: p });
+    ]
+      .filter((l) => l != null)
+      .join("\n");
+    const draw = () => actedCard({ glyph, ruleName: name, headline, chainName: chainName(a.chainId), latencyMs: latency, precision: unichain ? "s" : "ms", swap: pr?.originTx ?? null, reaction: pr?.reactiveTx ?? null, callback: a.callbackTx, position: p, beside: !!beside });
     return { text, kb, complete, draw };
   }
 
@@ -190,7 +200,9 @@ export async function tickActions(bot: Bot) {
   for (const s of await incomplete()) {
     const a = byId.get(s.eventKey.replace(/^action:/, ""));
     if (!a) continue;
-    const m = await message(a, null).catch(() => null);
+    // the chat's own name for the wallet, so the redrawn alert keeps its hashtag
+    const label = a.owner ? ((await audience(a.owner.toLowerCase()).catch(() => [])).find((f) => f.chatId === s.chatId)?.label ?? null) : null;
+    const m = await message(a, label).catch(() => null);
     if (!m?.complete || !m.draw) continue;
     try {
       await bot.api.editMessageMedia(s.chatId, s.messageId, { type: "photo", media: new InputFile(await png(m.draw()), "tsuneni.png"), caption: m.text, parse_mode: "HTML" }, { reply_markup: m.kb });
