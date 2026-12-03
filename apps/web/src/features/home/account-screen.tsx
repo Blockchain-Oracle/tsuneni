@@ -142,7 +142,16 @@ export function AccountScreen({ address }: { address: string }) {
   const indexDown = !idx.data && (idx.isError || idx.failureCount > 0);
   const rules = (idx.data?.rules ?? []).filter((r) => stateOf(r) !== "deleted");
   const liveRules = rules.filter((r) => ["watching", "mirroring", "waiting", "arrival"].includes(stateOf(r)));
+  // a stop that needs the person: its position is still open here (permission revoked, sold, or failing);
+  // rules stopped because their position was closed on purpose stay in the Rules tab, not in red on top
+  const openHere = new Set((idx.data?.positions ?? []).filter((p) => p.state === "open").map((p) => `${p.chainId}-${p.tokenId}`));
   const stopped = rules.filter((r) => stateOf(r) === "stopped");
+  const stoppedNeedingYou = stopped.filter((r) => openHere.has(`${r.chainId}-${r.tokenId}`));
+  const frameOf = (r: RuleRow) => {
+    const chain = chainById(r.chainId);
+    const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
+    return chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+  };
   const rulesFor = (chainId: number, tokenId: bigint) =>
     rules.filter((r) => r.chainId === chainId && r.tokenId === tokenId.toString() && r.executor.toLowerCase() === chainById(chainId)?.executor.toLowerCase());
   const priced = open.filter((v) => v.value != null);
@@ -220,17 +229,17 @@ export function AccountScreen({ address }: { address: string }) {
       )}
 
       {/* what needs the person, on top */}
-      {(stopped.length > 0 || owing.length > 0 || unguarded.length > 0) && (
+      {(stoppedNeedingYou.length > 0 || owing.length > 0 || unguarded.length > 0) && (
         <div className="flex flex-col gap-2">
-          {stopped.length > 0 && (
+          {stoppedNeedingYou.length > 0 && (
             <Alert variant="destructive">
               <AlertTitle>
-                {stopped.length} rule{stopped.length > 1 ? "s" : ""} stopped
+                {stoppedNeedingYou.length} rule{stoppedNeedingYou.length > 1 ? "s" : ""} stopped on an open position
               </AlertTitle>
               <AlertDescription>
-                {stopped.slice(0, 3).map((r) => (
+                {stoppedNeedingYou.slice(0, 3).map((r) => (
                   <Link key={r.id} href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="block underline-offset-2 hover:underline">
-                    {describe(r)} · #{r.tokenId}
+                    {describe(r, frameOf(r))} · #{r.tokenId}
                   </Link>
                 ))}
               </AlertDescription>
