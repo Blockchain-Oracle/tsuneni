@@ -566,10 +566,13 @@ export function AddRuleDialog({
             </button>
             {advanced && (
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field>
-                  <FieldLabel htmlFor="cap">Actions a day</FieldLabel>
-                  <Input id="cap" inputMode="numeric" value={draft.maxPerDay} onChange={(e) => set("maxPerDay", Math.max(1, Math.min(100, Number(e.target.value) || 1)))} className="num" />
-                </Field>
+                {/* only a rule that acts more than once has a daily cap; an exit acts once */}
+                {(draft.kind === "keep" || draft.kind === "fees") && (
+                  <Field>
+                    <FieldLabel htmlFor="cap">Actions a day</FieldLabel>
+                    <Input id="cap" inputMode="numeric" value={draft.maxPerDay} onChange={(e) => set("maxPerDay", Math.max(1, Math.min(100, Number(e.target.value) || 1)))} className="num" />
+                  </Field>
+                )}
                 <Field data-invalid={!!err("slippagePct") || undefined}>
                   <FieldLabel htmlFor="slip">Slippage (%)</FieldLabel>
                   <Input id="slip" inputMode="decimal" value={draft.slippagePct} onChange={(e) => set("slippagePct", e.target.value)} className="num" aria-invalid={!!err("slippagePct") || undefined} />

@@ -8,6 +8,11 @@ import { price as fmtPrice } from "@/lib/format";
 export const TRIGGER = { OUT_OF_RANGE: 1, BELOW: 2, ABOVE: 3, EITHER: 4, TRAILING: 5, SCHEDULE: 6 } as const;
 export const ACTION = { RERANGE: 1, EXIT: 2, COLLECT: 3, COMPOUND: 4, SWAP: 5, MOVE: 6, REBALANCE: 7 } as const;
 
+/** Rules that act more than once (contracts/src/Types.sol `isRecurring`): only these have a daily cap; the rest
+ *  complete after they act. */
+export const isRecurring = (r: { trigger: number; action: number }) =>
+  r.action === ACTION.RERANGE || r.action === ACTION.COLLECT || r.action === ACTION.COMPOUND || r.action === ACTION.REBALANCE || (r.action === ACTION.SWAP && r.trigger === TRIGGER.SCHEDULE);
+
 /**
  * Gas for one action, as the Watcher sends it with each callback (contracts/src/Watcher.sol `gasFor`). An owner's
  * Act now runs the same action, and the Executor catches a failed action, so the wallet's own estimate (the least

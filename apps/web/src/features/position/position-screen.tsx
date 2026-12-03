@@ -31,7 +31,7 @@ import { type ChartLine, PriceChart } from "@/features/position/price-chart";
 import { ago, amount as fmt, pct, price as fmtPrice, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { priceAt, type PriceFrame } from "@/lib/price";
-import { describe, glyphOf, nextTrigger, ruleName, stateLabel, stateOf, stateTone, triggerTicks, TRIGGER } from "@/lib/rules";
+import { describe, glyphOf, isRecurring, nextTrigger, ruleName, stateLabel, stateOf, stateTone, triggerTicks, TRIGGER } from "@/lib/rules";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { wagmiConfig } from "@/lib/wagmi";
 import { switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
@@ -577,7 +577,7 @@ function RuleCard({ r, then, frame, price, mine, tick, onPick }: { r: RuleRow; t
             )}
             {r.trigger === TRIGGER.OUT_OF_RANGE && r.buffer ? <span>buffer {pct((1.0001 ** r.buffer - 1) * 100)} past the edge</span> : null}
             {st === "mirroring" && <span>Saved · waiting for the Watcher to pick it up</span>}
-            {r.maxPerDay != null && <span>up to {r.maxPerDay}/day</span>}
+            {r.maxPerDay != null && isRecurring(r) && <span>up to {r.maxPerDay}/day</span>}
             {r.slippageBps != null && <span>slippage {(r.slippageBps / 100).toFixed(r.slippageBps % 10 ? 2 : 1)}%</span>}
             <span>v{r.version} · saved {ago(Number(r.updatedAt) * 1000)}</span>
           </div>
