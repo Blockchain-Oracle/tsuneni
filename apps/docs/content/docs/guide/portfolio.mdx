@@ -9,6 +9,7 @@ icon: Wallet
 | Part | What it shows |
 |---|---|
 | **Positions** | Each v4 position the wallet holds on both chains: its pool, its range with each rule's level on it, value, PnL and uncollected fees. PnL counts every deposit and withdrawal across the position's history, re-ranges included, so it stays one number when a rule mints a new position. **Only out of range** narrows the list to the ones earning nothing now; **Show closed** brings back the ones you closed or that were replaced. |
+| **On Uniswap v3** | Any Uniswap v3 position the wallet holds in WETH and USDC, with what it holds at its pool's price and **Move to v4** ([how](/docs/guide/manage#move-a-v3-position-to-v4)). |
 | **Tokens** | ETH, WETH and USDC on each chain: balance, worth in USDC at the pool's price, and how many orders sell it. Each opens its [token home](/docs/guide/tokens); its menu adds an order or wraps / unwraps. |
 | **Rules** | Every rule, by state: watching, mirroring, a next step waiting, paused, and the ones that need you (stopped, stopped acting, expired, not watched). Token orders live here (they have no position), with their own Pause, Resume, Renew and Delete. |
 | **Activity** | Everything that happened, newest first; any row opens its [proof](/docs/guide/proof). Filter it by kind (rules acted, skipped or failed, your own) and by chain. The latest 40 load with the page; **Show older** brings the rest, 40 at a time. |
