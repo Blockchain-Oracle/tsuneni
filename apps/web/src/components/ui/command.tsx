@@ -24,7 +24,8 @@ function CommandDialog({
       <DialogContent className={cn("top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-[520px]", className)} showCloseButton={false}>
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{description}</DialogDescription>
-        {children}
+        {/* cmdk's parts read their store from this root: without it, the input and items crash on mount */}
+        <Command className="rounded-none bg-transparent p-0 **:data-[slot=command-input-wrapper]:h-12">{children}</Command>
       </DialogContent>
     </Dialog>
   )

@@ -60,16 +60,18 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
     <CommandDialog open onOpenChange={(o) => !o && onClose()}>
       <CommandInput value={q} onValueChange={setQ} placeholder="Search, or paste an address or a position id" />
       <CommandList>
-        <CommandEmpty>Nothing matches. Paste an address (0x…) or a position id.</CommandEmpty>
+        {/* cmdk leaves forceMount items out of its filter: the typed groups mount themselves, and "nothing matches"
+            only shows when the input isn't an address or an id */}
+        {!typedAddress && !typedId && <CommandEmpty>Nothing matches. Paste an address (0x…) or a position id.</CommandEmpty>}
         {typedAddress && (
-          <CommandGroup heading="Address">
+          <CommandGroup forceMount heading="Address">
             <CommandItem forceMount value={`address ${typedAddress}`} onSelect={() => go(`/account/${typedAddress}`)}>
               <WalletIcon /> View <span className="font-mono">{typedAddress.slice(0, 6)}…{typedAddress.slice(-4)}</span>&apos;s portfolio
             </CommandItem>
           </CommandGroup>
         )}
         {typedId && (
-          <CommandGroup heading="Position">
+          <CommandGroup forceMount heading="Position">
             {chainList.map((c) => (
               <CommandItem key={c.id} forceMount value={`position ${typedId} ${c.name}`} onSelect={() => go(`/position/${c.key}/${typedId}`)}>
                 <ChainLogo chain={c} size={14} /> Position #{typedId} on {c.name}
