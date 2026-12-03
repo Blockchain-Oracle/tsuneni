@@ -141,7 +141,9 @@ function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
     }
     case TRIGGER.TRAILING: {
       const ticks = Math.abs(r.trail ?? 0);
-      const pctMove = (1.0001 ** ticks - 1) * 100;
+      // the price falls when the tick does (trail > 0) in a plain frame, or rises in an inverted one
+      const falls = frame ? (r.trail ?? 0) > 0 !== frame.inverted : true;
+      const pctMove = falls ? (1 - 1.0001 ** -ticks) * 100 : (1.0001 ** ticks - 1) * 100;
       return `${what} if ${b} turns ${pctMove.toFixed(1)}% from its best`;
     }
     case TRIGGER.SCHEDULE:
@@ -295,8 +297,12 @@ export function shortLabel(r: RuleRow, frame: PriceFrame | undefined, now: numbe
       const [lo, hi] = [priceAt(frame, r.below ?? 0), priceAt(frame, r.above ?? 0)].sort((a, b) => a - b);
       return `Exit ${fmtPrice(lo!)} / ${fmtPrice(hi!)}`;
     }
-    case TRIGGER.TRAILING:
-      return `Trail ${((1.0001 ** Math.abs(r.trail ?? 0) - 1) * 100).toFixed(1)}%`;
+    case TRIGGER.TRAILING: {
+      // the same reading as describe(): a fall from the best (or a rise from the low), each its own way
+      const t = Math.abs(r.trail ?? 0);
+      const falls = frame ? (r.trail ?? 0) > 0 !== frame.inverted : true;
+      return `Trail ${(falls ? (1 - 1.0001 ** -t) * 100 : (1.0001 ** t - 1) * 100).toFixed(1)}%`;
+    }
     case TRIGGER.SCHEDULE:
       return `${r.action === ACTION.COMPOUND ? "Compound" : "Collect"} · ${every(r.interval ?? 0)}`;
   }

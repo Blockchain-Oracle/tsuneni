@@ -82,6 +82,8 @@ export function seedThen(d: Draft): Pick<Draft, "thenWhen" | "thenAt"> {
 }
 
 export const pctToTicks = (pct: number) => Math.max(1, Math.round(Math.log(1 + pct / 100) / Math.log(1.0001)));
+/** Ticks for a price that *falls* by `pct`: −ln(1 − p), not ln(1 + p) (a 50 % fall is 6,931 ticks, not 4,055). */
+export const pctFallToTicks = (pct: number) => Math.max(1, Math.round(-Math.log(1 - Math.min(pct, 99.99) / 100) / Math.log(1.0001)));
 
 export type RuleInputArg = {
   trigger: number;
@@ -215,7 +217,7 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
     case "trailing": {
       // "exits if the price falls X% from its best": in an inverted frame a falling price is a rising tick, so the
       // contract tracks the lowest tick and fires above it (trail < 0); otherwise the highest tick and below (trail > 0)
-      const ticks = pctToTicks(Number(d.trailPct));
+      const ticks = pctFallToTicks(Number(d.trailPct));
       return { ...base, trigger: TRIGGER.TRAILING, action: ACTION.EXIT, trail: frame.inverted ? -ticks : ticks };
     }
     case "fees":

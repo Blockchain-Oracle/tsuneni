@@ -27,7 +27,7 @@ import { useBudgets } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { emptyPermits, parsePrice, pctToTicks, type RuleInputArg, seedPrice } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
-import type { LivePosition } from "@/lib/chain";
+import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { amount as fmtAmount, pct, price as fmtPrice, shortHash, toNumber, units } from "@/lib/format";
 import { type PriceFrame, frameFor, priceAt, tickCondition } from "@/lib/price";
 import { ACTION, OPT, TRIGGER } from "@/lib/rules";
@@ -42,7 +42,10 @@ const TOP_UP = parseEther("0.0003");
 const nowS = () => Math.floor(Date.now() / 1000);
 const randomId = () => toHex(crypto.getRandomValues(new Uint8Array(32)));
 
-type Step = "register" | "save";
+type Step = "allow" | "register" | "save";
+/** One lifetime for a Move: the rule here and its arrival there end together (an arrival registered for less time
+ *  than the rule would bridge the tokens and pay them to the wallet instead of opening). */
+const MOVE_LIFETIME_S = 30 * 86_400;
 type Phase = { at: "idle" } | { at: "running"; step: Step; hash?: Hex } | { at: "done"; hash: Hex; registerHash?: Hex } | { at: "error"; text: string; done: Step[] };
 
 function words(e: unknown) {
@@ -115,7 +118,7 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
     if (!fires || !address || levelError || routeError) return;
     const done: Step[] = [];
     const now = nowS();
-    const ttl = isTestWallet(connector) ? now + TRY_RULE_TTL_S : 0;
+    const until = now + MOVE_LIFETIME_S;
     const moveId = cross ? randomId() : ZERO32;
     try {
       let registerHash: Hex | undefined;
@@ -125,14 +128,14 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
         await onChain(target.chain.id);
         const spacing = target.pool.key.tickSpacing;
         const width = Math.max(spacing, Math.round((live.tickUpper - live.tickLower) / spacing) * spacing);
-        const arrival = { ...blank(), trigger: TRIGGER.OUT_OF_RANGE, action: ACTION.RERANGE, options: OPT.SWAP, wait: 60, expiresAt: ttl };
+        const arrival = { ...blank(), trigger: TRIGGER.OUT_OF_RANGE, action: ACTION.RERANGE, options: OPT.SWAP, wait: 60, expiresAt: isTestWallet(connector) ? now + TRY_RULE_TTL_S : 0 };
         const reg = {
           address: target.chain.executor,
           abi: executorAbi,
           functionName: "registerMove",
           args: [
             moveId,
-            { pool: target.pool.key, width, maxDrift: pctToTicks(2), token: route!.r!.outToken as Address, minAmount: 1n, expiresAt: now + 3 * 86_400, options: 0 },
+            { pool: target.pool.key, width, maxDrift: pctToTicks(2), token: route!.r!.outToken as Address, minAmount: 1n, expiresAt: until, options: 0 },
             keepThere ? [arrival] : [],
             emptyPermits,
           ],
@@ -145,9 +148,16 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
         if (r.status !== "success") throw new Error("Registering the arrival reverted. Nothing was saved.");
         done.push("register");
       }
-      // 2 · here: the Move rule on this position
-      setPhase({ at: "running", step: "save" });
+      // 2 · here: permission over the position (a Move burns it and mints the new one), then the rule
       await onChain(chain.id);
+      if (!live.executorApproved) {
+        setPhase({ at: "running", step: "allow" });
+        const h = await writeContract(wagmiConfig, { address: chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [chain.executor, true], chainId: chain.id });
+        setPhase({ at: "running", step: "allow", hash: h });
+        await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: chain.id });
+        done.push("allow");
+      }
+      setPhase({ at: "running", step: "save" });
       const input: RuleInputArg = {
         ...blank(),
         trigger: fires.trigger === "BELOW" ? TRIGGER.BELOW : TRIGGER.ABOVE,
@@ -162,7 +172,7 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
         maxFeeBps: cross ? fee : 0,
         moveId,
         maxDrift: pctToTicks(2),
-        expiresAt: ttl,
+        expiresAt: until,
       };
       const save = { address: chain.executor, abi: executorAbi, functionName: "createRules", args: [[input], emptyPermits], chainId: chain.id } as const;
       const hash = await writeContract(wagmiConfig, { ...save, gas: await executorGas(save) });
@@ -180,7 +190,8 @@ export function MoveRuleDialog({ live, frame, onClose }: { live: LivePosition; f
   const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
   const steps: { step: Step; label: string }[] = [
     ...(cross ? [{ step: "register" as const, label: `Register the arrival on ${target.chain.name}${keepThere ? ", with Keep in range" : ""}` }] : []),
-    { step: "save", label: `Save the Move rule on ${chain.name}` },
+    ...(!live.executorApproved ? [{ step: "allow" as const, label: `Allow Tsuneni to act on your positions on ${chain.name} (once; revoke it any time in Settings)` }] : []),
+    { step: "save", label: `Save the Move rule on ${chain.name} (active 30 days, with its arrival)` },
   ];
   const stepState = (s: Step) =>
     phase.at === "done" ? "done" : phase.at === "running" ? (phase.step === s ? "active" : steps.findIndex((x) => x.step === s) < steps.findIndex((x) => x.step === phase.step) ? "done" : "todo") : phase.at === "error" ? (phase.done.includes(s) ? "done" : "todo") : "todo";

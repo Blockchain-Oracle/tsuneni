@@ -74,8 +74,9 @@ export function RuleControls({ r, name, onPick, canAct = true }: { r: RuleRow; n
                 <PauseIcon /> Pause
               </DropdownMenuItem>
             )}
+            {/* Act now isn't for a Move: its action needs the destination's live price, which Act now doesn't pass */}
             {canAct && (
-              <DropdownMenuItem onSelect={() => setOpen("act")} disabled={st !== "watching"}>
+              <DropdownMenuItem onSelect={() => setOpen("act")} disabled={st !== "watching" || r.action === ACTION.MOVE}>
                 <ZapIcon /> Act now
               </DropdownMenuItem>
             )}

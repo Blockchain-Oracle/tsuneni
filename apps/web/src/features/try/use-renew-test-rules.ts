@@ -31,7 +31,9 @@ export function useRenewTestRules(address: string, rules: RuleRow[] | undefined,
             LIVE.includes(r.status) &&
             r.expiresAt != null &&
             Number(r.expiresAt) > 0 &&
-            Number(r.expiresAt) - now < RENEW_WHEN_LEFT_S,
+            Number(r.expiresAt) - now < RENEW_WHEN_LEFT_S &&
+            // a Move keeps the lifetime of its arrival on the other chain: renewing only this side would outlive it
+            r.action !== 6,
         );
         const flag = `tsuneni.renewed.${chain.id}.${address.toLowerCase()}`;
         if (!due.length || sessionStorage.getItem(flag)) continue;

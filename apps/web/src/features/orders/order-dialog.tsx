@@ -22,7 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useBudgets, usePoolPrice } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { useNetworkFee } from "@/features/data/use-network-fee";
-import { emptyPermits, pctToTicks, seedPrice, parsePrice, type RuleInputArg } from "@/features/position/add-rule/encode";
+import { emptyPermits, pctFallToTicks, pctToTicks, seedPrice, parsePrice, type RuleInputArg } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { amount as fmtAmount, pct, price as fmtPrice, shortHash, units } from "@/lib/format";
 import { approvePermit2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
@@ -151,7 +151,8 @@ export function OrderDialog({ owner, onClose }: { owner: Address; onClose: () =>
       const until = now + days * 86_400;
       // "All of it": no limit of its own; the order still never sells more than the wallet holds when it fires
       const { batch, batchSig } = await signPermit2Batch(chain.id, owner, chain.executor, [{ token: tokenIn.address, amount: allOfIt ? MAX_UINT160 : amt }], until);
-      const ticks = pctToTicks(trail);
+      // a sell trails a fall from the best price, a buy a rise from the low: each converted its own way
+      const ticks = side === "sell" ? pctFallToTicks(trail) : pctToTicks(trail);
       // a sell trails the best price and fires on the way down; a buy trails the low and fires on the way up (in an
       // inverted frame a falling price is a rising tick, so the sign flips, as Add rule's trailing exit does)
       const trailTicks = side === "sell" ? (frame.inverted ? -ticks : ticks) : frame.inverted ? ticks : -ticks;
