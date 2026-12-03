@@ -20,7 +20,20 @@ import { type ChainConfig, chainList } from "@/modes/testnet";
 import { type ChainToken, ordersFor, orderSide, pricePool, tokenHref, tokensOf, valueOf, weth } from "./tokens";
 import { WrapDialog } from "./wrap-dialog";
 
-export function TokensTab({ address, mine, wallets, rules }: { address: Address; mine: boolean; wallets: { data?: WalletLine; isError: boolean }[]; rules: RuleRow[] | undefined }) {
+export function TokensTab({
+  address,
+  mine,
+  wallets,
+  rules,
+  chainKey = "all",
+}: {
+  address: Address;
+  mine: boolean;
+  wallets: { data?: WalletLine; isError: boolean }[];
+  rules: RuleRow[] | undefined;
+  /** the Portfolio's chain filter ("all" or a chain's key) */
+  chainKey?: string;
+}) {
   const prices = useQueries({
     queries: chainList.map((c) => {
       const pp = pricePool(c);
@@ -39,6 +52,7 @@ export function TokensTab({ address, mine, wallets, rules }: { address: Address;
     <>
       <ul className="divide-y rounded-lg border bg-card">
         {chainList.flatMap((c, i) => {
+          if (chainKey !== "all" && c.key !== chainKey) return [];
           const w = wallets[i];
           return tokensOf(c).map((t) => {
             const raw = !w?.data ? null : t.native ? w.data.eth : (w.data.tokens.find((x) => x.address.toLowerCase() === t.token.address.toLowerCase())?.balance ?? 0n);

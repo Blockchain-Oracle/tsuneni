@@ -562,7 +562,7 @@ export function AccountScreen({ address }: { address: string }) {
             </TabsContent>
 
             <TabsContent value="tokens" className="mt-4">
-              <TokensTab address={address as Address} mine={mine} wallets={wallets} rules={idx.data?.rules} />
+              <TokensTab address={address as Address} mine={mine} wallets={wallets} rules={idx.data?.rules} chainKey={chainFilter} />
             </TabsContent>
 
             <TabsContent value="rules" className="mt-4">

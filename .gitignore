@@ -27,3 +27,4 @@ contracts/broadcast/**/dry-run/
 .env*
 !.env.example
 *.key
+.captures/

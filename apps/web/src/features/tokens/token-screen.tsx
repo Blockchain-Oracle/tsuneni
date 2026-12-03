@@ -26,7 +26,7 @@ import type { RuleRow } from "@/lib/indexer";
 import { PERMIT2 } from "@/lib/permit2";
 import { priceAt } from "@/lib/price";
 import { describe, glyphOf, OUTCOME, reasonText, stateLabel, stateOf, stateTone, triggerTicks } from "@/lib/rules";
-import type { ChainConfig } from "@/modes/testnet";
+import { type ChainConfig, poolOn } from "@/modes/testnet";
 import { type ChainToken, ordersFor, orderSide, pricePool, tokenHref, tokensOf, valueOf, weth } from "./tokens";
 import { WrapDialog } from "./wrap-dialog";
 
@@ -194,7 +194,11 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                       <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-signal-soft">
                         <RuleGlyph kind={glyphOf(r, pp?.frame)} />
                       </span>
-                      <span className="min-w-0 flex-1 text-sm font-medium">{describe(r, pp?.frame)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium">{describe(r, pp?.frame)}</span>
+                        {/* its own pool: levels are that pool's price, which can sit apart from the chart's on Testnet */}
+                        <span className="block text-xs text-ink-3">{r.actionPool ? (poolOn(chain, r.actionPool)?.label ?? "another pool") : ""} pool</span>
+                      </span>
                       <StatusChip tone={stateTone[st]} live={st === "watching"}>
                         {stateLabel[st]}
                       </StatusChip>
