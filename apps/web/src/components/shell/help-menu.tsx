@@ -2,7 +2,7 @@
 // The help menu and the tour (flows/first-run.md "First visit" 2): a one-time, skippable tour in three steps
 // (position → rule → proof), shown once on your first visit to your own Portfolio and replayable from here anytime.
 
-import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, StethoscopeIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, PresentationIcon, StethoscopeIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -76,6 +76,11 @@ export function HelpMenu() {
             <DropdownMenuItem asChild>
               <Link href="/demo">
                 <PlayCircleIcon /> Watch the demo
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/pitch">
+                <PresentationIcon /> The pitch
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>

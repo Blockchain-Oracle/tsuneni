@@ -1,0 +1,199 @@
+"use client";
+// /pitch (surfaces/web.md): the case for Tsuneni in ten short sections, each a screen tall, with live numbers from the
+// indexer and links to the proof. Arrow keys and Page Up/Down move between sections.
+
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRightIcon } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useRef } from "react";
+import { Stopwatch } from "@/components/marks/stopwatch";
+import { Seal } from "@/components/brand/seal";
+import { Button } from "@/components/ui/button";
+import { indexer } from "@/lib/indexer";
+import { latency } from "@/lib/format";
+import { DOCS_URL } from "@/modes/testnet";
+
+function Slide({ n, kicker, title, children }: { n: number; kicker: string; title: string; children?: React.ReactNode }) {
+  return (
+    <section data-slide className="flex min-h-[calc(100dvh-7rem)] snap-start flex-col justify-center gap-6 border-b py-14 last:border-b-0">
+      <p className="label-micro flex items-center gap-2">
+        <span className="num text-ink-3">{String(n).padStart(2, "0")}</span> {kicker}
+      </p>
+      <h2 className="max-w-[24ch] text-3xl font-semibold tracking-tight md:text-5xl">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function PitchScreen() {
+  const box = useRef<HTMLDivElement>(null);
+  const lat = useQuery({ queryKey: ["latency"], queryFn: indexer.latency, refetchInterval: 60_000 });
+  const recent = useQuery({ queryKey: ["recent"], queryFn: indexer.recent, refetchInterval: 60_000 });
+  const paired = lat.data?.pairedWithBot;
+  const loops = lat.data?.indexed.reduce((n, r) => n + r.samples, 0);
+
+  // keys move a section at a time (a deck you can scroll)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!["ArrowDown", "ArrowRight", "PageDown", "ArrowUp", "ArrowLeft", "PageUp"].includes(e.key) || (e.target as HTMLElement)?.closest("input,textarea")) return;
+      const slides = [...(box.current?.querySelectorAll<HTMLElement>("[data-slide]") ?? [])];
+      const at = slides.findIndex((s) => s.getBoundingClientRect().top > window.innerHeight * 0.3) - 1;
+      const cur = at < 0 ? (window.scrollY > 10 ? slides.length - 1 : 0) : at;
+      const next = ["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key) ? Math.max(0, cur - 1) : Math.min(slides.length - 1, cur + 1);
+      slides[next]?.scrollIntoView({ behavior: "smooth", block: "start" });
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
+  return (
+    <div ref={box} className="mx-auto max-w-[1000px]">
+      <section data-slide className="flex min-h-[calc(100dvh-7rem)] snap-start flex-col justify-center gap-6 border-b py-14">
+        <Seal size={44} />
+        <h1 className="max-w-[18ch] text-4xl font-semibold tracking-tight md:text-6xl">Your own rules for your Uniswap positions, run on-chain in about a second.</h1>
+        <p className="max-w-[52ch] text-lg text-ink-2">Tsuneni (常に, &ldquo;always&rdquo;) · Reactive Omni Buildathon · Every Second Counts</p>
+        <p className="text-sm text-ink-3">Use ↓ or Page Down to go through it.</p>
+      </section>
+
+      <Slide n={1} kicker="The problem" title="Who's watching your liquidity while you sleep?">
+        <ul className="grid max-w-[70ch] gap-3 text-lg text-ink-2">
+          <li>A concentrated position earns only while the price is inside its range, and loses to a falling token while it sits there.</li>
+          <li>Today you watch it yourself, or hand it to an automation service: a bot on a server that polls the price and sends transactions with keys it holds.</li>
+          <li>
+            A server is a target. In November 2026, one LP automation service lost about $310k when its off-chain backend was breached and users&apos; orders were pointed at the attacker.
+          </li>
+        </ul>
+      </Slide>
+
+      <Slide n={2} kicker="The idea" title="You write the rule. The chain runs it.">
+        <p className="max-w-[64ch] text-lg text-ink-2">
+          A rule lives on the Executor of the chain your position is on. A Reactive contract watches every swap on the pools your rules depend on and calls the Executor back when one holds. No bot, no backend, and no one holding your position.
+        </p>
+      </Slide>
+
+      <Slide n={3} kicker="How it works" title="Swap → Reactive → your position">
+        <ol className="grid gap-3 md:grid-cols-3">
+          {[
+            ["A swap crosses your trigger", "on a Uniswap v4 pool on Base or Unichain"],
+            ["Reactive's Watcher reacts", "on Lasna: it reads the swap's event, checks your rule and calls back"],
+            ["The Executor acts", "re-checks owner, version, drift and budget, then acts in one atomic call"],
+          ].map(([t, l], i) => (
+            <li key={t} className="rounded-xl border bg-card p-5">
+              <span className="num text-sm text-signal">{i + 1}</span>
+              <p className="mt-1 font-medium">{t}</p>
+              <p className="mt-1 text-sm text-ink-2">{l}</p>
+            </li>
+          ))}
+        </ol>
+      </Slide>
+
+      <Slide n={4} kicker="What you can set" title="Rules for the whole life of a position">
+        <ul className="grid gap-2 text-lg text-ink-2 md:grid-cols-2">
+          <li>Keep in range: re-centre when it leaves</li>
+          <li>Exit below, above, or whichever comes first</li>
+          <li>Trailing exit from the best price</li>
+          <li>Collect or compound fees on a schedule</li>
+          <li>Move it to another pool, or to the other chain through Across</li>
+          <li>A price on one chain acting on a position on the other</li>
+          <li>Then: take profit, and buy back lower</li>
+          <li>Token orders that fill from your wallet</li>
+        </ul>
+      </Slide>
+
+      <Slide n={5} kicker="Measured from the blocks" title="As quick as a bot that checks every second. With no bot.">
+        {paired ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-xl border bg-card p-5">
+              <p className="label-micro">Reactive · median · p90 {latency(paired.reactive.p90Ms, "ms")}</p>
+              <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} size="lg" />
+            </div>
+            <div className="rounded-xl border bg-card p-5">
+              <p className="label-micro">A bot polling every {paired.botPollMs / 1000} s · median · p90 {latency(paired.bot.p90Ms, "ms")}</p>
+              <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["origin", "bot", "action"]} size="lg" />
+            </div>
+            <p className="text-sm text-ink-3 md:col-span-2">
+              Swap block time to callback block time, in milliseconds on Base Sepolia; {paired.reactive.samples} swaps each set off one of each{loops ? `; ${loops} loops on record` : ""}.{" "}
+              <Link href="/status" className="text-signal hover:underline">
+                Every loop
+              </Link>
+            </p>
+          </div>
+        ) : (
+          <p className="text-ink-2">
+            Read live from our indexer:{" "}
+            <Link href="/status" className="text-signal hover:underline">
+              see Status
+            </Link>
+            .
+          </p>
+        )}
+      </Slide>
+
+      <Slide n={6} kicker="Proof, not claims" title="Every action is three transactions you can open">
+        <p className="max-w-[64ch] text-lg text-ink-2">The swap that crossed the trigger, Reactive&apos;s reaction on Lasna, and the callback that acted. Each opens on its own explorer.</p>
+        {recent.data && recent.data.length > 0 && (
+          <p className="text-sm text-ink-3">
+            The latest: {recent.data.length} reactions, the newest {recent.data[0]?.proof?.latencyMs ? latency(Number(recent.data[0].proof.latencyMs), recent.data[0].proof.precision) : ""} after its swap.{" "}
+            <Link href="/status" className="text-signal hover:underline">
+              Open them
+            </Link>
+          </p>
+        )}
+      </Slide>
+
+      <Slide n={7} kicker="Why Reactive" title="Only an event-driven chain can do this without a server">
+        <ul className="grid max-w-[70ch] gap-3 text-lg text-ink-2">
+          <li>It subscribes to swap events on other chains and reacts in its own block, with no one polling.</li>
+          <li>One Watcher serves both chains, so a price on Unichain can act on a position on Base.</li>
+          <li>Its callbacks are paid from your own gas budget, charged per action, so no operator pays and no operator decides.</li>
+        </ul>
+      </Slide>
+
+      <Slide n={8} kicker="Safety" title="Nobody holds your position">
+        <ul className="grid max-w-[70ch] gap-3 text-lg text-ink-2">
+          <li>Positions stay in your wallet; you approve the Executor, and Leave cleanly undoes everything in one flow.</li>
+          <li>No caller picks the router, the route or the amounts; every callback re-checks the owner, the rule&apos;s version, the price drift and your budget.</li>
+          <li>Every contract is verified; Testnet today, unaudited.</li>
+        </ul>
+      </Slide>
+
+      <Slide n={9} kicker="Built on" title="Reactive Network, Uniswap v4, Base and Unichain">
+        <div className="flex flex-wrap items-center gap-6 text-lg">
+          {[
+            ["/logos/reactive-mark.svg", "Reactive Lasna"],
+            ["/logos/uniswap.svg", "Uniswap v4"],
+            ["/logos/base.svg", "Base Sepolia"],
+            ["/logos/unichain.svg", "Unichain Sepolia"],
+          ].map(([src, name]) => (
+            <span key={name} className="inline-flex items-center gap-2">
+              <Image src={src!} alt="" width={24} height={24} /> {name}
+            </span>
+          ))}
+        </div>
+        <p className="text-ink-2">Across for cross-chain moves, Permit2 for orders, Ponder for the index.</p>
+      </Slide>
+
+      <section data-slide className="flex min-h-[calc(100dvh-7rem)] snap-start flex-col justify-center gap-6 py-14">
+        <p className="label-micro">
+          <span className="num text-ink-3">10</span> Try it
+        </p>
+        <h2 className="max-w-[22ch] text-3xl font-semibold tracking-tight md:text-5xl">Live on Testnet now. Nothing to install.</h2>
+        <div className="flex flex-wrap gap-3">
+          <Button size="lg" asChild>
+            <Link href="/">
+              Try it now <ArrowRightIcon data-icon="inline-end" />
+            </Link>
+          </Button>
+          <Button size="lg" variant="outline" asChild>
+            <Link href="/demo">Watch the demo</Link>
+          </Button>
+          <Button size="lg" variant="outline" asChild>
+            <a href={DOCS_URL}>Read the docs</a>
+          </Button>
+        </div>
+      </section>
+    </div>
+  );
+}
