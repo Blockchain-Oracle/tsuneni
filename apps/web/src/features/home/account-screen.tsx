@@ -7,10 +7,12 @@ import { useRouter } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { formatEther } from "viem";
+import { type Address, formatEther } from "viem";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { FundsCard } from "@/features/try/funds-checklist";
 import { OpenPresetDialog } from "@/features/try/open-preset";
+import { OrderDialog } from "@/features/orders/order-dialog";
+import { type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
 import { useRenewTestRules } from "@/features/try/use-renew-test-rules";
 import { isTestWallet } from "@/features/try/way-in";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -87,6 +89,9 @@ export function AccountScreen({ address }: { address: string }) {
   // "?open=1" opens the preset on arrival (Try's Continue)
   const [opening, setOpening] = useQueryFlag("open");
   const testWallet = isTestWallet(connector);
+  const [ordering, setOrdering] = useState(false);
+  // a token order's Pause / Resume / Delete, kept with the page so its done state outlives the row
+  const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   // a test wallet's visit renews its rules near expiry (they lapse a week after the last visit)
   useRenewTestRules(address, idx.data?.rules, mine && testWallet);
 
@@ -209,6 +214,10 @@ export function AccountScreen({ address }: { address: string }) {
 
       {mine && <FundsCard address={me} testWallet={testWallet} />}
       {mine && opening && <OpenPresetDialog onOpenChange={setOpening} testWallet={testWallet} />}
+      {mine && ordering && <OrderDialog owner={address as Address} onClose={() => setOrdering(false)} />}
+      {ruleTx && (
+        <RuleTxDialog key={`${ruleTx.r.id}-${ruleTx.call}`} call={ruleTx.call} r={ruleTx.r} tick={0} name={ruleTx.name} onSwitch={(call) => setRuleTx({ ...ruleTx, call })} onClose={() => setRuleTx(null)} />
+      )}
 
       {/* what needs the person, on top */}
       {(stopped.length > 0 || owing.length > 0 || unguarded.length > 0) && (
@@ -314,6 +323,11 @@ export function AccountScreen({ address }: { address: string }) {
                   <PlusIcon data-icon="inline-start" /> New position
                 </Button>
               )}
+              {mine && (
+                <Button size="sm" variant="outline" onClick={() => setOrdering(true)}>
+                  <PlusIcon data-icon="inline-start" /> New order
+                </Button>
+              )}
               <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain">
                 <ToggleGroupItem value="all" className="px-2.5 text-xs">
                   All
@@ -401,7 +415,7 @@ export function AccountScreen({ address }: { address: string }) {
             </TabsContent>
 
             <TabsContent value="rules" className="mt-4">
-              {indexDown ? <IndexDown /> : <RulesList rules={liveRules.concat(stopped)} />}
+              {indexDown ? <IndexDown /> : <RulesList rules={liveRules.concat(stopped)} mine={mine} onPick={(call, r, name) => setRuleTx({ call, r, name })} />}
             </TabsContent>
 
             <TabsContent value="activity" className="mt-4">
@@ -443,7 +457,7 @@ function IndexDown() {
   );
 }
 
-function RulesList({ rules }: { rules: RuleRow[] }) {
+function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; onPick: (call: RuleCall, r: RuleRow, name: string) => void }) {
   if (!rules.length)
     return (
       <Empty className="border border-dashed py-10">
@@ -459,6 +473,26 @@ function RulesList({ rules }: { rules: RuleRow[] }) {
         const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
         const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
         const st = stateOf(r);
+        // a token order has no position: its row stays here, with its own controls
+        if (!r.tokenId || r.tokenId === "0")
+          return (
+            <li key={r.id} className="flex items-center gap-3 px-4 py-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-signal-soft">
+                <RuleGlyph kind={glyphOf(r, frame)} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{describe(r, frame)}</span>
+                <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
+                  {chain && <ChainLogo chain={chain} size={12} />}
+                  {chain?.name} · {pool?.label ?? "pool"} · order
+                </span>
+              </span>
+              <StatusChip tone={stateTone[st]} live={st === "watching"}>
+                {stateLabel[st]}
+              </StatusChip>
+              {mine && st !== "deleted" && st !== "completed" && st !== "retired" && <RuleControls r={r} name="Order" canAct={false} onPick={(call) => onPick(call, r, "Order")} />}
+            </li>
+          );
         return (
           <li key={r.id}>
             <Link href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none">

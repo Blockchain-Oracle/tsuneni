@@ -52,7 +52,7 @@ function words(e: unknown) {
 }
 
 /** The card's menu. The dialog it opens lives with the page (it must outlive the card: a deleted rule leaves the list). */
-export function RuleControls({ r, name, onPick }: { r: RuleRow; name: string; onPick: (c: Call) => void }) {
+export function RuleControls({ r, name, onPick, canAct = true }: { r: RuleRow; name: string; onPick: (c: Call) => void; canAct?: boolean }) {
   const setOpen = onPick;
   const st = stateOf(r);
   return (
@@ -74,9 +74,11 @@ export function RuleControls({ r, name, onPick }: { r: RuleRow; name: string; on
                 <PauseIcon /> Pause
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onSelect={() => setOpen("act")} disabled={st !== "watching"}>
-              <ZapIcon /> Act now
-            </DropdownMenuItem>
+            {canAct && (
+              <DropdownMenuItem onSelect={() => setOpen("act")} disabled={st !== "watching"}>
+                <ZapIcon /> Act now
+              </DropdownMenuItem>
+            )}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
