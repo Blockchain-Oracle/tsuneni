@@ -84,14 +84,14 @@ export function watchesElsewhere(r: Pick<RuleRow, "chainId" | "triggerChainId" |
   return !!r.triggerPool && !!r.actionPool && r.triggerPool.toLowerCase() !== r.actionPool.toLowerCase();
 }
 
-/** "Unichain Sepolia's USDC/WETH 0.25% pool", for a rule that watches another pool. */
+/** "Unichain Sepolia's WETH/USDC 0.25% pool", for a rule that watches another pool. */
 export function watchedPoolName(r: Pick<RuleRow, "chainId" | "triggerChainId" | "triggerPool">): string {
   const chain = chainById(r.triggerChainId ?? r.chainId);
   const pool = chain && r.triggerPool ? poolOn(chain, r.triggerPool) : undefined;
   return chain ? `${chain.name}'s ${pool?.label ?? "other"} pool` : "another pool";
 }
 
-/** Where a Move goes: "to Unichain Sepolia's USDC/WETH 0.25% pool". */
+/** Where a Move goes: "to Unichain Sepolia's WETH/USDC 0.25% pool". */
 function moveDestination(r: RuleRow): string {
   const chain = chainById(r.destChainId ?? r.chainId);
   const pool = chain && r.targetPool ? poolOn(chain, r.targetPool) : undefined;

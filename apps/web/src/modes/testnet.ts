@@ -52,7 +52,7 @@ const pct = (fee: number) => `${(fee / 10_000).toFixed(2)}%`;
 function tryPoolsOf(entry: object, fallback: Pool[]): Pool[] {
   const list = (entry as { tryPools?: BookPool[] }).tryPools;
   if (!list?.length) return fallback;
-  return list.map((p) => ({ id: p.poolId as Hex, key: { currency0: p.currency0, currency1: p.currency1, fee: p.fee, tickSpacing: p.tickSpacing, hooks: p.hooks }, label: `USDC/WETH ${pct(p.fee)}` }));
+  return list.map((p) => ({ id: p.poolId as Hex, key: { currency0: p.currency0, currency1: p.currency1, fee: p.fee, tickSpacing: p.tickSpacing, hooks: p.hooks }, label: `WETH/USDC ${pct(p.fee)}` }));
 }
 
 const usdcLogo = "/logos/usdc.png";
@@ -93,11 +93,11 @@ export const testnet = {
         { address: book.baseSepolia.weth as Address, symbol: "WETH", name: "Wrapped Ether", decimals: 18, logo: wethLogo },
       ],
       pools: [
-        { id: book.baseSepolia.testPool.poolId as Hex, key: book.baseSepolia.testPool as unknown as PoolKey, label: "USDC/WETH 0.30%" },
-        { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "USDC/WETH 0.20%" },
+        { id: book.baseSepolia.testPool.poolId as Hex, key: book.baseSepolia.testPool as unknown as PoolKey, label: "WETH/USDC 0.30%" },
+        { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "WETH/USDC 0.20%" },
       ],
       tryPools: tryPoolsOf(book.baseSepolia, [
-        { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "USDC/WETH 0.20%" },
+        { id: book.baseSepolia.triggerPool.poolId as Hex, key: book.baseSepolia.triggerPool as unknown as PoolKey, label: "WETH/USDC 0.20%" },
       ]),
     },
     unichain: {
@@ -119,10 +119,10 @@ export const testnet = {
         { address: book.unichainSepolia.weth as Address, symbol: "WETH", name: "Wrapped Ether", decimals: 18, logo: wethLogo },
       ],
       pools: [
-        { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "USDC/WETH 0.30%" },
+        { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "WETH/USDC 0.30%" },
       ],
       tryPools: tryPoolsOf(book.unichainSepolia, [
-        { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "USDC/WETH 0.30%" },
+        { id: book.unichainSepolia.testPool.poolId as Hex, key: book.unichainSepolia.testPool as unknown as PoolKey, label: "WETH/USDC 0.30%" },
       ]),
     },
   } satisfies Record<ChainKey, ChainConfig>,

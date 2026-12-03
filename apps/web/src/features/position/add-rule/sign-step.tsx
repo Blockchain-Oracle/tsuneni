@@ -139,7 +139,7 @@ type SavedProps = {
   chainId: ChainId;
   hash: Hex;
   watching: boolean;
-  /** a price trigger's pool ("Unichain Sepolia's USDC/WETH 0.25% pool"); default "this pool" */
+  /** a price trigger's pool ("Unichain Sepolia's WETH/USDC 0.25% pool"); default "this pool" */
   watchedPool?: string;
   elapsedS: number;
   /** no mirror after 60 s: offer to send the rule to the Watcher again */
