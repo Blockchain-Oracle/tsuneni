@@ -1,6 +1,7 @@
 "use client";
-// /demo (S09): the demo video once it's recorded (NEXT_PUBLIC_DEMO_VIDEO, a YouTube id or URL, embedded privacy-
-// enhanced); until then a clearly labelled state and the same loop to follow live, step by step, with the proof.
+// /demo (S09): the narrated demo once it's recorded (NEXT_PUBLIC_DEMO_VIDEO, a YouTube id or URL, embedded privacy-
+// enhanced); until then a captioned walk-through built from real screens of this app, labelled as such, and the same
+// loop to follow live, step by step, with the proof.
 
 import { ArrowRightIcon, FlaskConicalIcon } from "lucide-react";
 import Link from "next/link";
@@ -41,10 +42,15 @@ export function DemoScreen() {
           />
         </div>
       ) : (
-        <div className="flex flex-col gap-1 rounded-xl border border-dashed bg-card px-6 py-8 text-center">
-          <p className="font-medium">The video is being recorded from this app.</p>
-          <p className="text-sm text-ink-2">Meanwhile, the same loop runs live: follow it below in about two minutes.</p>
-        </div>
+        <figure className="flex flex-col gap-2">
+          <video className="aspect-video w-full rounded-xl border bg-card" controls playsInline preload="metadata" poster="/demo/walkthrough-poster.jpg">
+            <source src="/demo/walkthrough.mp4" type="video/mp4" />
+          </video>
+          <figcaption className="text-sm text-ink-2">
+            A captioned walk-through (2:09, no sound), built from real screens of this app and Reactive&apos;s explorer. Its proof is a recorded loop: a re-range on Base
+            Sepolia, 800 ms from the swap to the callback. The narrated demo is being recorded; meanwhile, run the same loop yourself below in about two minutes.
+          </figcaption>
+        </figure>
       )}
       <ol className="grid gap-3 sm:grid-cols-2">
         {STEPS.map(([title, text], i) => (

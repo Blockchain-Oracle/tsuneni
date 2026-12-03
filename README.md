@@ -81,7 +81,7 @@ The new range is 2,115.4–2,349.6 USDC around a price of 2,233.9. The rules mov
 ## Demo video
 
 <p align="center">
-  <a href="https://app.tsuneni.84.46.247.92.sslip.io">
+  <a href="https://app.tsuneni.84.46.247.92.sslip.io/demo">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/demo-cover-dark.png">
       <img src=".github/assets/demo-cover-light.png" alt="Watch a rule fire, swap to callback: Tsuneni's proof sheet showing a re-range 800 ms after the swap" width="100%">
@@ -89,7 +89,7 @@ The new range is 2,115.4–2,349.6 USDC around a price of 2,233.9. The rules mov
   </a>
 </p>
 
-The video is being recorded from the live Testnet app; until it's linked here, the cover opens the app itself. To follow the proof yourself:
+The cover opens [`/demo`](https://app.tsuneni.84.46.247.92.sslip.io/demo), which plays a captioned walk-through (2:09, no sound) built from real screens of the live app and Reactive's explorer; the narrated demo is being recorded. To follow the proof yourself:
 
 1. Open the app and press **Try it now**, then **Try with a test wallet**. Your test wallet is funded on both chains.
 2. Press **Open a position with rules**, pick Base Sepolia or Unichain Sepolia, and open it.
