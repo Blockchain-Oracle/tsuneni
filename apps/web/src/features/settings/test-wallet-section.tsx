@@ -350,7 +350,7 @@ export function TestWalletSection() {
           )}
           {/* Keep it: everything it holds into your own wallet (flows/first-run.md "Keep it") */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted px-3 py-2.5 text-sm">
-            <span className="min-w-0 flex-1 text-pretty">
+            <span className="min-w-0 flex-1 text-balance">
               {stored?.keptAt
                 ? `Kept ${new Date(stored.keptAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · anything that lands here later can be moved again.`
                 : "Keep it: its positions, tokens and gas budget move to your own wallet, with their rules ready to sign."}
