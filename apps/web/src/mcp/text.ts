@@ -1,7 +1,7 @@
 // Each card's answer as plain lines: what the model reads, and all that text-only clients (Claude Code, Codex, Gemini
 // CLI) show. Same facts as the card, every link absolute.
 import { price as fmtPrice, quoteValue } from "@/lib/format";
-import type { ActionV, Hash, LoopData, PositionData, PositionV, PositionsData, RuleData, WhyData } from "./views";
+import type { ActionV, ActivityData, Hash, LoopData, PositionData, PositionV, PositionsData, RuleData, RulesData, WhyData } from "./views";
 
 const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 const hashLine = (h: Hash | null) => (h ? `${h.label} on ${h.chain}: ${h.url}` : null);
@@ -96,5 +96,19 @@ export function whyText(d: WhyData): string {
     for (const r of d.replay.rows) lines.push(`  ${r.label}: ${r.p90Bp} / ${r.p99Bp} bp`);
   }
   lines.push(`Live numbers: ${d.url}`);
+  return lines.join("\n");
+}
+
+export function rulesText(d: RulesData): string {
+  if (!d.rules.length) return `${d.frame.modeName} · ${d.address}: no rules. Add one in Tsuneni: ${d.accountUrl}`;
+  const lines = [`${d.frame.modeName} · ${d.address}: ${d.rules.length} rule${d.rules.length === 1 ? "" : "s"}.`];
+  for (const r of d.rules) lines.push(`- ${r.name} (${r.state})${r.tokenId ? ` on #${r.tokenId}` : ""} · ${r.chainName}: ${r.words}${r.next ? `; next trigger ${r.next}` : ""}${r.needsYou ? `. Needs you: ${r.needsYou}` : ""}`);
+  return lines.join("\n");
+}
+
+export function activityText(d: ActivityData): string {
+  if (!d.actions.length) return `${d.frame.modeName} · ${d.address}: no actions yet.`;
+  const lines = [`${d.frame.modeName} · ${d.address}: ${d.total} action${d.total === 1 ? "" : "s"}${d.median != null ? `, median ${secs(d.median)} from the swap to the callback` : ""}. Latest:`];
+  for (const a of d.actions.slice(0, 10)) lines.push(...actionLines(a));
   return lines.join("\n");
 }

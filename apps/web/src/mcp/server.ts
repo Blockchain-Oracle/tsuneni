@@ -6,10 +6,10 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { IS_TESTNET, MODE, MODE_NAME, chainList } from "@/modes/testnet";
 import { CARD_SHELL, CARD_VERSION } from "./generated/card";
-import { NotFound, loopData, positionData, positionsData, whyData } from "./data";
+import { NotFound, activityData, loopData, positionData, positionsData, rulesData, whyData } from "./data";
 import { forward } from "./forward";
 import { ruleData } from "./rule";
-import { loopText, positionText, positionsText, ruleText, whyText } from "./text";
+import { activityText, loopText, positionText, positionsText, ruleText, rulesText, whyText } from "./text";
 import type { CardData } from "./views";
 
 /** Hosts cache a card by its URI: a card that reads a different shape gets a new one. */
@@ -192,6 +192,44 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
       },
     );
   }
+
+  server.registerTool(
+    "tsuneni_rules",
+    {
+      title: "A wallet's rules",
+      description: "Every rule of a wallet that still acts or needs it (on positions, and token orders), in plain words with its state and next trigger, what needs the owner first.",
+      inputSchema: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("The wallet (0x…)"), mode: modeArg }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async (args) => {
+      if (args.mode && args.mode !== MODE) return forward("tsuneni_rules", args);
+      try {
+        const d = await rulesData(args.address, app);
+        return answer(d as unknown as CardData, rulesText(d));
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "tsuneni_activity",
+    {
+      title: "What a wallet's rules did",
+      description: "The latest actions of a wallet's rules, newest first: what each did or why it skipped, the latency from the swap to the callback, and the swap, Reactive reaction and callback transactions.",
+      inputSchema: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("The wallet (0x…)"), mode: modeArg }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async (args) => {
+      if (args.mode && args.mode !== MODE) return forward("tsuneni_activity", args);
+      try {
+        const d = await activityData(args.address, app);
+        return answer(d as unknown as CardData, activityText(d));
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
 
   server.registerTool(
     "tsuneni_why_omni",

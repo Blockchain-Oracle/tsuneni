@@ -44,6 +44,10 @@ export type PositionV = {
   chainName: string;
   chainLogo: string;
   tokenId: string;
+  /** the v4 pool (for its price history) */
+  poolId: string;
+  /** how a pool tick reads as this position's price (lib/price.ts priceAt): token decimals and whether it's inverted */
+  frame: { inverted: boolean; dec0: number; dec1: number } | null;
   owner: string | null;
   pair: string;
   baseSymbol: string;
@@ -58,6 +62,9 @@ export type PositionV = {
   /** in the quote token */
   value: number | null;
   fees: number | null;
+  /** across the position's lineage (re-ranges and moves), from indexed deposits and withdrawals, in the quote token:
+   *  value now + fees now + withdrawn − deposited; % of what went in; since the first deposit */
+  pnl: { amount: number; pct: number | null; deposited: number; since: number } | null;
   rules: RuleV[];
   /** rules that act on it now */
   watching: number;
@@ -105,7 +112,7 @@ export type PositionsData = {
   /** position NFTs the wallet holds that weren't read (past the read cap), so the counts may be short */
   unread: number;
   /** across every open position read: what needs the person, at a glance */
-  summary: { open: number; outOfRange: number; unwatched: number; watching: number; value: number; quote: string };
+  summary: { open: number; outOfRange: number; unwatched: number; watching: number; value: number; quote: string; pnl: number | null };
   accountUrl: string;
   tryUrl: string;
   demoUrl: string;
@@ -209,3 +216,26 @@ export type WhyData = {
 };
 
 export type CardData = PositionsData | PositionData | LoopData | RuleData | WhyData;
+
+/** A rule with where it lives (its position, or none for a token order / rebalance). */
+export type RuleRowV = RuleV & { chainId: number; chainKey: "base" | "unichain"; chainName: string; tokenId: string | null; positionUrl: string | null; pair: string | null };
+
+export type RulesData = {
+  view: "rules";
+  frame: Frame;
+  address: string;
+  /** needs you first, then watching, then the rest that still act */
+  rules: RuleRowV[];
+  accountUrl: string;
+};
+
+export type ActivityData = {
+  view: "activity";
+  frame: Frame;
+  address: string;
+  actions: ActionV[];
+  /** every action's count per chain (the list holds the latest 40) */
+  total: number;
+  median: number | null;
+  accountUrl: string;
+};

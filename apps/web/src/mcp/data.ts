@@ -7,14 +7,15 @@ import { actionTitle, backLine, swapLine } from "@/lib/actions";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { type LivePosition, clientFor, ownedPositionIds, readPosition } from "@/lib/chain";
 import { price as fmtPrice } from "@/lib/format";
-import { type ActionRow, IndexerError, type PoolStats, type RuleRow, indexer } from "@/lib/indexer";
+import { pnlOf } from "@/features/position/pnl";
+import { type ActionRow, type CashFlowRow, IndexerError, type PoolStats, type RuleRow, indexer } from "@/lib/indexer";
 import { type PriceFrame, frameFor, priceAt } from "@/lib/price";
 import { NEEDS_YOU, glyphOf, nextTrigger, describe, ruleName, stateLabel, stateOf, stateTone, stateRank, stopWhy, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { valued } from "@/lib/valued";
 import { mainnetLive } from "@/modes/mainnet";
 import { DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE, MODE_NAME, OTHER_MODE_URL, chainById, chainList, explorerTx, poolOn, testnet } from "@/modes/testnet";
 import { LOOP_LIMITS, type LoopRow, loopState } from "@/server/loop";
-import type { ActionV, Frame, Hash, LoopData, LoopRowV, PositionData, PositionV, PositionsData, RuleV, WhyData } from "./views";
+import type { ActionV, ActivityData, Frame, Hash, LoopData, LoopRowV, PositionData, PositionV, PositionsData, RuleRowV, RuleV, RulesData, WhyData } from "./views";
 
 /** Positions a list reads live (each is two multicall rounds on its chain). */
 export const LIST_MAX = 8;
@@ -95,8 +96,9 @@ export function ruleV(r: RuleRow, own: { frame: PriceFrame | undefined; price: n
 /** Rules that still mean something on a position: not deleted, done or left on an older contract. */
 const current = (r: RuleRow) => !["deleted", "completed", "retired"].includes(stateOf(r));
 
-export function positionV(live: LivePosition, rules: RuleRow[], app: string, poolMap: Map<string, PoolStats>): PositionV {
+export function positionV(live: LivePosition, rules: RuleRow[], app: string, poolMap: Map<string, PoolStats>, flows: CashFlowRow[] | null = null): PositionV {
   const v = valued(live);
+  const p = flows && v.frame && v.value != null && v.fees != null ? pnlOf(flows, v.frame, v.value, v.fees) : null;
   const chain = live.chain;
   const [s0, s1] = live.symbols;
   const base = v.frame?.base;
@@ -124,6 +126,8 @@ export function positionV(live: LivePosition, rules: RuleRow[], app: string, poo
     chainName: chain.name,
     chainLogo: abs(app, chain.logo),
     tokenId: live.tokenId.toString(),
+    poolId: live.poolId,
+    frame: v.frame ? { inverted: v.frame.inverted, dec0: v.frame.dec0, dec1: v.frame.dec1 } : null,
     owner: live.owner,
     pair: base && quote ? `${base.symbol} / ${quote.symbol}` : `${s0} / ${s1}`,
     baseSymbol: base?.symbol ?? s0,
@@ -137,6 +141,7 @@ export function positionV(live: LivePosition, rules: RuleRow[], app: string, poo
     inRange: v.inRange,
     value: v.value,
     fees: v.fees,
+    pnl: p ? { amount: p.pnl, pct: p.deposited > 0 ? (p.pnl / p.deposited) * 100 : null, deposited: p.deposited, since: p.since } : null,
     rules: views,
     watching: live_.length,
     notches,
@@ -216,9 +221,19 @@ export async function positionsData(address: string | undefined, app: string): P
   const candidates = order.slice(0, READ_MAX);
   const read = await Promise.all(candidates.map(([, k]) => readPosition(k.chainId, k.tokenId).catch(() => null)));
   const lives = read.filter((l): l is LivePosition => !!l && !l.missing && l.liquidity > 0n && l.owner?.toLowerCase() === who.toLowerCase());
+  // each position's deposits and withdrawals across its lineage, one index call per chain (the app's PnL column)
+  const flowsBy = new Map<string, CashFlowRow[]>();
+  await Promise.all(
+    chainList.map(async (c) => {
+      const ids = lives.filter((l) => l.chain.id === c.id).map((l) => l.tokenId.toString());
+      if (!ids.length) return;
+      const got = await indexer.flows(c.id, ids).catch(() => null);
+      for (const [id, f] of Object.entries(got ?? {})) flowsBy.set(`${c.id}:${id}`, f);
+    }),
+  );
   // what needs the person first (out of range, nothing watching), then out of range, then what rules watch, then value
   const all = lives
-    .map((l) => positionV(l, rules, app, poolMap))
+    .map((l) => positionV(l, rules, app, poolMap, flowsBy.get(`${l.chain.id}:${l.tokenId}`) ?? null))
     .sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || Number(!b.inRange) - Number(!a.inRange) || b.watching - a.watching || (b.value ?? 0) - (a.value ?? 0));
   const quote = all.find((p) => p.value != null)?.quoteSymbol ?? "USDC";
   return {
@@ -238,6 +253,7 @@ export async function positionsData(address: string | undefined, app: string): P
       watching: all.reduce((n, p) => n + p.watching, 0),
       value: all.reduce((n, p) => n + (p.quoteSymbol === quote ? (p.value ?? 0) : 0), 0),
       quote,
+      pnl: all.some((p) => p.pnl) ? all.reduce((n, p) => n + (p.quoteSymbol === quote ? (p.pnl?.amount ?? 0) : 0), 0) : null,
     },
     accountUrl: `${app}/account/${who}`,
     tryUrl: app,
@@ -267,7 +283,7 @@ export async function positionData(chainId: number, tokenId: string, app: string
   }
   const [live, poolMap] = await Promise.all([readPosition(chainId, BigInt(id)).catch(() => null), pools()]);
   if (!live || live.missing) throw new NotFound(notThere(tokenId, chain.id));
-  const position = positionV(live, idx?.rules ?? [], app, poolMap);
+  const position = positionV(live, idx?.rules ?? [], app, poolMap, idx?.cashFlows ?? null);
   const rulesById = new Map((idx?.rules ?? []).map((r) => [`${r.chainId}:${r.ruleId}`, r]));
   const actions = (idx?.actions ?? [])
     .filter((a) => a.kind !== "baseline")
@@ -367,5 +383,42 @@ export async function whyData(app: string): Promise<WhyData> {
     bot: bot ? { pollMs: bot.botPollMs, medianMs: bot.bot.medianMs, p90Ms: bot.bot.p90Ms, samples: bot.bot.samples } : null,
     replay: { days: r.window.days, rows: ["1", "7", "12", "60"].filter((k) => r.fastDrops.perL[k]).map((k) => ({ label: label[k]!, p90Bp: r.fastDrops.perL[k]!.p90Bps, p99Bp: r.fastDrops.perL[k]!.p99Bps })) },
     url: `${app}/status`,
+  };
+}
+
+/** Every rule of a wallet that still acts or needs it, in the app's words: what needs you first. */
+export async function rulesData(address: string, app: string): Promise<RulesData> {
+  const [account, poolMap] = await Promise.all([indexer.account(address).catch(() => null), pools()]);
+  const rows: RuleRowV[] = [];
+  for (const r of account?.rules ?? []) {
+    if (!current(r)) continue;
+    const chain = chainById(r.chainId);
+    if (!chain) continue;
+    const pool = r.actionPool ? poolOn(chain, r.actionPool) : undefined;
+    const frame = pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+    const stats = r.actionPool ? poolMap.get(`${r.chainId}:${r.actionPool.toLowerCase()}`) : undefined;
+    const v = ruleV(r, { frame, price: frame && stats ? priceAt(frame, stats.tick) : null }, poolMap);
+    const tokenId = r.tokenId && r.tokenId !== "0" ? r.tokenId : null;
+    rows.push({ ...v, chainId: chain.id, chainKey: chain.key, chainName: chain.name, tokenId, positionUrl: tokenId ? `${app}/position/${chain.key}/${tokenId}` : null, pair: frame ? `${frame.base.symbol} / ${frame.quote.symbol}` : null });
+  }
+  const rank = (x: RuleRowV) => (x.needsYou ? 0 : x.tone === "signal" ? 1 : x.tone === "wait" ? 2 : 3);
+  rows.sort((a, b) => rank(a) - rank(b) || Number(b.ruleId) - Number(a.ruleId));
+  return { view: "rules", frame: frameOf(app), address, rules: rows, accountUrl: `${app}/account/${address}` };
+}
+
+/** What a wallet's rules did, newest first, each with its three transactions. */
+export async function activityData(address: string, app: string): Promise<ActivityData> {
+  const account = await indexer.account(address).catch(() => null);
+  const byKey = new Map((account?.rules ?? []).map((r) => [`${r.chainId}:${r.ruleId}`, r]));
+  const actions = (account?.actions ?? []).filter((a) => a.kind !== "baseline").map((a) => actionV(a, a.ruleId ? byKey.get(`${a.chainId}:${a.ruleId}`) : undefined, app));
+  const lat = actions.map((a) => a.latencyMs).filter((x): x is number => x != null).sort((a, b) => a - b);
+  return {
+    view: "activity",
+    frame: frameOf(app),
+    address,
+    actions,
+    total: (account?.totals ?? []).reduce((n, t) => n + t.count, 0) || actions.length,
+    median: lat.length ? lat[Math.floor(lat.length / 2)]! : null,
+    accountUrl: `${app}/account/${address}`,
   };
 }

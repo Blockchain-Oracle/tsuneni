@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
 import { useLastDefined } from "@/hooks/use-last-defined";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { StatusChip } from "@/components/marks/status-chip";
@@ -93,6 +93,11 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   // Edit opens Add rule on the rule as saved
   const [editingRule, setEditingRule] = useState<RuleRow | null>(null);
+  // "?rule=12&do=pause" opens that rule's own step once the rules load (the Telegram bot's Edit, Pause, Resume, Renew
+  // and Delete buttons): it only opens the dialog, the person still reviews and signs it
+  const deepRule = useRef(
+    ((r, call) => (r && ["edit", "pause", "resume", "renew", "delete"].includes(call ?? "") ? { ruleId: r, call: call as RuleCall } : null))(search.get("rule"), search.get("do")),
+  );
   // Add a next step: the exit saved again with one, then the old one deleted
   const [addingNext, setAddingNext] = useState<RuleRow | null>(null);
   // Keep it moved this position from a test wallet: its rules, to set up again in this wallet (`position-kept`)
@@ -123,6 +128,15 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const moveFrame = useLastDefined(frame, frame ? `${frame.base.address}-${frame.quote.address}` : undefined);
   const moveRules = useLastDefined(watchingHere.length ? watchingHere : undefined, watchingHere.map((r) => `${r.id}-${r.version}-${r.mirroredVersion}`).join(",") || undefined);
   const empty = !!live && live.liquidity === 0n;
+
+  useEffect(() => {
+    const want = deepRule.current;
+    const r = want && onCurrent.find((x) => x.ruleId === want.ruleId);
+    if (!want || !r) return;
+    deepRule.current = null;
+    if (want.call === "edit") setEditingRule(r);
+    else setRuleTx({ call: want.call, r, name: ruleName[glyphOf(r, frame)] });
+  }, [onCurrent, frame]);
 
   const now = useNow();
   const online = useOnline();

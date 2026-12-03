@@ -6,6 +6,11 @@ import { IS_TESTNET } from "@/modes/testnet";
 import { fireLoop, loopState, settle } from "@/server/loop";
 
 function ipKey(req: Request) {
+  // the Telegram bot presses from one server for many people: with its shared secret, each chat counts as its own
+  // visitor (the daily cap and the cooldown still hold for everyone)
+  const bot = process.env.LOOP_BOT_SECRET;
+  const chat = req.headers.get("x-tsuneni-chat");
+  if (bot && chat && /^-?\d{1,20}$/.test(chat) && req.headers.get("x-tsuneni-bot") === bot) return createHash("sha256").update(`tsuneni-loop:tg:${chat}`).digest("hex").slice(0, 32);
   const raw = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const ip = raw.includes(":") ? `${raw.split("::")[0]!.split(":").slice(0, 4).join(":")}::/64` : raw;
   return createHash("sha256").update(`tsuneni-loop:${ip}`).digest("hex").slice(0, 32);
