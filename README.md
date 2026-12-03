@@ -37,7 +37,7 @@ Built for the **Reactive Omni Buildathon** · track **Every Second Counts** ([ho
 | **Safety** | The callback re-checks owner, permission, rule version, price drift, the trigger, expiry, gas price, daily cap and budget, and never reverts on a rule check ([`Executor.sol`](contracts/src/Executor.sol#L383-L506)) |
 | **Speed** | Swap to callback: median **1.0 s**, p90 1.8 s over 22 loops on Base Sepolia; ≈ 2 s on Unichain Sepolia (whole-second blocks); a trigger on one chain acting on the other in 1.2–1.4 s ([measured](#latency)) |
 | **Proof** | Origin → Reactive → callback hashes for every rule type, below; 44 contract tests on a Base Sepolia fork, 19 of them through Reactive's metered test harness |
-| **Size** | ≈ 4,000 lines of Solidity, ≈ 12,500 of TypeScript in the app, 1,600 in the indexer; first commit 1 Dec 2026 |
+| **Size** | ≈ 4,000 lines of Solidity, ≈ 17,900 of TypeScript in the app (≈ 15,300 without the UI kit), 1,300 in the indexer; first commit 1 Dec 2026 |
 | **Try it** | [app.tsuneni…/](https://app.tsuneni.84.46.247.92.sslip.io) → **Try it now** · [the docs](https://docs.tsuneni.84.46.247.92.sslip.io) |
 
 **Reviewing with an AI assistant?** Give it this README and [`llms-full.txt`](https://docs.tsuneni.84.46.247.92.sslip.io/llms-full.txt), the whole documentation site as one text file ([`llms.txt`](https://docs.tsuneni.84.46.247.92.sslip.io/llms.txt) is the index). Every claim below links to the code that does it; [Everything Tsuneni does](#everything-tsuneni-does) and [Under the hood](#under-the-hood) are the full reference, and the [code map](#code-map) says where each piece lives.
@@ -65,7 +65,7 @@ Your job becomes setting the rule once. There's no bot to keep running, no backe
 
 **The journey that proves it, on the live app ([Try it now](https://app.tsuneni.84.46.247.92.sslip.io)):**
 
-1. **Try it now.** The app makes a test wallet in your browser and funds it on both test chains: ETH for gas, WETH, USDC and a gas budget (≈ 5 s).
+1. **Try it now**, then **Try with a test wallet.** The app makes a test wallet in your browser and funds it on both test chains: ETH for gas, WETH, USDC and a gas budget (≈ 5 s).
 2. **Open a position with rules.** One step: a WETH/USDC position centred on the price, with *Keep in range* and an *Exit*, minted to your test wallet.
 3. **Move the price.** Our PriceMover swaps the pool past your range's edge from its own reserve.
 4. **Watch it fire, then see the proof.** On 2 Dec 2026, position #34597 on Base Sepolia was re-ranged into #34598 **800 ms** after the swap that crossed its edge:
@@ -91,7 +91,7 @@ The new range is 2,115.4–2,349.6 USDC around a price of 2,233.9. The rules mov
 
 The video is being recorded from the live Testnet app; until it's linked here, the cover opens the app itself. To follow the proof yourself:
 
-1. Open the app and press **Try it now**. Your test wallet is funded on both chains.
+1. Open the app and press **Try it now**, then **Try with a test wallet**. Your test wallet is funded on both chains.
 2. Press **Open a position with rules**, pick Base Sepolia or Unichain Sepolia, and open it.
 3. On the position, press **Move the price** and send it past an edge.
 4. When the rule acts, its activity row shows the latency; **See the proof** shows the three hashes.
@@ -149,7 +149,7 @@ A rule is one trigger and one action on a position (or a token pair), with limit
 | Exit | Closes the position into your wallet as both tokens or one (a failed swap still pays out both) | ✓ (and trailing, and on another pool's price, either chain) |
 | Collect · Compound | Fees to your wallet, or back into the position, above a minimum worth acting on | ✓ |
 | Token order (Swap) | Sells a token for the pool's other token at a price, up to a limit, pulled through Permit2 | ✓ (Portfolio → New order, or as an exit's next step) |
-| Move | To another pool on the same chain, or to the other chain through Across, where it opens around the price | ✓ (Add rule → Move; checked against the contracts by simulation, the live proof is scripted) |
+| Move | To another pool on the same chain, or to the other chain through Across, where it opens just beside the price from the one token that arrived (no swap) | ✓ (Add rule → Move; checked against the contracts by simulation, the live proof is scripted) |
 | Rebalance | Keeps the wallet's two tokens at a target share of value, within a drift band, up to a cap per action | On-chain, proved; UI next |
 
 **On every rule:** a trigger pool that can differ from the action's pool, on the same or the other chain (a price trigger); a *next* step that starts when this one is done (chained rules); a wait time the trigger must hold (60 s for Keep in range added with Add rule, at most a day); a gas-price ceiling; a daily cap for rules that act more than once (default 6); an expiry; slippage; the most the price may drift between the Watcher seeing it and the Executor acting.
@@ -199,15 +199,16 @@ Every "can't" in the app comes from one table of conditions with its own wording
 <details>
 <summary><b>The indexer</b>: history and latency, read-only, never in the loop</summary>
 
-Ponder 0.18.9 indexes only our contracts (both Executors, the Watcher, the PriceMovers, the funders) and our test pools, into Postgres ([`ponder.schema.ts`](apps/indexer/ponder.schema.ts): 13 tables). Live at [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency).
+Ponder 0.18.9 indexes only our contracts (both Executors, the Watcher, the PriceMovers, the funders) and our test pools, into Postgres ([`ponder.schema.ts`](apps/indexer/ponder.schema.ts): 14 tables). Live at [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency).
 
 | Route | Returns |
 |---|---|
 | `/latency` | Median, p90, min and max per chain pair, from completed proofs, plus the bot comparison |
 | `/proof/:chainId/:requestId` | One action's three legs with explorer links |
-| `/account/:address` · `/position/:chainId/:tokenId` · `/action/:id` | What the app's pages read |
+| `/account/:address` · `/position/:chainId/:tokenId` · `/action/:id` | What the app's pages read (with each rule's failed attempts and stop reason, and per-chain action totals) |
+| `/account/:address/actions?before=` | Older actions, 40 at a time (Activity's Show older) |
 | `/watcher` | The Watcher's lREACT balance, debt and paused state, read from Lasna |
-| `/summary` | Counts of actions by outcome, moves, positions and rules |
+| `/summary` | Counts of actions by outcome, positions and rules, and the cross-chain moves themselves |
 
 Latency per action is the callback's block time minus the origin swap's block time ([`index.ts`](apps/indexer/src/index.ts#L36-L43)): milliseconds on Base Sepolia (`timestampMs`), whole seconds on Unichain Sepolia.
 
@@ -240,7 +241,7 @@ Reactive's proxy charges the destination after the call, through `pay()`, and an
 | Exits go first | Two passes per reaction, exits first; an exit locks its position so nothing jumps ahead | [`Watcher.sol`](contracts/src/Watcher.sol#L307-L366) |
 | Bounded work | At most 4 callbacks per reaction, 24 rules per pool | [`Watcher.sol`](contracts/src/Watcher.sol#L36-L37) |
 | One request at a time | One in flight per rule and per position, cleared by the Executor's ack; a timeout on Cron100 | [`Watcher.sol`](contracts/src/Watcher.sol#L445-L462) |
-| Failures back off | Exponential backoff, and a rule stops after 3 failed attempts until it's edited | [`Watcher.sol`](contracts/src/Watcher.sol#L522-L533) |
+| Failures back off | Exponential backoff, and a rule stops after 3 failed attempts until it's edited or renewed; the app reads it as **Stopped acting**, with Renew | [`Watcher.sol`](contracts/src/Watcher.sol#L522-L533) |
 | Gas per action | Re-range 1.3M, exit 0.9M, collect 0.7M, compound 0.9M, order 0.7M, move 1.3M, rebalance 0.7M | [`Watcher.sol`](contracts/src/Watcher.sol#L183-L189) |
 | Already past the trigger | A rule saved when the price is already past its trigger acts at once, without waiting for a swap | [`Watcher.sol`](contracts/src/Watcher.sol#L212-L286) |
 
@@ -256,7 +257,7 @@ New positions are minted to the owner, never to the Executor; the Executor only 
 <details>
 <summary><b>Cross-chain Move through Across</b></summary>
 
-On the origin chain the Executor checks the route's limit, burns the position, swaps everything into the bridge token and deposits on Across with **you as the depositor**, so an unfilled deposit is refunded to you. The message names the move, the owner and the price seen. On the other chain, the Executor accepts the message only from the SpokePool, checks the owner, token, minimum and expiry, and opens the position around the price; the rules you registered there become active on it. Any mismatch, or a failed open, sends the tokens to your wallet ([`MoveBook.sol`](contracts/src/libraries/MoveBook.sol#L169-L340)).
+On the origin chain the Executor checks the route's limit, burns the position, swaps everything into the bridge token and deposits on Across with **you as the depositor**, so an unfilled deposit is refunded to you. The message names the move, the owner and the price seen. On the other chain, the Executor accepts the message only from the SpokePool, checks the owner, token, minimum and expiry, and opens the position just beside the price from the token that arrived (one-sided, no swap); the rules you registered there become active on it. Any mismatch, or a failed open, sends the tokens to your wallet ([`MoveBook.sol`](contracts/src/libraries/MoveBook.sol#L169-L340)).
 
 </details>
 
