@@ -14,6 +14,7 @@
 <p align="center">
   <b><a href="https://app.tsuneni.84.46.247.92.sslip.io">Open the app</a></b> ·
   <b><a href="#demo-video">Demo</a></b> ·
+  <b><a href="https://docs.tsuneni.84.46.247.92.sslip.io">Docs</a></b> ·
   <b><a href="https://app.tsuneni.84.46.247.92.sslip.io/status">Live status and latency</a></b> ·
   <b><a href="#proof-on-testnet">Every proof hash</a></b> ·
   <b><a href="#contracts">Contracts</a></b>
@@ -37,9 +38,9 @@ Built for the **Reactive Omni Buildathon** · track **Every Second Counts** ([ho
 | **Speed** | Swap to callback: median **1.0 s**, p90 1.8 s over 22 loops on Base Sepolia; ≈ 2 s on Unichain Sepolia (whole-second blocks); a trigger on one chain acting on the other in 1.2–1.4 s ([measured](#latency)) |
 | **Proof** | Origin → Reactive → callback hashes for every rule type, below; 44 contract tests on a Base Sepolia fork through Reactive's metered test harness |
 | **Size** | ≈ 4,000 lines of Solidity, ≈ 12,500 of TypeScript in the app, 1,600 in the indexer; first commit 1 Dec 2026 |
-| **Try it** | [app.tsuneni…/](https://app.tsuneni.84.46.247.92.sslip.io) → **Try it now** |
+| **Try it** | [app.tsuneni…/](https://app.tsuneni.84.46.247.92.sslip.io) → **Try it now** · [the docs](https://docs.tsuneni.84.46.247.92.sslip.io) |
 
-**Reviewing with an AI assistant?** Give it this README: every claim below links to the code that does it. [Everything Tsuneni does](#everything-tsuneni-does) and [Under the hood](#under-the-hood) are the full reference, and the [code map](#code-map) says where each piece lives.
+**Reviewing with an AI assistant?** Give it this README and [`llms-full.txt`](https://docs.tsuneni.84.46.247.92.sslip.io/llms-full.txt), the whole documentation site as one text file ([`llms.txt`](https://docs.tsuneni.84.46.247.92.sslip.io/llms.txt) is the index). Every claim below links to the code that does it; [Everything Tsuneni does](#everything-tsuneni-does) and [Under the hood](#under-the-hood) are the full reference, and the [code map](#code-map) says where each piece lives.
 
 ## The problem
 
@@ -371,6 +372,7 @@ contracts/                 Foundry · solc 0.8.30 · via-IR
 apps/web/                  Next.js 16 app: features/ per place (home, position, proof, status, settings, try), capabilities/ (conditions), lib/ (chain reads, wallet, indexer)
 apps/indexer/              Ponder 0.18.9: schema, handlers, the HTTP API
 apps/baseline/             the polling bot and the paired latency measurement
+apps/docs/                 the documentation site (Fumadocs, static export): docs.tsuneni…
 packages/shared/           address book, ABIs, chain list, v4 math, latency data
 ```
 

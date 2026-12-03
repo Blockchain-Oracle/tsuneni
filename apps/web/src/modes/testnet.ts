@@ -144,6 +144,9 @@ export function poolOn(chain: ChainConfig, poolId: string) {
   return [...chain.pools, ...chain.tryPools].find((p) => p.id.toLowerCase() === poolId.toLowerCase());
 }
 
+/** The documentation site (apps/docs). */
+export const DOCS_URL = "https://docs.tsuneni.84.46.247.92.sslip.io";
+
 export const explorerTx = (chainId: number, hash: string) =>
   chainId === testnet.reactive.id ? `${testnet.reactive.explorer}/tx/${hash}` : `${chainById(chainId)?.explorer}/tx/${hash}`;
 export const explorerAddress = (chainId: number, address: string) =>

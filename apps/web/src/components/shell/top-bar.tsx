@@ -11,7 +11,7 @@ import { AccountMenu } from "@/components/shell/account-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { testnet } from "@/modes/testnet";
+import { testnet, DOCS_URL } from "@/modes/testnet";
 import { cn } from "@/lib/utils";
 import { useMounted } from "@/hooks/use-mounted";
 import { asAddress } from "@/lib/address";
@@ -98,6 +98,9 @@ export function TopBar() {
           >
             Status
           </Link>
+          <a href={DOCS_URL} className="rounded-md px-2.5 py-1.5 text-sm font-medium text-ink-2 hover:text-foreground">
+            Docs
+          </a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <AddressLookup />

@@ -3,7 +3,7 @@
 // made in this browser, or your own), and both ways to switch when this browser holds a test wallet next to yours.
 // Disconnecting a test wallet keeps its key ("Use my test wallet" brings it back); only Start over makes a new one.
 
-import { ChevronDownIcon, CopyIcon, FlaskConicalIcon, HomeIcon, LogOutIcon, SettingsIcon, WalletIcon } from "lucide-react";
+import { BookOpenIcon, ChevronDownIcon, CopyIcon, FlaskConicalIcon, HomeIcon, LogOutIcon, SettingsIcon, WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { useConnect, useDisconnect } from "wagmi";
@@ -22,6 +22,7 @@ import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
 import { shortHash } from "@/lib/format";
 import { testWallet, testWalletAddress } from "@/lib/test-wallet";
+import { DOCS_URL } from "@/modes/testnet";
 
 export function AccountMenu() {
   const mounted = useMounted();
@@ -100,6 +101,11 @@ export function AccountMenuView({ address, test, otherTest, onCopy, onUseOwn, on
             <Link href="/settings">
               <SettingsIcon /> Settings
             </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <a href={DOCS_URL}>
+              <BookOpenIcon /> Docs
+            </a>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
