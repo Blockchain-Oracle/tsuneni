@@ -4,7 +4,9 @@ import { LReact } from "@/components/marks/lreact";
 // fast the loop is against a polling bot on the same swaps, Try's reserve, and every contract with its verified
 // source. Conditions that say "See status" (faucet down, Watcher paused, mover refilling) land here.
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { clientFor } from "@/lib/chain";
 import { ExternalLinkIcon } from "lucide-react";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
@@ -32,8 +34,21 @@ function Card({ title, line, children }: { title: string; line?: string; childre
   );
 }
 
+/** Each Executor's house float: the ETH beyond users' budgets that pays callbacks no user can be charged for. If it
+ *  and a user's budget were both empty, the Executor would fall into debt at Reactive's proxy and stop. */
+function useFloats() {
+  return useQueries({
+    queries: chainList.map((c) => ({
+      queryKey: ["float", c.id],
+      queryFn: () => clientFor(c.id).readContract({ address: c.executor, abi: executorAbi, functionName: "float" }) as Promise<bigint>,
+      refetchInterval: 60_000,
+    })),
+  });
+}
+
 function Watcher() {
   const w = useQuery({ queryKey: ["watcher"], queryFn: indexer.watcher, refetchInterval: 30_000 });
+  const floats = useFloats();
   const heads = useQuery({ queryKey: ["indexer-status"], queryFn: indexer.status, refetchInterval: 10_000 });
   const now = useNow();
   const d = w.data;
@@ -69,6 +84,16 @@ function Watcher() {
               </div>
             </div>
           )}
+          <div>
+            <div className="label-micro" title="Pays callbacks no user can be charged for; it must never run dry">House float</div>
+            <div className="flex flex-wrap items-baseline gap-x-3 text-sm num">
+              {chainList.map((c, i) => (
+                <span key={c.id} className={`inline-flex items-center gap-1 ${floats[i]?.data === 0n ? "text-down" : ""}`}>
+                  <NetworkLogo chain={c} size={12} /> {floats[i]?.data != null ? `${units(floats[i]!.data!, 18, 4)} ETH` : "…"}
+                </span>
+              ))}
+            </div>
+          </div>
           <a href={`${testnet.reactive.explorer}/address/${d.watcher}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-signal hover:underline">
             <NetworkLogo size={14} />
             <span className="font-mono">{shortHash(getAddress(d.watcher))}</span> on {testnet.reactive.name} <ExternalLinkIcon className="size-3" />
