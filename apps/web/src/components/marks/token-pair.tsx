@@ -42,6 +42,11 @@ export function ChainLogo({ chain, size = 14, className }: { chain: Pick<ChainCo
   return <Image src={chain.logo} alt={chain.name} width={size} height={size} className={cn("rounded-[4px]", className)} />;
 }
 
+/** Any network the loop touches: an action chain's logo, or Reactive's mark for Lasna (where the Watcher runs). */
+export function NetworkLogo({ chain, size = 14, className }: { chain?: Pick<ChainConfig, "logo" | "name">; size?: number; className?: string }) {
+  return chain ? <ChainLogo chain={chain} size={size} className={className} /> : <Image src="/logos/reactive-mark.svg" alt="Reactive" width={size} height={size} className={className} />;
+}
+
 export function TokenPair({
   base,
   quote,

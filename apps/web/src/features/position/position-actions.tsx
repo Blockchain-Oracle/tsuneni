@@ -1,7 +1,7 @@
 "use client";
-// Manage a position by hand (flows/position.md, the owner's actions): Collect fees, Re-center the range on the price
+// Manage a position by hand (flows/position.md, the owner's actions): Collect fees, Re-centre the range on the price
 // (its rules carry to the new position) and Close (paid out as both tokens or one). Each shows what it will do before
-// it's signed and what happened after. Collect goes straight to the PositionManager; Re-center and Close run in the
+// it's signed and what happened after. Collect goes straight to the PositionManager; Re-centre and Close run in the
 // Executor (one call each, the rules moved or stopped in the same transaction).
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { type Hex, encodeAbiParameters, parseAbi, parseEventLogs } from "viem";
-import { useAccount } from "wagmi";
+import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { TokenLogo } from "@/components/marks/token-pair";
 import { WatchLine } from "@/components/marks/watch-line";
@@ -20,11 +20,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useNetworkFee } from "@/features/data/use-network-fee";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { isTestWallet } from "@/features/try/way-in";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
-import { price as fmtPrice, shortHash, units } from "@/lib/format";
-import { type PriceFrame, rangeAt } from "@/lib/price";
+import { amount, price as fmtPrice, quoteValue, shortHash, toNumber, units } from "@/lib/format";
+import { type PriceFrame, priceAt, rangeAt } from "@/lib/price";
 import { ACTION, ACTION_GAS, OWNER_CALL_OVERHEAD } from "@/lib/rules";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { explorerTx } from "@/modes/testnet";
@@ -36,7 +37,6 @@ const transferAbi = parseAbi(["event Transfer(address indexed from, address inde
 const erc20TransferAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
 const DECREASE_LIQUIDITY = 0x01;
 const TAKE_PAIR = 0x11;
-const SLIPPAGE_BPS = 100;
 const MAX_DRIFT = 100; // ticks (≈ 1 %)
 
 /** Collect: decrease by 0 (which settles the fees) and take both tokens to the owner. */
@@ -57,9 +57,20 @@ export function centred(live: LivePosition) {
   return { lower, upper: lower + width, already: Math.abs(lower - live.tickLower) < sp };
 }
 
-type Phase = { at: "idle" } | { at: "allowing" } | { at: "signing" } | { at: "confirming"; hash: Hex } | { at: "done"; hash: Hex; newId: bigint | null; back: [bigint, bigint] } | { at: "error"; text: string };
+type Phase =
+  | { at: "idle" }
+  | { at: "allowing" }
+  | { at: "signing" }
+  | { at: "confirming"; hash: Hex }
+  | { at: "done"; hash: Hex; newId: bigint | null; back: [bigint, bigint] }
+  | { at: "error"; text: string };
 
-const titles: Record<ManageKind, string> = { collect: "Collect fees", recenter: "Re-center the range", close: "Close the position" };
+type Snap = { live: LivePosition; frame: PriceFrame };
+
+const titles: Record<ManageKind, string> = { collect: "Collect fees", recenter: "Re-centre the range", close: "Close the position" };
+const doneTitles: Record<ManageKind, string> = { collect: "Fees collected", recenter: "Range re-centred", close: "Position closed" };
+const SLIPPAGES = [50, 100, 200]; // bps; 0.5 % by default (flows/position.md)
+const FAR_DEADLINE = 0xffffffffffn; // only for estimating Collect's fee; the real call sets ten minutes
 
 function explain(e: unknown) {
   const m = e instanceof Error ? e.message : String(e);
@@ -69,47 +80,97 @@ function explain(e: unknown) {
   return m.split("\n")[0]!.slice(0, 200);
 }
 
-export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind; live: LivePosition; frame: PriceFrame; onClose: () => void }) {
+/**
+ * `opened` is the position as the dialog opened; `live` is the latest read (gone or blank once it's burned). The
+ * dialog reads the latest while you review and freezes what it showed when you press the button, so the done state
+ * still names the tokens after the position is gone.
+ */
+export function ManageDialog({
+  kind,
+  opened,
+  live: liveNow,
+  frame: frameNow,
+  stopping,
+  onClose,
+}: {
+  kind: ManageKind;
+  opened: Snap;
+  live?: LivePosition;
+  frame?: PriceFrame;
+  /** the names of the rules on this position, which Close stops and Re-centre carries */
+  stopping: string[];
+  onClose: () => void;
+}) {
   const { address, connector } = useAccount();
   const qc = useQueryClient();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
   const [payout, setPayout] = useState<"both" | "quote" | "base">("both");
-  const dec = live.symbols.map((_, i) => (i === 0 ? frame.dec0 : frame.dec1));
+  const [slip, setSlip] = useState(SLIPPAGES[0]!);
+  const [frozen, setFrozen] = useState<Snap | null>(null);
+  const { live, frame } = frozen ?? (liveNow?.owner && frameNow && liveNow.tokenId === opened.live.tokenId ? { live: liveNow, frame: frameNow } : opened);
+
+  const dec = [frame.dec0, frame.dec1];
   const sym = live.symbols;
   const next = centred(live);
   const [low, high] = rangeAt(frame, next.lower, next.upper);
   const [nowLow, nowHigh] = rangeAt(frame, live.tickLower, live.tickUpper);
-  const needsAllow = kind !== "collect" && !live.executorApproved;
+  const px = priceAt(frame, live.tick);
+  const inQuote = (a0: bigint, a1: bigint) => {
+    const [x0, x1] = [toNumber(a0, frame.dec0), toNumber(a1, frame.dec1)];
+    const [b, q] = frame.inverted ? [x1, x0] : [x0, x1];
+    return q + b * px;
+  };
+  const worth = kind === "collect" ? inQuote(live.fees0, live.fees1) : inQuote(live.amount0 + live.fees0, live.amount1 + live.fees1);
+  const oneToken = payout === "quote" ? { sym: frame.quote.symbol, amt: worth } : payout === "base" ? { sym: frame.base.symbol, amt: worth / px } : null;
+
+  // a position without rules needs only this one position; rules need approve-for-all (a re-range mints a new id)
+  const approvedOne = useReadContract({
+    address: live.chain.positionManager,
+    abi: positionManagerAbi,
+    functionName: "getApproved",
+    args: [live.tokenId],
+    chainId: live.chain.id,
+    query: { enabled: kind !== "collect" && !live.executorApproved && !!live.owner },
+  });
+  const allowOne = stopping.length === 0;
+  const needsAllow = kind !== "collect" && !live.executorApproved && approvedOne.data?.toLowerCase() !== live.chain.executor.toLowerCase();
   const noFees = kind === "collect" && live.fees0 === 0n && live.fees1 === 0n;
   const busy = phase.at === "allowing" || phase.at === "signing" || phase.at === "confirming";
   // payout codes (contracts/src/Types.sol): 0 both · 1 token0 · 2 token1; the quote is token0 when the frame is inverted
   const payoutCode = payout === "both" ? 0 : (payout === "quote") === frame.inverted ? 1 : 2;
 
+  const recenterCall = { address: live.chain.executor, abi: executorAbi, functionName: "moveRange", args: [live.tokenId, next.lower, next.upper, true, slip, live.tick, MAX_DRIFT], chainId: live.chain.id } as const;
+  const closeCall = { address: live.chain.executor, abi: executorAbi, functionName: "closePosition", args: [live.tokenId, payoutCode, slip, live.tick, MAX_DRIFT], chainId: live.chain.id } as const;
+  const executorCall = kind === "recenter" ? recenterCall : closeCall;
+  const collect = (to: Hex, deadline: bigint) =>
+    ({ address: live.chain.positionManager, abi: posmWriteAbi, functionName: "modifyLiquidities", args: [collectCall(live, to), deadline], chainId: live.chain.id }) as const;
+  const fee = useNetworkFee(
+    phase.at !== "idle" && phase.at !== "error" ? null : kind === "collect" ? (address && !noFees ? collect(address, FAR_DEADLINE) : null) : needsAllow || (kind === "recenter" && next.already) ? null : executorCall,
+    address,
+  );
+
   const run = async () => {
     if (!address) return;
+    setFrozen({ live, frame });
     try {
       await onChain(live.chain.id);
       if (needsAllow) {
         setPhase({ at: "allowing" });
-        const h = await writeContract(wagmiConfig, { address: live.chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [live.chain.executor, true], chainId: live.chain.id });
+        const h = allowOne
+          ? await writeContract(wagmiConfig, { address: live.chain.positionManager, abi: positionManagerAbi, functionName: "approve", args: [live.chain.executor, live.tokenId], chainId: live.chain.id })
+          : await writeContract(wagmiConfig, { address: live.chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [live.chain.executor, true], chainId: live.chain.id });
         await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: live.chain.id });
       }
       setPhase({ at: "signing" });
-      const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
       const hash =
         kind === "collect"
-          ? await writeContract(wagmiConfig, { address: live.chain.positionManager, abi: posmWriteAbi, functionName: "modifyLiquidities", args: [collectCall(live, address), deadline], chainId: live.chain.id })
-          : kind === "recenter"
-            ? await (async () => {
-                const call = { address: live.chain.executor, abi: executorAbi, functionName: "moveRange", args: [live.tokenId, next.lower, next.upper, true, SLIPPAGE_BPS, live.tick, MAX_DRIFT], chainId: live.chain.id } as const;
-                return writeContract(wagmiConfig, { ...call, gas: await executorGas(call) });
-              })()
-            : await (async () => {
-                const call = { address: live.chain.executor, abi: executorAbi, functionName: "closePosition", args: [live.tokenId, payoutCode, SLIPPAGE_BPS, live.tick, MAX_DRIFT], chainId: live.chain.id } as const;
-                // the swap to one token is caught (a failed one pays out both): never less than an exit's gas
-                return writeContract(wagmiConfig, { ...call, gas: await executorGas(call, payoutCode !== 0 ? ACTION_GAS[ACTION.EXIT]! + OWNER_CALL_OVERHEAD : 0n) });
-              })();
+          ? await writeContract(wagmiConfig, collect(address, BigInt(Math.floor(Date.now() / 1000) + 600)))
+          : // the Executor catches some calls (the new position's subscription, a payout's swap): headroom, and never
+            // less than an exit's gas for a one-token close
+            kind === "recenter"
+            ? await writeContract(wagmiConfig, { ...recenterCall, gas: await executorGas(recenterCall) })
+            : await writeContract(wagmiConfig, { ...closeCall, gas: await executorGas(closeCall, payoutCode !== 0 ? ACTION_GAS[ACTION.EXIT]! + OWNER_CALL_OVERHEAD : 0n) });
       setPhase({ at: "confirming", hash });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: live.chain.id });
       if (receipt.status !== "success") throw new Error("The transaction reverted on-chain. Nothing changed.");
@@ -124,33 +185,44 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
       setPhase({ at: "done", hash, newId: minted?.args.id ?? null, back });
       void refreshWhenIndexed(qc, live.chain.id, receipt.blockNumber, [["position-live"], ["position-index"], ["wallet"], ["owned"], ["account"]]);
     } catch (e) {
+      setFrozen(null);
       setPhase({ at: "error", text: explain(e) });
     }
   };
 
   const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
-  const action = kind === "collect" ? "Collect" : kind === "recenter" ? "Re-center" : "Close position";
+  const action = kind === "collect" ? "Collect" : kind === "recenter" ? "Re-centre" : "Close position";
+  const done = phase.at === "done";
+  const rulesLine = stopping.length ? `${stopping.length === 1 ? "Its rule" : `Its ${stopping.length} rules`} (${stopping.join(", ")})` : null;
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>{phase.at === "done" ? (kind === "collect" ? "Fees collected" : kind === "recenter" ? "Range re-centred" : "Position closed") : titles[kind]}</DialogTitle>
+          <DialogTitle>{done ? doneTitles[kind] : titles[kind]}</DialogTitle>
           <DialogDescription>
-            {kind === "collect" ? "The fees it has earned go to your wallet. The position stays as it is." : kind === "recenter" ? "A new position the same width, centred on the price, with one swap. Its rules move with it." : "Everything comes out to your wallet, fees included, and its rules stop."}
+            {done
+              ? kind === "collect"
+                ? "The fees are in your wallet. The position stays as it was."
+                : kind === "recenter"
+                  ? "A new position, the same width, centred on the price."
+                  : "Everything came out to your wallet, fees included."
+              : kind === "collect"
+                ? "The fees it has earned go to your wallet. The position stays as it is."
+                : kind === "recenter"
+                  ? "A new position the same width, centred on the price, with one swap."
+                  : "Everything comes out to your wallet, fees included."}
           </DialogDescription>
         </DialogHeader>
 
         {phase.at === "done" ? (
           <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
-            <p className="font-medium text-up">
-              {kind === "collect" ? "In your wallet" : kind === "recenter" && phase.newId != null ? `Now #${phase.newId}` : "Paid out to your wallet"}
-            </p>
+            <p className="font-medium text-up">{kind === "collect" ? "In your wallet" : kind === "recenter" && phase.newId != null ? `Now #${phase.newId}` : "Paid out to your wallet"}</p>
             {(phase.back[0] > 0n || phase.back[1] > 0n) && (
               <ul className="flex flex-col gap-1">
                 {kind === "recenter" && <li className="text-xs text-ink-2">Back in your wallet: what the swap couldn&apos;t fit in the new range</li>}
                 {kind === "close" && payout !== "both" && phase.back[0] > 0n && phase.back[1] > 0n && (
-                  <li className="text-xs text-ink-2">The swap to one token filled only partly within {SLIPPAGE_BPS / 100}%, so the rest came as it was</li>
+                  <li className="text-xs text-ink-2">The swap to one token filled only partly within {slip / 100}%, so the rest came as it was</li>
                 )}
                 {[0, 1].map((i) =>
                   phase.back[i]! > 0n ? (
@@ -163,8 +235,11 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
                 )}
               </ul>
             )}
-            <a href={explorerTx(live.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
-              {shortHash(phase.hash)}
+            {rulesLine && kind !== "collect" && (
+              <p className="text-ink-2">{kind === "close" ? `${rulesLine} stopped.` : `${rulesLine} moved to #${phase.newId}.`}</p>
+            )}
+            <a href={explorerTx(live.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
+              <span className="font-mono">{shortHash(phase.hash)}</span> on {live.chain.name}&apos;s explorer
             </a>
           </div>
         ) : (
@@ -181,42 +256,26 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
               </ul>
             )}
             {kind === "recenter" && (
-              <div className="rounded-lg border p-4">
+              <div className="flex flex-col gap-4 rounded-lg border p-4">
                 {next.already ? (
                   <p className="text-sm text-ink-2">Already centred on the price · nothing to move.</p>
                 ) : (
                   <>
-                    <WatchLine low={low} high={high} price={null} inRange size="full" />
-                    <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-                      <dt className="text-ink-3">Now</dt>
-                      <dd className="num">
-                        {fmtPrice(nowLow)} – {fmtPrice(nowHigh)} {frame.quote.symbol}
-                      </dd>
-                      <dt className="text-ink-3">After</dt>
-                      <dd className="num">
-                        {fmtPrice(low)} – {fmtPrice(high)} {frame.quote.symbol}
-                      </dd>
-                      <dt className="text-ink-3">Swap</dt>
-                      <dd>About half the position, within {SLIPPAGE_BPS / 100}% slippage · what doesn&apos;t fit comes back to your wallet</dd>
-                    </dl>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs text-ink-3">Now · {fmtPrice(nowLow)} – {fmtPrice(nowHigh)} {frame.quote.symbol}</span>
+                      <WatchLine low={nowLow} high={nowHigh} price={px} size="full" />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs text-ink-3">After · {fmtPrice(low)} – {fmtPrice(high)} {frame.quote.symbol}</span>
+                      <WatchLine low={low} high={high} price={px} size="full" />
+                    </div>
+                    <p className="text-sm text-ink-2">One swap of about half the position, within the slippage below; what doesn&apos;t fit comes back to your wallet.</p>
                   </>
                 )}
               </div>
             )}
             {kind === "close" && (
               <>
-                <ul className="flex flex-col gap-2 rounded-lg border p-4 text-sm">
-                  {[0, 1].map((i) => (
-                    <li key={i} className="flex items-center gap-2">
-                      <TokenLogo token={{ symbol: sym[i]!, logo: "" }} size={18} />
-                      <span className="flex-1">{sym[i]}</span>
-                      <span className="num">≈ {units((i === 0 ? live.amount0 + live.fees0 : live.amount1 + live.fees1), dec[i]!, 6)}</span>
-                    </li>
-                  ))}
-                  <li className="text-xs text-ink-3">
-                    {payout === "both" ? "Fees included" : `Fees included · the swap to one token fills within ${SLIPPAGE_BPS / 100}%; if it can't, you get both tokens`}
-                  </li>
-                </ul>
                 <ToggleGroup type="single" variant="outline" size="sm" value={payout} onValueChange={(v) => v && setPayout(v as typeof payout)} aria-label="Pay out as" className="w-full">
                   <ToggleGroupItem value="both" className="flex-1 text-xs">
                     Both tokens
@@ -228,10 +287,77 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
                     All {frame.base.symbol}
                   </ToggleGroupItem>
                 </ToggleGroup>
+                <ul className="flex flex-col gap-2 rounded-lg border p-4 text-sm">
+                  {oneToken ? (
+                    <>
+                      <li className="flex items-center gap-2">
+                        <TokenLogo token={{ symbol: oneToken.sym, logo: "" }} size={18} />
+                        <span className="flex-1">{oneToken.sym}</span>
+                        <span className="num">≈ {amount(oneToken.amt)}</span>
+                      </li>
+                      <li className="text-xs text-ink-2">
+                        At least {amount(oneToken.amt * (1 - slip / 10_000))} {oneToken.sym}; if the swap can&apos;t fill within {slip / 100}%, the rest comes as it is
+                      </li>
+                    </>
+                  ) : (
+                    [0, 1].map((i) => (
+                      <li key={i} className="flex items-center gap-2">
+                        <TokenLogo token={{ symbol: sym[i]!, logo: "" }} size={18} />
+                        <span className="flex-1">{sym[i]}</span>
+                        <span className="num">≈ {units(i === 0 ? live.amount0 + live.fees0 : live.amount1 + live.fees1, dec[i]!, 6)}</span>
+                      </li>
+                    ))
+                  )}
+                </ul>
               </>
             )}
-            {needsAllow && <p className="text-xs text-ink-3">First, one approval: Tsuneni may act on your positions on {live.chain.name} (revoke any time in Settings).</p>}
-            {noFees && <p className="text-sm text-ink-2">No fees to collect yet.</p>}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              {!(kind === "recenter" && next.already) && (
+                <>
+                  <dt className="text-ink-3">{kind === "collect" ? "Worth" : "Value"}</dt>
+                  <dd className="num">
+                    ≈ {quoteValue(worth)} {frame.quote.symbol}
+                    {kind !== "collect" && <span className="text-ink-3"> · fees included</span>}
+                  </dd>
+                </>
+              )}
+              {rulesLine && kind !== "collect" && (
+                <>
+                  <dt className="text-ink-3">Rules</dt>
+                  <dd>{kind === "close" ? `${rulesLine} stop` : `${rulesLine} move to the new position`}</dd>
+                </>
+              )}
+              {(kind === "recenter" ? !next.already : kind === "close" && payout !== "both") && (
+                <>
+                  <dt className="self-center text-ink-3">Slippage</dt>
+                  <dd>
+                    <ToggleGroup type="single" variant="outline" size="sm" value={String(slip)} onValueChange={(v) => v && setSlip(Number(v))} aria-label="Slippage">
+                      {SLIPPAGES.map((b) => (
+                        <ToggleGroupItem key={b} value={String(b)} className="px-3 text-xs">
+                          {b / 100}%
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </dd>
+                </>
+              )}
+              {!noFees && !(kind === "recenter" && next.already) && (
+                <>
+                  <dt className="text-ink-3">Network fee</dt>
+                  <dd className="num">
+                    {needsAllow ? "shown after the approval" : fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH` : fee.isError ? "can't estimate right now" : "…"}
+                  </dd>
+                </>
+              )}
+            </dl>
+            {needsAllow && (
+              <p className="text-sm text-ink-2">
+                {allowOne
+                  ? `First, one approval: Tsuneni may move #${live.tokenId} for you. It covers this position only.`
+                  : `First, one approval: Tsuneni may act on your positions on ${live.chain.name}, which their rules need. You can revoke it in Settings.`}
+              </p>
+            )}
+            {noFees && <p className="text-sm text-ink-2">No fees to collect right now.</p>}
           </div>
         )}
 
@@ -265,13 +391,31 @@ export function ManageDialog({ kind, live, frame, onClose }: { kind: ManageKind;
                   Open #{phase.newId.toString()} <ArrowRightIcon data-icon="inline-end" />
                 </Link>
               </Button>
+            ) : kind === "close" && address ? (
+              <>
+                <Button variant="outline" onClick={onClose}>
+                  Done
+                </Button>
+                <Button asChild>
+                  <Link
+                    href={`/account/${address}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      router.push(`/account/${address}`);
+                      onClose();
+                    }}
+                  >
+                    Your portfolio <ArrowRightIcon data-icon="inline-end" />
+                  </Link>
+                </Button>
+              </>
             ) : (
               <Button onClick={onClose}>Done</Button>
             )
           ) : (
             <Button onClick={run} disabled={busy || noFees || (kind === "recenter" && next.already)} variant={kind === "close" ? "destructive" : "default"}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
-              {phase.at === "allowing" ? "Allowing…" : phase.at === "signing" ? signing : phase.at === "confirming" ? "Confirming…" : phase.at === "error" ? "Try again" : action}
+              {phase.at === "allowing" ? "Allowing…" : phase.at === "signing" ? signing : phase.at === "confirming" ? "Confirming…" : phase.at === "error" ? "Try again" : needsAllow ? `Allow, then ${action.toLowerCase()}` : action}
             </Button>
           )}
         </DialogFooter>
@@ -295,7 +439,7 @@ export function PositionActions({ onPick }: { onPick: (k: ManageKind) => void })
             <HandCoinsIcon /> Collect fees
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onPick("recenter")}>
-            <CrosshairIcon /> Re-center the range
+            <CrosshairIcon /> Re-centre the range
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

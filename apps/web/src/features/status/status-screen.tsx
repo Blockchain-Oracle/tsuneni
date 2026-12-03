@@ -7,7 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLinkIcon } from "lucide-react";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { ChainLogo, NetworkLogo } from "@/components/marks/token-pair";
+import { getAddress } from "viem";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FaucetHelp } from "@/features/try/faucet-help";
 import { useNow } from "@/hooks/use-now";
@@ -37,7 +38,7 @@ function Watcher() {
   const d = w.data;
   const tone = d?.state === "active" ? "up" : d?.state === "unknown" || !d ? "muted" : "down";
   return (
-    <Card title="The Watcher on Reactive" line="It reacts to swaps on the pools your rules watch and calls your Executor back. Each reaction is paid from its own balance.">
+    <Card title="The Watcher on Reactive" line="Reacts to swaps and calls your Executor back.">
       {!d ? (
         <Skeleton className="h-16 w-full" />
       ) : (
@@ -48,19 +49,24 @@ function Watcher() {
           {d.balance != null && (
             <div>
               <div className="label-micro">Fuel</div>
-              <div className="num-display text-xl font-medium">
-                {units(d.balance, 18, 3)} <span className="text-sm font-normal text-ink-3">lREACT</span>
+              <div className="flex items-baseline gap-1.5">
+                <span className="num-display text-xl font-medium">{units(d.balance, 18, 3)}</span>
+                <span className="text-sm text-ink-3">lREACT</span>
               </div>
             </div>
           )}
           {d.debt != null && d.debt !== "0" && (
             <div>
               <div className="label-micro">Debt</div>
-              <div className="num-display text-xl font-medium text-down">{units(d.debt, 18, 3)} lREACT</div>
+              <div className="flex items-baseline gap-1.5 text-down">
+                <span className="num-display text-xl font-medium">{units(d.debt, 18, 3)}</span>
+                <span className="text-sm">lREACT</span>
+              </div>
             </div>
           )}
-          <a href={`${testnet.reactive.explorer}/address/${d.watcher}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-signal hover:underline">
-            {shortHash(d.watcher)} <ExternalLinkIcon className="size-3" />
+          <a href={`${testnet.reactive.explorer}/address/${d.watcher}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-signal hover:underline">
+            <NetworkLogo size={14} />
+            <span className="font-mono">{shortHash(getAddress(d.watcher))}</span> on {testnet.reactive.name} <ExternalLinkIcon className="size-3" />
           </a>
         </div>
       )}
@@ -72,7 +78,7 @@ function Watcher() {
               return (
                 <li key={c.id} className="num inline-flex items-center gap-1.5">
                   <LiveDot tone={lag > 120 ? "wait" : "up"} />
-                  {chain ? <ChainLogo chain={chain} size={12} /> : null}
+                  <NetworkLogo chain={chain} size={12} />
                   {chain?.name ?? testnet.reactive.name} · block {c.block.number.toLocaleString("en-US")} · indexed {lag < 5 ? "now" : `${lag} s ago`}
                 </li>
               );
@@ -91,12 +97,13 @@ function Latency() {
   const label = (pair: string) => {
     const [route, kind] = pair.split(" · ");
     const [from, to] = (route ?? "").split("->").map((x) => chainById(Number(x))?.name.replace(" Sepolia", "") ?? x);
-    return `${from} → ${to} · ${kind === "rule-saved" ? "a rule saved already past its trigger" : kind === "swap" ? "a swap" : kind}`;
+    return { route: `${from} → ${to}`, kind: kind === "rule-saved" ? "rule saved past its trigger" : kind === "swap" ? "swap" : kind };
   };
   return (
-    <Card title="How fast" line="From the swap that crosses a trigger to the action, measured from the blocks themselves.">
+    <Card title="How fast" line="Swap to action, timed by the blocks.">
       {paired ? (
         <div className="grid gap-4 sm:grid-cols-2">
+          <p className="text-sm font-medium sm:col-span-2">{paired.reactive.samples} paired swaps · Base Sepolia</p>
           <div className="rounded-lg border p-4">
             <div className="label-micro">Reactive · no bot, no server</div>
             <div className="mt-2 flex items-end gap-6">
@@ -123,9 +130,7 @@ function Latency() {
               </div>
             </div>
           </div>
-          <p className="text-xs text-ink-3 sm:col-span-2">
-            The same {paired.reactive.samples} swaps on Base Sepolia set off one Reactive order and one bot order each. A bot that polls faster spends more and still needs a server running; Reactive needs neither.
-          </p>
+          <p className="text-xs text-ink-3 sm:col-span-2">Each swap set off one Reactive order and one bot order.</p>
         </div>
       ) : q.isError ? (
         <p className="text-sm text-ink-2">Can’t reach the index right now · retrying</p>
@@ -137,7 +142,7 @@ function Latency() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-[11px] uppercase tracking-wide text-ink-3">
-                <th className="py-1.5 pr-4 font-normal">Every loop on record</th>
+                <th className="py-1.5 pr-4 font-normal">Every loop</th>
                 <th className="py-1.5 pr-4 text-right font-normal">Loops</th>
                 <th className="py-1.5 pr-4 text-right font-normal">Median</th>
                 <th className="py-1.5 text-right font-normal">p90</th>
@@ -146,7 +151,9 @@ function Latency() {
             <tbody className="divide-y">
               {q.data.indexed.map((r) => (
                 <tr key={r.pair}>
-                  <td className="py-2 pr-4">{label(r.pair)}</td>
+                  <td className="py-2 pr-4">
+                    <span className="whitespace-nowrap">{label(r.pair).route}</span> <span className="text-ink-3">· {label(r.pair).kind}</span>
+                  </td>
                   <td className="num py-2 pr-4 text-right">{r.samples}</td>
                   <td className="num py-2 pr-4 text-right whitespace-nowrap">{latency(r.medianMs, r.precision)}</td>
                   <td className="num py-2 text-right whitespace-nowrap">{latency(r.p90Ms, r.precision)}</td>
@@ -154,7 +161,7 @@ function Latency() {
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-ink-3">Unichain Sepolia and Lasna stamp whole seconds, so loops that touch them read in seconds (≈).</p>
+          <p className="mt-2 text-xs text-ink-3">Unichain and Lasna stamp whole seconds (≈).</p>
         </div>
       )}
     </Card>
@@ -227,14 +234,14 @@ function Contracts() {
           return (
             <li key={`${r.chainId}-${r.name}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <span className="flex min-w-44 items-center gap-2">
-                {chain ? <ChainLogo chain={chain} size={14} /> : <span className="size-3.5 rounded-full bg-signal" aria-hidden />}
+                <NetworkLogo chain={chain} size={14} />
                 {r.name}
               </span>
               <a href={explorerAddress(r.chainId, r.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-signal hover:underline">
                 {shortHash(r.address)} <ExternalLinkIcon className="size-3" />
               </a>
-              <a href={sourcify(r.chainId, r.address)} target="_blank" rel="noreferrer" className="ml-auto text-xs text-ink-2 hover:text-foreground hover:underline">
-                Verified source
+              <a href={sourcify(r.chainId, r.address)} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-ink-2 underline decoration-dotted underline-offset-2 hover:text-foreground">
+                Verified source <ExternalLinkIcon className="size-3" />
               </a>
             </li>
           );

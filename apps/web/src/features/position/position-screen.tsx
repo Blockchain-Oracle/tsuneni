@@ -23,13 +23,13 @@ import { notchesFor } from "@/features/home/position-row";
 import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
 import { MovePriceDialog, moveTargets } from "@/features/position/move-price";
 import { type ManageKind, ManageDialog, PositionActions } from "@/features/position/position-actions";
-import { RuleControls } from "@/features/position/rule-controls";
+import { PausedNote, RuleControls } from "@/features/position/rule-controls";
 import { useWayIn } from "@/features/try/way-in";
 import { pnlOf } from "@/features/position/pnl";
 import { type ChartLine, PriceChart } from "@/features/position/price-chart";
 import { ago, amount as fmt, pct, price as fmtPrice, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
-import { priceAt } from "@/lib/price";
+import { priceAt, type PriceFrame } from "@/lib/price";
 import { describe, glyphOf, nextTrigger, ruleName, stateLabel, stateOf, stateTone, triggerTicks, TRIGGER } from "@/lib/rules";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { wagmiConfig } from "@/lib/wagmi";
@@ -75,7 +75,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
   // "?move=1" opens Move the price on arrival (Open with rules' next step)
   const [moving, setMoving] = useQueryFlag("move");
-  const [managing, setManaging] = useState<ManageKind | null>(null);
+  // the dialog keeps the position as it opened, so its done state survives the position being burned
+  const [managing, setManaging] = useState<{ kind: ManageKind; opened: { live: LivePosition; frame: PriceFrame } } | null>(null);
   const wayIn = useWayIn();
 
   const mine = !!me && !!live?.owner && me.toLowerCase() === live.owner.toLowerCase();
@@ -216,7 +217,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             </StatusChip>
           )
         )}
-        {mine && live?.owner && !empty && frame && <PositionActions onPick={setManaging} />}
+        {mine && live?.owner && !empty && frame && <PositionActions onPick={(kind) => setManaging({ kind, opened: { live, frame } })} />}
         {movable && (
           <Button variant="outline" onClick={() => (me ? setMoving(true) : wayIn.open({ action: "move the price" }))} disabled={!online} title={online ? undefined : "Needs a connection"}>
             <ArrowDownUpIcon data-icon="inline-start" /> Move the price
@@ -481,7 +482,16 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       </Tabs>
 
       {live && frame && <AddRuleDialog open={adding} onOpenChange={setAdding} live={live} frame={frame} existing={onCurrent} />}
-      {managing && live && frame && <ManageDialog kind={managing} live={live} frame={frame} onClose={() => setManaging(null)} />}
+      {managing && (
+        <ManageDialog
+          kind={managing.kind}
+          opened={managing.opened}
+          live={live}
+          frame={frame}
+          stopping={onCurrent.filter((r) => !["deleted", "completed", "retired"].includes(stateOf(r))).map((r) => ruleName[glyphOf(r, managing.opened.frame)])}
+          onClose={() => setManaging(null)}
+        />
+      )}
       {moving && moveLive && moveFrame && <MovePriceDialog
           live={moveLive}
           frame={moveFrame}
@@ -517,6 +527,7 @@ function RuleCard({ r, frame, price, mine, tick }: { r: RuleRow; frame: ReturnTy
             </span>
           </div>
           <p className="mt-0.5 text-sm text-ink-2">{describe(r, frame)}</p>
+          {st === "paused" && <PausedNote r={r} tick={tick ?? null} name={ruleName[glyphOf(r, frame)]} mine={!!mine} />}
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3 num">
             {dist != null && st === "watching" && (
               <span className="text-signal">

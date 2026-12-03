@@ -3,13 +3,12 @@
 import { ArrowRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon } from "lucide-react";
 import Link from "next/link";
 import { useMedia } from "@/hooks/use-media";
-import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { ChainLogo, NetworkLogo } from "@/components/marks/token-pair";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -50,7 +49,7 @@ export function Leg({ step, title, chainId, hash, at, children }: { step: number
         <TimelineTitle className="flex flex-col gap-0.5">
           <span>{title}</span>
           <span className="flex items-center gap-1.5 text-xs font-normal text-ink-3">
-            {chain ? <ChainLogo chain={chain} size={12} /> : reactive ? <Image src="/logos/reactive-mark.svg" alt="" width={12} height={12} /> : null}
+            {chain || reactive ? <NetworkLogo chain={chain} size={12} /> : null}
             {chain?.name ?? (reactive ? testnet.reactive.name : "—")}
           </span>
         </TimelineTitle>

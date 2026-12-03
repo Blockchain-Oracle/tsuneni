@@ -166,7 +166,7 @@ export const stateLabel: Record<RuleState, string> = {
 export const stateTone: Record<RuleState, "signal" | "wait" | "down" | "muted"> = {
   watching: "signal",
   mirroring: "wait",
-  paused: "wait",
+  paused: "muted", // look.md keeps amber for waiting, mirroring and skipped; a paused rule is simply off
   waiting: "wait",
   arrival: "wait",
   stopped: "down",

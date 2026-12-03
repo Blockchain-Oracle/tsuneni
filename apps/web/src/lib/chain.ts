@@ -14,6 +14,7 @@ export const positionManagerAbi = parseAbi([
   "function isApprovedForAll(address owner, address operator) view returns (bool)",
   "function getApproved(uint256 tokenId) view returns (address)",
   "function setApprovalForAll(address operator, bool approved)",
+  "function approve(address spender, uint256 tokenId)",
 ]);
 
 export const stateViewAbi = parseAbi([
