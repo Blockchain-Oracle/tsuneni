@@ -13,3 +13,7 @@ icon: TriangleAlert
 - **The app has helpers:** Try's funding route and the indexer. Neither is in a rule's loop: if both are down, rules still fire.
 - **A test wallet's key lives unencrypted** in the browser that made it, for Testnet funds only.
 - **The Watcher counts its ack timeout and backoff in Lasna blocks;** every timer on Base and Unichain uses timestamps.
+- **One swap triggers at most four callbacks.** If a single swap crosses more rules than that, the rest act on the pool's next swap; they aren't queued.
+- **The house float must stay funded.** A callback no user can pay for is paid from the Executor's float; with both a user's budget and the float empty, the Executor would fall into debt at Reactive's proxy and its callbacks would stop until `coverDebt`. We fund the float and watch it.
+- **A top-up doesn't re-check rules already past their trigger:** a rule skipped for an empty budget acts on the pool's next swap after you top up.
+- **PnL is reconstructed from indexed liquidity changes,** each valued at its block's price, so a re-centre within one transaction makes it approximate.
