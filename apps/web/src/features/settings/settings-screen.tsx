@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 // Settings: the test wallet, permissions and gas budgets (with Leave cleanly, J9), appearance and mode.
 
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
@@ -50,6 +51,42 @@ function Mode() {
   );
 }
 
+/** What's kept where (surfaces/web.md Settings "About data"), and where every contract is listed. */
+function AboutData() {
+  return (
+    <section aria-labelledby="data" className="flex flex-col gap-3 rounded-xl border bg-card p-5 text-sm">
+      <div>
+        <h2 id="data" className="font-medium">
+          About your data
+        </h2>
+        <p className="mt-0.5 text-ink-2">Tsuneni has no accounts and no analytics. What there is, and where it lives:</p>
+      </div>
+      <ul className="flex flex-col gap-1.5 text-ink-2">
+        <li>
+          <span className="text-foreground">On-chain:</span> your positions, rules, budgets and every action, public on Base Sepolia, Unichain Sepolia and Reactive Lasna. Our indexer only reads them.
+        </li>
+        <li>
+          <span className="text-foreground">In this browser:</span> a test wallet&apos;s key, the theme, what the bell has shown you, and the rules of positions you moved with Keep it.
+        </li>
+        <li>
+          <span className="text-foreground">On our server, for Try only:</span> each test wallet&apos;s address, the grants sent to it, and a one-way hash of the IP that asked (for the daily limit).
+        </li>
+      </ul>
+      <p className="flex flex-wrap gap-x-4 gap-y-1">
+        <Link href="/status#contracts" className="text-signal hover:underline">
+          Every contract, with its verified source
+        </Link>
+        <Link href="/privacy" className="text-signal hover:underline">
+          Privacy
+        </Link>
+        <Link href="/terms" className="text-signal hover:underline">
+          Terms
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 export function SettingsScreen() {
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
@@ -58,6 +95,7 @@ export function SettingsScreen() {
       <PermissionsSection />
       <Appearance />
       <Mode />
+      <AboutData />
     </div>
   );
 }

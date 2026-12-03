@@ -141,7 +141,8 @@ export function AccountScreen({ address }: { address: string }) {
   const open = rows
     .filter((v) => v.live.liquidity > 0n)
     .sort((a, b) => Number(!!b.frame) - Number(!!a.frame) || Number(a.inRange) - Number(b.inRange) || (b.value ?? 0) - (a.value ?? 0));
-  const shown = open.filter((v) => chainFilter === "all" || v.live.chain.key === chainFilter);
+  const [outOnly, setOutOnly] = useState(false);
+  const shown = open.filter((v) => (chainFilter === "all" || v.live.chain.key === chainFilter) && (!outOnly || (v.frame && !v.inRange)));
   const emptied = rows.filter((v) => v.live.liquidity === 0n);
   const replaced = (idx.data?.positions ?? []).filter((p) => p.state === "replaced" && p.replacedBy);
   const lookupFailed = owned.some((q) => q.isError);
@@ -545,6 +546,12 @@ export function AccountScreen({ address }: { address: string }) {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Lookup />
+                {outOfRange.length > 0 && (
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
+                    <Switch checked={outOnly} onCheckedChange={setOutOnly} />
+                    Only out of range ({outOfRange.length})
+                  </label>
+                )}
                 {(emptied.length > 0 || replaced.length > 0) && (
                   <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
                     <Switch checked={showClosed} onCheckedChange={setShowClosed} />

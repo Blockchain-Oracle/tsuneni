@@ -43,7 +43,7 @@ import { forgetKept, keptFor } from "@/lib/kept";
 import { useOnline } from "@/hooks/use-online";
 import Image from "next/image";
 
-const INTERVALS = { "1D": 86400, "1W": 7 * 86400, All: 0 } as const;
+const INTERVALS = { "1D": 86400, "1W": 7 * 86400, "1M": 30 * 86400, All: 0 } as const;
 
 function Kpi({ label, children, sub }: { label: string; children: React.ReactNode; sub?: React.ReactNode }) {
   return (

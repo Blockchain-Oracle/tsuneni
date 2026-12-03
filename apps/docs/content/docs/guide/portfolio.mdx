@@ -8,7 +8,7 @@ icon: Wallet
 
 | Part | What it shows |
 |---|---|
-| **Positions** | Each v4 position the wallet holds on both chains: its pool, its range with each rule's level on it, value, PnL and uncollected fees. PnL counts every deposit and withdrawal across the position's history, re-ranges included, so it stays one number when a rule mints a new position. **Show closed** brings back the ones you closed or that were replaced. |
+| **Positions** | Each v4 position the wallet holds on both chains: its pool, its range with each rule's level on it, value, PnL and uncollected fees. PnL counts every deposit and withdrawal across the position's history, re-ranges included, so it stays one number when a rule mints a new position. **Only out of range** narrows the list to the ones earning nothing now; **Show closed** brings back the ones you closed or that were replaced. |
 | **Tokens** | ETH, WETH and USDC on each chain: balance, worth in USDC at the pool's price, and how many orders sell it. Each opens its [token home](/docs/guide/tokens); its menu adds an order or wraps / unwraps. |
 | **Rules** | Every rule, by state: watching, mirroring, a next step waiting, paused, and the ones that need you (stopped, stopped acting, expired, not watched). Token orders live here (they have no position), with their own Pause, Resume, Renew and Delete. |
 | **Activity** | Everything that happened, newest first; any row opens its [proof](/docs/guide/proof). Filter it by kind (rules acted, skipped or failed, your own) and by chain. The latest 40 load with the page; **Show older** brings the rest, 40 at a time. |
@@ -22,7 +22,7 @@ At the top, in red: a rule that **no longer acts** — stopped on a position you
 | | |
 |---|---|
 | **⌘K** (Ctrl K) | Go anywhere: your positions, Status, Settings, Docs, or paste any address or position id. On a phone it's **Find**. |
-| **The bell** | What your rules did since you last looked: acted, skipped and why, or failed, newest first, each opening its proof. |
+| **The bell** | What your rules did since you last looked: acted, skipped and why, or failed, newest first, each opening its proof. Above them, what needs you: a rule that no longer acts (with Renew where it can start again), a gas budget running low, a token allowance your orders need ending within three days. |
 | **Any address** | Paste it in ⌘K to see that wallet's portfolio, read only. The landing's **Watch it live** opens the demo wallet, whose rules are running. |
 
 <Shot src="/shots/wide/palette.webp" alt="The ⌘K palette: Go to your portfolio, Status, Settings, Docs; Open a position with rules; your positions" caption="⌘K: places, actions and your positions; type an address or a position id to open it." />

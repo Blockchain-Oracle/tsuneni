@@ -435,7 +435,9 @@ export function StatusScreen() {
       <Recent />
       <TryReserve />
       <MoverReserve />
-      <Contracts />
+      <section id="contracts" className="scroll-mt-24">
+        <Contracts />
+      </section>
     </div>
   );
 }

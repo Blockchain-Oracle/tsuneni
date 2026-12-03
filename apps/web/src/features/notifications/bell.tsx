@@ -68,6 +68,8 @@ function line(a: ActionRow, r: RuleRow | undefined) {
   return { glyph, tone: "text-up", text };
 }
 
+const nowS = () => Math.floor(Date.now() / 1000);
+
 export function NotificationBell({ address }: { address: string }) {
   const idx = useAccountIndex(address);
   const now = useNow();
@@ -96,6 +98,16 @@ export function NotificationBell({ address }: { address: string }) {
   const low = budgets
     .flatMap((q) => q.data ?? [])
     .filter((b) => b.current && b.balance < TRY_GRANT.budget.below && live.some((r) => r.chainId === b.chain.id));
+  // a token allowance a live order (or waiting next step) fills from, ending within three days
+  const ordersLive = (idx.data?.rules ?? []).filter((r) => r.action === 5 && ["watching", "mirroring", "waiting"].includes(stateOf(r)));
+  const ending = budgets
+    .flatMap((q) => q.data ?? [])
+    .filter((b) => b.current)
+    .flatMap((b) =>
+      b.allowances
+        .filter((a) => a.expiration - nowS() < 3 * 86_400 && ordersLive.some((r) => r.chainId === b.chain.id && r.tokenIn?.toLowerCase() === a.token.toLowerCase()))
+        .map((a) => ({ chain: b.chain, a })),
+    );
   const unread = actions.filter((a) => Number(a.callbackTimeMs ?? 0) > seen).length + stopped.filter((r) => Number(r.updatedAt) * 1000 > seen).length;
 
   return (
@@ -120,7 +132,7 @@ export function NotificationBell({ address }: { address: string }) {
           <p className="text-sm font-medium">What your rules did</p>
           <p className="text-xs text-ink-3">Each opens its proof.</p>
         </div>
-        {(stopped.length > 0 || low.length > 0) && (
+        {(stopped.length > 0 || low.length > 0 || ending.length > 0) && (
           <ul className="divide-y border-b bg-wait-soft/40">
             {stopped.map((r) => {
               const c = chainById(r.chainId);
@@ -143,6 +155,19 @@ export function NotificationBell({ address }: { address: string }) {
                 </li>
               );
             })}
+            {ending.map(({ chain, a }) => (
+              <li key={`${chain.id}-${a.token}`}>
+                <Link href={`/token/${chain.key}/${a.token.toLowerCase()}`} className="flex items-start gap-2 px-4 py-2.5 text-sm hover:bg-muted/50">
+                  <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-wait" aria-hidden />
+                  <span>
+                    <span className="block">
+                      {a.symbol} allowance ends {new Date(a.expiration * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                    </span>
+                    <span className="block text-xs text-ink-3">{chain.name} · your orders on it stop filling then · place one again to extend it</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
             {low.map((b) => (
               <li key={b.executor}>
                 <Link href={`/account/${address}`} className="flex items-start gap-2 px-4 py-2.5 text-sm hover:bg-muted/50">
