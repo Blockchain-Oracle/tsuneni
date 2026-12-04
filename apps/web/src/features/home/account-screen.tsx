@@ -280,8 +280,8 @@ export function AccountScreen({ address }: { address: string }) {
     <div className="flex flex-col gap-6">
       {/* header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="label-micro">{mine ? "Your portfolio" : isDemo ? "Demo wallet" : isDemoTrader ? "Demo trader" : "Address"}</span>
             {!mine && (
               <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
@@ -290,11 +290,14 @@ export function AccountScreen({ address }: { address: string }) {
             )}
             {followedBy > 0 && (
               <span className="inline-flex items-center gap-1 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal" title="Wallets copying this one through Tsuneni now">
-                <UsersIcon className="size-3" /> Followed by {followedBy} on Tsuneni
+                <UsersIcon className="size-3" /> Followed by {followedBy}
+                <span className="hidden sm:inline">on Tsuneni</span>
               </span>
             )}
           </div>
-          <h1 className="mt-1 flex items-center gap-1 font-mono text-lg font-medium whitespace-nowrap md:gap-2 md:text-2xl">
+          {/* the address and its tools stay on one line; Follow wraps under them on a phone */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-2 md:gap-x-2">
+          <h1 className="flex items-center gap-1 font-mono text-lg font-medium whitespace-nowrap md:gap-2 md:text-2xl">
             {shortHash(address)}
             <Button variant="ghost" size="icon-sm" aria-label="Copy address" onClick={() => navigator.clipboard.writeText(address).then(() => toast.success("Address copied"))}>
               <CopyIcon />
@@ -317,19 +320,20 @@ export function AccountScreen({ address }: { address: string }) {
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+          </h1>
             {canFollow &&
               (followingThem && me ? (
-                <Button size="sm" variant="outline" className="ml-1 font-sans" asChild>
+                <Button size="sm" variant="outline" className="font-sans" asChild>
                   <Link href={`/account/${me}?tab=following`} title="Edit, pause or stop it in your Following tab">
                     <CheckIcon data-icon="inline-start" /> Following
                   </Link>
                 </Button>
               ) : (
-                <Button size="sm" variant="signal" className="ml-1 font-sans" onClick={() => setFollowing(true)}>
+                <Button size="sm" variant="signal" className="font-sans" onClick={() => setFollowing(true)}>
                   <CopyPlusIcon data-icon="inline-start" /> Follow
                 </Button>
               ))}
-          </h1>
+          </div>
         </div>
         <dl className="grid w-full grid-cols-3 gap-x-4 gap-y-3 md:flex md:w-auto md:gap-x-8">
           <div>

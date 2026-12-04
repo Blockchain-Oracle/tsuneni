@@ -222,6 +222,14 @@ async function eventKeys(tx: Hex, leader: Address): Promise<Hex[]> {
   return keys;
 }
 
+/** The Copier's reaction to a copy, as the indexer recorded it (null until indexed). */
+async function indexedReaction(copyId: string): Promise<Hex | null> {
+  const r = await fetch(`${testnet.indexer}/copy/${copyId}`, { signal: AbortSignal.timeout(4_000) }).catch(() => null);
+  if (!r?.ok) return null;
+  const body = (await r.json().catch(() => null)) as { copy?: { reactiveTx?: Hex | null } } | null;
+  return body?.copy?.reactiveTx ?? null;
+}
+
 /** A trade as it stands: the Copier's reaction on Lasna once there, and (with `owner`) that follower's copy, found by
  *  its CopyDone on Base Sepolia under the trade's event key. */
 export async function tradeOf(id: number, owner: Address | null): Promise<{ trade: TradeRow; reactiveTx: Hex | null; copy: CopyOf } | null> {
@@ -235,20 +243,26 @@ export async function tradeOf(id: number, owner: Address | null): Promise<{ trad
   const keys = await eventKeys(trade.tx, leader).catch(() => [] as Hex[]);
   if (!keys.length) return { trade, reactiveTx: null, copy: null };
   const head = await lasna.getBlockNumber().catch(() => null);
+  // Lasna makes about a block a second: look back as far as the trade is old (plus margin), within what its RPC
+  // answers whole (a 50,000-block range came back cut short; 10,000 is safe)
+  const back = BigInt(Math.min(10_000, Math.ceil((Date.now() - trade.at) / 1000) + 300));
   const [sent, done] = await Promise.all([
-    head ? lasna.getLogs({ address: testnet.reactive.copier, event: COPY_SENT, args: { chainId: BigInt(base.id), eventKey: keys }, fromBlock: head - 600n, toBlock: head }).catch(() => []) : [],
+    head ? lasna.getLogs({ address: testnet.reactive.copier, event: COPY_SENT, args: { chainId: BigInt(base.id), eventKey: keys }, fromBlock: head - back, toBlock: head }).catch(() => []) : [],
     owner ? pub.getLogs({ address: base.copyExecutor, event: COPY_DONE, args: { eventKey: keys, owner }, fromBlock: BigInt(trade.block), toBlock: "latest" }).catch(() => []) : [],
   ]);
-  const reactiveTx = sent[0]?.transactionHash ?? null;
+  let reactiveTx: Hex | null = sent[0]?.transactionHash ?? null;
   const l = done[0];
   if (!l) return { trade, reactiveTx, copy: null };
+  // the indexer's copy id (apps/indexer `copyKey`): the proof sheet opens it as ?action=copy:<id>
+  const copyId = `${base.id}-${base.copyExecutor.toLowerCase()}-${l.args.followId}-${l.args.eventKey!.toLowerCase()}`;
+  // an older trade's reaction is past that window: a landed copy was reacted to, and the indexer has the hash
+  if (!reactiveTx) reactiveTx = await indexedReaction(copyId);
   const ms = await blockMs(l.blockNumber);
   return {
     trade,
     reactiveTx,
     copy: {
-      // the indexer's copy id (apps/indexer `copyKey`): the proof sheet opens it as ?action=copy:<id>
-      id: `${base.id}-${base.copyExecutor.toLowerCase()}-${l.args.followId}-${l.args.eventKey!.toLowerCase()}`,
+      id: copyId,
       callbackTx: l.transactionHash,
       callbackMs: ms,
       latencyMs: trade.originMs != null ? ms - trade.originMs : null,
