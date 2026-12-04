@@ -29,7 +29,7 @@ Choose **Buy** or **Sell**, then the kind of order. Each kind opens with one lin
 | Buy | **Buy the dip** | WETH falls to your price |
 | Buy | **Buy the pump** | WETH rises to your price (a breakout) |
 
-**The price.** Type it, or press a chip (±1, 5, 10 %). The card shows how far it is from today's price, live. A price on the wrong side of today's, which would act at once, is refused as you type. A pool only acts on its own price steps (0.6 % apart on a 0.30 % pool), so a price is moved onto the step it will act at when you leave the field. Until then the card shows that step: *acts at 4,255.6, this pool's nearest price step*.
+**The price.** Type it, or press a chip (±1, 5, 10 %). The card shows how far it is from today's price, live. A price on the wrong side of today's, which would act at once, is refused as you type. A pool only acts on its own price steps (0.6 % apart on a 0.30 % pool), so a price is moved onto the step it will act at when you leave the field. Until then the card shows that step: *acts at 4,255.6, this pool's nearest price step*. If that step is already past today's price, the price stays as you typed it and the card says it's too close, since it would act at once. While today's price is still being read, the card waits for it, and so does the button; if the network doesn't answer, the card says it's retrying.
 
 **Trailing.** Stop loss and Buy the dip can trail instead of waiting at a fixed price. A trailing stop sells after WETH drops your % from its highest price since you set it; a trailing buy buys after it bounces your % from its lowest. The card shows today's peak (or low) and the level it would act at now.
 
