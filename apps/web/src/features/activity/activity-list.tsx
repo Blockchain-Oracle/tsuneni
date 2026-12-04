@@ -13,7 +13,8 @@ import baselineBook from "@tsuneni/shared/latency/testnet-baseline.json";
 import { ago, shortHash, units } from "@/lib/format";
 import type { ActionRow, CashFlowRow, CopyRow, FollowRow, LedgerRow, RuleRow } from "@/lib/indexer";
 import { copyChip, copyTitle, copyWhy, leaderWords, swapWords } from "@/features/follow/copy-words";
-import { ACTION, glyphOf, ruleFrame, ruleName, shortLabel } from "@/lib/rules";
+import { ACTION, glyphOf, ruleFrame, shortLabel } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { chainById, explorerTx, tokenOn, poolOn } from "@/modes/testnet";
 
 /** The bot baseline's measured loop per bot transaction (apps/baseline), for its rows' stopwatch. */
@@ -107,7 +108,7 @@ function LedgerItem({ l, rule, follow }: { l: LedgerRow; rule: RuleRow | undefin
     : followRow
       ? `${follow ? `${shortHash(follow.leader)} · ${follow.action === 8 ? "positions" : "swaps"}` : "a wallet"}${l.version && l.version > 1 ? ` · v${l.version}` : ""}`
       : rule
-      ? `${ruleName[glyphOf(rule)]}${rule.tokenId && rule.tokenId !== "0" ? ` · #${rule.tokenId}` : " · order"}${l.version && l.version > 1 ? ` · v${l.version}` : ""}`
+      ? `${jobName(rule)}${rule.tokenId && rule.tokenId !== "0" ? ` · #${rule.tokenId}` : " · order"}${l.version && l.version > 1 ? ` · v${l.version}` : ""}`
       : `rule ${l.ruleId ?? ""}`;
   return (
     <li>

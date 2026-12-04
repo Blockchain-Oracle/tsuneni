@@ -36,7 +36,8 @@ import { type ChartLine, PriceChart } from "@/features/position/price-chart";
 import { ago, amount as fmt, pct, price as fmtPrice, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { priceAt, type PriceFrame } from "@/lib/price";
-import { describe, glyphOf, groupLadders, isRecurring, nextTrigger, payoutWords, ruleName, stateLabel, stateOf, stateTone, stepShare, triggerTicks, TRIGGER } from "@/lib/rules";
+import { describe, glyphOf, groupLadders, isRecurring, nextTrigger, payoutWords, stateLabel, stateOf, stateTone, stepShare, triggerTicks, TRIGGER } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { wagmiConfig } from "@/lib/wagmi";
 import { switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
@@ -150,7 +151,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
     if (!want || !r) return;
     deepRule.current = null;
     if (want.call === "edit") setEditingRule(r);
-    else setRuleTx({ call: want.call, r, name: ruleName[glyphOf(r, frame)] });
+    else setRuleTx({ call: want.call, r, name: jobName(r, frame) });
   }, [onCurrent, frame]);
 
   const now = useNow();
@@ -182,7 +183,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
     for (const r of onCurrent.filter((r) => stateOf(r) === "watching" || stateOf(r) === "mirroring")) {
       // a Keep rule with no buffer acts at the range edges, already drawn; with one, it acts a little past them
       if (r.trigger === TRIGGER.OUT_OF_RANGE && !r.buffer) continue;
-      for (const t of triggerTicks(r)) out.push({ price: priceAt(frame, t), tone: "signal", title: r.trigger === TRIGGER.OUT_OF_RANGE ? "Keep" : ruleName[glyphOf(r, frame)] });
+      for (const t of triggerTicks(r)) out.push({ price: priceAt(frame, t), tone: "signal", title: jobName(r, frame) });
     }
     return out;
   })();
@@ -471,7 +472,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
                 price={v?.price ?? null}
                 mine={mine && !!live?.owner}
                 tick={live?.tick}
-                onPick={(r, call) => (call === "edit" ? setEditingRule(r) : call === "duplicate" ? setSettingUp(r) : call === "next" ? setAddingNext(r) : setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] }))}
+                onPick={(r, call) => (call === "edit" ? setEditingRule(r) : call === "duplicate" ? setSettingUp(r) : call === "next" ? setAddingNext(r) : setRuleTx({ call, r, name: jobName(r, frame) }))}
               />
             ) : (
             <RuleCard
@@ -484,7 +485,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
               tick={live?.tick}
               dueAt={idx.data?.waits?.find((w) => w.id === item.id)?.dueAt ?? null}
               onPick={(call) =>
-                call === "edit" ? setEditingRule(item) : call === "duplicate" ? setSettingUp(item) : call === "next" ? setAddingNext(item) : setRuleTx({ call, r: item, name: ruleName[glyphOf(item, frame)] })
+                call === "edit" ? setEditingRule(item) : call === "duplicate" ? setSettingUp(item) : call === "next" ? setAddingNext(item) : setRuleTx({ call, r: item, name: jobName(item, frame) })
               }
             />
             ),
@@ -681,7 +682,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           opened={managing.opened}
           live={live}
           frame={frame}
-          stopping={onCurrent.filter((r) => !["deleted", "completed", "retired"].includes(stateOf(r))).map((r) => ruleName[glyphOf(r, managing.opened.frame)])}
+          stopping={onCurrent.filter((r) => !["deleted", "completed", "retired"].includes(stateOf(r))).map((r) => jobName(r, managing.opened.frame))}
           onClose={() => setManaging(null)}
         />
       )}
@@ -817,12 +818,12 @@ function RuleCard({
         <RuleGlyph kind={glyphOf(r, frame)} className="mt-0.5 shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">{ruleName[glyphOf(r, frame)]}</span>
+            <span className="text-sm font-medium">{jobName(r, frame)}</span>
             <span className="flex items-center gap-1">
               <StatusChip tone={stateTone[st]} live={st === "watching"}>
                 {stateLabel[st]}
               </StatusChip>
-              {mine && tick != null && <RuleControls r={r} name={ruleName[glyphOf(r, frame)]} onPick={onPick} canEdit />}
+              {mine && tick != null && <RuleControls r={r} name={jobName(r, frame)} onPick={onPick} canEdit />}
             </span>
           </div>
           <p className="mt-0.5 text-sm text-ink-2">{describe(r, frame)}</p>

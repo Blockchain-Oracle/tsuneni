@@ -25,7 +25,8 @@ import { type LivePosition, clientFor } from "@/lib/chain";
 import { pct, price as fmtPrice, shortHash } from "@/lib/format";
 import { indexer, type RuleRow } from "@/lib/indexer";
 import { type PriceFrame, directionOf, priceAt } from "@/lib/price";
-import { type GlyphKind, TRIGGER, glyphOf, ruleName, stateOf, watchesElsewhere } from "@/lib/rules";
+import { type GlyphKind, TRIGGER, glyphOf, stateOf, watchesElsewhere } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { actionTitle } from "@/features/activity/activity-list";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { cn } from "@/lib/utils";
@@ -185,7 +186,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
                     {frame.base.symbol} {change < 0 ? "falls" : "rises"} to {fmtPrice(t.price)} {frame.quote.symbol}
                   </span>
                   <span className="block text-ink-2">
-                    {t.edge} · {ruleName[glyphOf(t.rule, frame)]} acts
+                    {t.edge} · {jobName(t.rule, frame)} acts
                     {unreachable.includes(t.key) && <span className="text-ink-3"> · out of the reserve&apos;s reach now</span>}
                   </span>
                 </span>
@@ -374,7 +375,7 @@ export function MovePriceDialog({
         legs: [true, !!row.proof?.reactiveTx, true],
         title: actionTitle(row, actedRule),
         glyph: actedRule ? glyphOf(actedRule, frame) : "keep",
-        ruleName: actedRule ? ruleName[glyphOf(actedRule, frame)] : "Your rule",
+        ruleName: actedRule ? jobName(actedRule, frame) : "Your rule",
       }
     : null;
 

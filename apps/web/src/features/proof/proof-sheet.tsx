@@ -23,7 +23,8 @@ import { CopyBody } from "@/features/follow/copy-proof";
 import { dateTime, latency, price as fmtPrice, shortHash, units } from "@/lib/format";
 import type { ActionData } from "@/lib/indexer";
 import { frameFor, priceAt, rangeAt } from "@/lib/price";
-import { describe, glyphOf, outcome, reasonText, ruleName, stateLabel, stateOf } from "@/lib/rules";
+import { describe, glyphOf, outcome, reasonText, stateLabel, stateOf } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { chainById, explorerTx, testnet, tokenOn, poolOn } from "@/modes/testnet";
 
 function Hash({ chainId, hash }: { chainId: number; hash: string }) {
@@ -117,7 +118,7 @@ function Body({ data }: { data: ActionData }) {
   // a token order that met no liquidity within its slippage: the Executor swapped nothing and sent the tokens back
   const unfilled = a.status === 0 && a.swappedIn === "0";
   const chip = outcomeChip(a);
-  const name = rule ? ruleName[glyphOf(rule, frame)] : null;
+  const name = rule ? jobName(rule, frame) : null;
   // the title says what acted (the verb) or which rule checked; the chip beside it says how it ended
   const title = arrival ? `Arrived from ${from?.name ?? "the other chain"}` : o === "done" ? actionTitle(a, rule ?? undefined) : (name ?? "Action");
   const why = o !== "done" ? whyNot(a, rule ?? undefined) : null;

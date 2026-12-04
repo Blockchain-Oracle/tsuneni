@@ -18,7 +18,8 @@ import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useQueryFlag } from "@/hooks/use-query-flag";
 import { indexer } from "@/lib/indexer";
 import { flipFrame, priceAt } from "@/lib/price";
-import { glyphOf, ruleName, stateOf, triggerTicks, TRIGGER } from "@/lib/rules";
+import { stateOf, triggerTicks } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import type { ChainConfig, Pool } from "@/modes/testnet";
 import { CreatePositionDialog } from "./create-position";
 import { OrderBook } from "./pool-charts";
@@ -68,7 +69,8 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
           triggerTicks(r).map((t) => ({
             price: priceAt(shown, t),
             mine: !!me && r.owner.toLowerCase() === me.toLowerCase(),
-            title: r.trigger === TRIGGER.OUT_OF_RANGE ? "Keep" : ruleName[glyphOf(r, shown)],
+            title: jobName(r, shown),
+            rule: r.id,
           })),
         ),
     [detail.data, shown, me],

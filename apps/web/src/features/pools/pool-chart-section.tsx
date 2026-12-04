@@ -66,7 +66,8 @@ export function ChartError({ title = "Missing chart data", line }: { title?: str
 }
 
 /** A level on the price chart: a live rule (yours in the brand colour), or `draft`, the one being typed in a ticket. */
-export type RuleMark = { price: number; mine: boolean; title: string; draft?: boolean };
+/** one level drawn on the chart; `rule` names the rule it belongs to, so a rule with two levels counts once */
+export type RuleMark = { price: number; mine: boolean; title: string; rule?: string; draft?: boolean };
 
 export function PoolChartSection({
   chain,
@@ -123,15 +124,18 @@ export function PoolChartSection({
 
   // only the rules near what's drawn: a trigger far off would squash the price into a line. A level being typed is
   // drawn while it's within a quarter of the drawn prices, so a take profit a few % up still shows on a flat day.
-  const lines: ChartLine[] = useMemo(() => {
+  const drawn = useMemo(() => {
     const ps = pricePoints.map((p) => p.price);
     if (!ps.length) return [];
     const lo = Math.min(...ps);
     const hi = Math.max(...ps);
     const pad = (hi - lo || hi * 0.02) * 0.6;
-    return marks
-      .filter((m) => (m.draft ? m.price >= lo * 0.75 && m.price <= hi * 1.25 : m.price >= lo - pad && m.price <= hi + pad)).map((m) => ({ price: m.price, tone: m.draft ? "wait" : m.mine ? "signal" : "muted", title: m.title, dashed: !m.draft }));
+    return marks.filter((m) => (m.draft ? m.price >= lo * 0.75 && m.price <= hi * 1.25 : m.price >= lo - pad && m.price <= hi + pad));
   }, [marks, pricePoints]);
+  const lines: ChartLine[] = useMemo(
+    () => drawn.map((m) => ({ price: m.price, tone: m.draft ? "wait" : m.mine ? "signal" : "muted", title: m.title, dashed: !m.draft })),
+    [drawn],
+  );
 
   const series = tab === "price" ? priceQ : tab === "volume" ? volumeQ : null;
   const clamped = series?.data?.clamped ?? false;
@@ -254,10 +258,11 @@ export function PoolChartSection({
   const zoomable = tab === "liquidity" || tab === "depth";
   // the key under the chart: each rule in the tone it's drawn in (yours brand, others grey), and on Price, how many
   // sit too far from the drawn prices to show
-  const liveRules = marks.filter((m) => !m.draft);
-  const live_ = liveRules.length;
-  const mine = liveRules.filter((m) => m.mine).length;
-  const offChart = tab === "price" ? live_ - lines.filter((l) => l.tone !== "wait").length : 0;
+  // counted per rule, not per level: a rule shows when any of its levels is drawn
+  const rulesOf = (ms: RuleMark[]) => new Set(ms.filter((m) => !m.draft).map((m) => m.rule ?? `${m.title}@${m.price}`));
+  const live_ = rulesOf(marks).size;
+  const mine = rulesOf(marks.filter((m) => m.mine)).size;
+  const offChart = tab === "price" ? live_ - rulesOf(drawn).size : 0;
   return (
     <section className="flex flex-col" aria-label="Charts">
       <Tabs value={tab} onValueChange={(v) => onTab(v as ChartTab)} className="gap-0">

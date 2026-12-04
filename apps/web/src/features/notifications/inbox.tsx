@@ -18,7 +18,8 @@ import { whyNot } from "@/lib/actions";
 import { amount as fmtAmount, toNumber } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
-import { ACTION, canRenew, glyphOf, NEEDS_YOU, OUTCOME, type GlyphKind, ruleName, stateOf } from "@/lib/rules";
+import { ACTION, canRenew, glyphOf, NEEDS_YOU, OUTCOME, type GlyphKind, stateOf } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { cn } from "@/lib/utils";
 import { chainById, poolOn } from "@/modes/testnet";
 import { TRY_GRANT } from "@/modes/try";
@@ -41,7 +42,7 @@ export type ActionLine = { glyph: GlyphKind; tone: string; verb: string; caption
  */
 export function actionLine(a: ActionRow, r: RuleRow | undefined): ActionLine {
   // an owner-run action with a rule is Act now; without one it's Manage (re-centre or close by hand)
-  const rule = r ? ruleName[glyphOf(r)] + (a.kind === "owner-run" ? " · Act now" : "") : a.kind === "owner-run" ? "Manage" : "A rule";
+  const rule = r ? jobName(r) + (a.kind === "owner-run" ? " · Act now" : "") : a.kind === "owner-run" ? "Manage" : "A rule";
   const glyph = r ? glyphOf(r) : ("keep" as const);
   if (a.status !== OUTCOME.DONE) {
     const why = whyNot(a, r) ?? "";
@@ -144,7 +145,7 @@ export function useInbox(address: string) {
       key: r.id,
       href: order ? `/portfolio/${address}?tab=rules` : `/positions/v4/${c?.key}/${r.tokenId}`,
       tone: "down",
-      title: `${order ? "Order" : ruleName[glyphOf(r)]} ${st === "expired" ? "expired" : st === "unlisted" ? "isn't watched" : "stopped"}${order ? "" : ` on #${r.tokenId}`}`,
+      title: `${order ? "Order" : jobName(r)} ${st === "expired" ? "expired" : st === "unlisted" ? "isn't watched" : "stopped"}${order ? "" : ` on #${r.tokenId}`}`,
       detail: `${c?.name ?? ""} · ${canRenew(r) ? "see why and renew it" : "see why"}`,
       at: Number(r.updatedAt) * 1000,
     });

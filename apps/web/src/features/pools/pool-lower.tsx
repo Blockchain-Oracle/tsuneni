@@ -19,7 +19,8 @@ import { useNow } from "@/hooks/use-now";
 import { ago, price as fmtPrice, shortHash } from "@/lib/format";
 import type { PoolData, RuleRow } from "@/lib/indexer";
 import { type PriceFrame, priceAt, rangeAt } from "@/lib/price";
-import { glyphOf, ruleName, shortLabel, stateLabel, stateOf, stateTone } from "@/lib/rules";
+import { glyphOf, shortLabel, stateLabel, stateOf, stateTone } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { cn } from "@/lib/utils";
 import type { ChainConfig } from "@/modes/testnet";
 import { stable } from "./pool-chart-section";
@@ -225,7 +226,7 @@ export function PoolTables({
                 <TableRow key={r.id} className={rowClass(RULE_GRID)}>
                   <span className="flex min-w-0 items-center gap-2">
                     <RuleGlyph kind={g} size={20} />
-                    <span className="truncate">{ruleName[g]}</span>
+                    <span className="truncate">{jobName(r)}</span>
                   </span>
                   <span className="truncate text-right text-sm text-neutral2 num">{shortLabel(r, shown, nowPrice)}</span>
                   <span className={cn("text-right text-sm", { signal: "text-success", wait: "text-warning", down: "text-critical", muted: "text-neutral2" }[stateTone[st]])}>{stateLabel[st]}</span>

@@ -821,6 +821,8 @@ app.get("/pool/:chainId/:poolId", async (c) => {
   const held = onChain?.ranges ?? ranges;
   // its price and holdings a day ago, as /pools gives them (the header's 24 h change reads it)
   const dayAgo = await tvlAt(chainId, poolId, now - 86_400, held);
+  // the rules watching it, by the one filter /pools counts with (the pool page's Stats and its Rules tab read these)
+  const watching = rules.filter((r) => isWatching(r, now));
   return c.body(
     json({
       now,
@@ -835,11 +837,12 @@ app.get("/pool/:chainId/:poolId", async (c) => {
         windows: windows(swaps, now, onChain?.protocolFee),
         historySince: first?.time ?? null,
         dayAgo,
+        rulesWatching: watching.length,
       },
       ranges: held.filter((r) => r.liquidity > 0n).map((r) => ({ lower: r.lower, upper: r.upper, liquidity: r.liquidity })),
       swaps: swaps.slice(0, 25).map((x) => ({ time: x.time, tx: x.tx, tick: x.tick, amount0: x.amount0, amount1: x.amount1 })),
       positions: positions.map((x) => ({ tokenId: x.tokenId, owner: x.owner, lower: x.lower, upper: x.upper })),
-      rules: rules.filter((r) => isWatching(r, now)),
+      rules: watching,
     }),
     200,
     { "content-type": "application/json", "cache-control": "max-age=5" },

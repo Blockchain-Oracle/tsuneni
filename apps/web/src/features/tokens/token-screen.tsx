@@ -32,6 +32,7 @@ import type { RuleRow } from "@/lib/indexer";
 import { PERMIT2 } from "@/lib/permit2";
 import { frameFor, priceAt } from "@/lib/price";
 import { describe, OUTCOME, stateOf, triggerTicks } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { type ChainConfig, poolOn, tokenOn } from "@/modes/testnet";
 import { price as fmtPrice, units } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -98,7 +99,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           // a next step still waiting for its exit is drawn in the wait colour, dashed
           tone: stateOf(r) === "watching" ? ("signal" as const) : ("wait" as const),
           dashed: stateOf(r) !== "watching",
-          title: `${stateOf(r) === "waiting" ? "Next step · " : ""}${r.tokenIn?.toLowerCase() === f.base.address.toLowerCase() ? "Sell" : "Buy"}`,
+          title: `${stateOf(r) === "waiting" ? "Next step · " : ""}${jobName(r, f)}`,
         }));
       });
   }, [orders, chain, token.stable]);
