@@ -407,6 +407,9 @@ export type TraderLeader = {
   rank: number; wallet: string; label: string | null; result: number; volume: number; trades: number; buys: number; sells: number;
   copied: number; orders: number; last: number; followers: number; copiesLanded: number;
 };
+/** One wallet's figure over time (USDC): an LP's PnL to date, or a trader's window at each moment's price. `change` is
+ *  the last point minus the first (the window's move). `t` in unix s. */
+export type WalletPnl = { kind: LeaderKind; window: LeaderWindow; points: { t: number; v: number }[]; change: number | null };
 export type LeadersData<R> = { now: number; kind: LeaderKind; window: LeaderWindow; chain: number | null; total: number; leftOut: number; rows: R[]; me: R | null };
 
 export const indexer = {
@@ -415,6 +418,7 @@ export const indexer = {
     get<LeadersData<K extends "lp" ? LpLeader : TraderLeader>>(
       `/leaders?kind=${kind}&window=${o.window ?? "7d"}${o.chain ? `&chain=${o.chain}` : ""}${o.me ? `&me=${o.me.toLowerCase()}` : ""}`,
     ),
+  walletPnl: (address: string, kind: LeaderKind, window: LeaderWindow) => get<WalletPnl>(`/wallet/${address.toLowerCase()}/pnl?kind=${kind}&window=${window}`),
   pools: () => get<PoolsData>(`/pools`),
   pool: (chainId: number, poolId: string) => get<PoolData>(`/pool/${chainId}/${poolId}`),
   account: (address: string) => get<AccountData>(`/account/${address}`),

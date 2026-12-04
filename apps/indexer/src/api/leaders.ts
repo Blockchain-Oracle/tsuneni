@@ -3,8 +3,8 @@
 // never guessed. Plan and review: context/acceptance/S17-leaderboard.md.
 import { db, publicClients } from "ponder:api";
 import schema from "ponder:schema";
-import { and, gte, inArray, eq } from "ponder";
-import { amountsForLiquidity, feesOwed, priceAtTick } from "@tsuneni/shared";
+import { and, asc, eq, gte, inArray, or } from "ponder";
+import { amountsForLiquidity, feesOwed, priceAtTick, sqrtPriceAtTick } from "@tsuneni/shared";
 import { type Hex, toHex } from "viem";
 import { StateViewAbi } from "../../abis/events";
 import { BASE, MAINNET, UNI, USDC_IS_0, WALLETS, deployments } from "../deployments";
@@ -202,14 +202,17 @@ export async function lpBoard(chain: number | null) {
  * follower's, a token order's its rule owner's, any other the transaction's sender; price movers, Try's funders, the
  * bot baseline, and the swaps inside a re-range or an exit (managing a position, not trading) are left out.
  */
-export async function traderBoard(chain: number | null, window: LeaderWindow) {
-  const secs = WINDOW_S[window];
-  const since = secs ? BigInt(Math.floor(Date.now() / 1000) - secs) : 0n;
-  const conds = [gte(schema.poolPrice.time, since)];
-  if (chain) conds.push(eq(schema.poolPrice.chainId, chain));
-  const [swaps, pools] = await Promise.all([db.select().from(schema.poolPrice).where(and(...conds)).limit(200_000), db.select().from(schema.pool)]);
-  const poolOf = new Map(pools.map((p) => [`${p.chainId}-${p.poolId}`, p]));
+type Swap = typeof schema.poolPrice.$inferSelect;
+/** A priced swap's USDC and ETH legs, the swapper's side (+ received, − paid). */
+const legs = (s: Swap): [bigint, bigint] => (USDC_IS_0[s.poolId] ? [s.amount0!, s.amount1!] : [s.amount1!, s.amount0!]);
+type Via = "wallet" | "copy" | "order";
 
+/**
+ * Whose trade each swap is: a copy's is its follower's, a token order's its rule owner's, any other the transaction's
+ * sender. Price movers, Try's funders and the bot baseline are machines (no one), and the swaps inside a re-range or an
+ * exit are a position's management, not a trade ("skip"). Loads the callbacks behind rule and copy swaps once.
+ */
+async function attribution(swaps: Swap[]) {
   const machines = new Set<string>([
     ...Object.values(deployments.priceMovers),
     ...Object.values(deployments.funders),
@@ -220,7 +223,6 @@ export async function traderBoard(chain: number | null, window: LeaderWindow) {
   );
   const copiers = new Set<string>(Object.values(deployments.copyExecutors).map((a) => a.toLowerCase()));
 
-  // the callbacks behind rule and copy swaps: their owners
   const ruleTxs = [...new Set(swaps.filter((s) => s.sender && executors.has(s.sender)).map((s) => s.tx))];
   const copyTxs = [...new Set(swaps.filter((s) => s.sender && copiers.has(s.sender)).map((s) => s.tx))];
   const [actions, copies] = await Promise.all([
@@ -235,27 +237,42 @@ export async function traderBoard(chain: number | null, window: LeaderWindow) {
   const byRuleTx = new Map(actions.map((a) => [a.tx, a]));
   const byCopyTx = new Map(copies.map((c) => [c.tx, c]));
 
+  return (s: Swap): { who: string | null; via: Via } | "skip" => {
+    if (s.amount0 == null || s.amount1 == null || USDC_IS_0[s.poolId] === undefined) return "skip";
+    if (s.sender && machines.has(s.sender)) return { who: null, via: "wallet" };
+    if (s.sender && executors.has(s.sender)) {
+      const a = byRuleTx.get(s.tx);
+      if (a && a.kind !== "baseline" && a.ruleKey && ruleAction.get(a.ruleKey) === ACTION_SWAP) return { who: a.owner?.toLowerCase() ?? null, via: "order" };
+      return "skip";
+    }
+    if (s.sender && copiers.has(s.sender)) return { who: byCopyTx.get(s.tx)?.owner?.toLowerCase() ?? null, via: "copy" };
+    return { who: s.from?.toLowerCase() ?? null, via: "wallet" };
+  };
+}
+
+export async function traderBoard(chain: number | null, window: LeaderWindow) {
+  const secs = WINDOW_S[window];
+  const since = secs ? BigInt(Math.floor(Date.now() / 1000) - secs) : 0n;
+  const conds = [gte(schema.poolPrice.time, since)];
+  if (chain) conds.push(eq(schema.poolPrice.chainId, chain));
+  const [swaps, pools] = await Promise.all([db.select().from(schema.poolPrice).where(and(...conds)).limit(200_000), db.select().from(schema.pool)]);
+  const poolOf = new Map(pools.map((p) => [`${p.chainId}-${p.poolId}`, p]));
+
+  const whose = await attribution(swaps);
+
   type Row = { pools: Map<string, { usdc: bigint; eth: bigint }>; volume: number; trades: number; buys: number; sells: number; copied: number; orders: number; last: bigint };
   const rows = new Map<string, Row>();
   let leftOut = 0;
   for (const s of swaps) {
-    if (s.amount0 == null || s.amount1 == null || USDC_IS_0[s.poolId] === undefined) continue;
-    let who: string | null = null;
-    let via: "wallet" | "copy" | "order" = "wallet";
-    if (s.sender && machines.has(s.sender)) who = null;
-    else if (s.sender && executors.has(s.sender)) {
-      const a = byRuleTx.get(s.tx);
-      if (a && a.kind !== "baseline" && a.ruleKey && ruleAction.get(a.ruleKey) === ACTION_SWAP) [who, via] = [a.owner?.toLowerCase() ?? null, "order"];
-      else continue; // a re-range's or an exit's swap: the position's management, on the LP side
-    } else if (s.sender && copiers.has(s.sender)) [who, via] = [byCopyTx.get(s.tx)?.owner?.toLowerCase() ?? null, "copy"];
-    else who = s.from?.toLowerCase() ?? null;
+    const a = whose(s);
+    if (a === "skip") continue;
+    const { who, via } = a;
     if (!who || WALLETS.leftOut[who]) {
       leftOut++;
       continue;
     }
     const r = rows.get(who) ?? { pools: new Map(), volume: 0, trades: 0, buys: 0, sells: 0, copied: 0, orders: 0, last: 0n };
-    const usdcIs0 = USDC_IS_0[s.poolId]!;
-    const [usdc, eth] = usdcIs0 ? [s.amount0, s.amount1] : [s.amount1, s.amount0];
+    const [usdc, eth] = legs(s);
     const k = `${s.chainId}-${s.poolId}`;
     const p = r.pools.get(k) ?? { usdc: 0n, eth: 0n };
     p.usdc += usdc;
@@ -308,4 +325,164 @@ export async function traderBoard(chain: number | null, window: LeaderWindow) {
     })
     .sort((a, b) => b.result - a.result);
   return { board, leftOut };
+}
+
+const POINTS = 60;
+
+/** Each pool's price path (every swap's tick and sqrt price, oldest first): "the price at t" is the last at or before t. */
+async function pricePaths(keys: string[]) {
+  const paths = new Map<string, { time: bigint; tick: number; sqrt: bigint }[]>();
+  await Promise.all(
+    keys.map(async (k) => {
+      const [chainId, poolId] = [Number(k.slice(0, k.indexOf("-"))), k.slice(k.indexOf("-") + 1)];
+      const rows = await db
+        .select({ time: schema.poolPrice.time, tick: schema.poolPrice.tick, sqrt: schema.poolPrice.sqrtPriceX96 })
+        .from(schema.poolPrice)
+        .where(and(eq(schema.poolPrice.chainId, chainId), eq(schema.poolPrice.poolId, poolId as Hex)))
+        .orderBy(asc(schema.poolPrice.block))
+        .limit(200_000);
+      paths.set(k, rows);
+    }),
+  );
+  return (k: string, t: bigint, fallbackTick?: number) => {
+    const path = paths.get(k) ?? [];
+    let lo = 0;
+    let hi = path.length - 1;
+    let at = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (path[mid]!.time <= t) [at, lo] = [mid, mid + 1];
+      else hi = mid - 1;
+    }
+    const p = path[Math.max(at, 0)];
+    if (p) return { tick: p.tick, sqrt: p.sqrt };
+    return fallbackTick == null ? null : { tick: fallbackTick, sqrt: sqrtPriceAtTick(fallbackTick) };
+  };
+}
+
+function samples(start: bigint, end: bigint) {
+  if (end <= start) return [end];
+  const span = end - start;
+  return Array.from({ length: POINTS }, (_, i) => start + (span * BigInt(i)) / BigInt(POINTS - 1));
+}
+
+export type Series = { kind: LeaderKind; window: LeaderWindow; points: { t: number; v: number }[]; change: number | null };
+
+/**
+ * One wallet's figure over time, for its page's chart. An LP's PnL to date at each moment (its open positions valued at
+ * that moment's pool price, plus what it had withdrawn, minus what it had deposited; today's point adds the fees
+ * waiting), so the window's change is real. A trader's window trades marked at each moment's price, ending at the board's
+ * result. 60 points from the window's start (or the first flow) to now.
+ */
+export async function walletSeries(wallet: string, kind: LeaderKind, window: LeaderWindow): Promise<Series> {
+  const w = wallet.toLowerCase() as Hex;
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const secs = WINDOW_S[window];
+  const from = secs ? now - BigInt(secs) : null;
+  const pools = await db.select().from(schema.pool);
+  const poolOf = new Map(pools.map((p) => [`${p.chainId}-${p.poolId}`, p]));
+
+  if (kind === "lp") {
+    const flows = (await db.select().from(schema.cashFlow).where(and(eq(schema.cashFlow.owner, w), eq(schema.cashFlow.viaPm, true))).limit(50_000)).sort((a, b) => Number(a.time - b.time));
+    if (!flows.length) return { kind, window, points: [], change: null };
+    // positions this wallet's own flows can price (as the board: no deposit on record, or more out than in, is left out)
+    const net = new Map<string, { liquidity: bigint; deposits: number }>();
+    for (const f of flows) {
+      const k = `${f.chainId}-${f.tokenId}`;
+      const n = net.get(k) ?? { liquidity: 0n, deposits: 0 };
+      n.liquidity += f.liquidityDelta;
+      if (f.liquidityDelta > 0n) n.deposits++;
+      net.set(k, n);
+    }
+    const priced = flows.filter((f) => {
+      const n = net.get(`${f.chainId}-${f.tokenId}`)!;
+      return n.liquidity >= 0n && n.deposits > 0;
+    });
+    const priceAt = await pricePaths([...new Set(priced.map((f) => `${f.chainId}-${f.poolId}`))]);
+    // deposits and withdrawals in time order, a transaction that takes out and puts back netted
+    const groups = new Map<string, typeof priced>();
+    for (const f of priced) groups.set(f.tx, [...(groups.get(f.tx) ?? []), f]);
+    const moves = [...groups.values()]
+      .map((g) => {
+        const v = g.reduce((sum, f) => sum + (worth(f.poolId, f.amount0, f.amount1, f.tick) ?? 0), 0);
+        const both = g.some((f) => f.liquidityDelta > 0n) && g.some((f) => f.liquidityDelta < 0n);
+        return both ? [{ time: g[0]!.time, v }] : g.map((f) => ({ time: f.time, v: worth(f.poolId, f.amount0, f.amount1, f.tick) ?? 0 }));
+      })
+      .flat()
+      .sort((a, b) => Number(a.time - b.time));
+    const start = from ?? priced[0]!.time;
+    const points = samples(start < priced[0]!.time && !from ? priced[0]!.time : start, now).map((t) => {
+      let paid = 0;
+      for (const m of moves) if (m.time <= t) paid += m.v; // + deposited, − withdrawn
+      const liq = new Map<string, { f: (typeof priced)[number]; liquidity: bigint }>();
+      for (const f of priced) {
+        if (f.time > t) break;
+        const k = `${f.chainId}-${f.tokenId}`;
+        const l = liq.get(k) ?? { f, liquidity: 0n };
+        l.liquidity += f.liquidityDelta;
+        liq.set(k, l);
+      }
+      let value = 0;
+      for (const { f, liquidity } of liq.values()) {
+        if (liquidity <= 0n || f.lower == null || f.upper == null) continue;
+        const k = `${f.chainId}-${f.poolId}`;
+        const p = priceAt(k, t, poolOf.get(k)?.tick);
+        if (!p) continue;
+        const a = amountsForLiquidity(p.tick, p.sqrt, f.lower, f.upper, liquidity);
+        value += worth(f.poolId, a.amount0, a.amount1, p.tick) ?? 0;
+      }
+      return { t: Number(t), v: value - paid };
+    });
+    // today's point: the fees waiting on its open positions (the board's figure)
+    const open = [...net]
+      .filter(([, n]) => n.liquidity > 0n && n.deposits > 0)
+      .map(([k]) => priced.find((f) => `${f.chainId}-${f.tokenId}` === k)!)
+      .filter((f) => f.lower != null && f.upper != null && poolOf.has(`${f.chainId}-${f.poolId}`))
+      .map((f) => ({ chainId: f.chainId, poolId: f.poolId, tokenId: f.tokenId, lower: f.lower!, upper: f.upper!, tick: poolOf.get(`${f.chainId}-${f.poolId}`)!.tick }));
+    const fees = open.length ? await uncollected(open) : new Map<string, number>();
+    const last = points.at(-1);
+    if (last) last.v += [...fees.values()].reduce((a, b) => a + b, 0);
+    return { kind, window, points, change: points.length > 1 ? points.at(-1)!.v - points[0]!.v : null };
+  }
+
+  // a trader: its swaps, a token order's and a copy's included (they ran in a callback sent by someone else)
+  const [orders, copies] = await Promise.all([
+    db.select({ tx: schema.action.callbackTx }).from(schema.action).where(eq(schema.action.owner, w)).limit(50_000),
+    db.select({ tx: schema.copy.callbackTx }).from(schema.copy).where(eq(schema.copy.owner, w)).limit(50_000),
+  ]);
+  const txs = [...new Set([...orders, ...copies].map((x) => x.tx).filter((x): x is Hex => !!x))];
+  const mine = or(eq(schema.poolPrice.from, w), ...(txs.length ? [inArray(schema.poolPrice.tx, txs)] : []))!;
+  const swaps = await db
+    .select()
+    .from(schema.poolPrice)
+    .where(from ? and(mine, gte(schema.poolPrice.time, from)) : mine)
+    .orderBy(asc(schema.poolPrice.block))
+    .limit(50_000);
+  const whose = await attribution(swaps);
+  const trades = swaps.filter((s) => {
+    const a = whose(s);
+    return a !== "skip" && a.who === w;
+  });
+  if (!trades.length) return { kind, window, points: [], change: null };
+  const priceAt = await pricePaths([...new Set(trades.map((s) => `${s.chainId}-${s.poolId}`))]);
+  const points = samples(from ?? trades[0]!.time, now).map((t) => {
+    const held = new Map<string, { usdc: bigint; eth: bigint }>();
+    for (const s of trades) {
+      if (s.time > t) break;
+      const k = `${s.chainId}-${s.poolId}`;
+      const h = held.get(k) ?? { usdc: 0n, eth: 0n };
+      const [usdc, eth] = legs(s);
+      h.usdc += usdc;
+      h.eth += eth;
+      held.set(k, h);
+    }
+    let v = 0;
+    for (const [k, h] of held) {
+      const p = priceAt(k, t, poolOf.get(k)?.tick);
+      if (!p) continue;
+      v += Number(h.usdc) / 1e6 + (Number(h.eth) / 1e18) * ethPrice(k.slice(k.indexOf("-") + 1), p.tick);
+    }
+    return { t: Number(t), v };
+  });
+  return { kind, window, points, change: points.length > 1 ? points.at(-1)!.v - points[0]!.v : null };
 }

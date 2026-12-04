@@ -4,7 +4,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { ownedPositionIds, readBudgets, readPosition, readSlot0, readWallet } from "@/lib/chain";
-import { indexer } from "@/lib/indexer";
+import { type LeaderKind, type LeaderWindow, indexer } from "@/lib/indexer";
 import { type ChainConfig, chainById, chainList } from "@/modes/testnet";
 
 export function useAccountIndex(address: string) {
@@ -13,6 +13,30 @@ export function useAccountIndex(address: string) {
     queryFn: () => indexer.account(address),
     enabled: !!address,
     refetchInterval: 10_000,
+  });
+}
+
+/** The board (Leaders): LPs by profit to date, traders by a window. The indexer caches each board a minute; `me` adds
+ *  the connected wallet's own row. The last board stays on screen while a new filter loads. */
+export function useLeaders<K extends LeaderKind>(kind: K, o: { window?: LeaderWindow; chain?: number; me?: string } = {}) {
+  return useQuery({
+    queryKey: ["leaders", kind, kind === "trader" ? (o.window ?? "7d") : "all", o.chain ?? 0, o.me?.toLowerCase() ?? ""],
+    queryFn: () => indexer.leaders(kind, o),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** A wallet's PnL over time for its page's chart (LP: to date; trader: the window's trades at each moment's price). */
+export function useWalletPnl(address: string, kind: LeaderKind, window: LeaderWindow) {
+  return useQuery({
+    queryKey: ["wallet-pnl", address.toLowerCase(), kind, window],
+    queryFn: () => indexer.walletPnl(address, kind, window),
+    enabled: !!address,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
   });
 }
 

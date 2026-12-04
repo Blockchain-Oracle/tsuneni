@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql, sum } from "ponder";
 import { LASNA, MAINNET, SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
-import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard } from "./leaders";
+import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard, walletSeries } from "./leaders";
 import { startStallWatchdog } from "./watchdog";
 
 startStallWatchdog();
@@ -790,6 +790,24 @@ app.get("/leaders", async (c) => {
   const parsed = JSON.parse(hit.body) as { rows: { wallet: string }[] } & Record<string, unknown>;
   const mine = me ? parsed.rows.find((r) => r.wallet === me) ?? null : null;
   return c.body(json({ ...parsed, rows: parsed.rows.slice(0, 100), me: mine }), 200, { "content-type": "application/json", "cache-control": "max-age=30" });
+});
+
+/** One wallet's figure over time for its page's chart: an LP's PnL to date, or a trader's window at each moment's price. */
+const series = new Map<string, { at: number; body: string }>();
+app.get("/wallet/:address/pnl", async (c) => {
+  const address = c.req.param("address").toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(address)) return c.json({ error: "address" }, 400);
+  const kind = c.req.query("kind") === "trader" ? "trader" : "lp";
+  const w = c.req.query("window") ?? "7d";
+  const window: LeaderWindow = w in WINDOW_S ? (w as LeaderWindow) : "7d";
+  const key = `${address}-${kind}-${window}`;
+  let hit = series.get(key);
+  if (!hit || Date.now() - hit.at > 60_000) {
+    hit = { at: Date.now(), body: json(await walletSeries(address, kind, window)) };
+    series.set(key, hit);
+    if (series.size > 2_000) for (const [k, v] of series) if (Date.now() - v.at > 60_000) series.delete(k);
+  }
+  return c.body(hit.body, 200, { "content-type": "application/json", "cache-control": "max-age=30" });
 });
 
 export default app;
