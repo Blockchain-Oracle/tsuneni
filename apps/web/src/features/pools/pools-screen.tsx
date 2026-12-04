@@ -1,5 +1,5 @@
 "use client";
-// Pools (the app spec § Pools): every pool Tsuneni watches on Testnet, both chains, with its price, TVL, volume,
+// Pools (the app spec § Pools): every pool Tsuneni watches in this mode, both chains, with its price, TVL, volume,
 // fees and fee APR for a window, how many live rules watch it, and a way to open a position in it. Filters and the
 // window live in the URL. The price is read live from the chain, so a row still says something while the index
 // catches up (`pool-stats-unavailable`).
@@ -20,7 +20,7 @@ import { usePoolPrice } from "@/features/data/hooks";
 import { pct, price as fmtPrice, quoteValue } from "@/lib/format";
 import { indexer, type PoolStats, type PoolWindowKey } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
-import { type ChainConfig, chainList, MODE_NAME, type Pool, POOL_TAG } from "@/modes/testnet";
+import { type ChainConfig, chainList, IS_TESTNET, MODE_NAME, type Pool, POOL_TAG } from "@/modes/testnet";
 import { knownPools, poolView, span, WINDOW_LABEL } from "./pool-stats";
 
 // one fixed template for the header and every row (each is its own grid): no `auto` column, or they drift apart
@@ -119,7 +119,9 @@ export function PoolsScreen() {
         )}
       </div>
       <p className="text-xs text-ink-3">
-        Volume and fees count each swap&apos;s input once, at today&apos;s price · fee APR: the fees in our history against today&apos;s TVL · Testnet&apos;s protocol fee is 0
+        Volume and fees count each swap&apos;s input once, at today&apos;s price · fees are what LPs keep
+        {IS_TESTNET ? " (Testnet's protocol fee is 0)" : ", after Uniswap's protocol fee"} · fee APR: the fees in our history against today&apos;s TVL
+        {IS_TESTNET ? "" : " · TVL is read from the chain, so it counts liquidity added before our history starts"}
       </p>
     </div>
   );

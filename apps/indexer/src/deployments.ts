@@ -156,7 +156,7 @@ const testnetExplorers: ByChain<string> = {
 export const DEAD = "0x000000000000000000000000000000000000dead" as Hex;
 type BookChain = {
   executor: string; copyExecutor?: string; poolManager: string; positionManager: string; stateView: string; usdc?: string; weth?: string;
-  pools: { poolId: string; currency0: string; currency1: string }[]; startBlock?: number;
+  pools: { poolId: string; currency0: string; currency1: string; tickSpacing: number }[]; startBlock?: number;
 };
 const mb = mainBook as unknown as { reactive: { watcher: string; copier?: string; startBlock?: number }; base: BookChain; unichain: BookChain };
 const lc = (a: string) => (a || DEAD).toLowerCase() as Hex;
@@ -224,6 +224,10 @@ export const servedBy: Record<string, ByChain<Hex>> = MAINNET
   ? { [lc(mb.reactive.watcher)]: { [8453]: lc(mb.base.executor), [130]: lc(mb.unichain.executor) } }
   : testnetServedBy;
 export const v1WatcherChain: Record<string, number> = MAINNET ? {} : testnetV1WatcherChain;
+/** Each Mainnet pool's tick spacing (from the book): its liquidity predates this index, so it is read off the chain. */
+export const SPACING: Record<string, number> = MAINNET
+  ? Object.fromEntries([...mb.base.pools, ...mb.unichain.pools].map((p) => [p.poolId.toLowerCase(), p.tickSpacing]))
+  : {};
 /** The pools we index (Testnet: ours; Mainnet: the Watcher's allowlist). */
 export const POOLS: Hex[] = MAINNET ? [...mb.base.pools, ...mb.unichain.pools].map((p) => p.poolId.toLowerCase() as Hex) : testnetPools;
 export const explorers: ByChain<string> = MAINNET

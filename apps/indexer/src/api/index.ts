@@ -8,6 +8,7 @@ import { LASNA, MAINNET, SYSTEM_CONTRACT, deployments, explorers } from "../depl
 import { amountsForLiquidity } from "@tsuneni/shared";
 import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard, walletSeries } from "./leaders";
 import { startStallWatchdog } from "./watchdog";
+import { chainPool, lpRate } from "./chain-pools";
 
 startStallWatchdog();
 
@@ -635,8 +636,9 @@ const WINDOWS = { "1d": 86_400, "1w": 7 * 86_400, "1m": 30 * 86_400 } as const;
 type Swap = { poolId: `0x${string}`; chainId: number; amount0: bigint | null; amount1: bigint | null; fee: number | null; time: bigint };
 
 /** Volume and fees per window, counting one side per swap: the input (negative in v4's Swap event), with the
- *  fee taken on it at the event's rate (pips). */
-function windows(swaps: Swap[], now: number) {
+ *  fee taken on it at the event's rate (pips), less Uniswap's protocol fee (slot0's, packed per direction): the
+ *  event's rate is the whole swap fee, and LPs keep what the protocol doesn't. */
+function windows(swaps: Swap[], now: number, protocolFee = 0) {
   const out: Record<string, { swaps: number; in0: bigint; in1: bigint; fee0: bigint; fee1: bigint }> = {};
   for (const [w, secs] of Object.entries(WINDOWS)) {
     const since = BigInt(now - secs);
@@ -644,13 +646,12 @@ function windows(swaps: Swap[], now: number) {
     for (const x of swaps) {
       if (x.time < since || x.amount0 == null || x.amount1 == null) continue;
       acc.swaps++;
-      const rate = BigInt(x.fee ?? 0);
       if (x.amount0 < 0n) {
         acc.in0 += -x.amount0;
-        acc.fee0 += (-x.amount0 * rate) / 1_000_000n;
+        acc.fee0 += (-x.amount0 * BigInt(lpRate(x.fee ?? 0, protocolFee, true))) / 1_000_000n;
       } else if (x.amount1 < 0n) {
         acc.in1 += -x.amount1;
-        acc.fee1 += (-x.amount1 * rate) / 1_000_000n;
+        acc.fee1 += (-x.amount1 * BigInt(lpRate(x.fee ?? 0, protocolFee, false))) / 1_000_000n;
       }
     }
     out[w] = acc;
@@ -673,8 +674,9 @@ function holdings(p: { tick: number; sqrtPriceX96: bigint }, ranges: { lower: nu
 
 const LIVE = [1, 3]; // active, or a next step waiting: what the Watcher is (or will be) watching
 
-/** Every pool we index, both chains: price, active liquidity, TVL from its ranges, volume and fees by window, how much
- *  history there is, and the live rules that watch it or act in it. */
+/** Every pool we index, both chains: price, active liquidity, TVL from its ranges (Mainnet's read off the chain, whose
+ *  liquidity predates the index), volume and LPs' fees by window, how much history there is, and the live rules that
+ *  watch it or act in it. */
 app.get("/pools", async (c) => {
   const now = Math.floor(Date.now() / 1000);
   const [pools, ranges, swaps, rules] = await Promise.all([
@@ -698,9 +700,10 @@ app.get("/pools", async (c) => {
     if (!firstSeen.has(k)) firstSeen.set(k, f.time);
   }
   const current = (chainId: number, executor: string) => (deployments.executors.v4[chainId] ?? []).includes(executor.toLowerCase() as `0x${string}`);
-  const rows = pools.map((p) => {
+  const onChain = await Promise.all(pools.map((p) => chainPool(p.chainId, p.poolId)));
+  const rows = pools.map((p, i) => {
     const k = `${p.chainId}-${p.poolId}`;
-    const mine = ranges.filter((r) => r.chainId === p.chainId && r.poolId === p.poolId);
+    const mine = onChain[i]?.ranges ?? ranges.filter((r) => r.chainId === p.chainId && r.poolId === p.poolId);
     const watching = rules.filter(
       (r) => r.chainId != null && current(r.chainId, r.executor) && (r.triggerPool?.toLowerCase() === p.poolId || r.actionPool?.toLowerCase() === p.poolId),
     ).length;
@@ -712,7 +715,7 @@ app.get("/pools", async (c) => {
       liquidity: p.liquidity,
       updatedAt: p.updatedAt,
       ...holdings(p, mine),
-      windows: windows(swaps.filter((x) => x.chainId === p.chainId && x.poolId === p.poolId), now),
+      windows: windows(swaps.filter((x) => x.chainId === p.chainId && x.poolId === p.poolId), now, onChain[i]?.protocolFee),
       historySince: firstSeen.get(k) ?? null,
       rulesWatching: watching,
     };
@@ -748,6 +751,8 @@ app.get("/pool/:chainId/:poolId", async (c) => {
   ]);
   if (!p) return c.json({ error: "not indexed" }, 404);
   const current = deployments.executors.v4[chainId] ?? [];
+  const onChain = await chainPool(chainId, poolId);
+  const held = onChain?.ranges ?? ranges;
   return c.body(
     json({
       now,
@@ -758,11 +763,11 @@ app.get("/pool/:chainId/:poolId", async (c) => {
         sqrtPriceX96: p.sqrtPriceX96,
         liquidity: p.liquidity,
         updatedAt: p.updatedAt,
-        ...holdings(p, ranges),
-        windows: windows(swaps, now),
+        ...holdings(p, held),
+        windows: windows(swaps, now, onChain?.protocolFee),
         historySince: first?.time ?? null,
       },
-      ranges: ranges.filter((r) => r.liquidity > 0n).map((r) => ({ lower: r.lower, upper: r.upper, liquidity: r.liquidity })),
+      ranges: held.filter((r) => r.liquidity > 0n).map((r) => ({ lower: r.lower, upper: r.upper, liquidity: r.liquidity })),
       swaps: swaps.slice(0, 25).map((x) => ({ time: x.time, tx: x.tx, tick: x.tick, amount0: x.amount0, amount1: x.amount1 })),
       positions: positions.map((x) => ({ tokenId: x.tokenId, owner: x.owner, lower: x.lower, upper: x.upper })),
       rules: rules.filter((r) => current.includes(r.executor.toLowerCase() as `0x${string}`)),

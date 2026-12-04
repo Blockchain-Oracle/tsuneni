@@ -32,7 +32,7 @@ import { poolLoad } from "@/lib/chain";
 import { amount as fmtAmount, price as fmtPrice, shortHash } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import { frameFor, priceAt, rangeAt, tickAt } from "@/lib/price";
-import { type ChainConfig, type Pool, chainList, explorerTx, POOL_TAG } from "@/modes/testnet";
+import { type ChainConfig, type Pool, chainList, explorerTx, IS_TESTNET, POOL_TAG } from "@/modes/testnet";
 import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
 import { backtest } from "./backtest";
 import { LiquidityBars } from "./liquidity-bars";
@@ -369,7 +369,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               ) : prices.isLoading || !detail.data ? (
                 "Reading the pool's history…"
               ) : (
-                `Not enough pool history to replay (${span(Math.max(0, historyDays * 86_400))}, at least a day and 20 swaps needed). Testnet pools are new.`
+                `Not enough pool history to replay (${span(Math.max(0, historyDays * 86_400))}, at least a day and 20 swaps needed). ${IS_TESTNET ? "Testnet pools are new." : "Our Mainnet history starts at our deploy."}`
               )}
             </div>
 
