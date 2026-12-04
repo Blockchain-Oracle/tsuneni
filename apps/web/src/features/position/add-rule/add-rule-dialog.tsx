@@ -540,7 +540,7 @@ export function AddRuleDialog({
       }}
     >
       <DialogContent
-        className="max-h-[92vh] overflow-y-auto sm:max-w-[600px]"
+        className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[600px]"
         // start on the chosen rule type, where the choice is made, not on the stepper
         onOpenAutoFocus={(e) => {
           const chosen = (e.target as HTMLElement).querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');

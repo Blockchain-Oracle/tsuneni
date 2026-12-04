@@ -145,7 +145,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]">
+      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>{phase.at === "done" ? "Moved to Uniswap v4" : `Move v3 #${p.tokenId} to v4`}</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">

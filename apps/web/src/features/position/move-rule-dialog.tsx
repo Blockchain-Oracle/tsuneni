@@ -276,7 +276,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]">
+      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>{phase.at === "done" ? "Move rule saved" : fees ? "Move the position when another pool earns more" : "Move the position at a price"}</DialogTitle>
           <DialogDescription>{phase.at === "done" ? `${sentence}.` : fees ? `Between two pools of this pair on ${chain.name}.` : "To another pool here, or to the other chain through Across."}</DialogDescription>

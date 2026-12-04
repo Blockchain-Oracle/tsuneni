@@ -222,7 +222,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[600px]">
+      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>{phase.at === "done" ? "Position open" : "Open a position"}</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">

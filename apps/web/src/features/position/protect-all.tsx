@@ -282,7 +282,7 @@ export function ProtectAllDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
       {/* no field takes focus on open: a phone would raise its keyboard over the read-back */}
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[520px]" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldIcon className="size-4 text-signal" aria-hidden /> {finished ? `${savedCount} position${savedCount === 1 ? "" : "s"} protected` : "Protect all"}

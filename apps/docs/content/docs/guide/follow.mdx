@@ -24,10 +24,12 @@ Swaps paid in native ETH and the middle legs of a multi-hop route aren't seen. A
 | **Where** | The chain copies land on (Base or Unichain); the pools positions are copied in (each shows how many of theirs are there); the pool swaps trade in, and whether to copy their swaps on the other chain too |
 | **Size** | **Each copy, at most** per token · **In all, copies may use** per token (a Permit2 allowance: the tokens stay in your wallet until a copy uses them) · **Share of their size** (100% by default; your caps then cut it down) · **Copies a day** (12 by default) · buys, sells or both · 7, 30 or 90 days |
 | **More options** | Slippage against the price they got (1%) · drift: further than this from their price, the copy is skipped (1%) · the most sold a day per token · minutes between copies · skip position copies worth under a minimum (0.25 USDC), so a stranger's tiny gift position never costs you gas |
-| **Protect** | None, **Keep in range** on each copied position, or **Exit at a price** (sell what a swap copy bought, or close a copied position, if the price falls or rises past your levels from each copy's own price). Protection runs as your own [rules](/docs/guide/rules) from then on |
+| **Protect** | None, **Keep in range** on each copied position, or **Exit at a price** (sell what a swap copy bought, or close a copied position, if the price falls or rises past your levels from each copy's own price; the step draws both levels on a line around today's price). Protection runs as your own [rules](/docs/guide/rules) from then on, paid from your rules' gas budget, which the Sign step tops up if it's short |
 | **Sign** | A Permit2 approval per token (once), a signature for the limits, and one transaction that saves the follows and tops up the copy budget |
 
-<Shot src="/shots/wide/follow-size.webp" alt="Follow, Size step: each copy at most 1 USDC and 0.0003 WETH, in all 4 USDC and 0.0012 WETH (a Permit2 allowance until 3 Jan), 100% of their size, 12 copies a day, buys and sells, 30 days" caption="Size: per copy, in all, share and a daily count." />
+<Shot src="/shots/wide/follow-size.webp" alt="Follow, Size step: each copy at most 1 USDC and 0.0003 WETH, in all 4 USDC and 0.0012 WETH until 3 Jan (an (i) beside each says why the WETH figure and the date), 100% of their size, 12 copies a day, 30 days" caption="Size: per copy, in all, share and a daily count." />
+
+<Shot src="/shots/wide/follow-protect.webp" alt="Follow, Protect step: Exit at a price chosen, close each copy if WETH falls 5% or rises 10%; a line around today's 4,479.1 USDC marks 4,255.2 and 4,927" caption="Protect: an exit at a price, from each copy's own price." />
 
 Each copy is paid from its **copy budget** on the chain it lands on, at cost, like a rule's gas budget. Top it up or withdraw it from **Money** on your Portfolio.
 
@@ -58,9 +60,18 @@ A copy that doesn't land says why, in the same words as a rule's skip:
 | Worth less than your smallest copy | dust and gifts (no alert) |
 | Copy budget empty · daily limit reached | top up, or wait for 00:00 UTC |
 
+## A trader's page
+
+A wallet that others follow, and that holds no position of its own, opens as a trader: its **followers**, **trades today**, **copies landed** and the **median time** from its trade to a copy, then a **Trades** tab with each move (**Bought WETH**, **Sold WETH**, **Opened a position**, **Closed a position**), how its copies went ("2 copied · 1 skipped", the skip's reason on hover), and its two transactions: the trade on its chain and the Copier's reaction on Lasna. **Follow** sits by the address.
+
+<Phones>
+  <Phone src="/shots/phone/trader-top.webp" alt="The demo trader's page on a phone: Follow by the address, then followers 2, trades today 7, copies landed 9, median copy 1.4 s, and the Make it trade card with its three legs" caption="A trader's page: its figures and Follow." />
+  <Phone src="/shots/phone/trader-trades.webp" alt="The Trades tab on a phone: Bought WETH, Sold WETH, Closed a position, Opened a position, each with how its copies went (2 copied, 1 copied · 1 skipped) and its two transactions" caption="Its Trades tab: each move, its copies, its two transactions." />
+</Phones>
+
 ## Make it trade (Testnet)
 
-<Shot src="/shots/wide/make-it-trade.webp" alt="Make it trade on Base Sepolia: the last trade, 5 minutes ago: the demo trader sold WETH, the Copier reacted on Lasna, your copy landed, 1.4 s from their swap to your copy, with Proof and Make it trade" caption="The demo trader's page, while you follow it." />
+<Shot src="/shots/wide/make-it-trade.webp" alt="The demo trader's page with Make it trade on Base Sepolia: the last trade, an hour ago: they bought WETH, the Copier reacted on Lasna, the demo wallet's copy landed, 2.2 s from their swap to the copy, with Make it trade and Proof; below, the Trades tab" caption="The demo trader's page, before you follow it: the demo wallet's copy is the one it times." />
 
 Tsuneni's **demo trader** is a real wallet on Base Sepolia. Follow its swaps, and **Make it trade** on its page (Following links there) makes it buy or sell a little WETH in the demo pool; your copy lands in your wallet and the card lights each leg as it lands, then the measured time. Before you follow it, the card follows the demo wallet's copy instead (the demo wallet follows the demo trader), so a press always ends in a real copy. Until you press, it shows the last trade anyone made, with its copy and proof. One press is one real swap: a trade a minute at most, 16 a day (4 from one network), paused while the Copier's fuel is under 0.35 lREACT. The copy itself runs on-chain with no server.
 

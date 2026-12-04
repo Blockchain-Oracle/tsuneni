@@ -18,9 +18,13 @@ icon: ListChecks
 
 ## Exit in steps
 
-An Exit that falls to or rises to one price can **take it out in steps** instead: 2, 3 or 4 levels, each further than the last by your gap (0.5–50%). Each step takes an equal part of what's left (a third, then half of the rest, then the rest), so a take-profit sells into strength and a stop-loss eases out. The steps are saved together in one transaction as separate exits on the position; each shows **Exit 33.3% at …** in the list, and the last takes the rest and closes it. Before you sign, each step's level is shown where the pool will fire on it; steps that would land on the same tick are refused.
+An Exit that falls to or rises to one price can **take it out in steps** instead: 2, 3 or 4 levels, each further than the last by your gap (0.5–50%). Each step takes an equal part of what's left (a third, then half of the rest, then the rest), so a take-profit sells into strength and a stop-loss eases out. The steps are saved together in one transaction as separate exits on the position, and the position's page draws them as one card, **Exit in 3 steps**, with each step's level, how far it is from today's price, and a tick once it has acted. Before you sign, each step's level is shown where the pool will fire on it; steps that would land on the same tick are refused.
+
+**The last step trails** (a take-profit in steps only): instead of a third level, the rest exits when the price turns back by your trail (0.1–50%) from its best. The trail starts the moment you save, from today's price, so until step 1 acts it covers all of the position: the review says the price it would act at today ("Until step 1, all of it exits at 2,124 (−3%), and that level rises with WETH's best"), and the card says **Takes all of it out … (the rest, after step 1)** until then.
 
 <Shot src="/shots/wide/add-rule-ladder.webp" alt="Add rule, Exit settings: WETH falls to 2,080.2 USDC, both tokens paid out, Take it out in steps switched on, 3 steps each 5% further: a third at 2,084 (−4.8%), half of what's left at 1,982.3 (−9.5%), the rest at 1,885.6 (−13.9%)" caption="Add rule → Exit → Take it out in steps." />
+
+<Shot src="/shots/wide/add-rule-ladder-trail.webp" alt="Add rule, Preview: Exits in 3 steps from 2,291.6 USDC, the rest on a 3% trail. Until step 1 the trail covers all of it: at 2,124 today. Each step pays out both tokens. The chart tags each line: Exit 2,409.1, Range 2,303.1, Exit 2,291.6, Trail 2,124, Range 2,084" caption="Take-profit in steps, the last one trailing: until step 1 the trail covers all of it." />
 
 ## Confirm on a second pool
 

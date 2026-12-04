@@ -211,7 +211,7 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[480px]">
+      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{phase.at === "done" ? "Rebalance saved" : "Rebalance"}</DialogTitle>
           <DialogDescription>

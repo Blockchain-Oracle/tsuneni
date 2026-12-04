@@ -98,7 +98,7 @@ function CopiesWords({ e }: { e: LeaderData["events"][number] }) {
           tip={why.map(([r, n]) => (
             <span key={r} className="block">
               {why.length > 1 || n > 1 ? `${n}: ` : ""}
-              {copyReason(Number(r))}
+              {copyReason(Number(r)).replace(/^./, (c) => c.toUpperCase())}
             </span>
           ))}
         >
