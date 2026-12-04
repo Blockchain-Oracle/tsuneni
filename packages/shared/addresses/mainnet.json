@@ -1,15 +1,17 @@
 {
-  "_note": "Mainnet (live beta). Every address below was checked for code on 2026-12-03; executor and watcher stay empty until the deploy. pools = the Watcher's allowlist (native ETH/USDC; quiet pools first, see the plan's S08).",
+  "_note": "Mainnet (live beta), deployed 2026-12-04. pools = the Watcher's allowlist (native ETH/USDC; quiet pools first, see the plan's S08); startBlock = each chain's first deploy block, where the Mainnet indexer starts.",
   "reactive": {
     "chainId": 1597,
-    "watcher": ""
+    "watcher": "0x4d42871Fa0b3b300E0712e9701249375E1FE95C8",
+    "copier": "0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b",
+    "startBlock": 11352283
   },
   "base": {
     "chainId": 8453,
-    "executor": "",
+    "executor": "0x8c2816781B883aDdF46399fca45A9B2A2e3848d5",
     "callbackProxy": "0xCc780DdE33f56f55dE778D42c930959374a4a068",
-    "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b",
-    "positionManager": "0x7c5f5a4bbd8fd63184577525326123b519429bdc",
+    "poolManager": "0x498581fF718922c3f8e6A244956aF099B2652b2b",
+    "positionManager": "0x7C5f5A4bBd8fD63184577525326123B519429bDc",
     "stateView": "0xa3c0c9b65bad0b08107aa264b0f3db444b867a71",
     "weth": "0x4200000000000000000000000000000000000006",
     "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
@@ -32,14 +34,17 @@
         "tickSpacing": 60,
         "hooks": "0x0000000000000000000000000000000000000000"
       }
-    ]
+    ],
+    "copyExecutor": "0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8",
+    "universalRouter": "0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40",
+    "startBlock": 65898465
   },
   "unichain": {
     "chainId": 130,
-    "executor": "",
+    "executor": "0x8c2816781B883aDdF46399fca45A9B2A2e3848d5",
     "callbackProxy": "0x754120EC7a6eF81E4c5c835AA603C63Da64693E6",
-    "poolManager": "0x1f98400000000000000000000000000000000004",
-    "positionManager": "0x4529a01c7a0410167c5740c487a8de60232617bf",
+    "poolManager": "0x1F98400000000000000000000000000000000004",
+    "positionManager": "0x4529A01c7A0410167c5740C487A8DE60232617bf",
     "stateView": "0x86e8631a016f9068c3f085faf484ee3f5fdee8f2",
     "weth": "0x4200000000000000000000000000000000000006",
     "usdc": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
@@ -64,6 +69,9 @@
         "tickSpacing": 10,
         "hooks": "0x0000000000000000000000000000000000000000"
       }
-    ]
+    ],
+    "copyExecutor": "0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8",
+    "universalRouter": "0xD1b797D92d87B688193A2B976eFc8D577D204343",
+    "startBlock": 65622110
   }
 }
