@@ -17,7 +17,7 @@ Ponder 0.18.9 indexes both Executors and CopyExecutors, the Watcher and the Copi
 | `GET /pool/:chainId/:poolId/prices` | A pool's price history |
 | `GET /account/:address/copies?before=` | Older copies for a follower, newest first (a cursor `ms:id`) |
 | `GET /copy/:id` | One copy with its follow, the leader's event, the three legs and any protection rule it armed |
-| `GET /leader/:address` | A wallet as a leader: its followers by chain and kind, whether the Copier watches it (or capped it today), its recent events and how their copies went |
+| `GET /leader/:address` | A wallet as a leader: its copiers (`followers`) by chain and kind, whether the Copier watches it (or capped it today), its recent events and how their copies went |
 | `GET /leaders?kind=lp\|trader&window=&chain=&me=` | The board, up to 100 rows: LPs by PnL to date (open positions at today's price, uncollected fees and withdrawals, minus deposits, each flow valued at its own block; a re-range's withdraw and re-deposit netted), or traders by a window's swaps (`24h`, `7d`, `30d`, `all`) marked at today's price, a copy counted for its follower and a token order for its owner. With `me`, that wallet's own row even past the top 100. Cached a minute |
 | `GET /wallet/:address/pnl?kind=&window=` | A wallet's PnL over time, sampled at round times from the window's start (or the index's first swap, if later), each valued at that moment's pool price (an LP's last point adds the fees waiting): the wallet page's chart |
 | `GET /wallet/:address/trades` | A wallet's latest 50 trades in our pools, newest first, attributed as the traders board attributes them: side, USDC and ETH, price, and whether it was its own swap, a copy or a token order |

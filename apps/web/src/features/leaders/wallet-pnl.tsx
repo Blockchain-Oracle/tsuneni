@@ -15,7 +15,6 @@ import { useMounted } from "@/hooks/use-mounted";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIndexStart, useLeaders, useWalletPnl } from "@/features/data/hooks";
 import { indexStart } from "@/lib/format";
-import { IS_TESTNET } from "@/modes/testnet";
 import type { LeaderKind, LeaderWindow, LpLeader, TraderLeader } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
 import { BOARD_KEY, WINDOW_LABEL, inLast } from "./leaders-screen";
@@ -60,8 +59,8 @@ export function WalletPnl({ address }: { address: string }) {
   if (!onLp && !onTrader) return null;
   const since = indexBegan ?? Infinity;
   const WINDOW_SECONDS: Record<LeaderWindow, number> = { "24h": 86_400, "7d": 7 * 86_400, "30d": 30 * 86_400, all: Infinity };
-  // the window reaches back past the index's start: the chart says where it begins
-  const startsLate = indexBegan != null && (window === "all" ? !IS_TESTNET : Date.now() / 1000 - WINDOW_SECONDS[window] < indexBegan);
+  // the window reaches back past the index's start: the chart says where it begins (All always does, in both modes)
+  const startsLate = indexBegan != null && (window === "all" || Date.now() / 1000 - WINDOW_SECONDS[window] < indexBegan);
 
   const rows = (board.data?.rows ?? []) as (LpLeader | TraderLeader)[];
   const score = (r: LpLeader | TraderLeader) => ("pnl" in r ? r.pnl : r.result);
@@ -183,6 +182,9 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
     // left blank. It formats a pass's ticks left to right and keeps each label until its time-scale options change:
     // the first call is the leftmost tick, and a resize gets a fresh formatter. Times are shifted to local above, so
     // they read as UTC here.
+    // a time shows only on a round tick (the half hour): a line that starts at its first deposit, 09:05, names its
+    // day there, and the right edge's "now" (14:38) stays unlabelled
+    const round = (t: number) => t % 1800 === 0;
     const axis = () => {
       let lead: number | null = null;
       let leadEnd = -Infinity;
@@ -191,11 +193,12 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
         const x = chart?.timeScale().timeToCoordinate(at as UTCTimestamp) ?? null;
         if (lead === null || at <= lead) {
           lead = at;
-          const label = type <= TickMarkType.DayOfMonth || !short ? day(at) : `${day(at)} ${hhmm(at)}`;
+          const label = type <= TickMarkType.DayOfMonth || !short || !round(at) ? day(at) : `${day(at)} ${hhmm(at)}`;
           // a label at the fixed left edge is pushed right to fit
           if (x != null) leadEnd = Math.max(0, x - width(label) / 2) + width(label);
           return label;
         }
+        if (type > TickMarkType.DayOfMonth && !round(at)) return "";
         const label = type <= TickMarkType.DayOfMonth ? day(at) : hhmm(at);
         return x != null && x - width(label) / 2 < leadEnd + 12 ? "" : label;
       };

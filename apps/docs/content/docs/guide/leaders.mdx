@@ -1,10 +1,10 @@
 ---
 title: Leaders
-description: "The top LPs and traders on Tsuneni's pools, ranked by what the chain shows, each with its record and a Copy button."
+description: "The top LPs and traders in the pools Tsuneni watches, ranked by what the chain shows, each with its record and Copy trades."
 icon: Trophy
 ---
 
-<Shot src="/shots/wide/leaders-lps.webp" alt="Leaders, the LPs tab on Testnet: nine wallets ranked by PnL to date, each with its rank, a picture made from its address, its label or short address, its open positions and rules, its PnL in USDC to four decimals, its value, fees and copiers, and a Copy button; two wallets at 0.0000 share rank 2; beside the board, the latest rule actions with their seconds" caption="Leaders, in the top bar (a tab on a phone)." />
+<Shot src="/shots/wide/leaders-lps.webp" alt="Leaders, the LPs tab on Testnet: ten wallets ranked by PnL to date, each with its rank, a picture made from its address, its label or short address, its open positions and rules, its PnL in USDC to four decimals, its value, fees and copiers, and Copy trades; two wallets at 0.0000 share rank 5; beside the board, the latest rule actions with their seconds" caption="Leaders, in the top bar (a tab at the bottom under 1024 px)." />
 
 **Leaders** ranks every wallet in the pools Tsuneni watches, so you can find one worth copying without knowing its address. Press a row for the wallet's page; press **Copy trades** to copy it. **LPs** provide liquidity in the pools, ranked by profit to date; **traders** swap in them, ranked by how their swaps did at today's price. A line under the title says when our index began (Mainnet's: 4 Dec, 08:42): a trader window that reaches further back counts from then, and on Mainnet a position opened before it isn't ranked yet.
 
@@ -13,7 +13,7 @@ icon: Trophy
 | **LPs** | **PnL to date**: what its open positions are worth at today's price, plus fees not yet collected, plus everything it withdrew, minus everything it deposited. Each deposit and withdrawal is valued at the price of its own block, and a re-range's withdraw and re-deposit in one transaction count as moving, not as profit |
 | **Traders** | **PnL at today's price** over a window (24 h, 7 days, 30 days or all): USDC received minus USDC paid, plus the ETH it bought minus the ETH it sold, valued at ETH's price now. A copy counts for its copier and a token order for its owner. Price movers, Tsuneni's funders and the polling bot are left out, and so are the swaps inside a re-range or an exit |
 
-Each row has its rank, the wallet's picture (made from its address, so it looks the same here, on its page and in Telegram), its label or short address, a few facts and its figure; LPs add value, fees and copiers, traders volume, trades (buys · sells) and copiers (0 when nobody copies it yet). Sort by any column (highest first; press it again for lowest first), filter by chain, and search by address or label. Paste an address that isn't on the board and the search offers its page. Your own wallet carries a **You** chip, and a strip above the board gives your place, or says you're not on it yet. The tab, window, chain and search stay in the page's link, so a view can be shared.
+Each row has its rank, the wallet's picture (made from its address, so it looks the same here, on its page and in Telegram), its label or short address (a labelled wallet's address sits on its second line), a few facts and its figure; LPs add value, fees and copiers, traders volume, trades (buys · sells) and copiers (0 when nobody copies it yet). Sort by any column (highest first; press it again for lowest first), filter by chain, and search by address or label. Paste an address that isn't on the board and the search offers its page. Your own wallet carries a **You** chip, and a strip above the board gives your place, or says you're not on it yet. The tab, window, chain and search stay in the page's link, so a view can be shared.
 
 When any figure on a board is under a cent, every row keeps four decimals, and rows that read the same share a rank (1, 2, 2, 4). The app, the [Telegram bot](/docs/guide/telegram) and the [AI connector](/docs/guide/ai) all use this one rule, so they never show the same board differently.
 
@@ -21,7 +21,7 @@ Beside the board, **Latest rule actions** shows what anyone's rules did last, ea
 
 <Shot src="/shots/wide/leaders-traders.webp" alt="Leaders, the Traders tab over all time: four wallets ranked by PnL at today's price, the demo wallet first at +0.7029 USDC with 46 trades, the demo trader second with 5 trades and 2 copiers, each with its volume, trades, copiers and a Copy button" caption="Traders, over a window." />
 
-## Follow from the board
+## Copy from the board
 
 **Copy trades** on a row opens the Copy dialog for that wallet, with the pools it uses, without leaving the board; the steps are in [Copy a wallet](/docs/guide/follow). A wallet you already copy reads **Copying** and opens your Copying tab, where you edit, pause or stop it.
 
@@ -38,7 +38,7 @@ A wallet opened from the board has **← Leaders** at the top, back to the same 
 A wallet on both boards switches between **As an LP** and **As a trader**. It opens on what it does now: an LP with open positions, otherwise its trades, over 7 days as the board does. For a wallet on the LP board, the card takes the place of the header's PnL: PnL to date counts closed positions too, so it's the fuller figure.
 
 <Phones>
-  <Phone src="/shots/phone/leaders.webp" alt="Leaders on a phone: LPs and Traders tabs, a search box, and one line per wallet with its rank, picture, name, positions and rules, its PnL and a Follow button" caption="On a phone: one line per wallet." />
+  <Phone src="/shots/phone/leaders.webp" alt="Leaders on a phone: LPs and Traders tabs, a search box, and one line per wallet with its rank, picture, name, positions and rules, its PnL and Copy trades" caption="On a phone: one line per wallet." />
   <Phone src="/shots/phone/wallet-pnl.webp" alt="The demo trader's PnL card on a phone: As a trader chosen, PnL at today's price +0.0514 USDC, #2 of 4 traders, and its line" caption="A trader's PnL card." />
 </Phones>
 

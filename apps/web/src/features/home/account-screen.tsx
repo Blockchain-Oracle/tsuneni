@@ -301,6 +301,9 @@ export function AccountScreen({ address }: { address: string }) {
   // the same query WalletPnl reads (shared cache): a trader's card below carries its PnL
   const traderRow = useLeaders("trader", { window: "all", me: address }).data?.me as TraderLeader | null | undefined;
   const onTraderBoard = !!traderRow;
+  // on a board, the PnL card below carries this wallet's PnL (an LP's to date, closed positions too; a trader's swaps):
+  // one PnL a page, never a positions "0.00" above a trader's real figure
+  const showPnl = !onLpBoard && !(onTraderBoard && !mine && open.length === 0);
   const leaderView = isLeaderView({ mine, openPositions: open.length, positionsLoading, followedBy, lead: lead.data });
   const showTrades = !mine && (leaderView || (lead.data?.events.length ?? 0) > 0);
   // a trader's own swaps (what put it on the traders board): a tab of their own, and the page's first for someone
@@ -395,7 +398,8 @@ export function AccountScreen({ address }: { address: string }) {
         ) : traderPage ? (
           <TraderFigures row={traderRow} />
         ) : (
-        <dl className="grid w-full grid-cols-3 gap-x-4 gap-y-3 md:flex md:w-auto md:gap-x-8">
+        // a phone's grid never leaves one figure alone on a row: four figures go 2 × 2, five go 3 + 2
+        <dl className={cn("grid w-full gap-x-4 gap-y-3 md:flex md:w-auto md:gap-x-8", showPnl ? "grid-cols-3" : "grid-cols-2")}>
           <div>
             <dt className="label-micro">
               <span className="md:hidden">Value</span>
@@ -417,9 +421,7 @@ export function AccountScreen({ address }: { address: string }) {
               <Unit symbol="USDC" size={13} className={KPI_UNIT} />
             </dd>
           </div>
-          {/* on a board, the PnL card below carries this wallet's PnL (an LP's to date, closed positions too; a trader's
-              swaps): one PnL a page, never a positions "0.00" above a trader's real figure */}
-          {!onLpBoard && !(onTraderBoard && !mine && open.length === 0) && (
+          {showPnl && (
             <div>
               <dt className="label-micro">PnL</dt>
               <dd className={cn("num-display text-xl font-medium md:text-2xl", totalPnl != null && totalPnl > 0.005 ? "text-up" : totalPnl != null && totalPnl < -0.005 ? "text-down" : "")}>
@@ -672,7 +674,7 @@ export function AccountScreen({ address }: { address: string }) {
               <TabsList ref={tabRow} className={cn("max-w-full overflow-x-auto", tabsMore && "[mask-image:linear-gradient(to_right,black_85%,transparent)]")}>
                 {showTrades && (
                   <TabsTrigger value="trades">
-                    History <span className="ml-1 text-ink-3 num">{lead.data?.stats?.trades ?? lead.data?.events.length ?? "—"}</span>
+                    Trades <span className="ml-1 text-ink-3 num">{lead.data?.stats?.trades ?? lead.data?.events.length ?? "—"}</span>
                   </TabsTrigger>
                 )}
                 {showSwaps && (
@@ -681,14 +683,14 @@ export function AccountScreen({ address }: { address: string }) {
                   </TabsTrigger>
                 )}
                 <TabsTrigger value="positions">
-                  Positions <span className="ml-1 text-ink-3 num">{open.length}</span>
+                  Positions <span className={cn("ml-1 text-ink-3 num", !open.length && "max-sm:hidden")}>{open.length}</span>
                   {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-wait-soft px-1 text-[11px] text-wait num">{outOfRange.length} out</span>}
                 </TabsTrigger>
                 <TabsTrigger value="tokens">
                   Tokens <span className="ml-1 text-ink-3 num">{chainList.length * 3}</span>
                 </TabsTrigger>
                 <TabsTrigger value="rules">
-                  Rules <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveRules.length}</span>
+                  Rules <span className={cn("ml-1 text-ink-3 num", !indexDown && !liveRules.length && "max-sm:hidden")}>{indexDown ? "—" : liveRules.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="activity">Activity</TabsTrigger>
                 {(mine || liveLeaders > 0) && (
@@ -763,7 +765,7 @@ export function AccountScreen({ address }: { address: string }) {
                 <div className={cn("hidden gap-x-4 border-b px-4 py-2 text-[11px] uppercase tracking-wide text-ink-3", ROW_GRID, (shown.length || positionsLoading) && "lg:grid")}>
                   <span />
                   <span>Pool</span>
-                  <span>Range · triggers</span>
+                  <span title="Each position's range, and the prices its rules act at">Range</span>
                   <span className="flex flex-col items-end gap-0.5">
                     Value
                     <Unit symbol="USDC" size={10} className="normal-case tracking-normal" />

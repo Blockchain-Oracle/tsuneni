@@ -1,6 +1,6 @@
 "use client";
 // A wallet seen as a leader (others follow it, and it holds no position of its own): its page leads with a leader's
-// figures (followers, trades in the last 24 h, copies landed, the median time to a copy) instead of an LP's zeros, and its History
+// figures (followers, trades in the last 24 h, copies landed, the median time to a copy) instead of an LP's zeros, and its Trades
 // tab lists each trade with the Copier's reaction and how the copies went, all from the indexer's `/leader`.
 
 import { TapTip } from "@/components/marks/info-tip";
@@ -127,7 +127,7 @@ function CopiesWords({ e }: { e: LeaderData["events"][number] }) {
   );
 }
 
-/** The History tab: the leader's latest moves (swaps, and positions opened or closed), each with its transaction, the Copier's reaction and its copies. */
+/** The Trades tab: the leader's latest moves (swaps, and positions opened or closed), each with its transaction, the Copier's reaction and its copies. */
 export function LeaderTrades({ lead, loading, chainId }: { lead: LeaderData | undefined; loading: boolean; chainId?: number }) {
   const events = (lead?.events ?? []).filter((e) => chainId == null || e.chainId === chainId);
   if (loading && !lead)

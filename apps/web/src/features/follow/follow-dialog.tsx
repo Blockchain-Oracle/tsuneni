@@ -98,15 +98,20 @@ const copyable = (p: Pool) => p.key.currency0 !== zeroAddress;
 /** Whether any chain of this mode has a pool a copy can run in (every Mainnet pool is native ETH/USDC today). */
 const anyCopyable = chainList.some((c) => c.copyExecutor && followPools(c).some(copyable));
 
-function draftFor(chain: ChainConfig, leaderPools: Map<string, number>, test: boolean): Draft {
+/** What a copy starts on: what the leader does. A wallet with open positions is copied as an LP, one with none (or
+ *  opened from the traders' board) by its swaps. */
+export type CopyKind = "positions" | "swaps";
+
+function draftFor(chain: ChainConfig, leaderPools: Map<string, number>, test: boolean, prefer?: CopyKind): Draft {
   const pools = followPools(chain).filter(copyable);
+  const lp = (prefer ?? ([...leaderPools.values()].some((n) => n > 0) ? "positions" : "swaps")) === "positions";
   // the pools the leader holds positions in come first; with none, the first pool a copy can run in
   const held = pools.filter((p) => (leaderPools.get(p.id.toLowerCase()) ?? 0) > 0).map((p) => p.id);
   const tokens = chain.tokens.filter((t) => DEFAULT_CAP[t.symbol]);
   const by = (m: Record<string, string>) => Object.fromEntries(tokens.map((t) => [t.address.toLowerCase(), m[t.symbol]!]));
   return {
-    positions: true,
-    swaps: false,
+    positions: lp,
+    swaps: !lp,
     chainId: chain.id,
     lpPools: held.length ? held : pools[0] ? [pools[0].id] : [],
     swapPool: (pools[0] ?? followPools(chain)[0]!).id,
@@ -145,23 +150,26 @@ function words(e: unknown) {
 }
 
 /** A pickable card for step 1: one line for what it copies, one for what it can't. */
-function KindCard({ on, onChange, icon, title, line, cant }: { on: boolean; onChange: (v: boolean) => void; icon: React.ReactNode; title: string; line: string; cant: string }) {
+function KindCard({ on, onChange, icon, title, line, cant, disabled }: { on: boolean; onChange: (v: boolean) => void; icon: React.ReactNode; title: string; line: string; cant: string; disabled?: boolean }) {
+  // under the wall (no pool takes a copy) the cards say what copying is, dimmed, unpicked and without the fine print
+  on = on && !disabled;
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={on}
+      disabled={disabled}
       onClick={() => onChange(!on)}
       className={cn(
-        "flex w-full items-start gap-3 rounded-lg border p-3.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        on ? "border-signal/50 bg-signal-soft" : "hover:bg-muted/60",
+        "flex w-full items-start gap-3 rounded-lg border p-3.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-55",
+        on ? "border-signal/50 bg-signal-soft" : !disabled && "hover:bg-muted/60",
       )}
     >
       <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md", on ? "bg-signal text-background" : "bg-muted text-ink-2")}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
         <span className="mt-0.5 block text-sm text-ink-2">{line}</span>
-        <span className="mt-1 block text-xs text-ink-3">{cant}</span>
+        {!disabled && <span className="mt-1 block text-xs text-ink-3">{cant}</span>}
       </span>
       <span className={cn("mt-1 flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-signal bg-signal text-background" : "border-line-strong")} aria-hidden>
         {on && <CheckIcon className="size-3" />}
@@ -255,7 +263,7 @@ function draftFromFollows(follows: FollowRow[], test: boolean): Draft {
   };
 }
 
-export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: Address; leaderPools: Map<string, number>; onClose: () => void; edit?: FollowRow[] }) {
+export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { leader: Address; leaderPools: Map<string, number>; onClose: () => void; edit?: FollowRow[]; prefer?: CopyKind }) {
   const qc = useQueryClient();
   const wayIn = useWayIn();
   const { address: me, connector } = useConnectedWallet();
@@ -265,7 +273,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
     chainList.find((c) => c.copyExecutor && followPools(c).some(copyable)) ??
     chainList.find((c) => c.copyExecutor) ??
     chainList[0]!;
-  const [d, setD] = useState<Draft>(() => (edit?.length ? draftFromFollows(edit, test) : draftFor(startChain, leaderPools, test)));
+  const [d, setD] = useState<Draft>(() => (edit?.length ? draftFromFollows(edit, test) : draftFor(startChain, leaderPools, test, prefer)));
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   // an edit starts at the sizes: what it copies, and where, stay as saved
   const firstStep = edit?.length ? 3 : 1;
@@ -612,10 +620,8 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
               <Alert>
                 <AlertTitle>Copies can&apos;t run on {IS_TESTNET ? "Testnet" : "Mainnet"} yet</AlertTitle>
                 <AlertDescription>
-                  <p>
-                    Every pool here pairs native ETH with USDC, and a copy moves tokens through Permit2, which takes ERC-20 tokens like WETH, not ETH.
-                    Until the copy contract handles ETH, copy trading runs on Testnet.
-                  </p>
+                  {/* the contract's reason (Permit2 takes ERC-20 tokens only) is in How copying works */}
+                  <p>Every pool here is native ETH, and copies need WETH.</p>
                   <p className="flex flex-wrap gap-x-3">
                     {OTHER_MODE_URL && (
                       <a href={`${OTHER_MODE_URL.replace(/\/$/, "")}/leaders?kind=traders`} className="text-signal hover:underline">
@@ -632,6 +638,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
             <KindCard
               on={d.positions}
               onChange={(v) => set({ positions: v, protect: !v && d.protect === "keep" ? "none" : d.protect })}
+              disabled={!anyCopyable}
               icon={<RuleGlyph kind="copy-lp" className="text-current" />}
               title="Their positions"
               line="When they open a position, the same range opens in your wallet. When they close it, yours closes."
@@ -640,6 +647,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
             <KindCard
               on={d.swaps}
               onChange={(v) => set({ swaps: v })}
+              disabled={!anyCopyable}
               icon={<RuleGlyph kind="copy-swap" className="text-current" />}
               title="Their swaps"
               line="When they buy or sell, you trade a share of it in a pool you pick, never far from the price they got."
@@ -1042,7 +1050,12 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
                   Back
                 </Button>
               )}
-              {step < 4 ? (
+              {step === 1 && !anyCopyable ? (
+                // nothing to continue to: the wall's links are the way on
+                <Button variant="outline" onClick={close}>
+                  Close
+                </Button>
+              ) : step < 4 ? (
                 <Button onClick={() => setStep(step + 1)} disabled={stepBlocked}>
                   Continue
                 </Button>

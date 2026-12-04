@@ -4,7 +4,7 @@ description: "Copy another wallet's positions or swaps into yours, about a secon
 icon: CopyPlus
 ---
 
-<Shot src="/shots/wide/follow-what.webp" alt="Copy, step 1 of 5: copy its positions (the same range opens in your wallet; when they close it, yours closes) and its swaps (you trade a share of it in a pool you pick, never far from the price they got)" caption="Any wallet's page → Copy trades." />
+<Shot src="/shots/wide/follow-what.webp" alt="Copy 0xdAD4…b178, step 1 of 5: their positions (when they open one, the same range opens in your wallet; when they close it, yours closes) and their swaps (you trade a share of it in a pool you pick, never far from the price they got)" caption="Any wallet's page → Copy trades." />
 
 Open any wallet's page (from [Leaders](/docs/guide/leaders), say) and press **Copy trades**. This is copy trading, not a social follow: when it opens a position or makes a swap, Reactive's **Copier** sees the transaction and calls your **CopyExecutor**, which makes the same move in your wallet, at your size. Nothing waits for a server: the copy lands about a second after their transaction, and each one has its three transactions on record.
 
@@ -16,13 +16,13 @@ Open any wallet's page (from [Leaders](/docs/guide/leaders), say) and press **Co
 
 Swaps paid in native ETH and the middle legs of a multi-hop route aren't seen.
 
-**On Mainnet, copies can't run yet.** Every Mainnet pool pairs native ETH with USDC, and a copy moves tokens through Permit2, which takes ERC-20 tokens like WETH, not ETH (the CopyExecutor refuses such a pool). The dialog says so on its first step, before anything is chosen, marks each ETH pool *can't copy yet* and keeps **Continue** off; copy trading runs on Testnet meanwhile. A position they open in a pool you didn't pick is skipped, never copied somewhere else.
+**On Mainnet, copies can't run yet.** Every Mainnet pool pairs native ETH with USDC, and a copy moves tokens through Permit2, which takes ERC-20 tokens like WETH, not ETH (the CopyExecutor refuses such a pool). The dialog says so in one line on its first step (*every pool here is native ETH, and copies need WETH*), dims both choices and offers **Close**, with links to copy a trader on Testnet and to this page; each ETH pool reads *can't copy yet*. Copy trading runs on Testnet meanwhile. A position they open in a pool you didn't pick is skipped, never copied somewhere else.
 
 ## Copy, step by step
 
 | Step | What you choose |
 |---|---|
-| **What** | Its positions, its swaps, or both |
+| **What** | Its positions, its swaps, or both. It starts on what the wallet does: its positions if it holds any, its swaps if it holds none or you opened it from the Traders board |
 | **Where** | The chain copies land on (Base or Unichain); the pools positions are copied in (each shows how many of theirs are there); the pool swaps trade in, and whether to copy their swaps on the other chain too |
 | **Size** | **Each copy, at most** per token · **In all, copies may use** per token (a Permit2 allowance: the tokens stay in your wallet until a copy uses them) · **Share of their size** (100% by default; your caps then cut it down) · **Copies a day** (12 by default) · buys, sells or both · 7, 30 or 90 days |
 | **More options** | Slippage against the price they got (1%) · drift: further than this from their price, the copy is skipped (1%) · the most sold a day per token · minutes between copies · skip position copies worth under a minimum (0.25 USDC), so a stranger's tiny gift position never costs you gas |
@@ -39,7 +39,7 @@ Each copy is paid from its **copy budget** on the chain it lands on, at cost, li
 
 **Portfolio → Copying** lists each wallet you copy: what you copy and where, its state, today's copies against your daily count, the last copy, and **Edit**, **Pause** and **Stop**. Every copy is in **Activity** too, and opens its proof: their transaction, the Copier's reaction on Lasna, and your copy, with the time between the first and the last.
 
-<Shot src="/shots/wide/following.webp" alt="Copying: the demo trader, swaps in WETH/USDC 0.30% on Base Sepolia, Copying, 1 today, 1 in all, 1 skipped, last sold 0.000025 WETH for 0.1104 USDC in 1.4 s, with a menu for Edit, Pause and Stop; the copy budget above it and Money beside it" caption="Portfolio → Copying." />
+<Shot src="/shots/wide/following.webp" alt="The demo wallet's Copying tab as anyone sees it: it copies the demo trader's swaps and positions in WETH/USDC 0.30% on Base Sepolia, Copying, 7 today, 7 in all, the last copy 0.05 USDC into WETH 11 h ago, 2.2 s after their trade; on your own wallet each row also has Edit, Pause and Stop" caption="Portfolio → Copying (the demo wallet's, view only)." />
 
 | State | Means |
 |---|---|
@@ -64,16 +64,16 @@ A copy that doesn't land says why, in the same words as a rule's skip:
 
 ## A trader's page
 
-A wallet that others copy, and that holds no position of its own, opens as a trader: its **copiers**, **trades in the last 24 h** (its swaps, as [Leaders](/docs/guide/leaders) counts them), **copies landed** and the **median time** from its trade to a copy, then a **History** tab with each move (**Bought WETH**, **Sold WETH**, **Opened a position**, **Closed a position**), how its copies went ("2 copied · 1 skipped", the skip's reason on hover), and its two transactions: the trade on its chain and the Copier's reaction on Lasna. **Copy trades** sits by the address.
+A wallet that others copy, and that holds no position of its own, opens as a trader: its **copiers**, **trades in the last 24 h** (its swaps, as [Leaders](/docs/guide/leaders) counts them), **copies landed** and the **median time** from its trade to a copy, then a **Trades** tab with each move (**Bought WETH**, **Sold WETH**, **Opened a position**, **Closed a position**), how its copies went ("2 copied · 1 skipped", the skip's reason on hover), and its two transactions: the trade on its chain and the Copier's reaction on Lasna. **Copy trades** sits by the address.
 
 <Phones>
-  <Phone src="/shots/phone/trader-top.webp" alt="The demo trader's page on a phone: Copy trades by the address, then copied by 2, trades today 7, copies landed 9, median copy 1.4 s, and the Make it trade card with its three legs" caption="A trader's page: its figures and Copy trades." />
-  <Phone src="/shots/phone/trader-trades.webp" alt="The History tab on a phone: Bought WETH, Sold WETH, Closed a position, Opened a position, each with how its copies went (2 copied, 1 copied · 1 skipped) and its two transactions" caption="Its History tab: each move, its copies, its two transactions." />
+  <Phone src="/shots/phone/trader-top.webp" alt="The demo trader's page on a phone: Copy trades by the address, then 2 copiers, 5 trades in 24 h, 9 copies landed, a 1.4 s median copy, and its PnL card as a trader: +0.0514 USDC over 7 days, #2 of 4 traders" caption="A trader's page: its figures and Copy trades." />
+  <Phone src="/shots/phone/trader-trades.webp" alt="The Trades tab on a phone: Bought WETH, Sold WETH, Closed a position, Opened a position, each with how its copies went (2 copied, 1 copied · 1 skipped) and its two transactions" caption="Its Trades tab: each move, its copies, its two transactions." />
 </Phones>
 
 ## Make it trade (Testnet)
 
-<Shot src="/shots/wide/make-it-trade.webp" alt="The demo trader's page: its copiers, trades in the last 24 h, copies landed and median copy; its PnL card as a trader over 7 days, +0.0514 USDC, #2 of 4 traders; then Make it trade on Base Sepolia with the last trade: they bought WETH, the Copier reacted on Lasna, the demo wallet's copy landed, 2.2 s from their swap to the copy, with Make it trade and Proof; below, the History tab" caption="The demo trader's page, before you copy it: the demo wallet's copy is the one it times." />
+<Shot src="/shots/wide/make-it-trade.webp" alt="The demo trader's page: its copiers, trades in the last 24 h, copies landed and median copy; its PnL card as a trader over 7 days, +0.0514 USDC, #2 of 4 traders; then Make it trade on Base Sepolia with the last trade: they bought WETH, the Copier reacted on Lasna, the demo wallet's copy landed, 2.2 s from their swap to the copy, with Make it trade and Proof; below, the Trades tab" caption="The demo trader's page, before you copy it: the demo wallet's copy is the one it times." />
 
 Tsuneni's **demo trader** is a real wallet on Base Sepolia. Copy its swaps, and **Make it trade** on its page (Copying links there) makes it buy or sell a little WETH in the demo pool; your copy lands in your wallet and the card lights each leg as it lands, then the measured time. Before you copy it, the card times the demo wallet's copy instead (the demo wallet copies the demo trader), so a press always ends in a real copy. Until you press, it shows the last trade anyone made, with its copy and proof. One press is one real swap: a trade a minute at most, 16 a day (4 from one network), paused while the Copier's fuel is under 0.35 lREACT. The copy itself runs on-chain with no server.
 

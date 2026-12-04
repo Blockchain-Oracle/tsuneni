@@ -65,7 +65,8 @@ export function StatusBar() {
             </span>
           );
         })}
-        <span className="ml-auto" aria-hidden />
+        {/* the links wrap as one group, never half on the status line and half under it */}
+        <nav aria-label="Footer" className="ml-auto flex flex-wrap gap-x-5 gap-y-1">
         <Link href="/demo" className="hover:text-foreground">
           Demo
         </Link>
@@ -84,6 +85,7 @@ export function StatusBar() {
         <Link href="/privacy" className="hover:text-foreground">
           Privacy
         </Link>
+        </nav>
       </div>
     </footer>
   );

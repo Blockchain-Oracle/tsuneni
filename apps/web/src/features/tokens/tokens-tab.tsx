@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrderDialog } from "@/features/orders/order-dialog";
 import { readSlot0, type WalletLine } from "@/lib/chain";
-import { quoteValue, units } from "@/lib/format";
+import { balance, quoteValue } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { priceAt } from "@/lib/price";
 import { type ChainConfig, chainList, poolOn } from "@/modes/testnet";
@@ -79,7 +79,7 @@ export function TokensTab({
                     </span>
                   </span>
                   <span className="text-right">
-                    <span className="block text-sm num">{raw == null ? w?.isError ? "—" : <Skeleton className="h-4 w-16" /> : units(raw, t.token.decimals, t.token.stable ? 4 : 5)}</span>
+                    <span className="block text-sm num">{raw == null ? w?.isError ? "—" : <Skeleton className="h-4 w-16" /> : balance(raw, t.token.decimals, t.token.stable ? 4 : 5)}</span>
                     {/* USDC is its own worth */}
                     {!t.token.stable && <span className="block text-xs text-ink-3 num">{worth == null ? (raw == null ? "" : "no price") : <>≈ {quoteValue(worth)} <Unit symbol="USDC" size={12} /></>}</span>}
                   </span>

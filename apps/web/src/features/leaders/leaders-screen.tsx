@@ -11,7 +11,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { Address } from "viem";
+import { type Address, getAddress } from "viem";
 import { InfoTip } from "@/components/marks/info-tip";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { Stopwatch } from "@/components/marks/stopwatch";
@@ -191,8 +191,11 @@ export function LeadersScreen() {
           ? null
           : `Our index began ${indexStart(since)}: positions opened before it aren't ranked yet.`
         : reachesBack
-          ? `Our index began ${indexStart(since)}: ${window === "all" ? "all time" : `the last ${WINDOW_LABEL[window].toLowerCase()}`} counts from then.`
+          ? `Our index began ${indexStart(since)}: ${window === "all" ? "all time counts" : `the last ${WINDOW_LABEL[window].toLowerCase()} count`} from then.`
           : null;
+  // a phone keeps the note's first clause and puts the rest behind its tip
+  const cut = indexNote ? indexNote.indexOf(": ") : -1;
+  const [noteHead, noteTail] = indexNote && cut > 0 ? [indexNote.slice(0, cut), indexNote.slice(cut + 2).replace(/^./, (c) => c.toUpperCase())] : [indexNote, null];
 
   return (
     <div className="flex flex-col gap-5">
@@ -205,14 +208,25 @@ export function LeadersScreen() {
             </span>
           )}
         </div>
-        {/* what each board is and what Copy does, in one line: LPs and traders are different people doing different things */}
+        {/* what each board is and what Copy does: LPs and traders are different people doing different things (a phone
+            gets the first half in one line; Copy trades says the rest on each row) */}
         <p className="max-w-[72ch] text-sm text-ink-2">
-          {kind === "lp"
-            ? "LPs provide liquidity in the pools Tsuneni watches, ranked by profit to date: value and fees against what they put in. Copy one, and your wallet opens the same ranges, at your size."
-            : "Traders swap in the pools Tsuneni watches, ranked by how their swaps did at today's price. Copy one, and your wallet makes the same swaps about a second after them, at your size."}
+          <span className="sm:hidden">{kind === "lp" ? "LPs provide liquidity, ranked by profit to date." : "Traders swap, ranked by PnL at today's price."}</span>
+          <span className="max-sm:hidden">
+            {kind === "lp"
+              ? "LPs provide liquidity in the pools Tsuneni watches, ranked by profit to date: value and fees against what they put in. Copy one, and your wallet opens the same ranges, at your size."
+              : "Traders swap in the pools Tsuneni watches, ranked by how their swaps did at today's price. Copy one, and your wallet makes the same swaps about a second after them, at your size."}
+          </span>
         </p>
         {/* where the figures start, above the fold: a window reaching past the index's start shows the same hours */}
-        {indexNote && <p className="text-xs text-ink-3">{indexNote}</p>}
+        {indexNote && (
+          <p className="text-xs text-ink-3">
+            <span className="max-sm:hidden">{indexNote}</span>
+            <span className="inline-flex items-center gap-1 sm:hidden">
+              {noteHead} {noteTail && <InfoTip label="Where the index begins">{noteTail}</InfoTip>}
+            </span>
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -384,7 +398,7 @@ export function LeadersScreen() {
         <LatestActions chainId={chain?.id} />
       </div>
 
-      {following && leaderIdx.data && <FollowDialog leader={following as Address} leaderPools={leaderPools} onClose={() => setFollowing(null)} />}
+      {following && leaderIdx.data && <FollowDialog leader={following as Address} leaderPools={leaderPools} prefer={kind === "trader" ? "swaps" : "positions"} onClose={() => setFollowing(null)} />}
     </div>
   );
 }
@@ -533,17 +547,17 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
         <span className="min-w-0">
           <span className="flex items-center gap-2">
             <span className={cn("truncate leading-5 font-medium", r.label ? "text-[15px]" : "font-mono text-[13px]")}>
-                            {r.label ?? shortHash(r.wallet)}
+                            {r.label ?? shortHash(getAddress(r.wallet))}
             </span>
             {you && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">You</span>}
           </span>
           {/* a named wallet's address sits on this line, so the name keeps the first line whole beside Copy trades */}
           <span className="line-clamp-2 block text-xs text-ink-3 lg:hidden">
-            {r.label && <span className="font-mono max-sm:hidden">{shortHash(r.wallet)}&nbsp;· </span>}
+            {r.label && <span className="font-mono max-sm:hidden">{shortHash(getAddress(r.wallet))}&nbsp;· </span>}
             {narrow.filter(Boolean).join("\u00a0· ")}
           </span>
           <span className="hidden text-xs text-ink-3 lg:line-clamp-2">
-            {r.label && <span className="font-mono">{shortHash(r.wallet)} · </span>}
+            {r.label && <span className="font-mono">{shortHash(getAddress(r.wallet))} · </span>}
             {wide.filter(Boolean).join(" · ")}
           </span>
         </span>
@@ -555,7 +569,7 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
       {lp ? (
         <>
           <span className="hidden text-right text-sm num lg:block">{quoteValue(lp.value)}</span>
-          <span className="hidden text-right text-sm text-ink-2 num lg:block">{lp.fees >= 0.005 ? quoteValue(lp.fees) : <span className="text-ink-3">—</span>}</span>
+          <span className="hidden text-right text-sm text-ink-2 num lg:block">{lp.fees >= 0.005 ? quoteValue(lp.fees) : <span className="text-ink-3">0.00</span>}</span>
         </>
       ) : t ? (
         <>
@@ -583,14 +597,14 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
   );
 }
 
-/** Ranks 1–3 on a disc (the first in the brand colour), the rest as plain numbers. */
+/** Ranks 1–3 on a disc (the first in ink: the brand colour belongs to rules), the rest as plain numbers. */
 function Rank({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cn(
         "inline-flex size-6 items-center justify-center rounded-full font-mono text-xs font-medium",
         className,
-        n === 1 ? "bg-signal-soft text-signal" : n <= 3 ? "bg-muted text-foreground" : "text-ink-3",
+        n === 1 ? "bg-foreground text-background" : n <= 3 ? "bg-muted text-foreground" : "text-ink-3",
       )}
     >
       {n}

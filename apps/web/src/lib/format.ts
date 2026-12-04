@@ -36,6 +36,11 @@ export function units(raw: bigint | string | number, decimals: number, sig = 6) 
   return amount((neg ? -1 : 1) * (Number(whole) + frac), sig);
 }
 
+/** A wallet balance: as units(), except dust (a few wei of WETH, say) reads "< 0.0001" rather than "0.0₁₆18". */
+export function balance(raw: bigint, decimals: number, sig = 6) {
+  return raw > 0n && Number(raw) / 10 ** decimals < 0.0001 ? "< 0.0001" : units(raw, decimals, sig);
+}
+
 export function toNumber(raw: bigint | string, decimals: number) {
   const v = typeof raw === "bigint" ? raw : BigInt(raw);
   return Number(v) / 10 ** decimals;

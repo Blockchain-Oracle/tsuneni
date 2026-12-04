@@ -4,15 +4,14 @@
 // to its rule's owner), and its board figures in place of an LP's zeros.
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownLeftIcon, ArrowUpRightIcon } from "lucide-react";
 import Image from "next/image";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { ChainLogo, Unit } from "@/components/marks/token-pair";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago, amount as fmtAmount, price as fmtPrice, quoteValue, shortHash } from "@/lib/format";
 import { type TraderLeader, indexer } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
-import { cn } from "@/lib/utils";
 import { chainById, explorerTx, poolOn } from "@/modes/testnet";
 
 export function useWalletTrades(address: string, enabled: boolean) {
@@ -48,7 +47,8 @@ export function TraderFigures({ row }: { row: TraderLeader | null | undefined })
         <dt className="label-micro">Volume</dt>
         <dd className={FIG}>
           {row ? quoteValue(row.volume) : dash}
-          <Unit symbol="USDC" size={13} className="ml-1.5 font-sans text-sm font-normal text-ink-3" />
+          {/* on a phone the unit is the figure's second line, level with Trades' buys and sells beside it */}
+          <Unit symbol="USDC" size={11} className="mt-0.5 block font-sans text-[11px] font-normal tracking-normal text-ink-3 md:mt-0 md:ml-1.5 md:inline md:text-sm" />
         </dd>
       </div>
       <div>
@@ -113,8 +113,9 @@ export function WalletTrades({ address, chainId }: { address: string; chainId?: 
         const fee = pool ? `${(pool.key.fee / 10_000).toFixed(2)}%` : null;
         return (
           <li key={`${t.tx}-${t.poolId}`} className="flex items-center gap-3 px-4 py-3">
-            <span className={cn("flex size-5 shrink-0 items-center justify-center", buy ? "text-up" : "text-down")} aria-hidden>
-              {buy ? <ArrowDownLeftIcon className="size-4" /> : <ArrowUpRightIcon className="size-4" />}
+            {/* the same mark as a leader's trades, in ink: a sale isn't a loss */}
+            <span className="flex w-5 shrink-0 items-center justify-center text-ink-2" aria-hidden>
+              <RuleGlyph kind="copy-swap" className="text-current" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium num">
