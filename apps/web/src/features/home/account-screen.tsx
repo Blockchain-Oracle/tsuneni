@@ -181,6 +181,8 @@ export function AccountScreen({ address }: { address: string }) {
   const lookupFailed = lookupDown.length > 0;
   // neither the explorer nor the index answered: the list is unknown for now, said as a passing outage
   const lookupError = chainList.filter((_, i) => owned[i]?.isError && !owned[i]?.data).map((c) => c.name);
+  // the chains that did answer: a failed lookup is never read as "no positions"
+  const answered = chainList.filter((c) => !lookupError.includes(c.name)).map((c) => c.name);
   // positions whose live read failed (an RPC down or rate-limited): named by chain, never silently missing
   const unreadable = chainList
     .map((c) => ({ chain: c, n: lives.filter((q, i) => q.isError && !q.data && keys[i]?.chainId === c.id).length }))
@@ -328,7 +330,7 @@ export function AccountScreen({ address }: { address: string }) {
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
   };
   const copies = idx.data?.copies ?? [];
-  const figure = (n: number) => (positionsLoading ? "…" : unpriced && !priced.length ? "—" : quoteValue(n));
+  const figure = (n: number) => (positionsLoading ? "…" : (unpriced && !priced.length) || (lookupError.length && !open.length) ? "—" : quoteValue(n));
 
   return (
     <div className="flex flex-col gap-6">
@@ -662,7 +664,7 @@ export function AccountScreen({ address }: { address: string }) {
       {lookupError.length > 0 && (
         <Alert>
           <AlertTitle>Can&apos;t list positions on {lookupError.join(" and ")} right now · retrying</AlertTitle>
-          <AlertDescription>The rest are current. Show one by its id below meanwhile.</AlertDescription>
+          <AlertDescription>{answered.length ? `${answered.join(" and ")} ${answered.length > 1 ? "are" : "is"} current. ` : ""}Show one by its id below meanwhile.</AlertDescription>
         </Alert>
       )}
 
@@ -803,7 +805,11 @@ export function AccountScreen({ address }: { address: string }) {
                   <Empty className="py-12">
                     <EmptyHeader>
                       <EmptyTitle>
-                        {open.length
+                        {!open.length && lookupError.length
+                          ? answered.length
+                            ? `No open positions on ${answered.join(" and ")}`
+                            : "Can't list positions right now"
+                          : open.length
                           ? "None on this chain"
                           : lookupFailed
                             ? "No positions in the pools Tsuneni watches"
@@ -812,7 +818,7 @@ export function AccountScreen({ address }: { address: string }) {
                               : `No open v4 positions on ${IS_TESTNET ? "Testnet" : "Mainnet"}`}
                       </EmptyTitle>
                     </EmptyHeader>
-                    {mine && !open.length && (
+                    {mine && !open.length && !lookupError.length && (
                       <EmptyDescription>
                         {IS_TESTNET
                           ? "Open one with its rules in a single step, centred on the price."
