@@ -5,7 +5,7 @@
 // catches up (`pool-stats-unavailable`).
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRightIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
@@ -25,7 +25,8 @@ import { historyNote, knownPools, poolView, span, WINDOW_LABEL, WINDOW_S, window
 import { TapTip } from "@/components/marks/info-tip";
 
 // one fixed template for the header and every row (each is its own grid): no `auto` column, or they drift apart
-export const POOL_GRID = "lg:grid-cols-[minmax(12rem,1.4fr)_6rem_6.5rem_9rem_5.5rem_8.5rem_3.5rem_9rem]";
+// fits a 1024 px window with Add liquidity on every row: 50.5 rem of columns and 12 px gaps inside the card
+export const POOL_GRID = "lg:grid-cols-[minmax(9rem,1fr)_4.5rem_6.5rem_9.5rem_4.5rem_5.5rem_3rem_8rem] lg:gap-x-3";
 const WINDOWS: PoolWindowKey[] = ["1d", "1w", "1m"];
 
 export function PoolsScreen() {
@@ -201,7 +202,6 @@ function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain:
               <PlusIcon data-icon="inline-start" /> Add liquidity
             </Link>
           </Button>
-          <ChevronRightIcon className="hidden size-4 text-ink-3 transition-transform group-hover:translate-x-0.5 lg:block" aria-hidden />
         </span>
       </span>
     </li>

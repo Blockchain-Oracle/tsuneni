@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { HelpMenu } from "@/components/shell/help-menu";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { useTheme } from "next-themes";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useOnLeaders } from "@/hooks/use-on-leaders";
@@ -23,10 +24,6 @@ import { NotificationBell } from "@/features/notifications/bell";
 /** The mode strip: always on top, in its reserved colour (modes.md). On a phone, where the bar has no room for the
  *  two-way switch, it carries the way to the other mode at its right end. */
 export function TestnetStrip() {
-  const pathname = usePathname();
-  const { address } = useConnectedWallet();
-  const href = otherModeHref(pathname, !!address);
-  const other = IS_TESTNET ? "Mainnet" : "Testnet";
   // the mode stays in view: Testnet's test funds, or Mainnet's real money on unaudited contracts
   return (
     <div className="flex h-7 items-center justify-center gap-2 border-b border-testnet/25 bg-testnet-soft px-3 text-xs text-testnet-ink max-sm:justify-between">
@@ -49,19 +46,32 @@ export function TestnetStrip() {
           </>
         )}
       </span>
-      {href && (
-        <a
-          href={href}
-          onClick={(e) => {
-            e.currentTarget.href = otherModeHref(pathname, !!address, window.location.search) ?? href;
-          }}
-          className="shrink-0 font-medium whitespace-nowrap underline decoration-testnet/40 underline-offset-2 sm:hidden"
-          title={`Open this page on ${other}`}
-        >
-          Switch to {other} ›
-        </a>
-      )}
+      {/* the strip renders in the root layout: the link reads the URL, so it streams in under Suspense */}
+      <Suspense fallback={null}>
+        <StripSwitch />
+      </Suspense>
     </div>
+  );
+}
+
+/** The phone's way to the other mode (the bar's two-segment switch is hidden under sm), on the same page. */
+function StripSwitch() {
+  const pathname = usePathname();
+  const { address } = useConnectedWallet();
+  const href = otherModeHref(pathname, !!address);
+  const other = IS_TESTNET ? "Mainnet" : "Testnet";
+  if (!href) return null;
+  return (
+    <a
+      href={href}
+      onClick={(e) => {
+        e.currentTarget.href = otherModeHref(pathname, !!address, window.location.search) ?? href;
+      }}
+      className="shrink-0 font-medium whitespace-nowrap underline decoration-testnet/40 underline-offset-2 sm:hidden"
+      title={`Open this page on ${other}`}
+    >
+      Switch to {other} ›
+    </a>
   );
 }
 
