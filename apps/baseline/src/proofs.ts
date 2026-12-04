@@ -45,20 +45,21 @@ function kindOf(r: Row): string {
   const elsewhere = r.triggerChainId != null && r.triggerChainId !== 0 && r.triggerChainId !== r.chainId;
   const base = (() => {
     switch (r.action) {
+      // the app's job names (apps/web/src/lib/words.ts jobName)
       case 1:
-        return "Keep in range";
+        return "Follow the price";
       case 2:
-        return r.trigger === 5 ? "Trailing exit" : r.trigger === 4 ? "Exit, whichever first" : "Exit at a price";
+        return r.trigger === 5 ? "Trailing close" : r.trigger === 4 ? "Close at either level" : "Close at a price";
       case 3:
         return "Collect fees";
       case 4:
-        return "Compound";
+        return "Compound fees";
       case 5:
-        return "Token order";
+        return r.trigger === 6 ? "Recurring order" : r.trigger === 5 ? "Trailing order" : "Order";
       case 6:
-        return "Move";
+        return "Move it";
       case 7:
-        return "Rebalance";
+        return "Keep a mix";
       default:
         return "Rule";
     }

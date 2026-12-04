@@ -22,7 +22,7 @@ const chains = chainList.map((c) => `"${c.key}" (${c.name})`).join(" or ");
 
 const INSTRUCTIONS = [
   `Tsuneni (${MODE_NAME}): your own rules on your Uniswap v4 positions, run on-chain by Reactive Network about a second after the swap that triggers them, with no bot, no backend and no operator holding the position. Positions stay in the owner's wallet.`,
-  "Rules: Keep in range (re-range when the price leaves the range), Exit at a price (stop-loss, take-profit, or whichever comes first), Trailing exit, Collect or compound fees on a schedule. More (token orders, Move across chains, Rebalance) are set up in the app.",
+  "Rules: Follow the price (re-range when the price leaves the range), Close at a price (stop-loss, take-profit, or whichever comes first), Trailing close, Collect or compound fees on a schedule. More (orders, Move it across chains, Keep a mix) are set up in the app.",
   "Flow: tsuneni_positions (pass the person's wallet address; without one it shows Tsuneni's demo wallet, and says so) → tsuneni_position for one position's rules and its latest actions, each with its three transactions (the swap, Reactive's reaction, the callback) → tsuneni_set_rule to draft a rule.",
   "tsuneni_set_rule never signs: it returns the rule in words, a link that opens it filled in inside Tsuneni (the person reviews and signs there with their own wallet), and, with `owner`, the unsigned transactions for that wallet. Keep each step's gas limit: it has headroom for the Executor's own calls.",
   IS_TESTNET ? "tsuneni_live_loop shows a rule firing for real: its card's Run it now presses the loop from the person's own browser, and the three transactions appear within a few seconds." : "",
@@ -142,7 +142,7 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
     {
       title: "Draft a rule",
       description:
-        "Draft a rule on a position and check it the way Tsuneni's Add rule does. Kinds: keep (Keep in range, optional stop-loss beside it), exit (falls to and/or rises to a price; prices in the quote token, e.g. USDC per WETH), trailing (exit if the price turns trailPct from its best), fees (collect or compound every N hours). Returns the rule in words and a link that opens it filled in inside Tsuneni to sign. With owner: that wallet's unsigned transactions (allow once, then save with its gas budget). Nothing moves until the owner signs.",
+        "Draft a rule on a position and check it the way Tsuneni's Add rule does. Kinds: keep (Follow the price, optional stop-loss beside it), exit (falls to and/or rises to a price; prices in the quote token, e.g. USDC per WETH), trailing (exit if the price turns trailPct from its best), fees (collect or compound every N hours). Returns the rule in words and a link that opens it filled in inside Tsuneni to sign. With owner: that wallet's unsigned transactions (allow once, then save with its gas budget). Nothing moves until the owner signs.",
       inputSchema: z.object({
         chain: chainArg,
         tokenId: tokenArg,
@@ -151,7 +151,7 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
         risesTo: z.number().positive().optional().describe("exit: sell if the price rises to this"),
         payout: z.enum(["both", "quote", "base"]).optional().describe("exit, trailing: pay out in both tokens (default), the quote token (e.g. USDC) or the base (e.g. WETH)"),
         bufferPct: z.number().min(0).max(20).optional().describe("keep: how far past an edge, in %, before it re-ranges (default 0)"),
-        swapFree: z.boolean().optional().describe("keep: re-range without a swap (the new range takes the tokens as they are); default re-centres with a swap"),
+        swapFree: z.boolean().optional().describe("keep: re-range without a swap (the new range takes the tokens as they are); default centres the new range on the price with one swap"),
         stopAt: z.number().positive().optional().describe("keep: also save a stop-loss at this price, in the same transaction"),
         trailPct: z.number().min(0.1).max(50).optional().describe("trailing: the turn from its best, in % (default 3)"),
         feeMode: z.enum(["collect", "compound"]).optional().describe("fees: collect to the wallet (default) or compound into the position"),
@@ -182,7 +182,7 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
       {
         title: "Watch a rule fire",
         description:
-          "Tsuneni's live loop on Testnet: a Keep in range rule on a demo position that anyone can set off. Shows today's state and the latest press with its three transactions; the card's Run it now presses it from the person's own browser (a few presses a day each).",
+          "Tsuneni's live loop on Testnet: a Follow the price rule on a demo position that anyone can set off. Shows today's state and the latest press with its three transactions; the card's Run it now presses it from the person's own browser (a few presses a day each).",
         inputSchema: z.object({}),
         annotations: { readOnlyHint: true, openWorldHint: true },
         _meta: CARD_META,

@@ -11,7 +11,8 @@ import { price as fmtPrice, quoteValue } from "@/lib/format";
 import { pnlOf } from "@/features/position/pnl";
 import { type ActionRow, type CashFlowRow, IndexerError, type LeaderWindow, type LpLeader, type PoolStats, type RuleRow, type TraderLeader, indexer } from "@/lib/indexer";
 import { type PriceFrame, frameFor, priceAt } from "@/lib/price";
-import { ACTION, NEEDS_YOU, glyphOf, nextTrigger, describe, outcome, ruleFrame, ruleName, shortLabel, signedPct, stateLabel, stateOf, stateTone, stateRank, stopWhy, triggerTicks, watchesElsewhere } from "@/lib/rules";
+import { ACTION, NEEDS_YOU, glyphOf, nextTrigger, describe, outcome, ruleFrame, shortLabel, signedPct, stateLabel, stateOf, stateTone, stateRank, stopWhy, triggerTicks, watchesElsewhere } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { valued } from "@/lib/valued";
 import { mainnetLive } from "@/modes/mainnet";
 import { DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE, MODE_NAME, OTHER_MODE_URL, chainById, chainList, explorerTx, poolOn, testnet } from "@/modes/testnet";
@@ -85,7 +86,7 @@ export function ruleV(r: RuleRow, own: { frame: PriceFrame | undefined; price: n
     key: r.id,
     ruleId: r.ruleId,
     glyph: glyphOf(r, lens.frame),
-    name: ruleName[glyphOf(r, lens.frame)],
+    name: jobName(r, lens.frame),
     words: describe(r, lens.frame),
     state: stateLabel[st],
     tone: stateTone[st],
@@ -172,7 +173,7 @@ function hashOf(app: string, label: string, chainId: number, hash: string): Hash
 
 export function actionV(a: ActionRow, rule: RuleRow | undefined, app: string): ActionV {
   const p = a.proof;
-  const name = rule ? ruleName[glyphOf(rule)] : a.kind === "owner-run" ? "Your own action" : "Rule";
+  const name = rule ? jobName(rule) : a.kind === "owner-run" ? "Your own action" : "Rule";
   const moved = a.newTokenId && a.newTokenId !== "0" && a.newTokenId !== a.tokenId ? ` → #${a.newTokenId}` : "";
   // a token order has no position to name it: its own short line does ("Buy WETH ≥ 7,260.9")
   const where = a.tokenId && a.tokenId !== "0" ? ` · #${a.tokenId}${moved}` : rule?.action === ACTION.SWAP ? ` · ${shortLabel(rule, ruleFrame(rule), null)}` : "";

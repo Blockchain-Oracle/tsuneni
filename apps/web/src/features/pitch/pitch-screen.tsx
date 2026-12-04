@@ -120,9 +120,9 @@ export function PitchScreen() {
 
       <Slide kicker="What you can set" title="Rules for the whole life of a position">
         <ul className="grid gap-2 text-lg text-ink-2 md:grid-cols-2">
-          <li>Keep in range: re-centre when it leaves</li>
-          <li>Exit below, above, or whichever comes first</li>
-          <li>Trailing exit from the best price</li>
+          <li>Follow the price: re-range when it leaves</li>
+          <li>Close at a price: below, above, or whichever comes first</li>
+          <li>Trailing close from the best price</li>
           <li>Collect or compound fees on a schedule</li>
           <li>Move it to another pool, or to the other chain through Across</li>
           <li>A price on one chain acting on a position on the other</li>

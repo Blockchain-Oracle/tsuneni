@@ -239,6 +239,8 @@ async function attribution(swaps: Swap[]) {
 
   return (s: Swap): { who: string | null; via: Via } | "skip" => {
     if (s.amount0 == null || s.amount1 == null || USDC_IS_0[s.poolId] === undefined) return "skip";
+    // a swap that moved nothing (an order's price limit already passed: the pool still logs it) is no trade
+    if (s.amount0 === 0n && s.amount1 === 0n) return "skip";
     if (s.sender && machines.has(s.sender)) return { who: null, via: "wallet" };
     if (s.sender && executors.has(s.sender)) {
       const a = byRuleTx.get(s.tx);

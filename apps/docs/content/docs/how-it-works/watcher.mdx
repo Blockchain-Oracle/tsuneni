@@ -13,7 +13,7 @@ icon: Eye
 | **Failures back off** | Exponential backoff, and a rule stops after 3 failed attempts until it's edited or renewed. The app reads it as **Stopped acting** and offers **Renew**. |
 | **Gas per action** | Re-range 1.3M, exit 0.9M, collect 0.7M, compound 0.9M, order 0.7M, move 1.3M, rebalance 0.7M. |
 | **Already past the trigger** | A rule saved when the price is already past its trigger acts at once, without waiting for a swap. |
-| **Wait times** | A rule with a wait (60 s for Keep in range added with Add rule) records when the price first crossed, then confirms on a cron or the next swap; if the price comes back, the wait clears. |
+| **Wait times** | A rule with a wait (60 s for Follow the price added with Add rule) records when the price first crossed, then confirms on a cron or the next swap; if the price comes back, the wait clears. |
 
 It subscribes to each Executor's `RuleSaved`, `Ack`, `BudgetChanged` and `Charged`, and to each watched pool's `Swap` filtered by pool id. Its cron subscriptions (ack timeouts, schedules, wait times) are live only while something is waiting on them.
 

@@ -67,19 +67,19 @@ export type Rule = { trigger: number; action: number; tokenId: string | null; ch
 export function ruleName(r: Pick<Rule, "trigger" | "action">): string {
   switch (r.action) {
     case 1:
-      return "Keep in range";
+      return "Follow the price";
     case 2:
-      return r.trigger === 5 ? "Trailing exit" : r.trigger === 4 ? "Exit, whichever first" : "Exit at a price";
+      return r.trigger === 5 ? "Trailing close" : r.trigger === 4 ? "Close at either level" : "Close at a price";
     case 3:
       return "Collect fees";
     case 4:
-      return "Compound";
+      return "Compound fees";
     case 5:
-      return "Token order";
+      return "Order";
     case 6:
-      return "Move";
+      return "Move it";
     case 7:
-      return "Rebalance";
+      return "Keep a mix";
     default:
       return "Rule";
   }

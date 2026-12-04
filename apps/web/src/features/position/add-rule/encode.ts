@@ -88,7 +88,7 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     intervalS: 3600,
     maxPerDay: 6,
     slippagePct: "0.5",
-    // fidelity: 60 s for Keep in range (a brush with an edge shouldn't re-range), 0 s for exits and every preset
+    // fidelity: 60 s for Follow the price (a brush with an edge shouldn't re-range), 0 s for exits and every preset
     waitS: kind === "keep" ? 60 : 0,
     maxGasGwei: "",
     maxDriftPct: "1",

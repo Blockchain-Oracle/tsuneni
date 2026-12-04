@@ -100,7 +100,7 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
       buffer: 0,
       mirroredVersion: status === "watching" ? 1 : null,
     }) as unknown as RuleRow;
-  const actedKeep: NonNullable<Acted> = { id: "x", latencyMs: "1210", precision: "ms", legs: [true, true, true], title: "Re-ranged", glyph: "keep", ruleName: "Keep in range" };
+  const actedKeep: NonNullable<Acted> = { id: "x", latencyMs: "1210", precision: "ms", legs: [true, true, true], title: "Re-ranged", glyph: "keep", ruleName: "Follow the price" };
   const moveView = (
     phase: MovePhase,
     opts: { blocked?: Parameters<typeof MoveView>[0]["blocked"]; acted?: Acted; waitedS?: number; rule?: RuleRow; testWallet?: boolean; checking?: boolean; noRules?: boolean; resend?: boolean } = {},

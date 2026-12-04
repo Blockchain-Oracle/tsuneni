@@ -439,10 +439,10 @@ function PositionsView({ d }: { d: PositionsData }) {
 
 // ── one position ──
 const KINDS: { kind: RuleKind; glyph: "exit-falls" | "keep" | "trailing" | "fees"; name: string; hint: string }[] = [
-  { kind: "exit", glyph: "exit-falls", name: "Exit", hint: "stop-loss or take-profit at a price" },
-  { kind: "keep", glyph: "keep", name: "Keep in range", hint: "re-range when the price leaves" },
-  { kind: "trailing", glyph: "trailing", name: "Trailing exit", hint: "exit on a turn from its best" },
-  { kind: "fees", glyph: "fees", name: "Fees", hint: "collect or compound on a schedule" },
+  { kind: "exit", glyph: "exit-falls", name: "Close at a price", hint: "if it falls, rises, or whichever first" },
+  { kind: "keep", glyph: "keep", name: "Follow the price", hint: "re-range when the price leaves" },
+  { kind: "trailing", glyph: "trailing", name: "Trailing close", hint: "close on a turn from its best" },
+  { kind: "fees", glyph: "fees", name: "Collect fees", hint: "or compound them, on a schedule" },
 ];
 
 /** An outcome's colour, as the app's: green when it acted, amber when it didn't (skipped, not filled), raspberry failed. */

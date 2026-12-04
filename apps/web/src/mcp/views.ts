@@ -72,7 +72,7 @@ export type PositionV = {
   watching: number;
   /** where those rules fire, on this position's own price (the app's watch line notches) */
   notches: { price: number; kind: GlyphKind }[];
-  /** Keep in range's own levels (the range edges past its buffer): drawn on the position's own line, not in lists */
+  /** Follow the price's own levels (the range edges past its buffer): drawn on the position's own line, not in lists */
   keepNotches: { price: number; kind: GlyphKind }[];
   /** out of range with no rule watching: what needs the person first */
   needsYou: boolean;
@@ -92,7 +92,7 @@ export type ActionV = {
   at: number;
   outcome: "done" | "skipped" | "failed" | "unknown";
   title: string;
-  /** the rule's name and what it did, e.g. "Keep in range · #34617 → #34620" */
+  /** the rule's name and what it did, e.g. "Follow the price · #34617 → #34620" */
   detail: string;
   latencyMs: number | null;
   /** the timing's precision ("ms" on Base Sepolia, "s" on Unichain Sepolia's whole-second blocks) */
@@ -175,7 +175,7 @@ export type LoopData = {
   median: { ms: number; p90: number; samples: number } | null;
   /** the chain the loop runs on (its explorer and logo, for the transactions a press adds) */
   chain: { id: number; name: string; explorer: string; logo: string; reactiveExplorer: string; reactiveLogo: string };
-  /** the demo position the loop re-ranges now, with its Keep in range notches */
+  /** the demo position the loop re-ranges now, with its Follow the price notches */
   position: PositionV | null;
   /** the latest press's proof in the app */
   proofUrl: string | null;
@@ -204,7 +204,7 @@ export type RuleDraftV = {
   /** each typed price as the pool will see it: the level it fires at (snapped to the pool's spacing) and how far
    *  from the price now, the way Add rule says it under each field */
   levels: Partial<Record<"fallsTo" | "risesTo" | "stopAt", { fires: number; pct: number }>>;
-  /** Keep in range: the two prices it re-ranges past (the range's edges past the buffer) */
+  /** Follow the price: the two prices it re-ranges past (the range's edges past the buffer) */
   keepAt: [number, number] | null;
 };
 

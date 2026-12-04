@@ -264,7 +264,7 @@ export function LiveLoopView(p: LiveLoopViewProps) {
             <RuleGlyph kind={l?.glyph ?? "keep"} className="mt-0.5" />
             <div className="min-w-0 text-sm">
               <p className="truncate">
-                <span className="font-medium">{l ? l.title : "Keep in range"}</span>
+                <span className="font-medium">{l ? l.title : "Follow the price"}</span>
                 {(l ? l.pair : "WETH/USDC") && <span className="text-ink-2"> · {l ? l.pair : "WETH/USDC"}</span>}
               </p>
               <p className="mt-0.5 truncate text-xs text-ink-3">{l ? l.rule : "Re-ranges the demo wallet's position when the price leaves it"}</p>

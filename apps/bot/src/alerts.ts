@@ -124,7 +124,7 @@ export async function message(a: Action, label: string | null) {
     const tid = (a.newTokenId && a.newTokenId !== "0" ? a.newTokenId : a.tokenId) ?? "";
     const leftChain = a.kind !== "arrival" && a.rule?.action === 6 && !moved; // a cross-chain Move: the arrival alert opens the new one
     if (tid && tid !== "0" && !leftChain) kb.text("📈 Position", `v1:o:p:${codeOf(a.chainId)}:${tid}`).text("📤 Share", `v1:pnl:${codeOf(a.chainId)}:${tid}`).text("🔕 Silence", `v1:pq:${codeOf(a.chainId)}:${tid}`);
-    // Keep in range without a swap re-mints the same width just beside the price, all in one token, so the new position
+    // Follow the price without a swap re-mints the same width just beside the price, all in one token, so the new position
     // starts out of range on purpose: said the way the app's proof sheet says it (the price isn't inside the new range)
     const beside = a.rule?.action === 1 && !!moved && p && !p.closed && !p.inRange && p.price != null && p.low != null && p.high != null ? p : null;
     const above = !!beside && beside.price! > beside.high!;
@@ -413,7 +413,7 @@ async function checkAddress(bot: Bot, address: string) {
       await tell(bot, address, "back", (label) => ({ text: `🟢 <b>#${p.tokenId} is back in range</b> · ${esc(bare(p.chainName))} · earning again${tag(label)}`, kb: posButton(new InlineKeyboard()) }), pk);
     }
     for (const near of thresholds) {
-      // near a range edge (only when no Keep in range watches it)
+      // near a range edge (only when no Follow the price watches it)
       if (!hasKeep && p.inRange && p.price != null && p.low != null && p.high != null) {
         const d = Math.min(nearPct(p.price, p.low), nearPct(p.high, p.price));
         const was = await swapState(address, `edge:${pk}:${near}`, d <= near ? "near" : "far");

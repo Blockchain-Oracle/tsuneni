@@ -113,7 +113,8 @@ export function ActingNow() {
           View all
         </Link>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* four across only from 1280 px: at 1024 a quarter leaves the name about 100 px and cuts it mid-word */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {q.isPending
           ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-16 rounded-2xl" />)
           : rows.length === 0
@@ -137,10 +138,12 @@ export function ActingNow() {
                       {chain && <ChainBadge chain={chain} size={36} />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-base leading-5">{l.verb}</span>
-                      <span className="block truncate text-sm leading-5 text-neutral2">
-                        {[l.rule, a.callbackTimeMs && now ? shortTime(Number(a.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
+                      {/* the verb and its age on top, where there's room; the rule's name gets the second line to itself */}
+                      <span className="block truncate text-base leading-5">
+                        {l.verb}
+                        {a.callbackTimeMs && now ? <span className="text-sm text-neutral2"> · {shortTime(Number(a.callbackTimeMs), now)}</span> : null}
                       </span>
+                      <span className="block truncate text-sm leading-5 text-neutral2">{l.rule}</span>
                     </span>
                     <span className="shrink-0 text-base text-success num">{latency(Number(a.proof!.latencyMs), a.proof!.precision)}</span>
                   </Link>

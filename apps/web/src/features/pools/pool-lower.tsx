@@ -19,7 +19,7 @@ import { useNow } from "@/hooks/use-now";
 import { ago, price as fmtPrice, shortHash } from "@/lib/format";
 import type { PoolData, RuleRow } from "@/lib/indexer";
 import { type PriceFrame, priceAt, rangeAt } from "@/lib/price";
-import { glyphOf, shortLabel, stateLabel, stateOf, stateTone } from "@/lib/rules";
+import { actsAt, glyphOf, stateLabel, stateOf, stateTone } from "@/lib/rules";
 import { jobName } from "@/lib/words";
 import { cn } from "@/lib/utils";
 import type { ChainConfig } from "@/modes/testnet";
@@ -110,7 +110,8 @@ export function PoolTables({
   const now = useNow();
   const mine = (owner: string | null) => !!me && !!owner && owner.toLowerCase() === me.toLowerCase();
   const positions = [...(detail?.positions ?? [])].sort((a, b) => Number(mine(b.owner)) - Number(mine(a.owner)));
-  const live = (detail?.rules ?? []).filter((r) => ["watching", "mirroring", "waiting"].includes(stateOf(r)));
+  // /pool lists only the rules watching it (the indexer's one filter, which its Stats count reads too)
+  const live = (detail?.rules ?? []).filter((r) => ["watching", "mirroring"].includes(stateOf(r)));
   const rules = [...live].sort((a, b) => Number(mine(b.owner)) - Number(mine(a.owner)));
   const rulesOn = (id: string) => live.filter((r) => r.tokenId === id).length;
   const nowPrice = tick != null ? priceAt(shown, tick) : null;
@@ -228,7 +229,7 @@ export function PoolTables({
                     <RuleGlyph kind={g} size={20} />
                     <span className="truncate">{jobName(r)}</span>
                   </span>
-                  <span className="truncate text-right text-sm text-neutral2 num">{shortLabel(r, shown, nowPrice)}</span>
+                  <span className="truncate text-right text-sm text-neutral2 num">{actsAt(r, shown, nowPrice)}</span>
                   <span className={cn("text-right text-sm", { signal: "text-success", wait: "text-warning", down: "text-critical", muted: "text-neutral2" }[stateTone[st]])}>{stateLabel[st]}</span>
                   <span className="text-right num">
                     {href ? (

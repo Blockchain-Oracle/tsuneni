@@ -299,7 +299,7 @@ export function loopCard(d: LoopData, label: string): El {
         box({ fontSize: 30, color: C.ink3 }, done ? `Swap → callback · ${label}` : "Swap → callback, measured median"),
         stopwatch(done ? last!.latencyMs : (d.median?.ms ?? null), done ? [!!last!.swap, !!last!.reaction, !!last!.callback] : [true, true, true], 120),
       ),
-      d.position ? box({ flexDirection: "column", alignItems: "flex-end", gap: 10 }, pairOf(d.position, 52), box({ fontSize: 30, color: C.ink2 }, `#${d.position.tokenId} · Keep in range`)) : null,
+      d.position ? box({ flexDirection: "column", alignItems: "flex-end", gap: 10 }, pairOf(d.position, 52), box({ fontSize: 30, color: C.ink2 }, `#${d.position.tokenId} · Follow the price`)) : null,
     ),
     box({ fontSize: 30, color: C.ink2 }, "One press: a real swap, and its rule re-ranges it on-chain."),
   );

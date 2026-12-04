@@ -2,7 +2,7 @@
 // A Move rule (the track's "liquidity that moves to wherever it's needed"): when the price reaches a level, the
 // position moves to another pool, on this chain or on the other one through Across. Same chain: one call saves the
 // rule; when it fires, the Executor burns, rebalances and mints in the target pool, and the position's rules follow.
-// The other chain: first the arrival is registered there (where it opens, and a Keep in range rule that waits for
+// The other chain: first the arrival is registered there (where it opens, and a Follow the price rule that waits for
 // it, which also has the Watcher watch that pool), then the rule is saved here. When it fires, the Executor burns,
 // swaps everything into the route's token and deposits on Across with you as the depositor (a refund comes to you);
 // the other Executor opens the position on arrival. Any mismatch on arrival sends the tokens to your wallet.
@@ -183,7 +183,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
     try {
       let registerHash: Hex | undefined;
       if (cross) {
-        // 1 · on the other chain: where it opens, and the Keep in range rule that waits for it
+        // 1 · on the other chain: where it opens, and the Follow the price rule that waits for it
         setPhase({ at: "running", step: "register" });
         await onChain(target.chain.id);
         const spacing = target.pool.key.tickSpacing;
@@ -267,7 +267,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
     : `When ${frame.base.symbol} ${when === "falls" ? "falls to" : "rises to"} ${fires ? fmtPrice(priceAt(frame, fires.tick)) : "…"} ${frame.quote.symbol}, move #${live.tokenId} to ${target.chain.name}'s ${target.pool.label} pool`;
   const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
   const steps: { step: Step; label: string }[] = [
-    ...(cross ? [{ step: "register" as const, label: `Register the arrival on ${target.chain.name}${keepThere ? ", with Keep in range" : ""}` }] : []),
+    ...(cross ? [{ step: "register" as const, label: `Register the arrival on ${target.chain.name}${keepThere ? ", following the price there" : ""}` }] : []),
     ...(!live.executorApproved ? [{ step: "allow" as const, label: `Allow Tsuneni on ${chain.name} (once; revoke it in Settings)` }] : []),
     { step: "save", label: `Save the Move rule on ${chain.name} (active 30 days, with its arrival)` },
   ];

@@ -19,7 +19,7 @@ import { amount as fmtAmount, toNumber } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
 import { ACTION, canRenew, glyphOf, NEEDS_YOU, OUTCOME, type GlyphKind, stateOf } from "@/lib/rules";
-import { jobName } from "@/lib/words";
+import { actionVerb, jobName } from "@/lib/words";
 import { cn } from "@/lib/utils";
 import { chainById, poolOn } from "@/modes/testnet";
 import { TRY_GRANT } from "@/modes/try";
@@ -37,7 +37,7 @@ const tokens = (raw: string | null, decimals: number) => (raw ? fmtAmount(toNumb
 export type ActionLine = { glyph: GlyphKind; tone: string; verb: string; caption: string; rule: string };
 
 /**
- * One action as a verb over what moved ("Swapped" · "0.0005 WETH → 2.04 USDC", "Re-ranged" · "#34602 → #34603").
+ * One action as a verb over what moved ("Sold" · "0.0005 WETH → 2.04 USDC", "Re-ranged" · "#34602 → #34603").
  * Skips and failures say why; a token order that met no liquidity says it wasn't filled.
  */
 export function actionLine(a: ActionRow, r: RuleRow | undefined): ActionLine {
@@ -57,17 +57,18 @@ export function actionLine(a: ActionRow, r: RuleRow | undefined): ActionLine {
     const sym = (which: "0" | "1") => (which === b0 ? f.base.symbol : f.quote.symbol);
     if (r?.action === ACTION.SWAP && a.swappedIn) {
       const [inT, outT] = a.zeroForOne ? (["0", "1"] as const) : (["1", "0"] as const);
-      return { glyph, tone: "text-up", verb: "Swapped", caption: `${amt(inT, a.swappedIn)} ${sym(inT)} → ${amt(outT, a.swappedOut)} ${sym(outT)}`, rule };
+      return { glyph, tone: "text-up", verb: actionVerb(a, r, f), caption: `${amt(inT, a.swappedIn)} ${sym(inT)} → ${amt(outT, a.swappedOut)} ${sym(outT)}`, rule };
     }
     if (r?.action === ACTION.RERANGE || a.newTokenId) return { glyph, tone: "text-up", verb: "Re-ranged", caption: `#${a.fromTokenId ?? a.tokenId} → #${a.newTokenId}`, rule };
     if (r?.action === ACTION.EXIT) {
       const back = [a.returned0 && a.returned0 !== "0" ? `${amt("0", a.returned0)} ${sym("0")}` : null, a.returned1 && a.returned1 !== "0" ? `${amt("1", a.returned1)} ${sym("1")}` : null].filter(Boolean);
-      return { glyph, tone: "text-up", verb: `Exited #${a.tokenId}`, caption: back.length ? `${back.join(" + ")} back` : "Position closed", rule };
+      return { glyph, tone: "text-up", verb: actionVerb(a, r, f), caption: `#${a.tokenId}${back.length ? ` · ${back.join(" + ")} back` : ""}`, rule };
     }
     if (r?.action === ACTION.COLLECT) return { glyph, tone: "text-up", verb: "Collected fees", caption: `#${a.tokenId}`, rule };
     if (r?.action === ACTION.COMPOUND) return { glyph, tone: "text-up", verb: "Compounded fees", caption: `#${a.tokenId}`, rule };
   }
-  return { glyph, tone: "text-up", verb: "Acted", caption: a.tokenId && a.tokenId !== "0" ? `#${a.tokenId}` : "Order", rule };
+  // the same verb the hover cards use: Moved, Rebalanced, … ("Acted" only when the rule isn't indexed)
+  return { glyph, tone: "text-up", verb: actionVerb(a, r, f ?? undefined), caption: a.tokenId && a.tokenId !== "0" ? `#${a.tokenId}` : "Order", rule };
 }
 
 /** How long ago, as the reference's activity writes it: "now", "5m", "3h", "2d", then a short date past a week. A

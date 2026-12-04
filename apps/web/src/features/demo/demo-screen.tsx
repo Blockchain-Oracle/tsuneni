@@ -18,7 +18,7 @@ function youtubeId(v: string) {
 
 const STEPS = [
   ["Try it now", "A test wallet in this browser, funded on Base Sepolia and Unichain Sepolia in seconds. Nothing to install."],
-  ["Open a position with rules", "A small WETH/USDC position centred on the price, with Keep in range and an Exit, minted to your wallet."],
+  ["Open a position with rules", "A small WETH/USDC position centred on the price, with Follow the price and Close if it falls, minted to your wallet."],
   ["Move the price", "On Testnet you can push the pool past your range yourself, from our reserve: never your tokens."],
   ["See the proof", "About a second later the rule has acted. The proof shows the swap, Reactive's reaction and the callback, each on its explorer."],
 ] as const;

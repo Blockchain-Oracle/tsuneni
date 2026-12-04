@@ -65,7 +65,7 @@ Your orders show under the chart with their state, the next level and how far it
 **No liquidity, no sale.** An order (or Keep a mix) that meets no liquidity within its max slippage is **skipped and stays armed**: the pull, the swap and the price it would have moved are all undone, so your wallet and the pool are as they were, and no swap is left behind to set off someone else's order. A price-triggered order is tried again, backed off, while its price holds; a scheduled one waits its interval. Activity calls it **Not filled**.
 
 <Proof
-  title="Token order, Unichain"
+  title="Stop loss, Unichain"
   result="Sold WETH when it fell 1%: pulled through Permit2, filled within its limit; the rest stayed in the wallet"
   latency="≈ 2 s"
   origin={{ chain: "unichain", hash: "0xc3bf06a3b4202bd7aa0d28050f062806ece09f7a28ff537fd450c979c03d9ca6" }}
@@ -101,7 +101,7 @@ Keeps your WETH and USDC at a split by value, say 50 / 50, valued at the pool's 
 Before you save, it shows today's split and what it would do now: *Today 62 / 38: it would sell 0.004 WETH*. It may sell at most what you hold today of each token (its Permit2 limits). Each check that's due is a callback paid from your gas budget, whether it trades or not. When it ends or stops, set it up again from **Keep a mix**.
 
 <Proof
-  title="Rebalance a wallet to 50/50, Base"
+  title="Keep a mix at 50/50, Base"
   result="Too much USDC by value: sold the excess for WETH, within its cap; the wallet back inside its band"
   latency="0.8 s"
   origin={{ chain: "base", hash: "0x21f2fec37fd9308fcb7724c46b656c9256035f2b0b580b7000f5dc07a96d3900" }}

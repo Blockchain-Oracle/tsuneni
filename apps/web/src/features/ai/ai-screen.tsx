@@ -97,7 +97,7 @@ export function AiScreen() {
         {/* what it looks like in a chat: the card, from the live connector (light and dark follow the page) */}
         <figure className="flex flex-col gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/ai/card-light.webp" alt="The Tsuneni card in a chat: a position's value, its range with the rule's triggers, its Keep in range rule watching, and its last re-range with the swap, Reactive's reaction and the callback" className="w-full rounded-lg border dark:hidden" />
+          <img src="/ai/card-light.webp" alt="The Tsuneni card in a chat: a position's value, its range with the rule's triggers, its Follow the price rule watching, and its last re-range with the swap, Reactive's reaction and the callback" className="w-full rounded-lg border dark:hidden" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/ai/card-dark.webp" alt="" aria-hidden className="hidden w-full rounded-lg border dark:block" />
           <figcaption className="text-xs text-ink-3">A position as the card shows it in Claude.</figcaption>
@@ -163,7 +163,7 @@ export function AiScreen() {
           ))}
         </ul>
         <p className="text-xs text-ink-3">
-          The connector sets up Keep in range, Exit (stop-loss, take-profit or both), Trailing exit and Fees. Token orders, Move and Rebalance are set up in the app.{" "}
+          The connector sets up Follow the price, Close at a price (if it falls, rises, or whichever first), Trailing close and Collect fees. Orders, Move it and Keep a mix are set up in the app.{" "}
           <a href={`${DOCS_URL}/docs/guide/ai`} className="text-signal-ink hover:underline">
             How it works
           </a>

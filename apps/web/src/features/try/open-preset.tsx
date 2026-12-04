@@ -1,6 +1,6 @@
 "use client";
 // "Open with rules" (J10 step 2, the first-run flow): a small WETH/USDC position on the least busy Try pool, centred
-// on the price (±5%), with Keep in range and Exit below, both acting at once (wait 0), opened in one Executor call
+// on the price (±5%), with Follow the price and Exit below, both acting at once (wait 0), opened in one Executor call
 // after the signatures it needs. A test wallet signs with no pop-ups; your own wallet sees each prompt as a step.
 // The plan and the view are plain (the /dev gallery renders every state from the same code); the dialog drives them.
 
@@ -147,7 +147,7 @@ function pickPool(pools: Pool[], loads: ({ rules: number; cap: number } | null)[
 export const presetTitle = (phase: PresetPhase) => (phase.at === "done" ? "Opened, with its rules on watch" : "Open a position with rules");
 /** Read by screen readers only: the card itself says what it opens. */
 export const presetLine = (phase: PresetPhase) =>
-  phase.at === "done" ? "The Watcher on Reactive has your rules." : "A small WETH/USDC position, centred on the price, with Keep in range and an exit.";
+  phase.at === "done" ? "The Watcher on Reactive has your rules." : "A small WETH/USDC position, centred on the price, that follows the price and closes if it falls.";
 
 /** The way to funds when the chosen chain has none: the faucet (or the other chain, if it's funded). */
 export type PresetFunds = { pending: boolean; secs: number | null; onRequest: () => void; other: ChainConfig | null; failure: string | null; address?: Address };
@@ -267,7 +267,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, unreadable,
               </div>
             </div>
             <div className="mt-3 mb-1">
-              <WatchLine low={plan.low} high={plan.high} price={plan.price} inRange notches={[{ price: plan.exitAt, kind: "exit-falls", label: "Exit" }]} size="full" />
+              <WatchLine low={plan.low} high={plan.high} price={plan.price} inRange notches={[{ price: plan.exitAt, kind: "exit-falls", label: "Close" }]} size="full" />
             </div>
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-ink-3">Puts in</dt>
@@ -284,7 +284,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, unreadable,
             <li className="flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm">
               <RuleGlyph kind="keep" />
               <span className="min-w-0 flex-1">
-                <span className="font-medium">Keep in range</span> <span className="text-ink-3">· re-centres with one swap</span>
+                <span className="font-medium">Follow the price</span> <span className="text-ink-3">· re-ranges with one swap</span>
               </span>
               <AtOnce />
             </li>
@@ -292,7 +292,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, unreadable,
               <RuleGlyph kind="exit-falls" />
               <span className="num min-w-0 flex-1">
                 <span className="font-medium">
-                  Exit at {fmtPrice(plan.exitAt)} {plan.frame.quote.symbol}
+                  Close at {fmtPrice(plan.exitAt)} {plan.frame.quote.symbol}
                 </span>{" "}
                 <span className="text-ink-3">· into your wallet</span>
               </span>

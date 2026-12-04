@@ -23,7 +23,8 @@ import { type LivePosition, positionManagerAbi, readBudgets } from "@/lib/chain"
 import { indexer, type RuleRow } from "@/lib/indexer";
 import { amount as fmt, pct, price as fmtPrice } from "@/lib/format";
 import type { PriceFrame } from "@/lib/price";
-import { describe, glyphOf, type GlyphKind, groupLadders, ladderWords, refusal, shortLabel, stepShare, triggerTicks, TRIGGER, watchesElsewhere, watchedPoolName } from "@/lib/rules";
+import { describe, glyphOf, type GlyphKind, groupLadders, ladderWords, refusal, stepShare, triggerTicks, TRIGGER, watchesElsewhere, watchedPoolName } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { executorGas, wagmiConfig } from "@/lib/wagmi";
 import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
@@ -46,10 +47,10 @@ import { chainList } from "@/modes/testnet";
 
 /** The rule types, in the landing's groups and words (one line each; the settings step says the rest). */
 const KINDS: { kind: Kind; glyph: GlyphKind; name: string; line: string; group: "Protect" | "Earn" }[] = [
-  { kind: "exit", glyph: "exit-falls", name: "Exit", line: "stop-loss, take-profit or both", group: "Protect" },
-  { kind: "trailing", glyph: "trailing", name: "Trailing exit", line: "follows the best price", group: "Protect" },
-  { kind: "keep", glyph: "keep", name: "Keep in range", line: "re-ranges when the price leaves", group: "Earn" },
-  { kind: "fees", glyph: "fees", name: "Fees", line: "collect or compound on a schedule", group: "Earn" },
+  { kind: "exit", glyph: "exit-falls", name: "Close at a price", line: "if it falls, rises, or whichever first", group: "Protect" },
+  { kind: "trailing", glyph: "trailing", name: "Trailing close", line: "closes on a turn from its best", group: "Protect" },
+  { kind: "keep", glyph: "keep", name: "Follow the price", line: "re-ranges when the price leaves", group: "Earn" },
+  { kind: "fees", glyph: "fees", name: "Collect fees", line: "or compound them, on a schedule", group: "Earn" },
 ];
 
 const STEPS = ["Type", "Settings", "Preview", "Sign"] as const;
@@ -173,7 +174,7 @@ export function AddRuleDialog({
   // the levels as the contract will see them, snapped to the watched pool's spacing: one that lands on (or past) the
   // live tick fires at once, and "whichever first" needs two distinct ticks (check() reads only the typed prices)
   const encoded = typedProblems.length || (watched && !trigger) ? null : encode(draft, live, frame, trigger, 0, v.price);
-  // Keep in range with a stop-loss saved beside it (a create only): the exit's level as the pool can trigger on it
+  // Follow the price with a stop-loss saved beside it (a create only): the exit's level as the pool can trigger on it
   const alsoExitOn = !editing && !replaces && draft.kind === "keep" && draft.alsoExit;
   const alsoExitDraft: Draft = { ...draft, kind: "exit", exitMode: "falls", fallsTo: draft.alsoExitAt, payout: "quote", waitS: 0, then: false };
   const alsoExitFires = alsoExitOn && parsePrice(draft.alsoExitAt) > 0 ? priceAt(frame, tickCondition(frame, "falls", parsePrice(draft.alsoExitAt), live.poolKey.tickSpacing).tick) : null;
@@ -606,7 +607,7 @@ export function AddRuleDialog({
                 <button type="button" onClick={onMove} className="flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
                   <RuleGlyph kind="move" className="shrink-0 text-ink-2" />
                   <span className="min-w-0 flex-1">
-                    <span className="font-medium">Move</span>
+                    <span className="font-medium">Move it</span>
                     <span className="text-ink-3"> · to another pool or chain</span>
                   </span>
                   <ArrowRightIcon className="size-3.5 shrink-0 text-ink-3" aria-hidden />
@@ -1051,7 +1052,7 @@ export function AddRuleDialog({
                       { price: v.high, tone: v.inRange ? "up" : "wait", title: "range", dashed: true },
                       ...existing
                         .filter((r) => r.trigger !== TRIGGER.OUT_OF_RANGE)
-                        .flatMap((r) => triggerTicks(r).map((t) => ({ price: displayPrice(frame, t), tone: "muted" as const, title: shortLabel(r, frame, null) }))),
+                        .flatMap((r) => triggerTicks(r).map((t) => ({ price: displayPrice(frame, t), tone: "muted" as const, title: jobName(r, frame) }))),
                       ...preview.lines.map((l) => ({ price: l.price, tone: "signal" as const, title: l.title === "then" ? "Then" : l.title === "trail" ? "Trail" : KINDS.find((k) => k.kind === draft.kind)!.name })),
                     ]}
                   />

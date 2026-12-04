@@ -1,6 +1,6 @@
 // Create's backtest (the app spec "Create position": "backtester or its condition"): replay the pool's indexed
 // price history against the range you chose, the same width centred on the price at the start, and against the rules
-// you're adding. Only what the history shows: time in range, how often Keep in range would have re-ranged, and
+// you're adding. Only what the history shows: time in range, how often Follow the price would have re-ranged, and
 // whether the exit would have fired. No fee or PnL estimate (that needs every position's liquidity over time).
 
 export type PricePoint = { time: number; price: number }; // seconds, displayed price
@@ -12,7 +12,7 @@ export type Backtest = {
   since: number;
   /** without rules: the share of the time the price sat inside the range opened at the start */
   inRangeShare: number;
-  /** with Keep in range: re-ranges, and the share of time in range (each re-range centres a new range) */
+  /** with Follow the price: re-ranges, and the share of time in range (each re-range centres a new range) */
   reRanges: number;
   keptShare: number;
   /** with the exit (a fall of exitPct from the open price): when it would have closed the position, if it would */

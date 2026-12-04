@@ -60,7 +60,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
   const indexedAt = status.data ? (Object.values(status.data).find((c) => c.id === chain.id)?.block.timestamp ?? null) : null;
   const entry = all.entries.find((e) => e.chain.id === chain.id && e.pool.id.toLowerCase() === pool.id.toLowerCase());
 
-  // each live rule's triggers, in the page's frame; a Keep in range with no buffer acts at its range's edges
+  // each live rule's triggers, in the page's frame; a Follow the price with no buffer acts at its range's edges
   const marks: RuleMark[] = useMemo(
     () =>
       (detail.data?.rules ?? [])

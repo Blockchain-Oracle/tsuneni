@@ -2,7 +2,7 @@
 // Create position (the app spec § Create position; S07): open a position in a chosen pool, with a range from
 // presets and ±1% nudges drawn on the pool's liquidity, an amount in both tokens (the second follows the range's ratio)
 // or in one (the Executor swaps the right share first, after checking the price hasn't moved past the reviewed tick),
-// a backtest condition, then rules (Keep in range, an Exit) saved in the same call. One `openWithRules` after the
+// a backtest condition, then rules (Follow the price, an Exit) saved in the same call. One `openWithRules` after the
 // approvals and signatures it needs; a test wallet signs in the page.
 
 import { TapTip } from "@/components/marks/info-tip";
@@ -247,7 +247,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               <div className="text-sm">
                 <p className="font-medium">
                   {phase.tokenId != null ? `#${phase.tokenId} is open in your wallet` : "Opened in your wallet"}
-                  {rulesOn > 0 ? `, with ${rulesOn === 2 ? "Keep in range and an Exit" : keep ? "Keep in range" : "an Exit"}` : ""}
+                  {rulesOn > 0 ? `, with ${rulesOn === 2 ? "Follow the price and Close if it falls" : keep ? "Follow the price" : "Close if it falls"}` : ""}
                 </p>
                 <p className="text-xs text-ink-2">{rulesOn > 0 ? "Its rules show Watching once the Watcher on Reactive has picked them up, usually within seconds." : "No rules: add one from the position whenever you like."}</p>
               </div>
@@ -319,7 +319,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                     <Skeleton className="h-20 w-full" />
                   ) : null}
                   <FieldDescription>
-                    Narrower earns more fees per dollar while the price stays inside, and leaves the range sooner: that&apos;s what Keep in range is for.
+                    Narrower earns more fees per dollar while the price stays inside, and leaves the range sooner: that&apos;s what Follow the price is for.
                   </FieldDescription>
                 </>
               ) : (
@@ -380,7 +380,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                   <span className="font-medium text-foreground num">{Math.round(bt.inRangeShare * 100)}%</span> of the time
                   {keep && (
                     <>
-                      ; with Keep in range, <span className="font-medium text-foreground num">{Math.round(bt.keptShare * 100)}%</span>, after{" "}
+                      ; following the price, <span className="font-medium text-foreground num">{Math.round(bt.keptShare * 100)}%</span>, after{" "}
                       <span className="num">{bt.reRanges}</span> re-range{bt.reRanges === 1 ? "" : "s"}
                     </>
                   )}
@@ -401,25 +401,25 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                 <span className="flex gap-3">
                   <RuleGlyph kind="keep" />
                   <span>
-                    <span className="block text-sm font-medium">Keep in range</span>
-                    <span className="block text-xs text-ink-2">When the price leaves the range for 60 s, re-centre it with one swap; its rules follow.</span>
+                    <span className="block text-sm font-medium">Follow the price</span>
+                    <span className="block text-xs text-ink-2">When the price leaves the range for 60 s, re-range it onto the price with one swap; its rules follow.</span>
                   </span>
                 </span>
-                <Switch checked={keep} onCheckedChange={setKeep} disabled={busy} aria-label="Keep in range" />
+                <Switch checked={keep} onCheckedChange={setKeep} disabled={busy} aria-label="Follow the price" />
               </label>
               <label className="flex items-start justify-between gap-3 rounded-lg border p-3">
                 <span className="flex gap-3">
                   <RuleGlyph kind="exit-falls" />
                   <span>
-                    <span className="block text-sm font-medium">Exit</span>
+                    <span className="block text-sm font-medium">Close if it falls</span>
                     <span className="flex items-center gap-1.5 text-xs text-ink-2">
-                      Close it if {base.symbol} falls
-                      <Input aria-label="Exit percent below the price" value={exitPct} onChange={(e) => setExitPct(e.target.value)} inputMode="decimal" className="h-6 w-12 px-1.5 text-xs num" disabled={busy || !exit} />
+                      If {base.symbol} falls
+                      <Input aria-label="How far below the price to close, in percent" value={exitPct} onChange={(e) => setExitPct(e.target.value)} inputMode="decimal" className="h-6 w-12 px-1.5 text-xs num" disabled={busy || !exit} />
                       % · at {exitAt != null ? fmtPrice(exitAt) : "…"} {quote.symbol}
                     </span>
                   </span>
                 </span>
-                <Switch checked={exit} onCheckedChange={setExit} disabled={busy} aria-label="Exit" />
+                <Switch checked={exit} onCheckedChange={setExit} disabled={busy} aria-label="Close if it falls" />
               </label>
               {rulesOn > 0 && (
                 <p className="text-xs text-ink-3">
@@ -445,7 +445,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                 <dt className="text-ink-3">Comes back</dt>
                 <dd>What doesn&apos;t fit the range at the moment it opens stays in your wallet.</dd>
                 <dt className="text-ink-3">Rules</dt>
-                <dd>{rulesOn === 0 ? "None" : [keep && "Keep in range", exit && exitAt && `Exit at ${fmtPrice(exitAt)}`].filter(Boolean).join(" · ")}</dd>
+                <dd>{rulesOn === 0 ? "None" : [keep && "Follow the price", exit && exitAt && `Close if it falls to ${fmtPrice(exitAt)}`].filter(Boolean).join(" · ")}</dd>
               </dl>
             )}
             {(phase.at === "running" || phase.at === "error") && (

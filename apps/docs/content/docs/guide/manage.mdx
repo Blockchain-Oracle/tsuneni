@@ -41,5 +41,5 @@ A rule that no longer acts says why on its card, in red, with **Renew** beside i
 
 ## Move a v3 position to v4
 
-A Uniswap v3 position in WETH and USDC shows under **On Uniswap v3** in the Portfolio, with **Move to v4**. Pick the v4 pool and a range around today's price (±1, 5, 10 or 20%), keep or drop Keep in range and an Exit 10% below, and sign. The v3 NFT is approved to the Executor for this one move; then one `moveFromV3` call takes its liquidity and fees (at least 1% under today's amounts), burns the empty v3 NFT, swaps to the new range's ratio within 1%, after checking the v4 price hasn't moved more than 1%, and mints the v4 position to your wallet with its rules. What doesn't fit the range comes back to your wallet.
+A Uniswap v3 position in WETH and USDC shows under **On Uniswap v3** in the Portfolio, with **Move to v4**. Pick the v4 pool and a range around today's price (±1, 5, 10 or 20%), keep or drop Follow the price and an Exit 10% below, and sign. The v3 NFT is approved to the Executor for this one move; then one `moveFromV3` call takes its liquidity and fees (at least 1% under today's amounts), burns the empty v3 NFT, swaps to the new range's ratio within 1%, after checking the v4 price hasn't moved more than 1%, and mints the v4 position to your wallet with its rules. What doesn't fit the range comes back to your wallet.
 

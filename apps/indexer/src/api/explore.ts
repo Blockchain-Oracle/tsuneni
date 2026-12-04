@@ -4,7 +4,7 @@
 // liquidity valued at that moment's price, less what was deposited or withdrawn since (liquidity is linear per range).
 import { db } from "ponder:api";
 import schema from "ponder:schema";
-import { and, asc, desc, eq, gte, inArray, lte } from "ponder";
+import { and, asc, desc, eq, gte, inArray, lte, ne, or } from "ponder";
 import { amountsForLiquidity } from "@tsuneni/shared";
 import { chainPool, lpRate } from "./chain-pools";
 
@@ -43,6 +43,9 @@ export async function transactions(o: { chainId?: number; poolId?: string; befor
     o.chainId ? eq(schema.poolPrice.chainId, o.chainId) : undefined,
     o.poolId ? eq(schema.poolPrice.poolId, o.poolId as `0x${string}`) : undefined,
     o.before != null ? lte(schema.poolPrice.time, o.before) : undefined,
+    // a swap that moved nothing is left out in the query, so a page still holds `limit` trades: an order whose price
+    // limit had already passed still makes the pool log a Swap of 0 and 0
+    or(ne(schema.poolPrice.amount0, 0n), ne(schema.poolPrice.amount1, 0n)),
   );
   const flowWhere = and(
     o.chainId ? eq(schema.cashFlow.chainId, o.chainId) : undefined,

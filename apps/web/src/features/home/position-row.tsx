@@ -11,7 +11,8 @@ import type { Pnl } from "@/features/position/pnl";
 import { pct, quoteValue, signedQuote } from "@/lib/format";
 import type { PositionRow as IndexedPosition, RuleRow } from "@/lib/indexer";
 import { frameFor, priceAt } from "@/lib/price";
-import { glyphOf, shortLabel, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
+import { actsAt, glyphOf, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { cn } from "@/lib/utils";
 import { type ChainConfig, chainById, poolOn } from "@/modes/testnet";
 
@@ -65,7 +66,9 @@ export function RuleChip({ r, v, className, compact = false }: { r: RuleRow; v: 
   const tf = tc && tp ? frameFor(tc, tp.key.currency0, tp.key.currency1) : undefined;
   const frame = elsewhere ? tf : v.frame;
   const now = elsewhere ? (tf && slot.data ? priceAt(tf, slot.data.tick) : null) : v.price;
-  const full = shortLabel(r, frame, now);
+  // where it acts, beside its glyph (the glyph names the job; its name is in the tooltip and read out first)
+  const name = jobName(r, frame);
+  const full = actsAt(r, frame, now);
   // compact (the table's column, which never grows: main is capped at 1240 px): the distance to the trigger gets its
   // own second line, so the chip never wraps mid-phrase at any width; inline (the phone's row) keeps it on one line
   const parts = full.split(" · ");
@@ -73,14 +76,16 @@ export function RuleChip({ r, v, className, compact = false }: { r: RuleRow; v: 
   const head = dist ? parts.slice(0, -1) : parts;
   const where = elsewhere && tc && tp ? `Watches ${tc.name}'s ${tp.label} pool` : "";
   return (
-    <span className={cn("inline-flex max-w-full items-center gap-1.5 rounded-sm bg-signal-soft px-1.5 py-0.5 text-xs font-medium text-signal-ink", className)} title={[full, where].filter(Boolean).join(" · ") || undefined}>
+    <span className={cn("inline-flex max-w-full items-center gap-1.5 rounded-sm bg-signal-soft px-1.5 py-0.5 text-xs font-medium text-signal-ink", className)} title={[name, full, where].filter(Boolean).join(" · ")}>
       <RuleGlyph kind={glyphOf(r, v.frame)} className="scale-90" />
+      <span className="sr-only">{name}: </span>
       <span className="flex flex-col items-end text-right num">
         <span className="flex flex-wrap justify-end gap-x-1">
+          {/* a phrase wraps between its words in a narrow column; its last word (the price) stays with the one before */}
           {head.map((part, i) => (
-            <span key={i} className="whitespace-nowrap">
+            <span key={i}>
               {i > 0 && "· "}
-              {part}
+              {part.replace(/ (?=\S+$)/, "\u00a0")}
             </span>
           ))}
         </span>

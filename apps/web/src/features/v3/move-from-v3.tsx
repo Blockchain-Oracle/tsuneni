@@ -221,7 +221,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
             <div className="flex flex-col gap-2">
               <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                 <span className="flex items-center gap-2">
-                  <RuleGlyph kind="keep" /> Keep in range
+                  <RuleGlyph kind="keep" /> Follow the price
                 </span>
                 <Switch checked={keep} onCheckedChange={setKeep} disabled={busy} />
               </label>

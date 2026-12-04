@@ -890,8 +890,8 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
               {(
                 [
                   { v: "none", title: "None", line: "Each copy stays as it lands." },
-                  ...(d.positions ? [{ v: "keep", glyph: "keep", title: "Keep in range", line: "Each copied position re-ranges when the price leaves it." }] : []),
-                  { v: "exit", glyph: "either", title: d.swaps && !d.positions ? "Stop and target" : "Exit at a price", line: d.swaps && !d.positions ? "Sell what each copy bought if the price moves past your levels." : "Close each copy if the price moves past your levels." },
+                  ...(d.positions ? [{ v: "keep", glyph: "keep", title: "Follow the price", line: "Each copied position re-ranges when the price leaves it." }] : []),
+                  { v: "exit", glyph: "either", title: d.swaps && !d.positions ? "Stop and target" : "Close at a price", line: d.swaps && !d.positions ? "Sell what each copy bought if the price moves past your levels." : "Close each copy if the price moves past your levels." },
                 ] as { v: Draft["protect"]; glyph?: GlyphKind; title: string; line: string }[]
               ).map((o) => {
                 const on = d.protect === o.v;
@@ -969,7 +969,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                 {d.perDay} a day · {d.slippagePct}% slippage · {d.driftPct}% drift · until {until}
               </dd>
               <dt className="text-ink-3">Protection</dt>
-              <dd>{d.protect === "none" ? "None" : d.protect === "keep" ? "Keep in range on each copy" : `Exit when ${frame.base.symbol} falls ${d.fallPct}% or rises ${d.risePct}% from the copy's price`}</dd>
+              <dd>{d.protect === "none" ? "None" : d.protect === "keep" ? "Follow the price on each copy" : `Close when ${frame.base.symbol} falls ${d.fallPct}% or rises ${d.risePct}% from the copy's price`}</dd>
               <dt className="text-ink-3">Gas</dt>
               <dd>Each copy is charged to its own copy budget on {chain.name}, at cost.</dd>
             </dl>

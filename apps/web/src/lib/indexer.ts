@@ -239,7 +239,7 @@ export type FollowRow = {
   cap1: string | null;
   dayCap0: string | null;
   dayCap1: string | null;
-  /** 0 none · 1 Keep in range · 2 an exit */
+  /** 0 none · 1 Follow the price · 2 an exit */
   protect: number | null;
   belowTicks: number | null;
   aboveTicks: number | null;

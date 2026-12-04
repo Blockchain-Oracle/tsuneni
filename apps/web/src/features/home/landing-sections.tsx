@@ -87,29 +87,29 @@ const MENU: { group: string; rules: { kind: GlyphKind; name: string; hint: strin
   {
     group: "Protect",
     rules: [
-      { kind: "exit-falls", name: "Exit", hint: "stop-loss, take-profit or both", doc: "rules" },
-      { kind: "trailing", name: "Trailing exit", hint: "follows the best price", doc: "rules" },
+      { kind: "exit-falls", name: "Close at a price", hint: "if it falls, rises, or whichever first", doc: "rules" },
+      { kind: "trailing", name: "Trailing close", hint: "closes on a turn from its best", doc: "rules" },
     ],
   },
   {
     group: "Earn",
     rules: [
-      { kind: "keep", name: "Keep in range", hint: "re-ranges when it leaves", doc: "rules" },
-      { kind: "fees", name: "Fees", hint: "collect or compound on a schedule", doc: "rules" },
+      { kind: "keep", name: "Follow the price", hint: "re-ranges when the price leaves", doc: "rules" },
+      { kind: "fees", name: "Collect fees", hint: "or compound them, on a schedule", doc: "rules" },
     ],
   },
   {
     group: "Trade",
     rules: [
-      { kind: "order", name: "Token orders", hint: "buy or sell at a price", doc: "orders" },
-      { kind: "rebalance", name: "Rebalance", hint: "back to your weights", doc: "orders" },
+      { kind: "order", name: "Orders", hint: "buy or sell at a price", doc: "orders" },
+      { kind: "rebalance", name: "Keep a mix", hint: "back to your split", doc: "orders" },
     ],
   },
   {
     group: "Move",
     rules: [
-      { kind: "move", name: "Move", hint: "to another pool or chain", doc: "move" },
-      { kind: "price-trigger", name: "Price trigger", hint: "on another chain's price", doc: "price-triggers" },
+      { kind: "move", name: "Move it", hint: "to another pool or chain", doc: "move" },
+      { kind: "price-trigger", name: "Another pool's price", hint: "act on another chain's price", doc: "price-triggers" },
     ],
   },
 ];

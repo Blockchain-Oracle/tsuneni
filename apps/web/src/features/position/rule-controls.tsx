@@ -41,7 +41,7 @@ type Phase =
 
 /** What Act now will do, by the rule's action, in the words of its card. */
 const actNowText: Record<number, string> = {
-  [ACTION.RERANGE]: "Re-centres the range on the price now, with one swap. Its rules move to the new position.",
+  [ACTION.RERANGE]: "Re-ranges onto the price now, with one swap. Its rules move to the new position.",
   [ACTION.EXIT]: "Closes the position into your wallet now, whatever the price, paid out as the rule says.",
   [ACTION.COLLECT]: "Collects the fees to your wallet now. The position stays.",
   [ACTION.COMPOUND]: "Adds the fees back into the position now.",

@@ -124,17 +124,17 @@ export function glyphOf(r: Pick<RuleRow, "trigger" | "action" | "triggerPool" | 
 }
 
 export const ruleName: Record<GlyphKind, string> = {
-  keep: "Keep in range",
-  "exit-falls": "Exit",
-  "exit-rises": "Exit",
-  either: "Exit · whichever first",
-  trailing: "Trailing exit",
-  fees: "Fees",
-  order: "Token order",
-  "order-rises": "Token order",
-  move: "Move",
-  rebalance: "Rebalance",
-  "price-trigger": "Price trigger",
+  keep: "Follow the price",
+  "exit-falls": "Close if it falls",
+  "exit-rises": "Close if it rises",
+  either: "Close at either level",
+  trailing: "Trailing close",
+  fees: "Collect fees",
+  order: "Order",
+  "order-rises": "Order",
+  move: "Move it",
+  rebalance: "Keep a mix",
+  "price-trigger": "Another pool's price",
   "copy-swap": "Copy swaps",
   "copy-lp": "Copy positions",
 };
@@ -177,8 +177,8 @@ function trailPct(r: Pick<RuleRow, "trail">, frame?: PriceFrame): number {
   return falls ? (1 - 1.0001 ** -ticks) * 100 : (1.0001 ** ticks - 1) * 100;
 }
 
-/** A ladder in one line: "Exit in 3 steps · 2,084 / 1,982.3 / 1,885.6 USDC", or with a trailing last step
- *  "Exit in 3 steps · 2,084 / 1,982.3 USDC, the rest on a 3.0% trail". */
+/** A ladder in one line: "Close in 3 steps · 2,084 / 1,982.3 / 1,885.6 USDC", or with a trailing last step
+ *  "Close in 3 steps · 2,084 / 1,982.3 USDC, the rest on a 3.0% trail". */
 export function ladderWords(steps: RuleRow[], frame?: PriceFrame | null): string {
   const f = frame ?? undefined;
   const last = steps.at(-1)!;
@@ -188,7 +188,7 @@ export function ladderWords(steps: RuleRow[], frame?: PriceFrame | null): string
     return f && t != null ? fmtPrice(priceAt(f, t)) : `tick ${t}`;
   });
   const q = f ? `\u00a0${f.quote.symbol}` : "";
-  return `Exit in ${steps.length} steps · ${levels.join(" / ")}${q}${trails ? `, the rest on a ${+trailPct(last, f).toFixed(1)}% trail` : ""}`;
+  return `Close in ${steps.length} steps · ${levels.join(" / ")}${q}${trails ? `, the rest on a ${+trailPct(last, f).toFixed(1)}% trail` : ""}`;
 }
 
 export function describe(r: RuleRow, frame?: PriceFrame): string {
@@ -211,7 +211,7 @@ function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
     r.action === ACTION.EXIT
       ? share
         ? `Takes ${share} out`
-        : "Exits"
+        : "Closes"
       : r.action === ACTION.SWAP
         ? // said from the base token's side, as the price is: an order spending the quote token buys the base
           sold && frame
@@ -438,20 +438,20 @@ export const badRuleText: Record<number, string> = {
   2: "slippage must be above 0 and at most 50%",
   3: "the drift limit or buffer is out of bounds",
   4: "the expiry has already passed",
-  5: "Keep in range acts only when the price leaves the range",
+  5: "Follow the price acts only when the price leaves the range",
   6: "the lower price must be below the upper one",
-  7: "a trailing exit needs a trail",
+  7: "a trailing close needs a trail",
   8: "the interval must be at least a minute",
   9: "pick a position",
   10: "a rule stays on its position: make a new one for another",
   11: "that token isn't one of this pool's",
-  12: "a token order can't use Keep in range's trigger",
+  12: "an order can't use Follow the price's trigger",
   13: "an edit can't change the pool or the token",
   14: "the cap is below what it has already sold",
   15: "an edit can't change what the rule does",
   16: "that pool has no price yet",
   17: "an edit can't change the pool it watches",
-  18: "Keep in range watches its own pool",
+  18: "Follow the price watches its own pool",
   19: "the pool it watches has no price yet",
   20: "a next step must come after its first step, in the same batch",
   21: "this rule has ended",
@@ -471,7 +471,7 @@ export const badRuleText: Record<number, string> = {
   37: "the v3 position's tokens aren't this pool's",
   38: "the wait can be at most a day",
   39: "a fees trigger moves a position to another pool on the same chain",
-  40: "a partial share (up to 100%) is for exits only",
+  40: "a partial share (up to 100%) is for closing a position only",
   41: "the second pool must be another fee tier of the same pair, and the rule must watch its own pool",
   42: "follow a wallet that isn't yours",
   43: "positions are copied on their own chain",
@@ -513,7 +513,43 @@ export function nextTrigger(r: RuleRow, frame: PriceFrame | undefined, now: numb
 /** How far a trigger is from the price: "+7.9%", "−0.4%", or "0.0%" when it rounds to zero (never a signed "−0.0%"). */
 export const signedPct = (d: number) => (Math.abs(d) < 0.05 ? "0.0%" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%`);
 
-/** A rule in a few words for chips: "Keep in range", "Exit 3,415.2 · +7.9%", "Trail 3.0%", "Fees · 1 h". */
+/** Where a rule acts, without its name (the name sits beside it, from jobName): "4,518.7 · +0.9%", "≤ 2,900 · −4.1%",
+ *  "3,415.2 / 3,904.9", "3.0% from the peak", "every 1 h". The pool's Rules table reads it under "Acts at". */
+export function actsAt(r: RuleRow, frame: PriceFrame | undefined, now: number | null): string {
+  const dist = (t: number) => (frame && now != null ? ` · ${signedPct(((priceAt(frame, t) - now) / now) * 100)}` : "");
+  const p = (t: number | null) => (frame && t != null ? fmtPrice(priceAt(frame, t)) : "—");
+  switch (r.trigger) {
+    case TRIGGER.OUT_OF_RANGE: {
+      const n = nextTrigger(r, frame, now);
+      return n ? `${fmtPrice(n.price)} · ${signedPct(n.pct)}` : "Its range's edges";
+    }
+    case TRIGGER.BELOW:
+    case TRIGGER.ABOVE: {
+      const t = r.trigger === TRIGGER.BELOW ? r.below : r.above;
+      const rises = frame ? directionOf(frame, r.trigger === TRIGGER.BELOW ? "BELOW" : "ABOVE") === "rises" : r.trigger === TRIGGER.ABOVE;
+      const share = r.action === ACTION.SWAP ? null : stepShare(r);
+      return `${share ? `${share} at ` : ""}${rises ? "≥" : "≤"} ${p(t)}${t != null ? dist(t) : ""}`;
+    }
+    case TRIGGER.EITHER: {
+      if (!frame) return "Either level";
+      const [lo, hi] = [priceAt(frame, r.below ?? 0), priceAt(frame, r.above ?? 0)].sort((a, b) => a - b);
+      return `${fmtPrice(lo!)} / ${fmtPrice(hi!)}`;
+    }
+    case TRIGGER.TRAILING: {
+      const t = Math.abs(r.trail ?? 0);
+      const falls = frame ? (r.trail ?? 0) > 0 !== frame.inverted : true;
+      return `${(falls ? (1 - 1.0001 ** -t) * 100 : (1.0001 ** t - 1) * 100).toFixed(1)}% from the ${falls ? "peak" : "low"}`;
+    }
+    case TRIGGER.SCHEDULE:
+      return `every ${every(r.interval ?? 0)}`;
+    case TRIGGER.FEES:
+      return `fees +${+((r.feeEdgeBps ?? 0) / 100).toFixed(1)}%`;
+  }
+  return "—";
+}
+
+/** A rule in a few words, in the job names' verbs: "Re-ranges at 4,518.7 · +0.9%", "Closes at 3,415.2 · +7.9%",
+ *  "Trailing 3.0%", "Collects every 1 h". */
 export function shortLabel(r: RuleRow, frame: PriceFrame | undefined, now: number | null): string {
   const dist = (t: number) => {
     if (!frame || now == null) return "";
@@ -531,29 +567,29 @@ export function shortLabel(r: RuleRow, frame: PriceFrame | undefined, now: numbe
   switch (r.trigger) {
     case TRIGGER.OUT_OF_RANGE: {
       const n = nextTrigger(r, frame, now);
-      return n ? `Keep ${fmtPrice(n.price)} · ${signedPct(n.pct)}` : "Keep in range"; // one form with "Exit 3,904.9"
+      return n ? `Re-ranges at ${fmtPrice(n.price)} · ${signedPct(n.pct)}` : "Follow the price"; // one form with "Closes at 3,904.9"
     }
     case TRIGGER.BELOW:
     case TRIGGER.ABOVE: {
       const t = r.trigger === TRIGGER.BELOW ? r.below : r.above;
       const share = stepShare(r);
-      return `Exit ${share ? `${share} at ` : ""}${p(t)}${t != null ? dist(t) : ""}`;
+      return `Closes ${share ? `${share} ` : ""}at ${p(t)}${t != null ? dist(t) : ""}`;
     }
     case TRIGGER.EITHER: {
-      if (!frame) return "Exit · either";
+      if (!frame) return "Closes at either level";
       const [lo, hi] = [priceAt(frame, r.below ?? 0), priceAt(frame, r.above ?? 0)].sort((a, b) => a - b);
-      return `Exit ${fmtPrice(lo!)} / ${fmtPrice(hi!)}`;
+      return `Closes at ${fmtPrice(lo!)} / ${fmtPrice(hi!)}`;
     }
     case TRIGGER.TRAILING: {
       // the same reading as describe(): a fall from the best (or a rise from the low), each its own way
       const t = Math.abs(r.trail ?? 0);
       const falls = frame ? (r.trail ?? 0) > 0 !== frame.inverted : true;
-      return `Trail ${(falls ? (1 - 1.0001 ** -t) * 100 : (1.0001 ** t - 1) * 100).toFixed(1)}%`;
+      return `Trailing ${(falls ? (1 - 1.0001 ** -t) * 100 : (1.0001 ** t - 1) * 100).toFixed(1)}%`;
     }
     case TRIGGER.SCHEDULE:
-      return `${r.action === ACTION.COMPOUND ? "Compound" : "Collect"} · ${every(r.interval ?? 0)}`;
+      return `${r.action === ACTION.COMPOUND ? "Compounds" : "Collects"} every ${every(r.interval ?? 0)}`;
     case TRIGGER.FEES:
-      return `Move · fees +${+((r.feeEdgeBps ?? 0) / 100).toFixed(1)}%`;
+      return `Move it · fees +${+((r.feeEdgeBps ?? 0) / 100).toFixed(1)}%`;
   }
   return ruleName[glyphOf(r, frame)];
 }

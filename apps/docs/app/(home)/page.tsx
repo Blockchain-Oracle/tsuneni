@@ -11,9 +11,9 @@ import { DOCS, SITE } from "@/lib/site"
 /** Every feature, with a real capture from the live Testnet app, and where it's documented. */
 const FEATURES = [
   { title: "Try it, nothing installed", text: "A test wallet in your browser, funded on both chains in seconds.", shot: "try", href: "/docs/guide/try" },
-  { title: "Rules on a position", text: "Keep in range, exit at a price or trailing, collect or compound fees.", shot: "add-rule-types", href: "/docs/guide/rules" },
-  { title: "Then, trade it back", text: "Chain a next step onto an exit: take profit, then buy back lower.", shot: "add-rule-then", href: "/docs/guide/rules" },
-  { title: "Price triggers", text: "An exit that watches another pool, even on the other chain.", shot: "add-rule-price-trigger", href: "/docs/guide/price-triggers" },
+  { title: "Rules on a position", text: "Follow the price, close at a price or trailing, collect or compound fees.", shot: "add-rule-types", href: "/docs/guide/rules" },
+  { title: "Then, trade it back", text: "Chain a next step onto a close: take profit, then buy back lower.", shot: "add-rule-then", href: "/docs/guide/rules" },
+  { title: "Price triggers", text: "A close that watches another pool, even on the other chain.", shot: "add-rule-price-trigger", href: "/docs/guide/price-triggers" },
   { title: "Orders", text: "Sell or buy a token at a price; it stays in your wallet until it fills.", shot: "new-order", href: "/docs/guide/orders" },
   { title: "Move", text: "To another pool here, or across chains through Across.", shot: "move-rule", href: "/docs/guide/move" },
   { title: "Manage", text: "Add, remove part, collect, re-centre or close; edit, renew or retry any rule.", shot: "rule-menu", href: "/docs/guide/manage" },
@@ -69,7 +69,7 @@ export default function Home() {
           </Link>
         </div>
         <Proof
-          title="Keep in range · Base Sepolia"
+          title="Follow the price · Base Sepolia"
           result="#34597 → #34598, centred on 2,233.9 USDC; its rules carried"
           latency="800 ms"
           origin={{ chain: "base", hash: "0xf380b3682fc0e5923b1e664c5c087cd765f64550afcac438b3406e49e4b3ce5a" }}

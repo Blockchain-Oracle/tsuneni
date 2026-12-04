@@ -17,7 +17,7 @@ const PATHS: Record<string, string> = {
 };
 
 const uris = new Map<string, string>();
-/** A glyph as a data URI (any kind the app knows; Keep in range when unknown). */
+/** A glyph as a data URI (any kind the app knows; Follow the price when unknown). */
 export function glyphUri(kind: string, color = "#b8330e"): string {
   const key = `${kind}:${color}`;
   const hit = uris.get(key);

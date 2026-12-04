@@ -11,6 +11,7 @@ import { price as fmtPrice, shortHash } from "@/lib/format";
 import { type RuleRow, indexer } from "@/lib/indexer";
 import { priceAt, tickCondition } from "@/lib/price";
 import { type GlyphKind, TRIGGER, describe, glyphOf, refusal, ruleName, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
+import { jobName } from "@/lib/words";
 import { valued } from "@/lib/valued";
 import { MODE_NAME, chainById, chainList } from "@/modes/testnet";
 import { NotFound, frameOf, notThere, positionV } from "./data";
@@ -41,7 +42,7 @@ export type RuleAsk = {
 };
 
 // the app's names (lib/rules ruleName), for a draft that can't be encoded yet
-const KIND_NAME: Record<RuleKind, string> = { keep: "Keep in range", exit: "Exit", trailing: "Trailing exit", fees: "Fees" };
+const KIND_NAME: Record<RuleKind, string> = { keep: "Follow the price", exit: "Close at a price", trailing: "Trailing close", fees: "Collect fees" };
 const GLYPH: Record<RuleKind, GlyphKind> = { keep: "keep", exit: "exit-falls", trailing: "trailing", fees: "fees" };
 /** A price as the link and the form carry it: plain digits, no separators (the form reads either). */
 const plain = (x: number) => String(Number(x.toPrecision(8)));
@@ -158,9 +159,9 @@ export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
     if (!(parsePrice(draft.alsoExitAt) > 0)) problems.push({ field: "stopAt", text: "Enter the stop-loss price" });
     else if (v.price != null && levels.stopAt && levels.stopAt.fires >= v.price) problems.push({ field: "stopAt", text: `At or above the price now (${fmtPrice(v.price)}): it would close the position at once` });
   }
-  // the same level twice on one position, and a second Keep in range, are what the app warns about too
+  // the same level twice on one position, and a second Follow the price, are what the app warns about too
   const live_rules = rules.filter((r) => r.tokenId === ask.tokenId && ["watching", "mirroring"].includes(stateOf(r)));
-  if (draft.kind === "keep" && live_rules.some((r) => r.trigger === TRIGGER.OUT_OF_RANGE)) problems.push({ field: "kind", text: "This position already has a Keep in range rule" });
+  if (draft.kind === "keep" && live_rules.some((r) => r.trigger === TRIGGER.OUT_OF_RANGE)) problems.push({ field: "kind", text: "This position already follows the price" });
   const row = input ? asRow(input, chain.id, live.tickLower, live.tickUpper, live.poolId) : null;
   if (row && !problems.length) {
     const same = live_rules.find((r) => !watchesElsewhere(r) && triggerTicks(r).some((t) => triggerTicks(row).includes(t)));
@@ -168,16 +169,16 @@ export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
       const t = triggerTicks(same).find((x) => triggerTicks(row).includes(x))!;
       problems.push({
         field: draft.kind === "exit" ? sideOf(input!.trigger === TRIGGER.ABOVE ? "ABOVE" : "BELOW") : "kind",
-        text: `This position already has ${ruleName[glyphOf(same, frame)]} (watching) at ${fmtPrice(priceAt(frame, t))} ${frame.quote.symbol}: pick another price, or edit that rule in Tsuneni`,
+        text: `This position already has ${jobName(same, frame)} (watching) at ${fmtPrice(priceAt(frame, t))} ${frame.quote.symbol}: pick another price, or edit that rule in Tsuneni`,
       });
     }
   }
   const minimum = draft.kind === "fees" && parsePrice(draft.minFeesQuote) > 0 ? `, when they're worth at least ${draft.minFeesQuote} ${frame.quote.symbol}` : "";
   const words = row
-    ? describe(row, frame) + minimum + (alsoExit && parsePrice(draft.alsoExitAt) > 0 ? `, and exits if ${frame.base.symbol} falls to ${fmtPrice(levels.stopAt?.fires ?? parsePrice(draft.alsoExitAt))} ${frame.quote.symbol}` : "")
+    ? describe(row, frame) + minimum + (alsoExit && parsePrice(draft.alsoExitAt) > 0 ? `, and closes if ${frame.base.symbol} falls to ${fmtPrice(levels.stopAt?.fires ?? parsePrice(draft.alsoExitAt))} ${frame.quote.symbol}` : "")
     : `${KIND_NAME[ask.kind]}: enter a price`;
   const glyph: GlyphKind = row ? glyphOf(row, frame) : GLYPH[ask.kind];
-  // Keep in range acts past the range's edges plus its buffer: the two prices, low first
+  // Follow the price acts past the range's edges plus its buffer: the two prices, low first
   const keepAt: [number, number] | null =
     row && draft.kind === "keep" ? (triggerTicks(row).map((t) => priceAt(frame, t)).sort((a, b) => a - b) as [number, number]) : null;
   const settings = Object.fromEntries(Object.entries(seed).filter(([, x]) => x !== undefined)) as Record<string, string | number | boolean>;
@@ -185,7 +186,7 @@ export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
     view: "rule",
     frame: frameOf(app),
     position,
-    draft: { kind: ask.kind, glyph, settings, name: ruleName[glyph], words, problems, levels, keepAt },
+    draft: { kind: ask.kind, glyph, settings, name: row ? jobName(row, frame) : ruleName[glyph], words, problems, levels, keepAt },
     openUrl: `${position.url}?${seedQuery(seed)}`,
     owner: null,
     steps: null,

@@ -62,11 +62,12 @@ const chainTag = (name: string) => (name.startsWith("Unichain") ? "Uni" : name.s
 const sideOf = (p: PositionV) => (p.price == null || p.low == null || p.high == null ? null : Math.abs(p.price - p.low) <= Math.abs(p.price - p.high) ? "below" : "above");
 /** An action's title in plain words: a skipped order's "bound" is its price limit; a re-range's is the drift limit. */
 const actTitle = (a: ActionV, dropSkipped = false) => {
-  const t = a.title.replace("past your limit", /^Token order/.test(a.detail) ? "past your order's limit" : "past the drift limit");
+  // an order's detail reads "<its name> · Buy WETH ≥ 7,260.9 · …" (the app's names: Stop loss, Buy the dip, …)
+  const t = a.title.replace("past your limit", /^[^·]+ · (Buy|Sell) /.test(a.detail) ? "past your order's limit" : "past the drift limit");
   return dropSkipped ? t.replace(/^(Skipped|Failed) · /, "") : t;
 };
-/** Rule names short enough for a button. */
-const shortRule = (name: string) => (name === "Keep in range" ? "Keep" : name);
+/** Rule names for a button: the app's job names are short enough as they are. */
+const shortRule = (name: string) => name;
 /** What needs the person first, across positions and rules (Home's one line and its Fix button). */
 function needs(ps: PositionV[], rs: RuleRowV[] | null, owing: number, accountUrl: string) {
   const list: { line: string; fix: { label: string; url: string } }[] = [];
@@ -347,7 +348,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function actRow(a: ActionV, tz: number | null) {
   const [name, ...more] = a.detail.split(" · ");
   // a token order names itself by its line ("Buy WETH ≥ 7,260.9"), since it has no position
-  const order = name === "Token order" && /^(Buy|Sell) /.test(more[0] ?? "");
+  const order = /^(Buy|Sell) /.test(more[0] ?? "");
   const rule = order ? more[0]! : name;
   const rest = order ? more.slice(1) : more;
   const what = rest.filter((x) => !/returned to wallet/.test(x)).join(" · ");

@@ -105,7 +105,7 @@ function DemoPosition() {
   // the index down with nothing cached: say so, never skeletons forever
   const demoDown = !demo.data && (demo.isError || demo.failureCount > 1);
   // the demo position to show: one with a rule on watch on the current contract, on Base first (its blocks stamp
-  // milliseconds, so its loops read exactly), a Keep in range before an exit
+  // milliseconds, so its loops read exactly), a Follow the price before an exit
   const watched = useMemo(
     () =>
       (demo.data?.rules ?? [])
