@@ -141,13 +141,15 @@ function DemoPosition() {
     .slice(0, 3);
   // Mainnet before its first demo position: the pools rules can watch, and no empty loop list under them
   const empty = !IS_TESTNET && !!demo.data && !watched && !demoDown;
+  // Mainnet's card is about the pools (its demo wallet holds nothing yet), whether or not the index answers
+  const poolsCard = !IS_TESTNET && !watched && (empty || demoDown);
 
   return (
       <section aria-label={`Live on ${MODE_NAME}`} className="flex flex-col gap-3">
         <div className="rounded-lg border bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="label-micro flex items-center gap-2">
-              <LiveDot /> Live on {MODE_NAME} · {empty ? "pools your rules can watch" : "demo wallet"}
+              <LiveDot tone={demoDown ? "wait" : "signal"} /> {demoDown ? MODE_NAME : `Live on ${MODE_NAME}`} · {poolsCard ? "pools your rules can watch" : "demo wallet"}
             </span>
             {watched && (
               <Link href={`/position/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
@@ -179,20 +181,36 @@ function DemoPosition() {
                 ))}
               </ul>
             </>
+          ) : poolsCard ? (
+            <>
+              {demoDown && (
+                <p className="mt-3 text-xs text-ink-3">
+                  Our index isn&apos;t answering, so TVL waits; prices read from the chain.{" "}
+                  <Link href="/status" className="text-signal hover:underline">
+                    See status
+                  </Link>
+                </p>
+              )}
+              <WatchedPools />
+            </>
           ) : demoDown || live.isError ? (
             <p className="mt-4 rounded-md bg-muted px-4 py-6 text-sm text-ink-2">
               The live demo can&apos;t be read right now (our index or the chain didn&apos;t answer).{" "}
               <Link href="/status" className="text-signal hover:underline">
                 See status
-              </Link>{" "}
-              or{" "}
-              <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
-                the recorded proofs
-              </a>
+              </Link>
+              {/* the proofs on record are Testnet's loops */}
+              {IS_TESTNET && (
+                <>
+                  {" "}
+                  or{" "}
+                  <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
+                    the recorded proofs
+                  </a>
+                </>
+              )}
               .
             </p>
-          ) : empty ? (
-            <WatchedPools />
           ) : demo.data && !watched ? (
             <p className="mt-4 rounded-md bg-muted px-4 py-6 text-sm text-ink-2">
               No demo position is on watch this minute.{" "}

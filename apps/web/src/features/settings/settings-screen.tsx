@@ -91,7 +91,7 @@ function AboutData() {
           </li>
         )}
         <li>
-          <span className="text-foreground">For Telegram alerts, if you turn them on:</span> your address, the chat they go to, and a one-way hash of the IP that asked for the link.
+          <span className="text-foreground">For Telegram alerts, if you turn them on{IS_TESTNET ? "" : " (once Mainnet's bot is connected)"}:</span> your address, the chat they go to, and a one-way hash of the IP that asked for the link.
         </li>
       </ul>
       <p className="flex flex-wrap gap-x-4 gap-y-1">

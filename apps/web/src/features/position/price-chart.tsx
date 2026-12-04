@@ -180,7 +180,7 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
     // every bar in view, by index (not fitContent, which reads the box's width before autoSize has measured it), with
     // a little room on the left so the first day's label ("2 Dec") isn't cut at the edge
     const ts = chart.current?.timeScale();
-    if (ts && data.length) ts.setVisibleLogicalRange({ from: -Math.max(2, data.length * 0.04), to: data.length - 1 + 4 });
+    if (ts && data.length) ts.setVisibleLogicalRange({ from: -Math.max(2, data.length * 0.04), to: data.length - 1 + Math.max(4, data.length * 0.06) });
     // the chart effect may already have disposed this series (unmount, theme change): only clean up a live one
     return () => {
       if (series.current === s) made.forEach((pl) => s.removePriceLine(pl));

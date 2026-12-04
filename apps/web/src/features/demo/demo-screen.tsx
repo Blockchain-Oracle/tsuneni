@@ -47,8 +47,7 @@ export function DemoScreen() {
             <source src="/demo/walkthrough.mp4" type="video/mp4" />
           </video>
           <figcaption className="text-sm text-ink-2">
-            A captioned walk-through (2:09, no sound) from real screens of this app and Reactive&apos;s explorer. Its loop: a re-range on Base Sepolia, 800 ms from swap
-            to callback. Run the same loop yourself {IS_TESTNET ? "below" : "on Testnet"}, in about two minutes.
+            2:09, no sound · a re-range on Base Sepolia, 800 ms from swap to callback
           </figcaption>
         </figure>
       )}

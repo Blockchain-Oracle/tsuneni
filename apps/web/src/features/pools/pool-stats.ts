@@ -83,17 +83,28 @@ export function poolView(chain: ChainConfig, pool: Pool, stats: PoolStats | null
   };
 }
 
-/** A window's name as a figure can claim it: "7 days", or "last 3 h" while our history is shorter than the window
- *  (Mainnet's index starts at its deploy), so no figure claims a week it doesn't hold. */
+/** A window's name as a figure can claim it: "7 days", or "since 08:42" / "last 3 days" while our history is shorter
+ *  than the window (Mainnet's index starts at its deploy), so no figure claims a week it doesn't hold. */
 export function windowLabel(window: PoolWindowKey, covered: number) {
-  // non-breaking spaces: "last 1 h" never splits across two lines
-  return covered > 0 && covered < WINDOW_S[window] ? `last\u00a0${span(covered).replace(" ", "\u00a0")}` : WINDOW_LABEL[window];
+  // non-breaking spaces: "since 08:42" never splits across two lines
+  if (!(covered > 0 && covered < WINDOW_S[window])) return WINDOW_LABEL[window];
+  // under a day, when our history starts (local time) says it exactly and stays short in a column header
+  if (covered < 86_400) {
+    const t = new Date(Date.now() - covered * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    return `since\u00a0${t}`;
+  }
+  return `last\u00a0${span(covered).replaceAll(" ", "\u00a0")}`;
 }
 
-/** "2 days", "5 h": how much history a number stands on. */
+/** "2 days", "9 h", "1 h 20 min": how much history a number stands on. */
 export function span(seconds: number) {
   if (seconds >= 2 * 86_400) return `${Math.floor(seconds / 86_400)} days`;
   if (seconds >= 86_400) return "1 day";
-  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} h`;
+  if (seconds >= 6 * 3600) return `${Math.floor(seconds / 3600)} h`;
+  // under six hours the minutes matter: "1 h 20 min", not "1 h", beside a price line that shows 80 minutes
+  if (seconds >= 3600) {
+    const m = Math.floor((seconds % 3600) / 60);
+    return m ? `${Math.floor(seconds / 3600)} h ${m} min` : `${Math.floor(seconds / 3600)} h`;
+  }
   return `${Math.max(1, Math.floor(seconds / 60))} min`;
 }
