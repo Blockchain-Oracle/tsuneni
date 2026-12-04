@@ -634,7 +634,7 @@ function LatestActions({ chainId }: { chainId?: number }) {
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] leading-snug">{actionTitle(a, rule).replace("your order", "its order") /* anyone's rule, not yours */}</span>
                       <span className="block truncate text-[11px] text-ink-3 num">
-                        {[chain?.name.replace(" Sepolia", ""), a.owner ? shortHash(a.owner) : null, a.callbackTimeMs && now ? ago(Number(a.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
+                        {[chain?.name.replace(" Sepolia", ""), a.owner ? shortHash(getAddress(a.owner)) : null, a.callbackTimeMs && now ? ago(Number(a.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
                       </span>
                     </span>
                     {p?.latencyMs ? <Stopwatch ms={Number(p.latencyMs)} precision={p.precision} legs={[true, true, true]} className="items-end" /> : null}

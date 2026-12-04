@@ -646,10 +646,11 @@ export function AccountScreen({ address }: { address: string }) {
           owed={settling.owed}
         />
       )}
-      {indexDown && (
+      {/* one alert, never two stacked: with the positions lookup down too, the lookup's alert names both */}
+      {indexDown && !lookupError.length && (
         <Alert>
           <AlertTitle>Can&apos;t reach the index right now · retrying</AlertTitle>
-          <AlertDescription>Rules, activity and PnL return when it answers; the rest is read from the chains.</AlertDescription>
+          <AlertDescription>Rules, activity and each position&apos;s PnL return when it answers; the rest is read from the chains.</AlertDescription>
         </Alert>
       )}
       {unreadable.length > 0 && (
@@ -663,8 +664,13 @@ export function AccountScreen({ address }: { address: string }) {
 
       {lookupError.length > 0 && (
         <Alert>
-          <AlertTitle>Can&apos;t list positions on {lookupError.join(" and ")} right now · retrying</AlertTitle>
-          <AlertDescription>{answered.length ? `${answered.join(" and ")} ${answered.length > 1 ? "are" : "is"} current. ` : ""}Show one by its id below meanwhile.</AlertDescription>
+          <AlertTitle>
+            {indexDown ? "Can't reach the index, or list" : "Can't list"} positions on {lookupError.join(" and ")} right now · retrying
+          </AlertTitle>
+          <AlertDescription>
+            {answered.length ? `${answered.join(" and ")} ${answered.length > 1 ? "are" : "is"} current. ` : ""}
+            {indexDown ? "Rules and activity return when the index answers. " : ""}Show a position by its id below meanwhile.
+          </AlertDescription>
         </Alert>
       )}
 
@@ -685,7 +691,8 @@ export function AccountScreen({ address }: { address: string }) {
                   </TabsTrigger>
                 )}
                 <TabsTrigger value="positions">
-                  Positions <span className={cn("ml-1 text-ink-3 num", !open.length && "max-sm:hidden")}>{open.length}</span>
+                  Positions{" "}
+                  <span className={cn("ml-1 text-ink-3 num", !open.length && !lookupError.length && "max-sm:hidden")}>{lookupError.length && !open.length ? "—" : open.length}</span>
                   {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-wait-soft px-1 text-[11px] text-wait num">{outOfRange.length} out</span>}
                 </TabsTrigger>
                 <TabsTrigger value="tokens">
@@ -939,10 +946,10 @@ export function AccountScreen({ address }: { address: string }) {
               leader={leaderView}
               mine={mine}
               address={address as Address}
-              positionsValue={positionsLoading || (!priced.length && unpriced > 0) ? null : value}
+              positionsValue={positionsLoading || (!priced.length && unpriced > 0) || (lookupError.length && !open.length) ? null : value}
               positionsCount={priced.length}
               unpriced={unpriced}
-              fees={positionsLoading || (!priced.length && unpriced > 0) ? null : fees}
+              fees={positionsLoading || (!priced.length && unpriced > 0) || (lookupError.length && !open.length) ? null : fees}
               wallets={wallets.map((q) => q.data ?? (q.isError ? null : undefined))}
               budgets={budgets.map((q) => q.data ?? (q.isError ? null : undefined))}
               perAction={perAction}

@@ -621,7 +621,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                 <AlertTitle>Copies can&apos;t run on {IS_TESTNET ? "Testnet" : "Mainnet"} yet</AlertTitle>
                 <AlertDescription>
                   {/* the contract's reason (Permit2 takes ERC-20 tokens only) is in How copying works */}
-                  <p>Every pool here is native ETH, and copies need WETH.</p>
+                  <p>Every pool here is native&nbsp;ETH, and copies need&nbsp;WETH.</p>
                   <p className="flex flex-wrap gap-x-3">
                     {OTHER_MODE_URL && (
                       <a href={`${OTHER_MODE_URL.replace(/\/$/, "")}/leaders?kind=traders`} className="text-signal hover:underline">
