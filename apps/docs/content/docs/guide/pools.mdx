@@ -14,7 +14,7 @@ icon: Layers
 | **Fee APR** | An estimate: the window's fees against today's TVL, annualised over the history actually indexed. Hover it for how much history that is; under a day it shows — |
 | **Rules** | The live rules that watch the pool or act in it: each swap here is a reaction the Watcher checks them against |
 
-Filters, the window and the search stay in the page's link, so a view can be shared. While the index holds less than the window you picked (a new deployment), a line above the table says when it began, and the volume, fees and fee APR count from then.
+Filters, the window and the search stay in the page's link, so a view can be shared. While the index holds less than the window you picked (a new deployment), a line above the table says so ("Our index began 4 Dec, 08:42"), and the volume, fees and fee APR count from then. **How these figures are counted** opens the method. Every row has **Add liquidity**.
 
 ## The pool home
 
@@ -31,7 +31,7 @@ The price over time, **liquidity by price** (every position's range summed, so y
 | Step | What you choose |
 |---|---|
 | **Range** | ±1 %, ±5 %, ±10 %, ±20 % or the full range, then nudge either edge by 1 %; the range is drawn on the pool's liquidity |
-| **Deposit** | Both tokens (type one; the other follows the range's ratio at today's price) or only one: the Executor swaps the right share first, within 1 % slippage, after checking the price hasn't moved more than 1 % since you reviewed it |
+| **Deposit** | Both tokens (type one, named inside the field; the other follows the range's ratio at today's price) or only one: the Executor swaps the right share first, within 1 % slippage, after checking the price hasn't moved more than 1 % since you reviewed it |
 | **Backtest** | Testnet pools are days old, so it says so ("Not enough pool history") instead of inventing a result |
 | **Rules** | Keep in range (waits 60 s past an edge) and an Exit below a price, both on by default; turn either off |
 
