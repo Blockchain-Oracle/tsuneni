@@ -6,7 +6,7 @@ import { InlineKeyboard } from "grammy";
 import { type ActionV, type PositionV, type RuleRowV, type RuleV, account, activity, leaders, loop, position, positions, rules, watcher, week, why } from "./data.ts";
 import { ALERT_KINDS, type AlertKind, type Chat, type Level, type Wallet, chat, mutedPositions, wallets } from "./db.ts";
 import { ago, date, esc, money, pct, price, seconds, short, signed } from "./format.ts";
-import { STRIP, activityCard, bannerCard, homeCard, leadersCard, loopCard, pnlCard, positionCard, positionsCard, rulesCard, statusCard, stripCard } from "./render/cards.ts";
+import { STRIP, activityCard, bannerCard, emptyBoardCard, homeCard, leadersCard, loopCard, pnlCard, positionCard, positionsCard, rulesCard, statusCard, stripCard } from "./render/cards.ts";
 import type { Tone } from "./render/draw.ts";
 import { type Panel, type Pic, grid, pager, picKey } from "./ui.ts";
 import { APP_URL, DEMO_WALLET, DOCS_URL, MODE, TESTNET, chainName, startLink } from "./words.ts";
@@ -82,12 +82,19 @@ function needs(ps: PositionV[], rs: RuleRowV[] | null, owing: number, accountUrl
 }
 
 /** When Tsuneni can't be read: the screen says so and offers the same tap again. */
+const SCREEN: Record<string, string> = { home: "Home", pos: "Positions", p: "Position", pnl: "PnL", rules: "Rules", r: "Rule", act: "Activity", lead: "Leaders", w: "Wallets", set: "Settings", status: "Status", loop: "Live loop" };
 export function trouble(e: unknown, again: string): Panel {
   const raw = String((e as Error)?.message ?? e);
   const why = /index/i.test(raw) ? "Tsuneni's index didn't answer." : /timeout|abort/i.test(raw) ? "Tsuneni took too long to answer." : "Tsuneni's app didn't answer.";
+  // the picture names the screen that was asked for and says why; the caption adds only what it can't: rules don't stop
+  const screen = again.split(":")[1] ?? "";
   return {
-    pic: strip("Status", "Can't read Tsuneni right now", `${why} Try again in a moment.`),
-    text: `⚠️ ${why} Your rules keep running.`,
+    // over a board, at a board's size, so the keyboard stays put
+    pic:
+      screen === "lead"
+        ? { key: picKey("trouble", screen, why), draw: () => emptyBoardCard("Leaders", "Can't read Tsuneni right now", `${why} Try again in a moment.`) }
+        : strip(SCREEN[screen] ?? "Tsuneni", "Can't read Tsuneni right now", `${why} Try again in a moment.`),
+    text: "⚠️ Your rules keep running.",
     kb: new InlineKeyboard().text("🔄 Try again", again).primary().row().text("📡 Status", "v1:status").text("🏠 Home", "v1:home"),
   };
 }
@@ -327,7 +334,7 @@ export async function rulePanel(chatId: number, c: string, ruleId: string, token
 
 // ── Activity ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const ACT_PER_PAGE = 4;
+const ACT_PER_PAGE = 5;
 const FILTERS: Record<string, { label: string; test: (a: ActionV) => boolean }> = {
   a: { label: "All", test: () => true },
   d: { label: "Acted", test: (a) => a.outcome === "done" },
@@ -603,61 +610,71 @@ export async function loopPanel(_chatId: number, o: { fresh?: boolean; note?: st
 const WINDOWS = ["24h", "7d", "30d", "all"] as const;
 const WINDOW_LABEL: Record<(typeof WINDOWS)[number], string> = { "24h": "24 h", "7d": "7 days", "30d": "30 days", all: "All time" };
 
-/** The board: top LPs by PnL to date, or top traders by a window's trades at today's price. A row opens the wallet's
+/** The board: top LPs by PnL to date, or top traders by a window's PnL at today's price. A row opens the wallet's
  *  page in Tsuneni, where Follow is (following is signed there). The caption is one line: the count, the chat's own
- *  place when it is past the top five (in the top five its row carries a You chip), and that a tap leads to Follow. */
+ *  place when it is past the top five or off the board (in the top five its row carries a chip), and that a tap leads
+ *  to Follow. "You" only for a wallet linked from Tsuneni; a watched one goes by its label. */
 export async function leadersPanel(chatId: number, kind: "l" | "t", w: string, fresh = false): Promise<Panel> {
   const window = (WINDOWS as readonly string[]).includes(w) ? (w as (typeof WINDOWS)[number]) : "7d";
   const v = await viewer(chatId);
   const me = v.active?.address.toLowerCase();
   const d = await leaders(kind === "l" ? "lp" : "trader", window, me, fresh);
   const rows = d.rows.slice(0, 5);
+  if (!rows.length) {
+    // an empty window points at the nearest wider one that has trades
+    let next: { w: (typeof WINDOWS)[number]; total: number } | null = null;
+    if (kind === "t")
+      for (const x of WINDOWS.slice(WINDOWS.indexOf(window) + 1)) {
+        const t = (await leaders("trader", x, undefined).catch(() => null))?.total ?? 0;
+        if (t) {
+          next = { w: x, total: t };
+          break;
+        }
+      }
+    return emptyLeaders(kind, window, next);
+  }
   const name = kind === "l" ? "Top LPs" : "Top traders";
-  const title = kind === "l" ? "Top LPs · PnL to date" : `Top traders · ${WINDOW_LABEL[window].toLowerCase()} · at today's price`;
+  const title = kind === "l" ? "Top LPs · PnL to date" : `Top traders · ${WINDOW_LABEL[window].toLowerCase()} · PnL at today's price`;
   const kb = new InlineKeyboard();
   kb.text(kind === "l" ? "• LPs" : "LPs", "v1:lead:l").text(kind === "t" ? "• Traders" : "Traders", `v1:lead:t:${window}`).row();
-
-  // an empty window points at the nearest one that has trades
-  if (!rows.length) {
-    const wider = kind === "t" ? WINDOWS.slice(WINDOWS.indexOf(window) + 1) : [];
-    let next: { w: (typeof WINDOWS)[number]; total: number } | null = null;
-    for (const x of wider) {
-      const t = (await leaders("trader", x, undefined).catch(() => null))?.total ?? 0;
-      if (t) {
-        next = { w: x, total: t };
-        break;
-      }
-    }
-    if (kind === "t") {
-      for (const x of WINDOWS) {
-        const b = kb.text(x === window ? `• ${WINDOW_LABEL[x]}` : WINDOW_LABEL[x], `v1:lead:t:${x}`);
-        if (next && x === next.w) b.primary();
-      }
-      kb.row();
-    } else if (TESTNET) kb.url("🧪 Try it on Testnet ↗", APP_URL).primary().row();
-    kb.text("🔄 Refresh", `v1:lead:${kind}:${window}:r`).text("🏠 Home", "v1:home");
-    const big = kind === "l" ? "No LPs yet" : window === "all" ? "No trades yet" : `No trades in ${WINDOW_LABEL[window].toLowerCase()}`;
-    const sub = kind === "l" ? "Open a position in a Tsuneni pool" : next ? `${plural(next.total, "trader")} in ${WINDOW_LABEL[next.w].toLowerCase()}` : "No trades in Tsuneni's pools yet";
-    return { pic: strip(name, big, sub), text: `🏆 <b>${name}</b> · none ${kind === "l" ? "yet" : "in this window"}`, kb };
-  }
-
   if (kind === "t") {
     for (const x of WINDOWS) kb.text(x === window ? `• ${WINDOW_LABEL[x]}` : WINDOW_LABEL[x], `v1:lead:t:${x}`);
     kb.row();
   }
+  const mine = v.active?.linked ? "You" : null;
   // a row opens its wallet's page, where Follow is: following is signed in the app
   rows.forEach((r, i) => {
-    kb.url(`${r.rank} · ${r.label ?? short(r.wallet)} ↗`, r.accountUrl);
+    kb.url(`${r.rank} · ${mine && r.wallet === me ? mine : (r.label ?? short(r.wallet))} ↗`, r.accountUrl);
     if (i % 2 === 1 || i === rows.length - 1) kb.row();
   });
   kb.text("🔄 Refresh", `v1:lead:${kind}:${window}:r`).text("🏠 Home", "v1:home");
-  const mine = d.me && d.me.rank > rows.length ? ` · you #${d.me.rank}, ${signed(d.me.score)} USDC` : "";
-  const text = `🏆 <b>${name}</b> · ${d.total} on the board${mine} · tap one to follow it`;
+  const who = mine ? "you" : v.label;
+  const place = !me ? "" : d.me ? (d.me.rank > rows.length ? ` · ${who} #${d.me.rank}, ${d.me.figure} USDC` : "") : ` · ${mine ? "you're" : `${v.label} is`} not on it yet`;
+  const text = `🏆 <b>${name}</b> · ${d.total} on the board${place} · tap one to follow it`;
   return {
-    pic: { key: picKey("leaders", kind, window, me, rows.map((r) => [r.wallet, r.score.toFixed(4), r.short])), draw: () => leadersCard(rows, title, me) },
+    pic: { key: picKey("leaders", kind, window, me, mine, rows.map((r) => [r.wallet, r.label, r.rank, r.figure, r.short])), draw: () => leadersCard(rows, title, me ? { wallet: me, chip: mine ?? "Watched" } : undefined) },
     text,
     kb,
   };
+}
+
+/** A board with nobody on it: the same size as a full one (so the keyboard doesn't jump), its one line, and the way on:
+ *  a wider window that has trades (primary), or for LPs a position on Testnet. */
+export function emptyLeaders(kind: "l" | "t", window: (typeof WINDOWS)[number], next: { w: (typeof WINDOWS)[number]; total: number } | null): Panel {
+  const name = kind === "l" ? "Top LPs" : "Top traders";
+  const kb = new InlineKeyboard();
+  kb.text(kind === "l" ? "• LPs" : "LPs", "v1:lead:l").text(kind === "t" ? "• Traders" : "Traders", `v1:lead:t:${window}`).row();
+  if (kind === "t") {
+    for (const x of WINDOWS) {
+      const b = kb.text(x === window ? `• ${WINDOW_LABEL[x]}` : WINDOW_LABEL[x], `v1:lead:t:${x}`);
+      if (next && x === next.w) b.primary();
+    }
+    kb.row();
+  } else if (TESTNET) kb.url("🧪 Try it on Testnet ↗", APP_URL).primary().row();
+  kb.text("🔄 Refresh", `v1:lead:${kind}:${window}:r`).text("🏠 Home", "v1:home");
+  const big = kind === "l" ? "No LPs yet" : window === "all" ? "No trades yet" : `No trades in ${WINDOW_LABEL[window].toLowerCase()}`;
+  const sub = kind === "l" ? "Open a position in a Tsuneni pool" : next ? `${plural(next.total, "trader")} in ${WINDOW_LABEL[next.w].toLowerCase()}` : "No trades in Tsuneni's pools yet";
+  return { pic: { key: picKey("leaders-empty", kind, window, sub), draw: () => emptyBoardCard(name, big, sub) }, text: `🏆 <b>${name}</b>`, kb };
 }
 
 export function helpPanel(): Panel {

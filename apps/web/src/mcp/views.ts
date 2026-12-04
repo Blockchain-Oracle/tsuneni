@@ -316,8 +316,11 @@ export type LeaderRowV = {
   wallet: string;
   /** Tsuneni's own wallets on Testnet ("Demo trader") */
   label: string | null;
-  /** LPs: PnL to date; traders: the window's result at today's price (USDC) */
+  /** LPs: PnL to date; traders: the window's PnL at today's price (USDC) */
   score: number;
+  /** the score as every surface shows it ("+0.0591", "0.0000", "+0.70"): under a cent anywhere on the board, every row
+   *  keeps four decimals; rows whose figure reads the same share a rank (1, 2, 2, 4) */
+  figure: string;
   /** "+12.40 USDC PnL to date · 230.00 USDC open in 3 positions · 2 rules live" */
   words: string;
   /** the same in a few words, for a row: "3 open positions · 2 rules live" / "44 trades · 2.44 USDC traded" */

@@ -556,29 +556,38 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** A signed USDC amount that never reads "−0.00": under a cent it keeps four decimals, and a true zero has no sign. */
 const signedUsdc = (x: number) => (Math.abs(x) < 0.00005 ? "0.00" : Math.abs(x) < 0.005 ? `${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(4)}` : signedQuote(x));
 
-function lpRowV(r: LpLeader, app: string): LeaderRowV {
+/** A board's figures as every surface shows them: under a cent anywhere on the board, every row keeps four decimals
+ *  (so a near-tie reads as one), and rows whose figure reads the same share a rank (1, 2, 2, 4), since an order between
+ *  equal figures means nothing. The bot draws these as given. */
+type Fig = (x: number) => string;
+const boardFig = (scores: number[]): Fig => (scores.some((x) => Math.abs(x) < 0.01) ? (x) => `${x >= 0.00005 ? "+" : x <= -0.00005 ? "−" : ""}${Math.abs(x).toFixed(4)}` : signedUsdc);
+const tied = (rows: LeaderRowV[]) => rows.map((r) => ({ ...r, rank: rows.findIndex((x) => x.figure === r.figure) + 1 }));
+// your own row: as shown when it is on the board; past it, still tied with the last row when its figure reads the same
+const mine = (rows: LeaderRowV[], me: LeaderRowV | null) => (me ? (rows.find((r) => r.wallet === me.wallet) ?? { ...me, rank: rows.find((r) => r.figure === me.figure)?.rank ?? me.rank }) : null);
+
+function lpRowV(r: LpLeader, app: string, fig: Fig): LeaderRowV {
   const parts = [
-    `${signedUsdc(r.pnl)} USDC PnL to date`,
-    r.open ? `${quoteValue(r.value)} USDC open in ${plural(r.open, "position")}` : "no position open",
+    `${fig(r.pnl)} USDC PnL to date`,
+    r.open ? `${quoteValue(r.value)} USDC in ${plural(r.open, "open position")}` : "no open positions",
     r.fees > 0.005 ? `${quoteValue(r.fees)} USDC fees uncollected` : "",
     r.rules ? `${plural(r.rules, "rule")} live` : "",
     r.unpriced ? `${plural(r.unpriced, "position")} not priced (no deposit on record)` : "",
   ];
   const short = [r.open ? `${plural(r.open, "open position")}` : "no open positions", r.rules ? `${plural(r.rules, "rule")} live` : "", r.followers ? plural(r.followers, "follower") : ""];
-  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.pnl, words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
+  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.pnl, figure: fig(r.pnl), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
 }
 
-function traderRowV(r: TraderLeader, app: string): LeaderRowV {
+function traderRowV(r: TraderLeader, app: string, fig: Fig): LeaderRowV {
   const parts = [
-    `${signedUsdc(r.result)} USDC at today's price`,
-    `${plural(r.trades, "trade")} (${r.buys} bought, ${r.sells} sold)`,
+    `${fig(r.result)} USDC PnL at today's price`,
+    `${plural(r.trades, "trade")} (${[r.buys ? `${r.buys} bought` : "", r.sells ? `${r.sells} sold` : ""].filter(Boolean).join(", ")})`,
     `${quoteValue(r.volume)} USDC traded`,
-    r.copied ? `${r.copied} as copies of others` : "",
+    r.copied ? `${r.copied} as ${r.copied === 1 ? "a copy" : "copies"} of others` : "",
     r.orders ? `${plural(r.orders, "token order")}` : "",
     r.copiesLanded ? `${plural(r.copiesLanded, "copy", "copies")} of it landed so far` : "",
   ];
   const short = [plural(r.trades, "trade"), `${quoteValue(r.volume)} USDC traded`, r.followers ? plural(r.followers, "follower") : ""];
-  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.result, words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
+  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.result, figure: fig(r.result), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
 }
 
 /** The board: LPs by profit to date, or traders by a window's trades marked at today's price, from the indexer. */
@@ -586,16 +595,20 @@ export async function leadersData(kind: "lp" | "trader", window: LeaderWindow, c
   const o = { window, chain: chainId ?? undefined, me };
   if (kind === "lp") {
     const d = await indexer.leaders("lp", o);
+    const fig = boardFig(d.rows.slice(0, 10).map((r) => r.pnl));
+    const rows = tied(d.rows.slice(0, 10).map((r) => lpRowV(r, app, fig)));
     return {
       view: "leaders", frame: frameOf(app), kind, window: null, chainName: chainId ? chainById(chainId)?.name ?? null : null,
       scoring: "PnL to date per wallet, in USDC: what its open positions are worth at today's price, plus fees not yet collected, plus everything it withdrew, minus everything it deposited (each deposit and withdrawal valued at the price of its own block). A re-range's withdraw and re-deposit in one transaction count as moving, not as profit.",
-      total: d.total, rows: d.rows.slice(0, 10).map((r) => lpRowV(r, app)), me: d.me ? lpRowV(d.me, app) : null,
+      total: d.total, rows, me: mine(rows, d.me ? lpRowV(d.me, app, fig) : null),
     };
   }
   const d = await indexer.leaders("trader", o);
+  const fig = boardFig(d.rows.slice(0, 10).map((r) => r.result));
+  const rows = tied(d.rows.slice(0, 10).map((r) => traderRowV(r, app, fig)));
   return {
     view: "leaders", frame: frameOf(app), kind, window, chainName: chainId ? chainById(chainId)?.name ?? null : null,
     scoring: `Each wallet's swaps in the window, marked at today's price: USDC received minus USDC paid, plus the ETH it bought minus the ETH it sold, valued at ETH's price now. A copy counts for its follower and a token order for its owner; price movers, Tsuneni's funders and the polling bot are left out${d.leftOut ? ` (${plural(d.leftOut, "swap")} in this window)` : ""}, and so are the swaps inside a re-range or an exit.`,
-    total: d.total, rows: d.rows.slice(0, 10).map((r) => traderRowV(r, app)), me: d.me ? traderRowV(d.me, app) : null,
+    total: d.total, rows, me: mine(rows, d.me ? traderRowV(d.me, app, fig) : null),
   };
 }

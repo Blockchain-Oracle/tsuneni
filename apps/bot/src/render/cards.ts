@@ -349,7 +349,7 @@ function listRow(o: { mark?: El | null; title: string; tail?: string; badge?: El
         : amountLine({ fontSize: 30, fontWeight: 600, lineHeight: 1.15 }, clipWords(o.title, o.mid ? 28 : 42), 28),
       box({ fontSize: 26, color: C.ink3, lineHeight: 1.15 }, clipWords(o.sub, o.mid ? 34 : 52)),
     ),
-    o.mid ? box({ flexDirection: "column", width: 300, gap: 2 }, box({ fontSize: 30 }, o.mid[0]), box({ fontSize: 26, color: C.ink3 }, o.mid[1])) : null,
+    o.mid ? box({ flexDirection: "column", width: 300, gap: 2, lineHeight: 1.15 }, box({ fontSize: 30 }, o.mid[0]), box({ fontSize: 26, color: C.ink3 }, o.mid[1])) : null,
     box({ flex: 1, justifyContent: "flex-end", alignItems: "center", gap: 14 }, ...o.right),
   );
 }
@@ -411,12 +411,10 @@ export function activityCard(
   );
 }
 
-/** The board's top five: rank, who (a Tsuneni label, then the short address quieter), a few facts, and the figure in
- *  USDC. Under a cent anywhere on the board, every row keeps four decimals, so a tie or a near-tie reads as one. The
- *  chat's own wallet gets a You chip. */
-export function leadersCard(rows: LeaderRowV[], title: string, me?: string): El {
-  const fine = rows.some((r) => Math.abs(r.score) < 0.01);
-  const fig = (x: number) => (fine ? `${x > 0.00005 ? "+" : x < -0.00005 ? "−" : ""}${Math.abs(x).toFixed(4)}` : signed(x));
+/** The top five: rank (#1 in the signal colour), the wallet's label or short address, a few facts, its figure in USDC.
+ *  Figures and ranks come from the connector as every surface shows them (four decimals under a cent, equal figures
+ *  sharing a rank). The chat's own wallet carries a chip: You when linked from Tsuneni, Watched when only watched. */
+export function leadersCard(rows: LeaderRowV[], title: string, me?: { wallet: string; chip: string }): El {
   return stage(
     { title, testnet: TESTNET },
     listBox(
@@ -426,15 +424,27 @@ export function leadersCard(rows: LeaderRowV[], title: string, me?: string): El 
             mark: box({ width: 52, justifyContent: "center", fontSize: 34, fontWeight: 500, fontFamily: MONO, color: r.rank === 1 ? C.signal : C.ink3 }, String(r.rank)),
             title: r.label ?? short(r.wallet),
             tail: r.label ? short(r.wallet) : undefined,
-            badge: me && r.wallet === me ? chip("You", "signal", 22) : null,
+            badge: me && r.wallet === me.wallet ? chip(me.chip, me.chip === "You" ? "signal" : "muted", 22) : null,
             sub: r.short,
             right: [
-              box({ alignItems: "center", gap: 8, fontSize: 32, fontWeight: 600, color: pnlColor(r.score) }, fig(r.score), unit("USDC", 26, { color: C.ink2, fontSize: 26, fontWeight: 500 })),
+              box({ alignItems: "center", gap: 8, fontSize: 32, fontWeight: 600, color: pnlColor(r.score) }, r.figure, unit("USDC", 26, { color: C.ink2, fontSize: 26, fontWeight: 500 })),
             ],
           },
           1088,
         ),
       ),
+    ),
+  );
+}
+
+/** A board with nobody on it, at a full board's size: its one line large, and where to look instead under it. */
+export function emptyBoardCard(title: string, big: string, sub: string): El {
+  return stage(
+    { title, testnet: TESTNET },
+    box(
+      { flex: 1, flexDirection: "column", justifyContent: "center", gap: 14, paddingBottom: 30 },
+      box({ fontSize: 58, fontWeight: 600, letterSpacing: -1.5, lineHeight: 1.05 }, big),
+      box({ fontSize: 30, color: C.ink3 }, sub),
     ),
   );
 }

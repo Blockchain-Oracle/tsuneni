@@ -147,11 +147,16 @@ export function leaderText(d: LeaderData): string {
   return lines.join("\n");
 }
 
+/** " (Demo wallet, your wallet)": a row's name and whether it is the wallet asked about, in one bracket. */
+const tag = (label: string | null, mine: boolean) => {
+  const t = [label, mine ? "your wallet" : null].filter(Boolean);
+  return t.length ? ` (${t.join(", ")})` : "";
+};
 export function leadersText(d: LeadersData): string {
   const what = d.kind === "lp" ? "Top LPs" : `Top traders, ${({ "24h": "last 24 hours", "7d": "last 7 days", "30d": "last 30 days", all: "all time" } as const)[d.window ?? "7d"]}`;
   const lines = [`${d.frame.modeName} · ${what}${d.chainName ? ` on ${d.chainName}` : ""} (${d.total} on the board).`, d.scoring];
   if (!d.rows.length) lines.push(d.kind === "lp" ? "No LP positions in Tsuneni's pools yet." : "No trades in Tsuneni's pools in this window.");
-  for (const r of d.rows) lines.push(`${r.rank}. ${r.wallet}${r.label ? ` (${r.label})` : ""}: ${r.words}${r.followers ? ` · ${r.followers} follower${r.followers === 1 ? "" : "s"}` : ""} · ${r.accountUrl}`);
+  for (const r of d.rows) lines.push(`${r.rank}. ${r.wallet}${tag(r.label, d.me?.wallet === r.wallet)}: ${r.words}${r.followers ? ` · ${r.followers} follower${r.followers === 1 ? "" : "s"}` : ""} · ${r.accountUrl}`);
   if (d.me && !d.rows.some((r) => r.wallet === d.me?.wallet)) lines.push(`Your wallet: #${d.me.rank}, ${d.me.words} · ${d.me.accountUrl}`);
   lines.push(`To follow one: its page opens Follow (${d.rows[0]?.followUrl ?? `${d.frame.app}/account/<wallet>?follow=1`}); the follower picks swaps or positions, the size and the caps, and signs there with their own wallet.`);
   return lines.join("\n");
