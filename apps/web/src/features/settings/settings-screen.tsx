@@ -79,7 +79,7 @@ function AboutData() {
       </div>
       <ul className="flex flex-col gap-1.5 text-ink-2">
         <li>
-          <span className="text-foreground">On-chain:</span> your positions, rules, budgets and every action, public on Base Sepolia, Unichain Sepolia and Reactive Lasna. Our indexer only reads them.
+          <span className="text-foreground">On-chain:</span> your positions, rules, budgets and every action, public on {IS_TESTNET ? "Base Sepolia, Unichain Sepolia and Reactive Lasna" : "Base, Unichain and Reactive Network"}. Our indexer only reads them.
         </li>
         <li>
           <span className="text-foreground">In this browser:</span> a test wallet&apos;s key, the theme, what the bell has shown you, and the rules of positions you moved with Keep it.

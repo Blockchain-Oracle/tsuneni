@@ -29,7 +29,7 @@ import { approvePermit2, needsPermit2Approval, signPermit2Batch } from "@/lib/pe
 import { frameFor, priceAt, tickCondition } from "@/lib/price";
 import { ACTION, TRIGGER } from "@/lib/rules";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
-import { chainById, chainList, explorerTx } from "@/modes/testnet";
+import { chainById, chainList, explorerTx, MODE_NAME } from "@/modes/testnet";
 import { TRY_RULE_TTL_S } from "@/modes/try";
 
 const ZERO32 = `0x${"0".repeat(64)}` as Hex;
@@ -414,7 +414,7 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
               <dt className="text-ink-3">Gas</dt>
               <dd><AmountText text={topUp > 0n ? `Tops up your gas budget on ${chain.name} with ${units(topUp, 18, 3)} ETH` : `From your gas budget on ${chain.name}`} size={13} /></dd>
               <dt className="text-ink-3">Network fee</dt>
-              <dd className="num"><AmountText text={saveFee.data != null ? `≈ ${units(saveFee.data, 18, 2)} ETH, from your wallet · Testnet` : "estimated when you sign · Testnet"} size={13} /></dd>
+              <dd className="num"><AmountText text={saveFee.data != null ? `≈ ${units(saveFee.data, 18, 2)} ETH, from your wallet · ${MODE_NAME}` : `estimated when you sign · ${MODE_NAME}`} size={13} /></dd>
             </dl>
           </div>
         )}

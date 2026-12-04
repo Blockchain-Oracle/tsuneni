@@ -90,7 +90,7 @@ export function whyText(d: WhyData): string {
     "Why a stop-loss needs Reactive Omni: the rule runs on-chain, about a second after the swap, with no bot or backend.",
   ];
   if (d.median) lines.push(`Measured on ${d.frame.modeName}: swap → Reactive → callback, median ${secs(d.median.ms)}, p90 ${secs(d.median.p90)} over ${d.median.samples} loops.`);
-  if (d.bot) lines.push(`A polling bot (every ${secs(d.bot.pollMs)}) on the same swaps: median ${secs(d.bot.medianMs)}, p90 ${secs(d.bot.p90Ms)} over ${d.bot.samples}.`);
+  if (d.bot) lines.push(`A polling bot (every ${secs(d.bot.pollMs)}) ${d.frame.mode === "testnet" ? "on the same swaps" : "beside Reactive on Testnet (Base Sepolia), the same contracts"}: median ${secs(d.bot.medianMs)}, p90 ${secs(d.bot.p90Ms)} over ${d.bot.samples}.`);
   if (d.replay) {
     lines.push(`What a wait costs, from ${d.replay.days} days of ETH's 1-second prices (fast drops, how much lower a stop sells per wait; p90 / p99 in basis points):`);
     for (const r of d.replay.rows) lines.push(`  ${r.label}: ${r.p90Bp} / ${r.p99Bp} bp`);

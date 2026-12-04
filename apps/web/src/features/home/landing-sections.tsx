@@ -65,11 +65,11 @@ function Stats({ medianMs, p90Ms, loops, cross, loading }: { medianMs: number | 
     </a>
   );
   return (
-    <section aria-label="Measured on Testnet" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
+    <section aria-label={IS_TESTNET ? "Measured on Testnet" : "Measured on Mainnet"} className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
       {cell("Median loop", sec(medianMs), "/status")}
       {cell("9 in 10 within", sec(p90Ms), "/status")}
-      {cell("Loops on Testnet", loops ?? "—", `${DOCS_URL}/docs/build/proof`)}
-      {cell("Cross-chain loops", cross ?? "—", `${DOCS_URL}/docs/build/proof`)}
+      {cell(IS_TESTNET ? "Loops on Testnet" : "Loops on Mainnet", loops ?? "—", `${DOCS_URL}/docs/build/${IS_TESTNET ? "proof" : "mainnet"}`)}
+      {cell("Cross-chain loops", cross ?? "—", `${DOCS_URL}/docs/build/${IS_TESTNET ? "proof" : "mainnet"}`)}
     </section>
   );
 }

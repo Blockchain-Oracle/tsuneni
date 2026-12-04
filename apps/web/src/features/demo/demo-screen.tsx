@@ -52,6 +52,8 @@ export function DemoScreen() {
           </figcaption>
         </figure>
       )}
+      {/* the walk-through and its steps are Testnet's (Try, Move the price): Mainnet says so before them */}
+      {!IS_TESTNET && <p className="-mb-5 label-micro">On Testnet, with test funds</p>}
       <ol className="grid gap-3 sm:grid-cols-2">
         {STEPS.map(([title, text], i) => (
           <li key={title} className="flex gap-3 rounded-lg border bg-card p-4">

@@ -14,7 +14,7 @@ import { indexer } from "@/lib/indexer";
 import { ago, latency, versusBot } from "@/lib/format";
 import { actionTitle, backLine, swapLine } from "@/features/activity/activity-list";
 import { useNow } from "@/hooks/use-now";
-import { DOCS_URL } from "@/modes/testnet";
+import { chainById, chainList, DOCS_URL, IS_TESTNET, OTHER_MODE_URL, testnet } from "@/modes/testnet";
 
 function Slide({ kicker, title, children }: { kicker: string; title: string; children?: React.ReactNode }) {
   return (
@@ -75,7 +75,7 @@ export function PitchScreen() {
         {/* the product, live: the latest reaction anyone's rule got, swap to callback */}
         {latest?.proof?.latencyMs && (
           <Link href="/status" className="flex flex-col gap-2 rounded-xl border bg-card p-6 hover:bg-muted/40">
-            <span className="label-micro">Latest reaction{latest?.chainId === 84532 ? " on Base Sepolia" : ""} · live</span>
+            <span className="label-micro">Latest reaction{latest?.chainId && chainById(Number(latest.chainId)) ? ` on ${chainById(Number(latest.chainId))!.name}` : ""} · live</span>
             <Stopwatch ms={Number(latest.proof.latencyMs)} precision={latest.proof.precision} legs={[true, true, true]} names={legNames(latest.proof.originKind)} size="lg" />
             <span className="text-sm text-ink-2">
               {[latestTitle, latest.rule ? (swapLine(latest, latest.rule) ?? backLine(latest, latest.rule)) : null, latest.callbackTimeMs && now ? ago(Number(latest.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
@@ -105,7 +105,7 @@ export function PitchScreen() {
         <ol className="grid gap-3 md:grid-cols-3">
           {[
             ["A swap crosses your trigger", "on a Uniswap v4 pool on Base or Unichain"],
-            ["Reactive's Watcher reacts", "on Lasna: it reads the swap's event, checks your rule and calls back"],
+            ["Reactive's Watcher reacts", `on ${IS_TESTNET ? "Lasna" : "Reactive Network"}: it reads the swap's event, checks your rule and calls back`],
             ["The Executor acts", "re-checks owner, version, drift and budget, then acts in one atomic call"],
           ].map(([t, l], i) => (
             <li key={t} className="rounded-xl border bg-card p-5">
@@ -178,7 +178,7 @@ export function PitchScreen() {
       </Slide>
 
       <Slide kicker="Proof, not claims" title="Every action is three transactions you can open">
-        <p className="max-w-[64ch] text-lg text-ink-2">The swap that crossed the trigger, Reactive&apos;s reaction on Lasna, and the callback that acted. Each opens on its own explorer.</p>
+        <p className="max-w-[64ch] text-lg text-ink-2">The swap that crossed the trigger, Reactive&apos;s reaction on {IS_TESTNET ? "Lasna" : "Reactive Network"}, and the callback that acted. Each opens on its own explorer.</p>
         {recent.data && recent.data.length > 0 && (
           <p className="text-sm text-ink-3">
             The latest: {recent.data.length} reactions, the newest {recent.data[0]?.proof?.latencyMs ? latency(Number(recent.data[0].proof.latencyMs), recent.data[0].proof.precision) : ""} after its swap.{" "}
@@ -201,17 +201,16 @@ export function PitchScreen() {
         <ul className="grid max-w-[70ch] gap-3 text-lg text-ink-2">
           <li>Positions stay in your wallet; you approve the Executor, and Leave cleanly undoes everything in one flow.</li>
           <li>No caller picks the router, the route or the amounts; every callback re-checks the owner, the rule&apos;s version, the price drift and your budget.</li>
-          <li>Every contract is verified; Testnet today, unaudited.</li>
+          <li>Every contract is verified on Sourcify; live on Testnet, and on Mainnet as a beta; unaudited.</li>
         </ul>
       </Slide>
 
       <Slide kicker="Built on" title="Reactive Network, Uniswap v4, Base and Unichain">
         <div className="flex flex-wrap items-center gap-6 text-lg">
           {[
-            ["/logos/reactive-mark.svg", "Reactive Lasna"],
+            ["/logos/reactive-mark.svg", testnet.reactive.name],
             ["/logos/uniswap.svg", "Uniswap v4"],
-            ["/logos/base.svg", "Base Sepolia"],
-            ["/logos/unichain.svg", "Unichain Sepolia"],
+            ...chainList.map((c) => [c.logo, c.name]),
           ].map(([src, name]) => (
             <span key={name} className="inline-flex items-center gap-2">
               <Image src={src!} alt="" width={24} height={24} /> {name}
@@ -223,13 +222,20 @@ export function PitchScreen() {
 
       <section data-slide className="flex min-h-[calc(100dvh-7rem)] snap-start flex-col justify-center gap-6 py-14">
         <p className="label-micro">Try it</p>
-        <h2 className="max-w-[22ch] text-3xl font-semibold tracking-tight md:text-5xl">Live on Testnet now. Nothing to install.</h2>
+        <h2 className="max-w-[22ch] text-3xl font-semibold tracking-tight md:text-5xl">
+          {IS_TESTNET ? "Live on Testnet now. Nothing to install." : "Live on Mainnet as a beta. Real funds, small amounts."}
+        </h2>
         <div className="flex flex-wrap gap-3">
           <Button size="lg" asChild>
             <Link href="/">
-              Try it now <ArrowRightIcon data-icon="inline-end" />
+              {IS_TESTNET ? "Try it now" : "Open the app"} <ArrowRightIcon data-icon="inline-end" />
             </Link>
           </Button>
+          {!IS_TESTNET && OTHER_MODE_URL && (
+            <Button size="lg" variant="outline" asChild>
+              <a href={OTHER_MODE_URL}>Try it on Testnet</a>
+            </Button>
+          )}
           <Button size="lg" variant="outline" asChild>
             <Link href="/demo">Watch the demo</Link>
           </Button>

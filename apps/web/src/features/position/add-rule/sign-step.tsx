@@ -12,7 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { amount as fmt, shortHash } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { type ChainId, explorerTx } from "@/modes/testnet";
+import { type ChainId, explorerTx, MODE_NAME } from "@/modes/testnet";
 
 export type Phase =
   | { at: "idle" }
@@ -94,7 +94,7 @@ export function SignStep(p: SignProps) {
           </p>
         )}
         <p className="mt-1 text-xs text-ink-3">
-          Testnet · on {p.chainName} · position #{p.tokenId} stays in {p.viewer === "owner" ? "your" : "the owner's"} wallet
+          {MODE_NAME} · on {p.chainName} · position #{p.tokenId} stays in {p.viewer === "owner" ? "your" : "the owner's"} wallet
           {p.value > 0n ? <> · adds {fmt(Number(formatEther(p.value)), 4)} <Unit symbol="ETH" size={11} /> to the gas budget</> : ""}
         </p>
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">

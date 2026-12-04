@@ -2,6 +2,7 @@
 // toggle): what the DevTools tools can't do at 1:1, since that Chrome zooms localhost to 67 % and canvas charts then
 // draw their labels 1.5x too large.
 // usage: node apps/docs/scripts/capture.mjs <url> <width> <height> <dark|light> <out.png> ["Button,Other button"] [scroll-to text]
+// A width under 500 shoots a phone (mobile viewport, 2x), e.g. 390 844.
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +19,10 @@ await new Promise((r) => (ws.onopen = r));
 let id = 0; const pending = new Map();
 ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-await send("Emulation.setDeviceMetricsOverride", { width: +w, height: +h, deviceScaleFactor: 1, mobile: false });
+// under 500 px wide (headless Chrome's smallest window) it's a phone: a mobile viewport at 2x, touch on
+const phone = +w < 500;
+await send("Emulation.setDeviceMetricsOverride", { width: +w, height: +h, deviceScaleFactor: phone ? 2 : 1, mobile: phone });
+if (phone) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
 await send("Page.enable");
 await send("Page.navigate", { url });

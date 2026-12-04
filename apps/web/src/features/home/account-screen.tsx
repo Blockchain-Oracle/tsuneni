@@ -57,7 +57,7 @@ import { frameFor } from "@/lib/price";
 import { describe, glyphOf, groupLadders, NEEDS_YOU, outcome, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { useMoreRight } from "@/hooks/use-more-right";
-import { chainById, chainList, explorerAddress, POOL_TAG, poolOn, testnet } from "@/modes/testnet";
+import { chainById, chainList, explorerAddress, IS_TESTNET, POOL_TAG, poolOn, testnet } from "@/modes/testnet";
 
 /** "Not seeing a position?": open any position by its id on either chain. */
 function Lookup() {
@@ -756,7 +756,7 @@ export function AccountScreen({ address }: { address: string }) {
                 ) : (
                   <Empty className="py-12">
                     <EmptyHeader>
-                      <EmptyTitle>{open.length ? "None on this chain" : mine ? "No open positions yet" : "No open v4 positions on Testnet"}</EmptyTitle>
+                      <EmptyTitle>{open.length ? "None on this chain" : mine ? "No open positions yet" : `No open v4 positions on ${IS_TESTNET ? "Testnet" : "Mainnet"}`}</EmptyTitle>
                     </EmptyHeader>
                     {mine && !open.length && <EmptyDescription>Open one with its rules in a single step, centred on the price.</EmptyDescription>}
                     {!isDemo && !open.length && (

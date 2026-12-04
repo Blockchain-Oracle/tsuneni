@@ -25,7 +25,7 @@ import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
 import { shortHash } from "@/lib/format";
 import { testWallet, testWalletAddress } from "@/lib/test-wallet";
-import { DOCS_URL } from "@/modes/testnet";
+import { DOCS_URL, IS_TESTNET } from "@/modes/testnet";
 
 export function AccountMenu() {
   const mounted = useMounted();
@@ -67,7 +67,9 @@ export function AccountMenu() {
         <DialogHeader>
           <DialogTitle>Receive</DialogTitle>
           <DialogDescription>
-            The same address on Base Sepolia and Unichain Sepolia. {test ? "Testnet only: never send real funds to a test wallet." : "Send only test funds here while you're on Testnet."}
+            {IS_TESTNET
+              ? `The same address on Base Sepolia and Unichain Sepolia. ${test ? "Testnet only: never send real funds to a test wallet." : "Send only test funds here while you're on Testnet."}`
+              : "The same address on Base and Unichain. Mainnet beta: these are real funds."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-3">

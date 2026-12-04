@@ -272,7 +272,9 @@ function Latency() {
     >
       {paired ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <p className="text-sm font-medium sm:col-span-2">{paired.reactive.samples} paired swaps · Base Sepolia</p>
+          <p className="text-sm font-medium sm:col-span-2">
+            {paired.reactive.samples} paired swaps · {IS_TESTNET ? "Base Sepolia" : "measured on Testnet (Base Sepolia), the same contracts"}
+          </p>
           <div className="rounded-lg border p-4">
             <div className="label-micro">Reactive · no bot, no server</div>
             <div className="mt-2 flex items-end gap-6">
