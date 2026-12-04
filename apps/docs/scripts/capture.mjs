@@ -2,7 +2,7 @@
 // toggle): what the DevTools tools can't do at 1:1, since that Chrome zooms localhost to 67 % and canvas charts then
 // draw their labels 1.5x too large.
 // usage: node apps/docs/scripts/capture.mjs <url> <width> <height> <dark|light> <out.png> ["Button,Other button"] [scroll-to text]
-// A width under 500 shoots a phone (mobile viewport, 2x), e.g. 390 844.
+// A width under 500 shoots a phone (mobile viewport, 2x), e.g. 390 844. BLOCK="*indexer*" fails matching requests.
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +24,11 @@ const phone = +w < 500;
 await send("Emulation.setDeviceMetricsOverride", { width: +w, height: +h, deviceScaleFactor: phone ? 2 : 1, mobile: phone });
 if (phone) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+// BLOCK=<url pattern,…>: those requests fail, e.g. the indexer, to shoot a page's "can't reach it" state
+if (process.env.BLOCK) {
+  await send("Network.enable");
+  await send("Network.setBlockedURLs", { urls: process.env.BLOCK.split(",") });
+}
 await send("Page.enable");
 await send("Page.navigate", { url });
 await wait(8000);

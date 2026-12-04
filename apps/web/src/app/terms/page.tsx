@@ -10,7 +10,10 @@ const link = "text-signal hover:underline";
 export default function Page() {
   return (
     <article className="mx-auto flex max-w-[680px] flex-col gap-4 text-sm leading-relaxed text-ink-2 [&_h2]:mt-2 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-foreground">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Terms</h1>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Terms</h1>
+        <p className="mt-1 text-xs text-ink-3">Updated 4 December 2026</p>
+      </div>
       <p>
         Tsuneni is an entry in the Reactive Omni Buildathon.{" "}
         {IS_TESTNET

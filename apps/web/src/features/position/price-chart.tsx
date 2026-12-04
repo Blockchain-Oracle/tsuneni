@@ -64,12 +64,16 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
       autoSize: true,
       layout: { background: { color: "transparent" }, textColor: css("--ink-3"), fontFamily: `${css("--font-plex-mono") || "ui-monospace"}, monospace`, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: css("--border") } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.12 } },
+      // entireTextOnly: an axis label that would be cut at the top or bottom edge isn't drawn
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.12 }, entireTextOnly: true },
       timeScale: {
         borderVisible: false,
         timeVisible: true,
         secondsVisible: false,
         rightOffset: 4,
+        // the range set from the data below holds while autoSize measures the box (a few hours of history drew in
+        // the right 40 % of the frame when the width arrived after the range was fitted)
+        lockVisibleTimeRangeOnResize: true,
         // a day mark reads "2 Dec", not a bare "2"; times stay HH:MM
         tickMarkFormatter: (t: Time, type: TickMarkType) => {
           const d = new Date((t as number) * 1000);
@@ -173,11 +177,10 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
       );
     };
     requestAnimationFrame(() => place.current());
+    // every bar in view, by index (not fitContent, which reads the box's width before autoSize has measured it), with
+    // a little room on the left so the first day's label ("2 Dec") isn't cut at the edge
     const ts = chart.current?.timeScale();
-    ts?.fitContent();
-    // a little room on the left, so the first day's label ("2 Dec") isn't cut at the edge
-    const r = ts?.getVisibleLogicalRange();
-    if (ts && r) ts.setVisibleLogicalRange({ from: r.from - Math.max(2, (r.to - r.from) * 0.04), to: r.to });
+    if (ts && data.length) ts.setVisibleLogicalRange({ from: -Math.max(2, data.length * 0.04), to: data.length - 1 + 4 });
     // the chart effect may already have disposed this series (unmount, theme change): only clean up a live one
     return () => {
       if (series.current === s) made.forEach((pl) => s.removePriceLine(pl));

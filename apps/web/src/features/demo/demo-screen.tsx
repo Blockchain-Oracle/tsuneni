@@ -48,23 +48,24 @@ export function DemoScreen() {
           </video>
           <figcaption className="text-sm text-ink-2">
             A captioned walk-through (2:09, no sound) from real screens of this app and Reactive&apos;s explorer. Its loop: a re-range on Base Sepolia, 800 ms from swap
-            to callback. Run the same loop yourself below, in about two minutes.
+            to callback. Run the same loop yourself {IS_TESTNET ? "below" : "on Testnet"}, in about two minutes.
           </figcaption>
         </figure>
       )}
-      {/* the walk-through and its steps are Testnet's (Try, Move the price): Mainnet says so before them */}
-      {!IS_TESTNET && <p className="-mb-5 label-micro">On Testnet, with test funds</p>}
-      <ol className="grid gap-3 sm:grid-cols-2">
-        {STEPS.map(([title, text], i) => (
-          <li key={title} className="flex gap-3 rounded-lg border bg-card p-4">
-            <span className="w-4 shrink-0 pt-px font-mono text-sm text-ink-3 num">{i + 1}</span>
-            <span>
-              <span className="block font-medium">{title}</span>
-              <span className="block text-sm text-ink-2">{text}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      {/* the steps are Testnet's (Try, Move the price): Mainnet keeps only the way there */}
+      {IS_TESTNET && (
+        <ol className="grid gap-3 sm:grid-cols-2">
+          {STEPS.map(([title, text], i) => (
+            <li key={title} className="flex gap-3 rounded-lg border bg-card p-4">
+              <span className="w-4 shrink-0 pt-px font-mono text-sm text-ink-3 num">{i + 1}</span>
+              <span>
+                <span className="block font-medium">{title}</span>
+                <span className="block text-sm text-ink-2">{text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="flex flex-wrap gap-3">
         {/* the walk-through and these steps are Testnet's: on Mainnet, try them there */}
         {IS_TESTNET ? (

@@ -21,7 +21,8 @@ import { pct, price as fmtPrice, quoteValue } from "@/lib/format";
 import { indexer, type PoolStats, type PoolWindowKey } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
 import { type ChainConfig, chainList, IS_TESTNET, MODE_NAME, type Pool, POOL_TAG } from "@/modes/testnet";
-import { knownPools, poolView, span, WINDOW_LABEL } from "./pool-stats";
+import { knownPools, poolView, span, WINDOW_LABEL, WINDOW_S, windowLabel } from "./pool-stats";
+import { TapTip } from "@/components/marks/info-tip";
 
 // one fixed template for the header and every row (each is its own grid): no `auto` column, or they drift apart
 export const POOL_GRID = "lg:grid-cols-[minmax(12rem,1.4fr)_6rem_6.5rem_7rem_5.5rem_5.5rem_3.5rem_10rem]";
@@ -42,6 +43,9 @@ export function PoolsScreen() {
   };
 
   const stats = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, refetchInterval: 20_000 });
+  // how much history the window's figures stand on (the oldest pool's): "last 3 h" until the index holds the whole window
+  const firstSeen = Math.min(...(stats.data?.pools ?? []).map((p) => (p.historySince ? Number(p.historySince) : Infinity)));
+  const covered = stats.data && Number.isFinite(firstSeen) ? Math.min(WINDOW_S[window], Math.max(0, stats.data.now - firstSeen)) : 0;
   const statsFor = (c: ChainConfig, p: Pool) => stats.data?.pools.find((s) => s.chainId === c.id && s.poolId.toLowerCase() === p.id.toLowerCase()) ?? null;
 
   const rows = chainList
@@ -57,12 +61,12 @@ export function PoolsScreen() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Pools</h1>
-          <p className="mt-1 text-sm text-ink-2">Every pool Tsuneni watches on {MODE_NAME}.</p>
+          <p className="mt-1 text-sm text-ink-2">Every pool Tsuneni watches on {MODE_NAME}, valued in USDC.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-            <Input aria-label="Search pools" placeholder="Token, fee or chain" value={q} onChange={(e) => setParam("q", e.target.value)} className="h-8 w-44 pl-8 text-sm" />
+            <Input aria-label="Search pools" placeholder="Token, fee or chain" value={q} onChange={(e) => setParam("q", e.target.value)} className="h-8 w-full pl-8 text-sm sm:w-44" />
           </div>
           <ToggleGroup type="single" variant="outline" size="sm" value={net} onValueChange={(v) => v && setParam("chain", v)} aria-label="Network">
             <ToggleGroupItem value="all">All chains</ToggleGroupItem>
@@ -93,7 +97,7 @@ export function PoolsScreen() {
           <span>Pool</span>
           <span className="text-right">Price</span>
           <span className="text-right">TVL</span>
-          <span className="text-right">Volume · {WINDOW_LABEL[window]}</span>
+          <span className="text-right">Volume · {windowLabel(window, covered)}</span>
           <span className="text-right">Fees</span>
           <span className="text-right">Fee APR</span>
           <span className="text-right">Rules</span>
@@ -113,22 +117,31 @@ export function PoolsScreen() {
         ) : (
           <ul className="divide-y">
             {rows.map(({ chain, pool }) => (
-              <PoolRow key={`${chain.id}-${pool.id}`} chain={chain} pool={pool} stats={statsFor(chain, pool)} loading={stats.isLoading} window={window} now={stats.data?.now ?? 0} />
+              <PoolRow key={`${chain.id}-${pool.id}`} chain={chain} pool={pool} stats={statsFor(chain, pool)} loading={stats.isLoading} window={window} now={stats.data?.now ?? 0} covered={covered} />
             ))}
           </ul>
         )}
       </div>
-      <p className="text-xs text-ink-3">
-        Volume and fees count each swap&apos;s input once, at today&apos;s price · fees are what LPs keep
-        {IS_TESTNET ? " (Testnet's protocol fee is 0)" : ", after Uniswap's protocol fee"} · fee APR: the fees in our history against today&apos;s TVL
-        {IS_TESTNET ? "" : " · TVL is read from the chain, so it counts liquidity added before our history starts"}
+      {/* how the figures are counted: in full from 1024 px, one tap away on a phone (the same words) */}
+      <p className="hidden text-xs text-ink-3 lg:block">{HOW}</p>
+      <p className="text-xs text-ink-3 lg:hidden">
+        <TapTip label="How these figures are counted" tip={HOW} className="underline decoration-dotted underline-offset-4">
+          How these figures are counted
+        </TapTip>
       </p>
     </div>
   );
 }
 
+const HOW = [
+  "Volume and fees count each swap's input once, at today's price",
+  IS_TESTNET ? "fees are what LPs keep (Testnet's protocol fee is 0)" : "fees are what LPs keep, after Uniswap's protocol fee",
+  "fee APR: the fees in our history against today's TVL",
+  ...(IS_TESTNET ? [] : ["TVL is read from the chain, so it counts liquidity added before our history starts"]),
+].join(" · ");
+
 /** `now`: the indexer's clock (seconds) when it answered, so history spans are measured where the stats were. */
-function PoolRow({ chain, pool, stats, loading, window, now }: { chain: ChainConfig; pool: Pool; stats: PoolStats | null; loading: boolean; window: PoolWindowKey; now: number }) {
+function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain: ChainConfig; pool: Pool; stats: PoolStats | null; loading: boolean; window: PoolWindowKey; now: number; covered: number }) {
   const slot = usePoolPrice(chain.id, pool.id);
   const v = poolView(chain, pool, stats, window, now, slot.data?.tick);
   const href = `/pool/${chain.key}/${pool.id}`;
@@ -163,16 +176,17 @@ function PoolRow({ chain, pool, stats, loading, window, now }: { chain: ChainCon
             <TooltipContent>Estimated from {span(v.covered)} of fees</TooltipContent>
           </Tooltip>
         ) : (
-          <Tooltip>
-            <TooltipTrigger className="relative z-10 cursor-help text-ink-3">—</TooltipTrigger>
-            <TooltipContent>{v.aprWhy}</TooltipContent>
-          </Tooltip>
+          // the reason in words, not only on hover: "under a day of history"
+          <span className="text-ink-3">
+            —<span className="block text-[11px] leading-tight">{v.aprWhy}</span>
+          </span>
         )}
       </span>
       <span className="hidden text-right text-sm num lg:block">{v.rules ?? (loading ? "" : "—")}</span>
       <span className="col-span-2 flex items-center justify-between gap-2 lg:col-span-1 lg:justify-end">
         <span className="text-xs text-ink-3 num lg:hidden">
-          {v.volume != null ? `${quoteValue(v.volume)} volume · ${WINDOW_LABEL[window]}` : ""}
+          {v.volume != null ? `${quoteValue(v.volume)} volume · ${v.fees != null ? `${quoteValue(v.fees)} fees · ` : ""}${windowLabel(window, covered)}` : ""}
+          {v.apr != null ? ` · APR ${pct(v.apr)}` : ""}
           {v.rules ? ` · ${v.rules} rule${v.rules === 1 ? "" : "s"}` : ""}
         </span>
         <span className="flex items-center gap-2">

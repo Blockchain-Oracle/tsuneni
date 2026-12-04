@@ -167,7 +167,7 @@ function Watcher() {
                 Copier
               </TapTip>
               <div className={cn("flex flex-wrap items-baseline gap-x-2 text-sm num", d.copier.state !== "active" && "text-wait", d.copier.state === "in-debt" && "text-down")}>
-                {d.copier.state === "active" ? "Copying" : d.copier.state === "fuel-low" ? "Fuel low · copies wait" : d.copier.state === "paused" ? "Paused" : "In debt · copies stopped"}
+                {d.copier.state === "active" ? "Copying" : d.copier.state === "fuel-low" ? (BigInt(d.copier.balance) === 0n ? "Waiting for fuel · copies wait" : "Fuel low · copies wait") : d.copier.state === "paused" ? "Paused" : "In debt · copies stopped"}
                 <span className="text-xs text-ink-3">
                   ≈ {Math.max(0, Math.floor((Number(d.copier.balance) - Number(d.copier.fuelFloor)) / 7e16))} trades&apos; copies left · {units(d.copier.balance, 18, 3)} <LReact />
                 </span>
@@ -562,6 +562,19 @@ function MoverReserve() {
   );
 }
 
+/** The one fact that outranks the rest, on top at every width: a Watcher with no fuel acts on no rule (Mainnet
+ *  before its first top-up). Low fuel stays in the Watcher's card. */
+function NoFuel() {
+  const w = useQuery({ queryKey: ["watcher"], queryFn: indexer.watcher, refetchInterval: 30_000 });
+  if (w.data?.balance == null || BigInt(w.data.balance) !== 0n) return null;
+  return (
+    <p className="flex items-center gap-2 rounded-md border border-wait/30 bg-wait-soft px-4 py-3 text-sm">
+      <LiveDot tone="wait" />
+      The Watcher has no fuel yet: no rule can act, and no copy is sent, until the team funds it.
+    </p>
+  );
+}
+
 export function StatusScreen() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -569,6 +582,7 @@ export function StatusScreen() {
         <h1 className="text-2xl font-semibold tracking-tight">Status</h1>
         <p className="mt-1 text-sm text-ink-2">What runs your rules on {MODE_NAME}, read from the chains.</p>
       </div>
+      <NoFuel />
       {/* the wide column: how fast, and what just happened; beside it, what runs it and what it costs */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">

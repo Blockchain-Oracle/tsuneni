@@ -83,6 +83,12 @@ export function poolView(chain: ChainConfig, pool: Pool, stats: PoolStats | null
   };
 }
 
+/** A window's name as a figure can claim it: "7 days", or "last 3 h" while our history is shorter than the window
+ *  (Mainnet's index starts at its deploy), so no figure claims a week it doesn't hold. */
+export function windowLabel(window: PoolWindowKey, covered: number) {
+  return covered > 0 && covered < WINDOW_S[window] ? `last ${span(covered)}` : WINDOW_LABEL[window];
+}
+
 /** "2 days", "5 h": how much history a number stands on. */
 export function span(seconds: number) {
   if (seconds >= 2 * 86_400) return `${Math.floor(seconds / 86_400)} days`;

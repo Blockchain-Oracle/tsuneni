@@ -37,7 +37,7 @@ export function TestnetStrip() {
         <span>not deployed yet: prices and positions are live, rules open with the contracts</span>
       ) : (
         <>
-          <span className="sm:hidden">real funds · unaudited</span>
+          <span className="sm:hidden">real funds · unaudited · small amounts</span>
           <span className="hidden sm:inline">real funds on unaudited contracts: use small amounts</span>
         </>
       )}

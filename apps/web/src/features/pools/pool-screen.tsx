@@ -26,7 +26,7 @@ import { glyphOf, ruleName } from "@/lib/rules";
 import { type ChainConfig, explorerTx, IS_TESTNET, type Pool, POOL_TAG } from "@/modes/testnet";
 import { CreatePositionDialog } from "./create-position";
 import { LiquidityBars } from "./liquidity-bars";
-import { poolView, span, WINDOW_LABEL } from "./pool-stats";
+import { poolView, span, WINDOW_LABEL, windowLabel } from "./pool-stats";
 import { useState } from "react";
 
 const WINDOWS: PoolWindowKey[] = ["1d", "1w", "1m"];
@@ -131,7 +131,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
           <Kpi label="TVL · USDC" hint="What its positions hold now, at today's price">
             {money(v.tvl)}
           </Kpi>
-          <Kpi label="Volume" sub={WINDOW_LABEL[window]}>
+          <Kpi label="Volume" sub={windowLabel(window, v.covered)}>
             {money(v.volume)}
           </Kpi>
           <Kpi label="Fees" sub={`${v.swaps ?? 0} swaps`}>
@@ -170,7 +170,9 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
         <div className="flex flex-col gap-6">
           <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">
             <h2 className="text-base font-semibold">
-              {IS_TESTNET ? "Open positions" : `Opened since ${since ?? "our history starts"}`} <span className="text-ink-3 num">{loading ? "" : positions.length}</span>
+              {IS_TESTNET ? "Open positions" : `Opened since ${since ?? "our history starts"}`}
+              {/* the count apart from a date ("Dec 4 · 0", never "Dec 4 0") */}
+              {!loading && <span className="font-normal text-ink-3 num"> · {positions.length}</span>}
             </h2>
             {loading ? (
               <Skeleton className="h-16 w-full" />
@@ -194,7 +196,10 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
                 <EmptyHeader>
                   <EmptyTitle>{IS_TESTNET ? "No positions here yet" : "None opened since our history starts"}</EmptyTitle>
                   <EmptyDescription>
-                    {IS_TESTNET ? "Open the first one, with rules." : "Older positions are in the TVL and the chart, read from the chain. Open one with rules."}
+                    {IS_TESTNET ? null : "Older positions are in the TVL and the chart, read from the chain. "}
+                    <button type="button" onClick={() => setCreating(true)} className="text-signal hover:underline">
+                      {IS_TESTNET ? "Open the first one, with rules" : "Open one with rules"}
+                    </button>
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
@@ -216,7 +221,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             ) : (
               <p className="text-sm text-ink-3">None right now.</p>
             )}
-            <p className="text-xs text-ink-3">Each swap here is a reaction on Reactive: the Watcher checks these rules against it.</p>
+            {byKind.length > 0 && <p className="text-xs text-ink-3">Each swap here is a reaction on Reactive: the Watcher checks these rules against it.</p>}
           </section>
 
           <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">

@@ -1,0 +1,53 @@
+"use client";
+// The landing's card while no demo position is on watch (Mainnet before its first one): the pools rules can watch,
+// each with its live price and what it holds (TVL read from the chain), and the way to open a position in it.
+
+import { useQuery } from "@tanstack/react-query";
+import { ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
+import { TokenPair } from "@/components/marks/token-pair";
+import { Skeleton } from "@/components/ui/skeleton";
+import { usePoolPrice } from "@/features/data/hooks";
+import { knownPools, poolView } from "@/features/pools/pool-stats";
+import { price as fmtPrice } from "@/lib/format";
+import { indexer, type PoolStats } from "@/lib/indexer";
+import { type ChainConfig, chainList, type Pool } from "@/modes/testnet";
+
+/** "270.4K", "2.85M": a pool's TVL in a narrow card */
+const compact = (x: number) => x.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 4 });
+
+export function WatchedPools() {
+  const stats = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, refetchInterval: 20_000 });
+  const rows = chainList.flatMap((c) => knownPools(c).map((p) => ({ chain: c, pool: p })));
+  const statsFor = (c: ChainConfig, p: Pool) => stats.data?.pools.find((s) => s.chainId === c.id && s.poolId.toLowerCase() === p.id.toLowerCase()) ?? null;
+  return (
+    <ul className="mt-3 -mx-2 flex flex-col">
+      {rows.map(({ chain, pool }) => (
+        <Row key={`${chain.id}-${pool.id}`} chain={chain} pool={pool} stats={statsFor(chain, pool)} loading={stats.isLoading} now={stats.data?.now ?? 0} />
+      ))}
+    </ul>
+  );
+}
+
+function Row({ chain, pool, stats, loading, now }: { chain: ChainConfig; pool: Pool; stats: PoolStats | null; loading: boolean; now: number }) {
+  const slot = usePoolPrice(chain.id, pool.id);
+  const v = poolView(chain, pool, stats, "1d", now, slot.data?.tick);
+  return (
+    <li>
+      <Link href={`/pool/${chain.key}/${pool.id}`} className="group flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/50">
+        <TokenPair base={v.frame.base} quote={v.frame.quote} chain={chain} size={26} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">
+            {v.frame.base.symbol}/{v.frame.quote.symbol} <span className="font-normal text-ink-3 num">{v.fee}</span>
+          </span>
+          <span className="block text-xs text-ink-3">{chain.name}</span>
+        </span>
+        <span className="text-right text-sm num">
+          {v.price != null ? fmtPrice(v.price) : "—"}
+          <span className="block text-xs text-ink-3">{loading ? <Skeleton className="ml-auto h-3 w-12" /> : v.tvl != null ? `TVL ${compact(v.tvl)}` : "TVL —"}</span>
+        </span>
+        <ChevronRightIcon className="size-4 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+      </Link>
+    </li>
+  );
+}

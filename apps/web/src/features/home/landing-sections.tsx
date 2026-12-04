@@ -56,18 +56,21 @@ function Head({ label, title, line, more }: { label: string; title: ReactNode; l
 function Stats({ medianMs, p90Ms, loops, cross, loading }: { medianMs: number | null; p90Ms: number | null; loops: number | null; cross: number | null; loading: boolean }) {
   const sec = (ms: number | null) => (ms != null ? `${(ms / 1000).toFixed(1)} s` : "—");
   // each cell opens where its number comes from: the latency on Status, the loops in the docs' proof list
-  const cell = (label: string, value: ReactNode, href: string) => (
+  // a figure that has nothing behind it yet says when it will (Mainnet before its first loop)
+  const pending = !IS_TESTNET && !loading && medianMs == null;
+  const cell = (label: string, value: ReactNode, href: string, note?: string) => (
     <a href={href} className="group flex flex-col gap-3 bg-card p-5 hover:bg-muted/40 md:px-6">
       <span className="label-micro flex items-center justify-between gap-2">
         {label} <ArrowUpRightIcon className="size-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
       </span>
       <span className="num-display text-[26px] leading-none md:text-[30px]">{loading ? <Skeleton className="h-8 w-20" /> : value}</span>
+      {note && <span className="-mt-1 text-xs text-ink-3">{note}</span>}
     </a>
   );
   return (
     <section aria-label={IS_TESTNET ? "Measured on Testnet" : "Measured on Mainnet"} className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
-      {cell("Median loop", sec(medianMs), "/status")}
-      {cell("9 in 10 within", sec(p90Ms), "/status")}
+      {cell("Median loop", sec(medianMs), "/status", pending ? "after the first Mainnet loop" : undefined)}
+      {cell("9 in 10 within", sec(p90Ms), "/status", pending ? "after the first Mainnet loop" : undefined)}
       {cell(IS_TESTNET ? "Loops on Testnet" : "Loops on Mainnet", loops ?? "—", `${DOCS_URL}/docs/build/${IS_TESTNET ? "proof" : "mainnet"}`)}
       {cell("Cross-chain loops", cross ?? "—", `${DOCS_URL}/docs/build/${IS_TESTNET ? "proof" : "mainnet"}`)}
     </section>

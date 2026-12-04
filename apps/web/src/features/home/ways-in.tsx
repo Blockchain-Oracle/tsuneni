@@ -21,6 +21,7 @@ import { ago, price as fmtPrice } from "@/lib/format";
 import { glyphOf, stateOf } from "@/lib/rules";
 import { chainById, DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
 import { LiveLoop } from "./live-loop";
+import { WatchedPools } from "./watched-pools";
 
 /** No wallet yet: what it is in one look, the ways in, and the product doing its job (the live loop you can press).
  *  A connected wallet goes to its portfolio. */
@@ -28,6 +29,9 @@ export function WaysIn() {
   const { address } = useAccount();
   const router = useRouter();
   const wayIn = useWayIn();
+  // Mainnet's demo wallet with nothing on it yet: its button would open an empty page, so Testnet's way in takes its place
+  const demo = useAccountIndex(testnet.demoWallet);
+  const demoEmpty = !IS_TESTNET && !!demo.data && !demo.data.positions.length && !demo.data.rules.length;
   useEffect(() => {
     if (address) router.replace(`/account/${address}`);
   }, [address, router]);
@@ -58,21 +62,32 @@ export function WaysIn() {
               <WalletIcon data-icon="inline-start" /> Connect your wallet
             </Button>
           )}
-          <Button variant="outline" size="xl" asChild>
-            <Link href={`/account/${testnet.demoWallet}`}>
-              Watch the demo wallet <ArrowRightIcon data-icon="inline-end" />
-            </Link>
-          </Button>
+          {demoEmpty ? (
+            OTHER_MODE_URL && (
+              <Button variant="outline" size="xl" asChild>
+                <a href={OTHER_MODE_URL}>
+                  <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet first
+                </a>
+              </Button>
+            )
+          ) : (
+            <Button variant="outline" size="xl" asChild>
+              <Link href={`/account/${testnet.demoWallet}`}>
+                Watch the demo wallet <ArrowRightIcon data-icon="inline-end" />
+              </Link>
+            </Button>
+          )}
         </div>
         <p className="mt-4 text-sm text-ink-3">
           {IS_TESTNET ? "No wallet needed" : "Unaudited beta · use small amounts"}
-          {" · "}
+          {IS_TESTNET || !demoEmpty ? " · " : ""}
           {IS_TESTNET ? (
             <button type="button" onClick={wayIn.connectOwn} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
               Connect your own
             </button>
           ) : (
-            OTHER_MODE_URL && (
+            OTHER_MODE_URL &&
+            !demoEmpty && (
               <a href={OTHER_MODE_URL} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
                 Try it on Testnet first
               </a>
@@ -123,13 +138,15 @@ function DemoPosition() {
       return done.findIndex((b) => kind(b) === kind(a)) === i;
     })
     .slice(0, 3);
+  // Mainnet before its first demo position: the pools rules can watch, and no empty loop list under them
+  const empty = !IS_TESTNET && !!demo.data && !watched && !demoDown;
 
   return (
       <section aria-label={`Live on ${MODE_NAME}`} className="flex flex-col gap-3">
         <div className="rounded-lg border bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="label-micro flex items-center gap-2">
-              <LiveDot /> Live on {MODE_NAME} · demo wallet
+              <LiveDot /> Live on {MODE_NAME} · {empty ? "pools your rules can watch" : "demo wallet"}
             </span>
             {watched && (
               <Link href={`/position/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
@@ -173,6 +190,8 @@ function DemoPosition() {
               </a>
               .
             </p>
+          ) : empty ? (
+            <WatchedPools />
           ) : demo.data && !watched ? (
             <p className="mt-4 rounded-md bg-muted px-4 py-6 text-sm text-ink-2">
               No demo position is on watch this minute.{" "}
@@ -185,42 +204,46 @@ function DemoPosition() {
             <Skeleton className="mt-4 h-40 w-full" />
           )}
         </div>
-        <p className="label-micro mt-2 px-1">Latest loops on the demo wallet</p>
-        <ul className="divide-y rounded-lg border bg-card">
-          {loops.length
-            ? loops.map((a) => {
-                const p = a.proof!;
-                const rule = a.ruleKey ? byKey.get(a.ruleKey) : undefined;
-                return (
-                  <li key={a.id}>
-                    <Link href={`/account/${testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/40">
-                      <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{actionTitle(a, rule)}</span>
-                        <span className="text-xs text-ink-3 num">
-                          {[chainById(a.chainId)?.name, swapLine(a, rule) ?? backLine(a, rule), a.callbackTimeMs ? ago(Number(a.callbackTimeMs)) : null].filter(Boolean).join(" · ")}
-                        </span>
-                      </span>
-                      <Stopwatch ms={Number(p.latencyMs)} precision={p.precision} legs={[true, true, true]} className="items-end" />
-                    </Link>
-                  </li>
-                );
-              })
-            : demoDown || demo.data
-              ? [
-                  <li key="none" className="px-5 py-4 text-sm text-ink-2">
-                    {demoDown ? "The latest loops can't be read right now." : "No loops yet on the demo wallet."}{" "}
-                    <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
-                      Every recorded loop, with its three hashes
-                    </a>
-                  </li>,
-                ]
-              : [0, 1, 2].map((i) => (
-                  <li key={i} className="px-5 py-3">
-                    <Skeleton className="h-8 w-full" />
-                  </li>
-                ))}
-        </ul>
+        {!(empty && !loops.length) && (
+          <>
+            <p className="label-micro mt-2 px-1">Latest loops on the demo wallet</p>
+            <ul className="divide-y rounded-lg border bg-card">
+              {loops.length
+                ? loops.map((a) => {
+                    const p = a.proof!;
+                    const rule = a.ruleKey ? byKey.get(a.ruleKey) : undefined;
+                    return (
+                      <li key={a.id}>
+                        <Link href={`/account/${testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/40">
+                          <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{actionTitle(a, rule)}</span>
+                            <span className="text-xs text-ink-3 num">
+                              {[chainById(a.chainId)?.name, swapLine(a, rule) ?? backLine(a, rule), a.callbackTimeMs ? ago(Number(a.callbackTimeMs)) : null].filter(Boolean).join(" · ")}
+                            </span>
+                          </span>
+                          <Stopwatch ms={Number(p.latencyMs)} precision={p.precision} legs={[true, true, true]} className="items-end" />
+                        </Link>
+                      </li>
+                    );
+                  })
+                : demoDown || demo.data
+                  ? [
+                      <li key="none" className="px-5 py-4 text-sm text-ink-2">
+                        {demoDown ? "The latest loops can't be read right now." : "No loops yet on the demo wallet."}{" "}
+                        <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
+                          Every recorded loop, with its three hashes
+                        </a>
+                      </li>,
+                    ]
+                  : [0, 1, 2].map((i) => (
+                      <li key={i} className="px-5 py-3">
+                        <Skeleton className="h-8 w-full" />
+                      </li>
+                    ))}
+            </ul>
+          </>
+        )}
       </section>
   );
 }
