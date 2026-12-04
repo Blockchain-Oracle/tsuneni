@@ -4,13 +4,17 @@
 // usage: node apps/docs/scripts/capture.mjs <url> <width> <height> <dark|light> <out.png> ["Button,Other button"] [scroll-to text]
 // A width under 500 shoots a phone (mobile viewport, 2x), e.g. 390 844. BLOCK="*indexer*" fails matching requests.
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const [url, w, h, scheme, out, clicks = "", scrollTo = ""] = process.argv.slice(2);
 const CH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const port = 9400 + Math.floor(Math.random() * 400);
-const proc = spawn(CH, ["--headless=new", `--remote-debugging-port=${port}`, "--hide-scrollbars", `--window-size=${w},${h}`, `--user-data-dir=${join(tmpdir(), "tsuneni-capture")}`, "about:blank"], { stdio: "ignore" });
+// a profile per run: a Chrome left over from an earlier run would otherwise take this launch over and the port never opens
+const profile = join(tmpdir(), `tsuneni-capture-${port}`);
+const proc = spawn(CH, ["--headless=new", `--remote-debugging-port=${port}`, "--hide-scrollbars", `--window-size=${w},${h}`, `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const done = () => { proc.kill(); setTimeout(() => rmSync(profile, { recursive: true, force: true }), 500); };
+process.on("uncaughtException", (e) => { console.error(e); done(); process.exitCode = 1; });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let ver;
 for (let i = 0; i < 50; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); if (ver.length) break; } catch {} await wait(200); }
@@ -43,4 +47,4 @@ await wait(1200);
 const shot = await send("Page.captureScreenshot", { format: "png" });
 writeFileSync(out, Buffer.from(shot.result.data, "base64"));
 console.log("wrote", out);
-ws.close(); proc.kill();
+ws.close(); done();

@@ -46,8 +46,8 @@ export function DemoScreen() {
           <video className="aspect-video w-full rounded-lg border bg-card" controls playsInline preload="metadata" poster="/demo/walkthrough-poster.jpg">
             <source src="/demo/walkthrough.mp4" type="video/mp4" />
           </video>
-          <figcaption className="text-sm text-ink-2">
-            2:09, no sound · a re-range on Base Sepolia, 800 ms from swap to callback
+          <figcaption className="text-xs text-ink-2 sm:text-sm">
+            2:09 · no sound · a re-range on Base Sepolia in 800 ms
           </figcaption>
         </figure>
       )}
