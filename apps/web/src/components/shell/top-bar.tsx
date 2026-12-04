@@ -12,7 +12,8 @@ import { Seal } from "@/components/brand/seal";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { DOCS_URL, IS_TESTNET, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
+import { DOCS_URL, IS_TESTNET, MODE_NAME, testnet } from "@/modes/testnet";
+import { otherModeHref } from "@/lib/mode-href";
 import { mainnetLive } from "@/modes/mainnet";
 import { cn } from "@/lib/utils";
 import { useMounted } from "@/hooks/use-mounted";
@@ -154,22 +155,8 @@ export function TopBar() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <PaletteTrigger />
-          {/* the mode pill: a link to the other mode's app once both are deployed */}
-          {OTHER_MODE_URL ? (
-            <a
-              href={OTHER_MODE_URL}
-              className="hidden h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium hover:bg-testnet/25 sm:inline-flex"
-              title={IS_TESTNET ? "Mode: Testnet · open the Mainnet beta" : "Mode: Mainnet beta · open Testnet"}
-            >
-              <span className="size-1.5 rounded-full bg-testnet" aria-hidden />
-              {MODE_NAME}
-            </a>
-          ) : (
-            <span className="hidden h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium sm:inline-flex" title={`Mode: ${MODE_NAME}`}>
-              <span className="size-1.5 rounded-full bg-testnet" aria-hidden />
-              {MODE_NAME}
-            </span>
-          )}
+          {/* the mode switch: both modes side by side, the other one opens this same page in the other app */}
+          <ModeSwitch pathname={pathname} connected={!!address} />
           <ThemeToggle />
           <HelpMenu />
           {address && <NotificationBell address={address} />}
@@ -182,6 +169,36 @@ export function TopBar() {
 }
 
 export const demoHref = `/account/${testnet.demoWallet}`;
+
+/** Mainnet and Testnet as one two-segment switch: the current mode is pressed, the other opens the same page there. */
+function ModeSwitch({ pathname, connected }: { pathname: string; connected: boolean }) {
+  const href = otherModeHref(pathname, connected);
+  const seg = "inline-flex h-6 items-center gap-1.5 rounded-[5px] px-2 text-xs font-medium";
+  const modes = [
+    { name: "Mainnet", on: !IS_TESTNET },
+    { name: "Testnet", on: IS_TESTNET },
+  ];
+  return (
+    <div role="group" aria-label="Mode" className="hidden h-7 items-center gap-0.5 rounded-md border bg-muted p-0.5 sm:inline-flex">
+      {modes.map((m) =>
+        m.on ? (
+          <span key={m.name} aria-current="true" className={cn(seg, "bg-background text-foreground shadow-sm")}>
+            <span className={cn("size-1.5 rounded-full", m.name === "Testnet" ? "bg-testnet" : "bg-up")} aria-hidden />
+            {m.name}
+          </span>
+        ) : href ? (
+          <a key={m.name} href={href} className={cn(seg, "text-ink-2 hover:text-foreground")} title={`Open this page on ${m.name}`}>
+            {m.name}
+          </a>
+        ) : (
+          <span key={m.name} className={cn(seg, "text-ink-3")} title={`${m.name} isn't deployed`}>
+            {m.name}
+          </span>
+        ),
+      )}
+    </div>
+  );
+}
 
 /** The top bar's frame while the live one (route- and wallet-aware) streams in. */
 export function TopBarFrame() {

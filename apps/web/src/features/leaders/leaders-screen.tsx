@@ -6,7 +6,7 @@
 
 import { boardFigure, tiedRanks } from "@tsuneni/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownIcon, ArrowUpDownIcon, CheckIcon, ChevronRightIcon, CopyPlusIcon, Loader2Icon, SearchIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, CheckIcon, ChevronRightIcon, CopyPlusIcon, Loader2Icon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -34,7 +34,7 @@ import { ago, quoteValue, shortHash } from "@/lib/format";
 import { type LeaderKind, type LeaderWindow, type LpLeader, type TraderLeader, indexer } from "@/lib/indexer";
 import { glyphOf } from "@/lib/rules";
 import { cn } from "@/lib/utils";
-import { MODE_NAME, chainById, chainList, testnet } from "@/modes/testnet";
+import { IS_TESTNET, MODE_NAME, chainById, chainList, testnet } from "@/modes/testnet";
 
 const WINDOWS: LeaderWindow[] = ["24h", "7d", "30d", "all"];
 export const WINDOW_LABEL: Record<LeaderWindow, string> = { "24h": "24 h", "7d": "7 days", "30d": "30 days", all: "All time" };
@@ -85,7 +85,24 @@ export function LeadersScreen() {
     const next = new URLSearchParams(params.toString());
     if (v == null || v === "" || (k === "chain" && v === "all") || (k === "window" && v === "7d") || (k === "kind" && v === "lp") || (k === "sort" && v === "pnl")) next.delete(k);
     else next.set(k, v);
-    if (k === "kind") next.delete("sort");
+    if (k === "kind") {
+      next.delete("sort");
+      next.delete("dir");
+    }
+    router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
+  };
+  // a column's header sorts by it, highest first; pressing the sorted column again flips it (lowest first)
+  const dir = params.get("dir") === "asc" ? "asc" : "desc";
+  const pickSort = (s: Sort) => {
+    const next = new URLSearchParams(params.toString());
+    if (s === sort) {
+      if (dir === "asc") next.delete("dir");
+      else next.set("dir", "asc");
+    } else {
+      next.delete("dir");
+      if (s === "pnl") next.delete("sort");
+      else next.set("sort", s);
+    }
     router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
   };
   // a wallet's page offers "Back to Leaders" to this same board
@@ -114,11 +131,17 @@ export function LeadersScreen() {
   const shown = ranked
     .filter((r) => !needle || r.wallet.includes(needle) || (r.label ?? "").toLowerCase().includes(needle))
     .sort((a, b) => {
-      if (sort === "value") return (b.lp?.value ?? 0) - (a.lp?.value ?? 0);
-      if (sort === "fees") return (b.lp?.fees ?? 0) - (a.lp?.fees ?? 0);
-      if (sort === "volume") return (b.trader?.volume ?? 0) - (a.trader?.volume ?? 0);
-      if (sort === "trades") return (b.trader?.trades ?? 0) - (a.trader?.trades ?? 0);
-      return 0;
+      const desc =
+        sort === "value"
+          ? (b.lp?.value ?? 0) - (a.lp?.value ?? 0)
+          : sort === "fees"
+            ? (b.lp?.fees ?? 0) - (a.lp?.fees ?? 0)
+            : sort === "volume"
+              ? (b.trader?.volume ?? 0) - (a.trader?.volume ?? 0)
+              : sort === "trades"
+                ? (b.trader?.trades ?? 0) - (a.trader?.trades ?? 0)
+                : b.score - a.score;
+      return dir === "asc" ? -desc : desc;
     });
   const pasted = asAddress(q.trim());
 
@@ -132,7 +155,7 @@ export function LeadersScreen() {
       await qc.fetchQuery({ queryKey: ["account", wallet], queryFn: () => indexer.account(wallet), staleTime: 10_000 });
       setFollowing(wallet);
     } catch {
-      toast.error("Couldn't read their positions", { description: "Tsuneni's index didn't answer, so Follow can't list their pools yet.", action: { label: "Try again", onClick: () => openFollow(wallet) } });
+      toast.error("Couldn't read their positions", { description: "Tsuneni's index didn't answer, so Copy can't list their pools yet.", action: { label: "Try again", onClick: () => openFollow(wallet) } });
     } finally {
       setOpening(null);
     }
@@ -170,7 +193,12 @@ export function LeadersScreen() {
             </span>
           )}
         </div>
-        <p className="text-sm text-ink-2">Wallets on Tsuneni&apos;s pools, ranked by what the chain shows.</p>
+        {/* what each board is and what Copy does, in one line: LPs and traders are different people doing different things */}
+        <p className="max-w-[72ch] text-sm text-ink-2">
+          {kind === "lp"
+            ? "LPs provide liquidity in Tsuneni's pools, ranked by profit to date: value and fees against what they put in. Copy one, and your wallet opens the same ranges, at your size."
+            : "Traders swap in Tsuneni's pools, ranked by how their swaps did at today's price. Copy one, and your wallet makes the same swaps about a second after them, at your size."}
+        </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -258,7 +286,7 @@ export function LeadersScreen() {
                 <span>#</span>
                 <span>Wallet</span>
                 <span className="flex items-center justify-end gap-1">
-                  <SortHead on={sort === "pnl"} onClick={() => setParam("sort", "pnl")}>
+                  <SortHead on={sort === "pnl"} dir={dir} onClick={() => pickSort("pnl")}>
                     {kind === "lp" ? "PnL to date" : "PnL at today's price"}
                   </SortHead>
                   <InfoTip label="How it's worked out" className="normal-case">
@@ -269,24 +297,24 @@ export function LeadersScreen() {
                 </span>
                 {kind === "lp" ? (
                   <>
-                    <SortHead on={sort === "value"} onClick={() => setParam("sort", "value")}>
+                    <SortHead on={sort === "value"} dir={dir} onClick={() => pickSort("value")}>
                       Value
                     </SortHead>
-                    <SortHead on={sort === "fees"} onClick={() => setParam("sort", "fees")}>
+                    <SortHead on={sort === "fees"} dir={dir} onClick={() => pickSort("fees")}>
                       Fees
                     </SortHead>
                   </>
                 ) : (
                   <>
-                    <SortHead on={sort === "volume"} onClick={() => setParam("sort", "volume")}>
+                    <SortHead on={sort === "volume"} dir={dir} onClick={() => pickSort("volume")}>
                       Volume
                     </SortHead>
-                    <SortHead on={sort === "trades"} onClick={() => setParam("sort", "trades")}>
+                    <SortHead on={sort === "trades"} dir={dir} onClick={() => pickSort("trades")}>
                       Trades
                     </SortHead>
                   </>
                 )}
-                <span className="text-right">Followers</span>
+                <span className="text-right">Copiers</span>
                 <span />
               </div>
               {!d ? (
@@ -352,7 +380,9 @@ export function BoardFooter({ kind, window, canFollow }: { kind: LeaderKind; win
   return (
     <p className="text-xs text-ink-3">
       {kind === "lp" ? "PnL to date in USDC, over each wallet's positions in Tsuneni's pools" : `PnL at today's price in USDC, over each wallet's swaps in Tsuneni's pools${window === "all" ? ", all time" : ` ${inLast(window)}`}`} · tied figures share a rank
-      {!canFollow && " · Follow opens here once copy trading reaches this network"}
+      {/* Mainnet's index starts at its deploy: a position opened before then has no deposit on record, so it isn't ranked */}
+      {!IS_TESTNET && " · counted from 4 Dec 2026, when our Mainnet index began: positions opened before then aren't ranked yet"}
+      {!canFollow && " · Copy opens here once copy trading reaches this network"}
     </p>
   );
 }
@@ -445,11 +475,17 @@ export function BoardEmpty({ kind, window, chainName, wider, onWider }: { kind: 
   );
 }
 
-function SortHead({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function SortHead({ on, dir, onClick, children }: { on: boolean; dir: "asc" | "desc"; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={on} className={cn("inline-flex items-center justify-end gap-1 text-right leading-tight whitespace-nowrap uppercase hover:text-foreground", on && "text-foreground")}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      title={on ? (dir === "asc" ? "Lowest first: press for highest first" : "Highest first: press for lowest first") : "Sort by this, highest first"}
+      className={cn("inline-flex items-center justify-end gap-1 text-right leading-tight whitespace-nowrap uppercase hover:text-foreground", on && "text-foreground")}
+    >
       {children}
-      {on ? <ArrowDownIcon className="size-3" aria-label="sorted" /> : <ArrowUpDownIcon className="size-3 opacity-40" aria-hidden />}
+      {on ? dir === "asc" ? <ArrowUpIcon className="size-3" aria-label="lowest first" /> : <ArrowDownIcon className="size-3" aria-label="highest first" /> : <ArrowUpDownIcon className="size-3 opacity-40" aria-hidden />}
     </button>
   );
 }
@@ -512,13 +548,13 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
       <span className="flex justify-end">
         {follow?.state === "following" ? (
           <Button asChild size="sm" variant="ghost" className="relative z-10 text-ink-2">
-            <Link href={follow.href} title="Edit, pause or stop it in your Following tab">
-              <CheckIcon data-icon="inline-start" /> Following
+            <Link href={follow.href} title="Edit, pause or stop it in your Copying tab">
+              <CheckIcon data-icon="inline-start" /> Copying
             </Link>
           </Button>
         ) : follow ? (
           <Button size="sm" variant="outline" className="relative z-10" onClick={follow.onClick} disabled={follow.state === "opening"}>
-            {follow.state === "opening" ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <CopyPlusIcon data-icon="inline-start" />} Follow
+            {follow.state === "opening" ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <CopyPlusIcon data-icon="inline-start" />} Copy
           </Button>
         ) : null}
       </span>

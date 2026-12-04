@@ -169,7 +169,10 @@ export function AccountScreen({ address }: { address: string }) {
   const shown = open.filter((v) => (chainFilter === "all" || v.live.chain.key === chainFilter) && (!outOnly || (v.frame && !v.inRange)));
   const emptied = rows.filter((v) => v.live.liquidity === 0n);
   const replaced = (idx.data?.positions ?? []).filter((p) => p.state === "replaced" && p.replacedBy);
-  const lookupFailed = owned.some((q) => q.isError);
+  // which chains' explorers didn't answer (Base's Blockscout refuses browsers behind its bot check): the index's list
+  // of positions in our pools stands in (partial), or with the index down too, the lookup failed
+  const lookupDown = chainList.filter((_, i) => owned[i]?.isError || owned[i]?.data?.partial).map((c) => c.name);
+  const lookupFailed = lookupDown.length > 0;
   // positions whose live read failed (an RPC down or rate-limited): named by chain, never silently missing
   const unreadable = chainList
     .map((c) => ({ chain: c, n: lives.filter((q, i) => q.isError && !q.data && keys[i]?.chainId === c.id).length }))
@@ -317,12 +320,12 @@ export function AccountScreen({ address }: { address: string }) {
             <span className="label-micro">{mine ? "Your portfolio" : isDemo ? "Demo wallet" : isDemoTrader ? "Demo trader" : "Address"}</span>
             {!mine && (
               <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
-                <EyeIcon className="size-3" /> Read only
+                <EyeIcon className="size-3" /> Not your wallet · view only
               </span>
             )}
             {followedBy > 0 && !leaderView && (
               <span className="inline-flex items-center gap-1 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal" title="Wallets copying this one through Tsuneni now">
-                <UsersIcon className="size-3" /> Followed by {followedBy}
+                <UsersIcon className="size-3" /> Copied by {followedBy}
                 <span className="hidden sm:inline">on Tsuneni</span>
               </span>
             )}
@@ -359,13 +362,13 @@ export function AccountScreen({ address }: { address: string }) {
               !(me && myIdx.isPending) &&
               (followingThem && me ? (
                 <Button size="sm" variant="outline" className="font-sans" asChild>
-                  <Link href={`/account/${me}?tab=following`} title="Edit, pause or stop it in your Following tab">
-                    <CheckIcon data-icon="inline-start" /> Following
+                  <Link href={`/account/${me}?tab=following`} title="Edit, pause or stop it in your Copying tab">
+                    <CheckIcon data-icon="inline-start" /> Copying
                   </Link>
                 </Button>
               ) : (
                 <Button size="sm" variant="signal" className="font-sans" onClick={() => setFollowing(true)}>
-                  <CopyPlusIcon data-icon="inline-start" /> Follow
+                  <CopyPlusIcon data-icon="inline-start" /> Copy trades
                 </Button>
               ))}
           </div>
@@ -444,10 +447,11 @@ export function AccountScreen({ address }: { address: string }) {
 
       {/* its PnL over time and its place on the Leaders board (only for a wallet on a board) */}
       <WalletPnl address={address} />
-      {mine && <FundsCard address={me} testWallet={testWallet} />}
+      {/* test funds are Testnet's: Mainnet's portfolio never offers them */}
+      {mine && IS_TESTNET && <FundsCard address={me} testWallet={testWallet} />}
       {/* the demo trader's page: follow it, then make it trade and watch your copy land */}
       {isDemoTrader && <DemoTrade me={me || undefined} />}
-      {mine && opening && <OpenPresetDialog onOpenChange={setOpening} testWallet={testWallet} />}
+      {mine && opening && IS_TESTNET && <OpenPresetDialog onOpenChange={setOpening} testWallet={testWallet} />}
       {followAsked && canFollow && <FollowDialog leader={address as Address} leaderPools={leaderPools} onClose={() => setFollowing(false)} />}
       {mine && ordering && <OrderDialog owner={address as Address} onClose={() => setOrdering(false)} />}
       {mine && rebalancing && <RebalanceDialog owner={address as Address} onClose={() => setRebalancing(false)} />}
@@ -634,8 +638,10 @@ export function AccountScreen({ address }: { address: string }) {
       )}
       {lookupFailed && (
         <Alert>
-          <AlertTitle>Can&apos;t load all positions right now · retrying</AlertTitle>
-          <AlertDescription>Positions with rules still show.</AlertDescription>
+          <AlertTitle>{lookupDown.join(" and ")}&apos;s explorer isn&apos;t answering</AlertTitle>
+          <AlertDescription>
+            Every position in Tsuneni&apos;s pools shows. One in another pool on {lookupDown.join(" and ")} shows once the explorer answers, or open it by its id below.
+          </AlertDescription>
         </Alert>
       )}
 
@@ -663,7 +669,7 @@ export function AccountScreen({ address }: { address: string }) {
                 <TabsTrigger value="activity">Activity</TabsTrigger>
                 {(mine || liveLeaders > 0) && (
                   <TabsTrigger value="following">
-                    Following <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveLeaders}</span>
+                    Copying <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveLeaders}</span>
                   </TabsTrigger>
                 )}
               </TabsList>
@@ -677,9 +683,18 @@ export function AccountScreen({ address }: { address: string }) {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56">
                     <DropdownMenuGroup>
-                      <DropdownMenuItem onSelect={() => setOpening(true)}>
-                        <PlusIcon /> Position with rules
-                      </DropdownMenuItem>
+                      {/* Testnet opens a preset on a Try pool with test funds; Mainnet picks a real pool first */}
+                      {IS_TESTNET ? (
+                        <DropdownMenuItem onSelect={() => setOpening(true)}>
+                          <PlusIcon /> Position with rules
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem asChild>
+                          <Link href="/pools">
+                            <PlusIcon /> Position with rules
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem onSelect={() => setOrdering(true)}>
                         <RuleGlyph kind="order" className="text-ink-2" /> Token order
                       </DropdownMenuItem>
@@ -761,14 +776,23 @@ export function AccountScreen({ address }: { address: string }) {
                     {mine && !open.length && <EmptyDescription>Open one with its rules in a single step, centred on the price.</EmptyDescription>}
                     {!isDemo && !open.length && (
                       <EmptyContent className="flex-row flex-wrap justify-center">
-                        {mine && (
-                          <Button onClick={() => setOpening(true)}>
-                            <PlusIcon data-icon="inline-start" /> Open a position with rules
+                        {mine &&
+                          (IS_TESTNET ? (
+                            <Button onClick={() => setOpening(true)}>
+                              <PlusIcon data-icon="inline-start" /> Open a position with rules
+                            </Button>
+                          ) : (
+                            <Button asChild>
+                              <Link href="/pools">
+                                <PlusIcon data-icon="inline-start" /> Pick a pool and open a position
+                              </Link>
+                            </Button>
+                          ))}
+                        {IS_TESTNET && (
+                          <Button variant="outline" asChild>
+                            <Link href={`/account/${testnet.demoWallet}`}>See one with rules running</Link>
                           </Button>
                         )}
-                        <Button variant="outline" asChild>
-                          <Link href={`/account/${testnet.demoWallet}`}>View the demo wallet</Link>
-                        </Button>
                       </EmptyContent>
                     )}
                   </Empty>

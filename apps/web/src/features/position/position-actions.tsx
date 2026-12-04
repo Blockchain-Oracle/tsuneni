@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { parsePrice, seedPrice } from "@/features/position/add-rule/encode";
 import { ACTION, ACTION_GAS, OWNER_CALL_OVERHEAD } from "@/lib/rules";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
+import { txError } from "@/lib/tx-error";
 import { explorerTx } from "@/modes/testnet";
 
 /** A transaction deadline `s` seconds from now (read when the write is built, never during render). */
@@ -99,13 +100,7 @@ const doneTitles: Record<ManageKind, string> = { collect: "Fees collected", comp
 const SLIPPAGES = [50, 100, 200]; // bps; 0.5 % by default (the position flow)
 const FAR_DEADLINE = 0xffffffffffn; // only for estimating Collect's fee; the real call sets ten minutes
 
-function explain(e: unknown) {
-  const m = e instanceof Error ? e.message : String(e);
-  if (/reject|denied|declined/i.test(m)) return "You declined in your wallet. Nothing changed.";
-  if (/Drift|drift/.test(m)) return "The price moved while you were signing. Nothing changed; try again.";
-  if (/insufficient funds/i.test(m)) return "Not enough ETH for the network fee. Nothing changed.";
-  return m.split("\n")[0]!.slice(0, 200);
-}
+const explain = (e: unknown) => txError(e, "Nothing changed.");
 
 /**
  * `opened` is the position as the dialog opened; `live` is the latest read (gone or blank once it's burned). The

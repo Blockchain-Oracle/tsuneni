@@ -1618,5 +1618,10 @@ export const copyExecutorAbi = [
    }
   ],
   "anonymous": false
+ },
+ {
+  "type": "error",
+  "name": "NoLiquidity",
+  "inputs": []
  }
 ] as const;

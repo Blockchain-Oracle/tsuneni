@@ -43,7 +43,7 @@ export function LeaderFigures({ followedBy, lead, down }: { followedBy: number; 
   return (
     <dl className="grid w-full grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 md:flex md:w-auto md:gap-x-8">
       <div>
-        <dt className="label-micro">Followers</dt>
+        <dt className="label-micro">Copiers</dt>
         <dd className={cn(FIG, "flex items-center gap-2")}>
           {down ? dash : followedBy}
           {followedBy > 0 && <LiveDot />}
@@ -177,7 +177,7 @@ export function LeaderTrades({ lead, loading, chainId }: { lead: LeaderData | un
                 {e.dropped && (
                   <TapTip
                     className="cursor-help text-wait underline decoration-dotted underline-offset-2"
-                    tip="Followers past the first reaction waited in a queue, and the trade grew too old to copy."
+                    tip="Copiers past the first reaction waited in a queue, and the trade grew too old to copy."
                   >
                     rest dropped
                   </TapTip>

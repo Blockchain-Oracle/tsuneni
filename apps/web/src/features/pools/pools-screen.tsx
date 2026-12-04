@@ -21,7 +21,7 @@ import { pct, price as fmtPrice, quoteValue } from "@/lib/format";
 import { indexer, type PoolStats, type PoolWindowKey } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
 import { type ChainConfig, chainList, IS_TESTNET, MODE_NAME, type Pool, POOL_TAG } from "@/modes/testnet";
-import { knownPools, poolView, span, WINDOW_LABEL, WINDOW_S, windowLabel } from "./pool-stats";
+import { historyNote, knownPools, poolView, span, WINDOW_LABEL, WINDOW_S, windowLabel } from "./pool-stats";
 import { TapTip } from "@/components/marks/info-tip";
 
 // one fixed template for the header and every row (each is its own grid): no `auto` column, or they drift apart
@@ -61,7 +61,9 @@ export function PoolsScreen() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Pools</h1>
-          <p className="mt-1 text-sm text-ink-2">Every pool Tsuneni watches on {MODE_NAME}, valued in USDC.</p>
+          <p className="mt-1 max-w-[62ch] text-sm text-ink-2">
+            Uniswap v4 pools on {chainList.map((c) => c.name).join(" and ")}, the chains Tsuneni runs on, valued in USDC. Add liquidity with rules, and they keep it in range or exit at your price for you.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full sm:w-auto">
@@ -86,6 +88,7 @@ export function PoolsScreen() {
         </div>
       </div>
 
+      {!stats.isError && historyNote(window, covered) && <p className="-mb-3 text-xs text-ink-3">{historyNote(window, covered)}</p>}
       {stats.isError && (
         <Alert>
           <AlertDescription>Pool stats are unavailable right now (the index isn&apos;t answering). Prices still come from the chain; the other columns show —.</AlertDescription>
@@ -198,7 +201,7 @@ function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain:
             className="relative z-10 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 [@media(hover:hover)]:lg:group-focus-within:opacity-100"
           >
             <Link href={`${href}?create=1`}>
-              <PlusIcon data-icon="inline-start" /> Open a position
+              <PlusIcon data-icon="inline-start" /> Add liquidity
             </Link>
           </Button>
           <ChevronRightIcon className="hidden size-4 text-ink-3 transition-transform group-hover:translate-x-0.5 lg:block" aria-hidden />

@@ -96,6 +96,15 @@ export function windowLabel(window: PoolWindowKey, covered: number) {
   return `last\u00a0${span(covered).replaceAll(" ", "\u00a0")}`;
 }
 
+/** Why a window's figures cover less than the window: the index began inside it. Null once it holds the whole window. */
+export function historyNote(window: PoolWindowKey, covered: number) {
+  if (!(covered > 0 && covered < WINDOW_S[window])) return null;
+  const at = new Date(Date.now() - covered * 1000);
+  const today = new Date().toDateString() === at.toDateString();
+  const when = `${today ? "" : `${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} `}${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}${today ? " today" : ""}`;
+  return `Our index began at ${when}, so volume, fees and fee APR count from then, not the full ${WINDOW_LABEL[window]}.`;
+}
+
 /** "2 days", "9 h", "1 h 20 min": how much history a number stands on. */
 export function span(seconds: number) {
   if (seconds >= 2 * 86_400) return `${Math.floor(seconds / 86_400)} days`;

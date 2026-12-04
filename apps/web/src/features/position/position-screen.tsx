@@ -257,7 +257,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             </span>
             {live?.owner && !mine && (
               <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
-                <EyeIcon className="size-3" /> Read only
+                <EyeIcon className="size-3" /> Not your wallet · view only
               </span>
             )}
           </div>

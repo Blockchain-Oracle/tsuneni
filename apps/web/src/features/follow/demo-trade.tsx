@@ -118,7 +118,7 @@ export function DemoTrade({ me }: { me?: string }) {
   const late = watchId != null && timedOut && !copy && w?.trade.status !== "failed";
   const whose = following ? "your" : "the demo wallet's";
   // the footer at rest: one line (the legs above already say what a press does)
-  const IDLE = following ? "One real swap on Base Sepolia; your copy lands at your size." : "One real swap on Base Sepolia; the demo wallet copies it. Follow to get yours.";
+  const IDLE = following ? "One real swap on Base Sepolia; your copy lands at your size." : "One real swap on Base Sepolia; the demo wallet copies it. Press Copy trades to get yours.";
 
   if (!IS_TESTNET || st === "off") return null;
   return (

@@ -114,7 +114,7 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
                 ? `Pays for each copy of a wallet you follow on ${chain.name}, at cost. Skips are charged too.`
                 : `Pays for your rules' actions on ${chain.name}. Skips are charged too.`
               : copy
-                ? `Sent back to your wallet on ${chain.name}. Follows there wait when it's empty.`
+                ? `Sent back to your wallet on ${chain.name}. Copies there wait while it's empty.`
                 : `Sent back to your wallet on ${chain.name}. Rules on this chain stop when it's empty.`}
           </DialogDescription>
         </DialogHeader>

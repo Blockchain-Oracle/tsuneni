@@ -31,6 +31,7 @@ import { isTestWallet, useWayIn } from "@/features/try/way-in";
 import { poolLoad } from "@/lib/chain";
 import { amount as fmtAmount, price as fmtPrice, shortHash } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
+import { txError } from "@/lib/tx-error";
 import { frameFor, priceAt, rangeAt, tickAt } from "@/lib/price";
 import { type ChainConfig, type Pool, chainList, explorerTx, IS_TESTNET, POOL_TAG } from "@/modes/testnet";
 import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
@@ -62,14 +63,7 @@ type Phase =
   | { at: "done"; hash: `0x${string}`; tokenId: bigint | null; moved: Moved[] }
   | { at: "error"; text: string; done: OpenStep[]; failed: OpenStep };
 
-function explain(e: unknown): string {
-  const m = e instanceof Error ? e.message : String(e);
-  if (/reject|denied|declined/i.test(m)) return "You declined in your wallet. Nothing was opened.";
-  if (/Drift|drift/.test(m)) return "The price moved past 1% while you were signing. Nothing was opened; review it and try again.";
-  if (/insufficient funds/i.test(m)) return "Not enough ETH for the network fee. Nothing was opened.";
-  if (/does not match the target chain|switch.*chain|chain.*mismatch/i.test(m)) return "Your wallet is on another chain. Switch it, then try again. Nothing was opened.";
-  return m.split("\n")[0]!.slice(0, 220);
-}
+const explain = (e: unknown) => txError(e, "Nothing was opened.", "The price moved past 1% while you were signing.");
 
 export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainConfig; pool: Pool; onClose: () => void }) {
   const { address, connector } = useAccount();
@@ -146,7 +140,16 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
   if (parseError) problems.push(parseError);
   if (typed > 0n && baseAmt > balOf(base.address)) problems.push(`More ${base.symbol} than your wallet has (${fmtAmount(Number(formatUnits(balOf(base.address), base.decimals)))})`);
   if (typed > 0n && quoteAmt > balOf(quote.address)) problems.push(`The range also needs ${fmtAmount(Number(formatUnits(quoteAmt, quote.decimals)))} ${quote.symbol}; you have ${fmtAmount(Number(formatUnits(balOf(quote.address), quote.decimals)))}`);
-  if (address && eth < topUp + GAS_RESERVE) problems.push(`Not enough ETH on ${chain.name} for the network fee${topUp ? " and the gas budget" : ""}`);
+  // Mainnet's pools hold native ETH: the deposit comes out of the same ETH as the gas budget and the network fee
+  const isNative = (t: { address: string }) => /^0x0{40}$/i.test(t.address);
+  const nativeIn = (isNative(base) ? baseAmt : 0n) + (isNative(quote) ? quoteAmt : 0n);
+  const needEth = nativeIn + topUp + GAS_RESERVE;
+  if (address && eth < needEth)
+    problems.push(
+      nativeIn
+        ? `Not enough ETH on ${chain.name}: the deposit${topUp ? ", the gas budget" : ""} and the network fee need ${fmtAmount(Number(formatEther(needEth)))} ETH; you have ${fmtAmount(Number(formatEther(eth)))}`
+        : `Not enough ETH on ${chain.name} for the network fee${topUp ? " and the gas budget" : ""}`,
+    );
   if (exit && !(Number(exitPct) > 0 && Number(exitPct) < 90)) problems.push("The exit must be between 0 and 90% below the price");
   const full = load.data && rulesOn > 0 && load.data.rules + rulesOn > load.data.cap;
   if (full) problems.push(`This pool has as many rules as the Watcher takes (${load.data!.cap}); open it without rules, or pick another pool`);
@@ -224,11 +227,17 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[600px]">
         <DialogHeader>
-          <DialogTitle>{phase.at === "done" ? "Position open" : "Open a position"}</DialogTitle>
+          <DialogTitle>{phase.at === "done" ? "Position open" : "Add liquidity"}</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">
             <ChainLogo chain={chain} size={12} /> {base.symbol}/{quote.symbol} {feeTier(pool.key.fee)} · {chain.name} · {POOL_TAG}
           </DialogDescription>
         </DialogHeader>
+        {/* what adding liquidity is, before any field asks for a number */}
+        {phase.at !== "done" && (
+          <p className="-mt-2 text-sm text-ink-2">
+            Your {base.symbol} and {quote.symbol} go into this pool between two prices, and earn {feeTier(pool.key.fee)} of every swap there while the price stays between them. The rules below keep it there, or close it at your price. It stays in your wallet.
+          </p>
+        )}
 
         {phase.at === "done" ? (
           <div className="flex flex-col gap-3">

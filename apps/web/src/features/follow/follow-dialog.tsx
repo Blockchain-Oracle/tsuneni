@@ -12,7 +12,7 @@ import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { WatchLine } from "@/components/marks/watch-line";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { type Address, type Hex, erc20Abi, getAddress, maxUint256, parseUnits } from "viem";
+import { type Address, type Hex, erc20Abi, formatUnits, getAddress, maxUint256, parseUnits, zeroAddress } from "viem";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { AmountText, ChainLogo, NetworkLogo, TokenLogo } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -28,8 +28,8 @@ import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { pctFallToTicks, pctToTicks } from "@/features/position/add-rule/encode";
 import { isTestWallet, useWayIn } from "@/features/try/way-in";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
-import { positionManagerAbi } from "@/lib/chain";
-import { price as fmtPrice, shortHash, units } from "@/lib/format";
+import { positionManagerAbi, readWallet } from "@/lib/chain";
+import { amount as fmtAmount, price as fmtPrice, shortHash, units } from "@/lib/format";
 import { PERMIT2, permit2Abi } from "@/lib/permit2-abi";
 import { signPermit2Batch } from "@/lib/permit2";
 import { frameFor, priceAt } from "@/lib/price";
@@ -64,8 +64,9 @@ const DAYS = [7, 30, 90] as const;
 const nowS = () => Math.floor(Date.now() / 1000);
 
 /** A test wallet's grant is 4 USDC and 0.0012 WETH: a copy defaults to a quarter of it, and all copies to all of it. */
-const DEFAULT_CAP: Record<string, string> = { USDC: "1", WETH: "0.0003" };
-const DEFAULT_TOTAL: Record<string, string> = { USDC: "4", WETH: "0.0012" };
+// keyed by symbol: Testnet pairs WETH, Mainnet's pools hold native ETH (a missing default read as zero "In all")
+const DEFAULT_CAP: Record<string, string> = { USDC: "1", WETH: "0.0003", ETH: "0.0003" };
+const DEFAULT_TOTAL: Record<string, string> = { USDC: "4", WETH: "0.0012", ETH: "0.0012" };
 
 type Draft = {
   positions: boolean;
@@ -274,6 +275,9 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
   const price = slot.data ? priceAt(frame, slot.data.tick) : null;
   const pairTokens = [frame.quote, frame.base];
   const access = useQuery({ queryKey: ["copy-access", chain.id, me], queryFn: () => readCopyAccess(chain, me!), enabled: !!me && !!chain.copyExecutor, staleTime: 10_000 });
+  // the follower's own balances on this chain (the same query the portfolio reads), shown beside the sizes
+  const wallet = useQuery({ queryKey: ["wallet", chain.id, me?.toLowerCase()], queryFn: () => readWallet(chain, me!), enabled: !!me, staleTime: 10_000 });
+  const balanceOf = (t: Token) => wallet.data?.tokens.find((x) => x.address.toLowerCase() === t.address.toLowerCase())?.balance;
 
   // ----- what the draft means in the contract's words
   const sellsQuote = d.side === "buys"; // buying the base token sells the quote
@@ -300,9 +304,12 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
   const minValueQuote = Number(d.minValue);
 
   const problems: string[] = [];
-  if (!chain.copyExecutor) problems.push(`Follows aren't deployed on ${chain.name} yet`);
+  if (!chain.copyExecutor) problems.push(`Copy trading isn't deployed on ${chain.name} yet`);
   if (me && me.toLowerCase() === leader.toLowerCase()) problems.push("That's your own wallet");
   if (!d.positions && !d.swaps) problems.push("Pick what to copy");
+  // the CopyExecutor pulls both tokens through Permit2, which native ETH has no allowance for (it refuses such pools)
+  const nativeIn = [...(d.positions ? lpPools : []), ...(d.swaps ? [swapPool] : [])].filter((p) => p.key.currency0 === zeroAddress);
+  if (nativeIn.length) problems.push(`Copies can't run in ${chain.name}'s native-ETH pools yet: the copy contract pulls both tokens through Permit2, and native ETH has no allowance`);
   if (d.positions && !lpPools.length) problems.push("Pick at least one pool for positions");
   const nFollows = (d.positions ? lpPools.length : 0) + (d.swaps ? (d.alsoOther && other?.copyExecutor ? 2 : 1) : 0);
   if (access.data && access.data.live + nFollows > MAX_FOLLOWS) problems.push(`At most ${MAX_FOLLOWS} live follows a wallet: ${access.data.live} already`);
@@ -314,7 +321,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
     const needed = (d.positions && c > 0n) || (d.swaps && swapTokens.includes(t));
     if (c < 0n || tot < 0n || dayOf(t) < 0n) sizeProblems[k] = "Not a number";
     else if (d.swaps && swapTokens.includes(t) && c === 0n) sizeProblems[k] = `Swaps need a cap in ${t.symbol}`;
-    else if (needed && tot < c) sizeProblems[k] = "In all must be at least one copy";
+    else if (needed && tot < c) sizeProblems[k] = `"In all" is less than one copy: raise it to at least ${formatUnits(c, t.decimals)} ${t.symbol}`;
   }
   if (d.positions && pairTokens.every((t) => capOf(t) <= 0n)) sizeProblems.positions = "Set a cap in at least one token";
   if (!(share > 0 && share <= 100)) sizeProblems.share = "Between 1% and 100%";
@@ -439,7 +446,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
       chain,
       inputs: inputs(),
       value: topUp,
-      label: `Follow ${shortHash(leader)} · ${nFollows} follow${nFollows === 1 ? "" : "s"}${topUp > 0n ? ` with ${units(topUp, 18, 2)} ETH of copy budget` : ""}`,
+      label: `Start copying ${shortHash(leader)}${nFollows > 1 ? ` (${nFollows} copy settings: one per pool and kind)` : ""}${topUp > 0n ? ` with ${units(topUp, 18, 2)} ETH of copy budget` : ""}`,
     });
     return out;
   };
@@ -552,7 +559,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
         }}
       >
         <DialogHeader>
-          <DialogTitle>{edit?.length ? saved ? "Follow saved" : <>Edit follow · {who}</> : saved ? <>Following {who}</> : <>Follow {who}</>}</DialogTitle>
+          <DialogTitle>{edit?.length ? saved ? "Copy settings saved" : <>Edit copying · {who}</> : saved ? <>Copying {who}</> : <>Copy {who}&apos;s trades</>}</DialogTitle>
           {/* the line says what following is once, on the first step (screen readers keep it on every step) */}
           <DialogDescription className={cn(!saved && step !== firstStep && "sr-only")}>
             {saved
@@ -683,7 +690,22 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
           <div className="flex flex-col gap-4">
             <Field data-invalid={!!sizeProblems.positions || !!sizeProblems[qKey] || !!sizeProblems[bKey] || undefined}>
               <FieldLabel htmlFor="cap-big">Each copy, at most</FieldLabel>
-              <BigAmount id="cap-big" token={frame.quote} value={d.cap[qKey] ?? ""} onChange={(v) => set({ cap: withBase(d.cap, v) })} invalid={!!sizeProblems[qKey]} />
+              <BigAmount
+                id="cap-big"
+                token={frame.quote}
+                value={d.cap[qKey] ?? ""}
+                onChange={(v) => {
+                  // a larger copy carries "In all" up with it (four copies' worth, the default), never down
+                  const cap = withBase(d.cap, v);
+                  const total = { ...d.total };
+                  for (const t of pairTokens) {
+                    const k = t.address.toLowerCase();
+                    if (Number(cap[k] || 0) > Number(total[k] || 0)) total[k] = plain(Number(cap[k]) * 4, t.decimals);
+                  }
+                  set({ cap, total });
+                }}
+                invalid={!!sizeProblems[qKey]}
+              />
               {sizeProblems.positions ? (
                 <FieldError>{sizeProblems.positions}</FieldError>
               ) : (
@@ -693,6 +715,15 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
                 <span>
                   <AmountText size={11} text={`and ${d.cap[bKey] || "0"} ${frame.base.symbol}`} />
                 </span>
+                {me && wallet.data && (
+                  <span className="text-ink-3">
+                    · you have{" "}
+                    {pairTokens
+                      .map((t) => `${fmtAmount(Number(formatUnits(balanceOf(t) ?? 0n, t.decimals)))} ${t.symbol}`)
+                      .join(" and ")}{" "}
+                    on {chain.name}
+                  </span>
+                )}
                 <InfoTip label="How a copy is sized">
                   The {frame.base.symbol} figure is the same worth{price ? " at today's price" : ""}.{d.positions ? " A position copy takes their range with as much liquidity as this allows." : ""}
                   {d.swaps ? " A swap copy never sells more." : ""}
@@ -738,7 +769,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
               </Field>
             )}
             <Field>
-              <FieldLabel>Follow for</FieldLabel>
+              <FieldLabel>Copy for</FieldLabel>
               <ToggleGroup type="single" variant="outline" size="sm" value={String(d.days)} onValueChange={(v) => v && set({ days: Number(v) as Draft["days"] })} className="w-full">
                 {DAYS.map((x) => (
                   <ToggleGroupItem key={x} value={String(x)} className="flex-1 text-xs">
@@ -989,7 +1020,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
               ) : (
                 <Button onClick={run} disabled={busy || !access.data || problems.length > 0}>
                   {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
-                  {busy ? (test ? "Signing with your test wallet…" : "Confirm in your wallet") : error ? "Try again" : `Follow · ${left} step${left === 1 ? "" : "s"}`}
+                  {busy ? (test ? "Signing with your test wallet…" : "Confirm in your wallet") : error ? "Try again" : `Start copying · ${left} step${left === 1 ? "" : "s"}`}
                 </Button>
               )}
             </>

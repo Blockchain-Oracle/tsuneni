@@ -153,7 +153,7 @@ export function FollowingTab({ address, mine, data, loading }: { address: Addres
           <EmptyHeader>
             <UsersIcon className="mx-auto size-6 text-ink-3" />
             <EmptyTitle>{mine ? "Not following anyone yet" : "This wallet follows no one"}</EmptyTitle>
-            {mine && <EmptyDescription>Open any wallet&apos;s page and press Follow: its positions or swaps are copied into your wallet about a second later.</EmptyDescription>}
+            {mine && <EmptyDescription>Open a wallet from Leaders and press Copy trades: its new positions or swaps are copied into your wallet about a second after it makes them.</EmptyDescription>}
           </EmptyHeader>
           {mine && testnet.demoLeader && (
             <EmptyContent>
@@ -256,7 +256,7 @@ export function FollowingTab({ address, mine, data, loading }: { address: Addres
                   {mine && live.length > 0 && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon-sm" aria-label="Follow actions" disabled={!!pending}>
+                        <Button variant="ghost" size="icon-sm" aria-label="Copy actions" disabled={!!pending}>
                           {pending?.startsWith(g.leader) ? <Loader2Icon className="animate-spin" /> : <EllipsisIcon />}
                         </Button>
                       </DropdownMenuTrigger>

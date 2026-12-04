@@ -26,7 +26,7 @@ import { glyphOf, ruleName } from "@/lib/rules";
 import { type ChainConfig, explorerTx, IS_TESTNET, type Pool, POOL_TAG } from "@/modes/testnet";
 import { CreatePositionDialog } from "./create-position";
 import { LiquidityBars } from "./liquidity-bars";
-import { poolView, span, WINDOW_LABEL, windowLabel } from "./pool-stats";
+import { historyNote, poolView, span, WINDOW_LABEL, windowLabel } from "./pool-stats";
 import { useState } from "react";
 
 const WINDOWS: PoolWindowKey[] = ["1d", "1w", "1m"];
@@ -101,7 +101,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
           </div>
         </div>
         <Button variant="signal" onClick={() => setCreating(true)}>
-          <PlusIcon data-icon="inline-start" /> Open a position
+          <PlusIcon data-icon="inline-start" /> Add liquidity
         </Button>
       </div>
 
@@ -144,6 +144,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             {loading ? <Skeleton className="h-6 w-8" /> : rules.length}
           </Kpi>
         </div>
+        {historyNote(window, v.covered ?? 0) && <p className="text-xs text-ink-3">{historyNote(window, v.covered ?? 0)}</p>}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">

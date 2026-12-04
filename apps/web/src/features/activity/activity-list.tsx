@@ -87,10 +87,10 @@ const ledgerTitle: Record<LedgerRow["kind"], string> = {
   funded: "Gas budget funded by Try",
   withdrew: "Gas budget taken back",
   "copy-armed": "A copy armed its protection",
-  followed: "Followed a wallet",
-  "follow-edited": "Follow edited",
-  "follow-paused": "Follow paused",
-  "follow-resumed": "Follow resumed",
+  followed: "Started copying a wallet",
+  "follow-edited": "Copy settings edited",
+  "follow-paused": "Copying paused",
+  "follow-resumed": "Copying resumed",
   unfollowed: "Stopped following",
 };
 

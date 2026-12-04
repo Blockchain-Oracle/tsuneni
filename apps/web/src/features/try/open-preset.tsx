@@ -27,6 +27,7 @@ import { type RuleInputArg, defaultDraft, encode, pctToTicks, seedPrice } from "
 import { StepDot } from "@/features/position/add-rule/sign-step";
 import { poolLoad } from "@/lib/chain";
 import { amount as fmt, price as fmtPrice, shortHash } from "@/lib/format";
+import { txError } from "@/lib/tx-error";
 import { type PriceFrame, frameFor, priceAt, rangeAt } from "@/lib/price";
 import { type ChainConfig, type Pool, chainList, explorerTx } from "@/modes/testnet";
 import { TRY_GRANT, TRY_RULE_TTL_S } from "@/modes/try";
@@ -131,14 +132,7 @@ export function planPreset(chain: ChainConfig, pool: Pool, tick: number, bal: Ba
   };
 }
 
-function explain(e: unknown): string {
-  const m = e instanceof Error ? e.message : String(e);
-  if (/reject|denied|declined/i.test(m)) return "You declined in your wallet. Nothing was opened.";
-  if (/Drift|drift/.test(m)) return "The price moved while you were signing. Nothing was opened; try again.";
-  if (/insufficient funds/i.test(m)) return "Not enough ETH for the network fee. Nothing was opened.";
-  if (/does not match the target chain|switch.*chain|chain.*mismatch/i.test(m)) return "Your wallet is on another chain. Switch it, then try again. Nothing was opened.";
-  return m.split("\n")[0]!.slice(0, 220);
-}
+const explain = (e: unknown) => txError(e, "Nothing was opened.");
 
 /** The pool with the fewest rules on the Watcher; null when every pool is full (`try-pools-full`) or none could be
  *  read: a pool whose room is unknown is never picked, since the Watcher would refuse rules past its cap. */

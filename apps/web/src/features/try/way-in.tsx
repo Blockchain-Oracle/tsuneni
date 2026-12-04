@@ -217,3 +217,27 @@ export function WayInProvider({ children }: { children: ReactNode }) {
     </Ctx.Provider>
   );
 }
+
+/** Arriving from the other mode's switch (`?via=switch`): the two modes are separate sites, so a wallet approves each
+ *  once. If it hasn't reconnected here on its own within a moment, the wallet list opens, once; the marker leaves the URL. */
+export function SwitchArrival() {
+  const wayIn = useWayIn();
+  const { status } = useAccount();
+  const [arrived] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("via") === "switch");
+  const fired = useRef(false);
+  useEffect(() => {
+    if (!arrived) return;
+    const u = new URL(window.location.href);
+    u.searchParams.delete("via");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  }, [arrived]);
+  useEffect(() => {
+    if (!arrived || fired.current || status !== "disconnected") return;
+    const t = setTimeout(() => {
+      fired.current = true;
+      wayIn.connectOwn();
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [arrived, status, wayIn]);
+  return null;
+}

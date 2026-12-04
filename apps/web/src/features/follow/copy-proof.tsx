@@ -109,7 +109,7 @@ export function CopyBody({ data }: { data: CopyData }) {
       </Timeline>
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-        <dt className="text-ink-3">Follow</dt>
+        <dt className="text-ink-3">Copying</dt>
         <dd className="flex items-center gap-1.5">
           <ChainLogo chain={chain} size={12} /> {f ? `${f.action === 8 ? "Positions" : "Swaps"} in ${pool?.label ?? "a pool"}` : "—"}
         </dd>

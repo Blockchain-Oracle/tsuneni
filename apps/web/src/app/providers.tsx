@@ -10,7 +10,7 @@ import { WagmiProvider } from "wagmi";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PaletteProvider } from "@/features/palette/command-palette";
-import { WayInProvider } from "@/features/try/way-in";
+import { SwitchArrival, WayInProvider } from "@/features/try/way-in";
 import { wagmiConfig } from "@/lib/wagmi";
 import { useMounted } from "@/hooks/use-mounted";
 
@@ -47,6 +47,7 @@ export function Providers({ children }: { children: ReactNode }) {
           <Wallets>
             <TooltipProvider delayDuration={200}>
               <WayInProvider>
+                <SwitchArrival />
                 <PaletteProvider>{children}</PaletteProvider>
               </WayInProvider>
               <Toaster position="bottom-right" />

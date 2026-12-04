@@ -190,6 +190,8 @@ export type AccountData = {
   actions: ActionRow[];
   budgets: BudgetRow[];
   moves: MoveRow[];
+  /** position NFTs it holds in our pools (the index follows their Transfers): the list when an explorer won't answer */
+  held?: { chainId: number; tokenId: string }[];
   /** every action's count and cost per chain (the actions above are only the latest 40) */
   totals?: { chainId: number; count: number; charged: string }[];
   /** crossings the Watcher is holding before acting (a rule's wait) */

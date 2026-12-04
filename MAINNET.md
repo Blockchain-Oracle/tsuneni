@@ -80,10 +80,10 @@ A Reactive contract pays for its own reactions in REACT and stops if it falls in
 
 | Holder | Funded with | Status |
 |---|---|---|
-| Watcher | REACT | waiting for funding |
-| Copier | REACT | waiting for funding |
-| Executor float (Base · Unichain) | ETH | waiting for funding |
-| CopyExecutor float (Base · Unichain) | ETH | waiting for funding |
+| Watcher | REACT | 25 REACT (4 Dec 2026), no debt |
+| Copier | REACT | 5 REACT (4 Dec 2026), no debt |
+| Executor float (Base · Unichain) | ETH | Base 0.0005 ETH · Unichain 0.0005 ETH (4 Dec 2026) |
+| CopyExecutor float (Base · Unichain) | ETH | Base 0.0002 ETH · Unichain 0.0002 ETH (4 Dec 2026) |
 
 ## Live loops
 

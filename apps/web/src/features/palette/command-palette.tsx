@@ -4,7 +4,8 @@
 // the phone's Find tab open the same palette.
 
 import { ActivityIcon, BookOpenIcon, CompassIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlayCircleIcon, PlusIcon, SettingsIcon, SparklesIcon, TrophyIcon, WalletIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { otherModeHref } from "@/lib/mode-href";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { ChainLogo, TokenLogo, TokenPair } from "@/components/marks/token-pair";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -48,8 +49,11 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
 
 function CommandPalette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
+  const pathname = usePathname();
+
   const wayIn = useWayIn();
   const { address } = useConnectedWallet();
+  const otherMode = otherModeHref(pathname, !!address);
   const [q, setQ] = useState("");
   const idx = useAccountIndex(address ?? "");
   const typedAddress = asAddress(q.trim());
@@ -130,7 +134,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
         <CommandSeparator />
         <CommandGroup heading="Actions">
           {address ? (
-            <CommandItem value="open a position with rules new" onSelect={() => go(`/account/${address}?open=1`)}>
+            <CommandItem value="open a position with rules new" onSelect={() => go(IS_TESTNET ? `/account/${address}?open=1` : "/pools")}>
               <PlusIcon /> Open a position with rules
             </CommandItem>
           ) : (
@@ -142,6 +146,11 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
               }}
             >
               <FlaskConicalIcon /> {IS_TESTNET ? "Try it now, or connect a wallet" : "Connect a wallet"}
+            </CommandItem>
+          )}
+          {otherMode && (
+            <CommandItem value={`switch mode ${IS_TESTNET ? "mainnet real" : "testnet test"}`} onSelect={() => go(otherMode)}>
+              <FlaskConicalIcon /> {IS_TESTNET ? "Open this page on Mainnet" : "Open this page on Testnet"}
             </CommandItem>
           )}
           <CommandItem

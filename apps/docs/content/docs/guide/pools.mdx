@@ -1,6 +1,6 @@
 ---
 title: Pools
-description: "Every pool Tsuneni watches, with its price, TVL, volume, fees and fee APR, and a way to open a position in it with rules."
+description: "Every Uniswap v4 pool Tsuneni watches on Base and Unichain, with its price, TVL, volume, fees and fee APR, and Add liquidity: a position in it with rules."
 icon: Layers
 ---
 
@@ -14,7 +14,7 @@ icon: Layers
 | **Fee APR** | An estimate: the window's fees against today's TVL, annualised over the history actually indexed. Hover it for how much history that is; under a day it shows — |
 | **Rules** | The live rules that watch the pool or act in it: each swap here is a reaction the Watcher checks them against |
 
-Filters, the window and the search stay in the page's link, so a view can be shared.
+Filters, the window and the search stay in the page's link, so a view can be shared. While the index holds less than the window you picked (a new deployment), a line above the table says when it began, and the volume, fees and fee APR count from then.
 
 ## The pool home
 
@@ -22,7 +22,9 @@ Filters, the window and the search stay in the page's link, so a view can be sha
 
 The price over time, **liquidity by price** (every position's range summed, so you can see where the pool is deep and where it's thin), the positions open in it (yours first), the rules watching it, and its recent swaps with their transactions.
 
-## Open a position
+## Add liquidity
+
+**Add liquidity** (on a pool's row, or its home) opens a position: your tokens, deposited in a price range of this pool, earning its swap fees while the price stays in that range. The rules you switch on keep it there or close it at your price.
 
 <Shot src="/shots/wide/create-position.webp" alt="Open a position: a range of ±5% around 4,221.7 USDC drawn on the pool's liquidity, a deposit in both tokens, a backtest over the last day, Keep in range and an Exit 10% below switched on, paid from the gas budget" caption="Open a position, from a pool." />
 

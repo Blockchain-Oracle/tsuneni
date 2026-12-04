@@ -4250,6 +4250,27 @@ export const executorAbi = [
   "anonymous": false
  },
  {
+  "type": "error",
+  "name": "BadRule",
+  "inputs": [
+   {
+    "name": "code",
+    "type": "uint8",
+    "internalType": "uint8"
+   }
+  ]
+ },
+ {
+  "type": "error",
+  "name": "NotPositionOwner",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "TooMany",
+  "inputs": []
+ },
+ {
   "type": "event",
   "name": "Kept",
   "inputs": [
@@ -4335,6 +4356,21 @@ export const executorAbi = [
    }
   ],
   "anonymous": false
+ },
+ {
+  "type": "error",
+  "name": "Drift",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NoFill",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NoLiquidity",
+  "inputs": []
  },
  {
   "type": "event",

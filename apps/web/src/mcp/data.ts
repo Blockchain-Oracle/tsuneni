@@ -218,6 +218,8 @@ export async function positionsData(address: string | undefined, app: string, li
   ]);
   const keys = new Map<string, { chainId: number; tokenId: bigint }>();
   chainList.forEach((c, i) => held[i]!.forEach((id) => keys.set(`${c.id}:${id}`, { chainId: c.id, tokenId: id })));
+  // the positions the index knows it holds in our pools: there even when an explorer refused to list them
+  for (const h of account?.held ?? []) keys.set(`${h.chainId}:${h.tokenId}`, { chainId: h.chainId, tokenId: BigInt(h.tokenId) });
   for (const p of account?.positions ?? []) {
     if (p.state === "open" && p.owner?.toLowerCase() === who.toLowerCase()) keys.set(`${p.chainId}:${p.tokenId}`, { chainId: p.chainId, tokenId: BigInt(p.tokenId) });
   }

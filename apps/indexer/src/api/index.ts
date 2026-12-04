@@ -202,6 +202,12 @@ app.get("/account/:address", async (c) => {
   const waits = rules.length
     ? await db.select().from(schema.ruleWait).where(and(inArray(schema.ruleWait.id, rules.map((r) => r.id)), eq(schema.ruleWait.state, "waiting")))
     : [];
+  // the position NFTs it holds in our pools (the index follows their Transfers): the app's list when an explorer
+  // refuses to answer (Base's Blockscout sits behind a bot check), and the only way to see an LP leader's positions there
+  const held = await db
+    .select({ chainId: schema.nftOwner.chainId, tokenId: schema.nftOwner.tokenId })
+    .from(schema.nftOwner)
+    .where(and(eq(schema.nftOwner.owner, address), eq(schema.nftOwner.burned, false)));
   // copy trading: whom this address follows, who follows it, and its latest copies
   const follows = await db.select().from(schema.follow).where(eq(schema.follow.owner, address));
   const followers = await db
@@ -235,6 +241,7 @@ app.get("/account/:address", async (c) => {
   return c.body(
     json({
       address, rules, mirrors, positions, actions: await withProofs(actions), budgets, moves, waits, ledger: ledgerRows,
+      held: held.map((h) => ({ chainId: h.chainId, tokenId: h.tokenId.toString() })),
       totals: totals.map((t) => ({ chainId: t.chainId, count: Number(t.count), charged: (t.charged ?? "0").split(".")[0] })),
       follows, leaders, copies,
       followers: followers.map((f) => ({ action: f.action, status: f.status, count: Number(f.n) })),

@@ -40,12 +40,27 @@ export function useWalletPnl(address: string, kind: LeaderKind, window: LeaderWi
   });
 }
 
-/** Position NFTs the wallet holds now (Blockscout), per chain. A failed lookup is reported, never shown as "none". */
+/** Position ids, with `partial` set when the explorer didn't answer and the list is only what the index knows. */
+export type OwnedIds = bigint[] & { partial?: boolean };
+
+/** Position NFTs the wallet holds now (Blockscout), per chain. When the explorer won't answer (Base's sits behind a bot
+ *  check), the index's list of the positions it holds in our pools stands in, marked partial; with both down it fails,
+ *  reported, never shown as "none". */
 export function useOwnedIds(address: string) {
   return useQueries({
     queries: chainList.map((chain) => ({
       queryKey: ["owned", chain.id, address.toLowerCase()],
-      queryFn: () => ownedPositionIds(chain, address as Address),
+      queryFn: async (): Promise<OwnedIds> => {
+        try {
+          return await ownedPositionIds(chain, address as Address);
+        } catch (e) {
+          const acct = await indexer.account(address).catch(() => null);
+          if (!acct) throw e;
+          const ids: OwnedIds = (acct.held ?? []).filter((h) => h.chainId === chain.id).map((h) => BigInt(h.tokenId));
+          ids.partial = true;
+          return ids;
+        }
+      },
       staleTime: 15_000,
       refetchInterval: 30_000,
     })),
