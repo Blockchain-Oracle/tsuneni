@@ -138,12 +138,19 @@ export function WalletPnl({ address }: { address: string }) {
 /** The line, green above zero and red below (lightweight-charts' baseline series at 0); a stretch at zero (before a
  *  trader's first trade in the window, say) is drawn muted, neither profit nor loss. */
 function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: number }) {
-  // over more than a day, every tick names its day (a bare "12:14" at the left edge can't be placed)
-  const days = points.length > 1 && points.at(-1)!.t - points[0]!.t > 36 * 3600;
   const box = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useTheme();
   useEffect(() => {
     if (!box.current) return;
+    // the chart draws times as UTC: shift them to the reader's clock. It wants strictly rising times: keep the last
+    // value per second
+    const local = -new Date().getTimezoneOffset() * 60;
+    const seen = new Map<number, number>();
+    for (const p of points) seen.set(Math.floor(p.t) + local, p.v);
+    const rows = [...seen].sort((a, b) => a[0] - b[0]);
+    const start = rows[0]![0];
+    const edge = (rows.at(-1)![0] - start) / 20;
+    const day = (t: number) => new Date(t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     const c = createChart(box.current, {
       height: 150,
       autoSize: true,
@@ -157,9 +164,9 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
         secondsVisible: false,
         fixLeftEdge: true,
         fixRightEdge: true,
-        // a new day reads "Dec 3", not a bare "3" (times are shifted to local below, so read them as UTC here)
-        tickMarkFormatter: (t: unknown, type: TickMarkType) =>
-          type <= TickMarkType.DayOfMonth || days ? new Date(Number(t) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : null,
+        // a new day reads "Dec 3", not a bare "3", and so does the leftmost tick (a bare "12:14" there can't be placed);
+        // other ticks keep the time (times are shifted to local above, so read them as UTC here)
+        tickMarkFormatter: (t: unknown, type: TickMarkType) => (type <= TickMarkType.DayOfMonth || Number(t) - start <= edge ? day(Number(t)) : null),
       },
       handleScroll: false,
       handleScale: false,
@@ -180,18 +187,12 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
       lastValueVisible: false,
       priceFormat: { type: "custom", formatter: (x: number) => (Math.abs(x) < 0.5 * 10 ** -dp ? 0 : x).toFixed(dp), minMove: 10 ** -dp },
     });
-    // the chart draws times as UTC: shift them to the reader's clock. It wants strictly rising times: keep the last
-    // value per second
-    const local = -new Date().getTimezoneOffset() * 60;
-    const seen = new Map<number, number>();
-    for (const p of points) seen.set(Math.floor(p.t) + local, p.v);
     const zero = (v: number) => Math.abs(v) < 0.5 * 10 ** -dp;
     const muted = css("--ink-3");
-    const rows = [...seen].sort((a, b) => a[0] - b[0]);
     // a point's colour draws the segment that starts at it: muted when both ends read zero
     s.setData(rows.map(([t, v], i) => ({ time: t as UTCTimestamp, value: v, ...(i + 1 < rows.length && zero(v) && zero(rows[i + 1][1]) ? { topLineColor: muted, bottomLineColor: muted } : {}) })));
     c.timeScale().fitContent();
     return () => c.remove();
-  }, [points, dp, days, resolvedTheme]);
+  }, [points, dp, resolvedTheme]);
   return <div ref={box} className="h-[150px] w-full" />;
 }
