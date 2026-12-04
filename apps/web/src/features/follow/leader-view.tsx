@@ -114,7 +114,7 @@ function CopiesWords({ e }: { e: LeaderData["events"][number] }) {
   const going = (c.sent ?? 0) + (c.held ?? 0);
   if (going) parts.push(`${going} on the way`);
   if (e.left && e.left !== "0") parts.push(`${e.left} queued`);
-  if (!parts.length) return <>no follower copied it</>;
+  if (!parts.length) return <>no copier copied it</>;
   return (
     <>
       {parts.map((p, i) => (

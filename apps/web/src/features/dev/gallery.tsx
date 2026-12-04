@@ -31,7 +31,7 @@ import { PositionRowSkeleton } from "@/features/home/position-row";
 import { AddRuleDialog } from "@/features/position/add-rule/add-rule-dialog";
 import type { GlyphKind } from "@/lib/rules";
 import { ruleName } from "@/lib/rules";
-import { testnet } from "@/modes/testnet";
+import { IS_TESTNET, testnet } from "@/modes/testnet";
 import { TryGallery } from "@/features/dev/try-gallery";
 import { LeadersGallery } from "@/features/dev/leaders-gallery";
 import { LiveLoopGallery } from "@/features/dev/live-loop-gallery";
@@ -364,7 +364,8 @@ export function Gallery() {
         </div>
       </Section>
 
-      <TryGallery Section={Section} />
+      {/* Try (test wallets, Try pools) is Testnet's: Mainnet has no Try pool to read */}
+      {IS_TESTNET && <TryGallery Section={Section} />}
 
       <LiveLoopGallery Section={Section} />
 

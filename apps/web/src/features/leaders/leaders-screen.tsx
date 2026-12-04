@@ -525,20 +525,15 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
       ? [n(t.trades, "trade"), r.followers ? n(r.followers, "copier") : null]
       : [];
   return (
-    <li className={cn("group relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-4 py-3 hover:bg-muted/40", grid, you && "bg-signal-soft/30")}>
-      <Rank n={r.rank} />
-      <Link href={href} className="flex min-w-0 items-center gap-3 outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
+    <li className={cn("group relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-4 py-3 hover:bg-muted/40 max-sm:grid-cols-[1.5rem_minmax(0,1fr)_auto] max-sm:gap-y-1.5", grid, you && "bg-signal-soft/30")}>
+      {/* a phone stacks the figure over Copy trades in the last column: rank and wallet span both lines */}
+      <Rank n={r.rank} className="max-sm:row-span-2" />
+      <Link href={href} className="flex min-w-0 items-center gap-3 outline-none max-sm:row-span-2 after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
         <WalletPicture address={r.wallet} size={30} />
         <span className="min-w-0">
           <span className="flex items-center gap-2">
             <span className={cn("truncate leading-5 font-medium", r.label ? "text-[15px]" : "font-mono text-[13px]")}>
-              {/* a phone's row has about 78 px for it beside Copy trades: four and four, never cut a second time */}
-              {r.label ?? (
-                <>
-                  <span className="sm:hidden">{shortHash(r.wallet, 4, 4)}</span>
-                  <span className="max-sm:hidden">{shortHash(r.wallet)}</span>
-                </>
-              )}
+                            {r.label ?? shortHash(r.wallet)}
             </span>
             {you && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">You</span>}
           </span>
@@ -547,13 +542,13 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
             {r.label && <span className="font-mono max-sm:hidden">{shortHash(r.wallet)}&nbsp;· </span>}
             {narrow.filter(Boolean).join("\u00a0· ")}
           </span>
-          <span className="hidden truncate text-xs text-ink-3 lg:block">
+          <span className="hidden text-xs text-ink-3 lg:line-clamp-2">
             {r.label && <span className="font-mono">{shortHash(r.wallet)} · </span>}
             {wide.filter(Boolean).join(" · ")}
           </span>
         </span>
       </Link>
-      <span className={cn("text-right text-sm font-medium num", tone)}>
+      <span className={cn("text-right text-sm font-medium num max-sm:col-start-3 max-sm:row-start-1 max-sm:self-end", tone)}>
         {r.figure}
         <Unit symbol="USDC" size={11} className="ml-1 text-[11px] font-normal text-ink-3 max-sm:hidden" />
       </span>
@@ -571,7 +566,7 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
         </>
       ) : null}
       <span className={cn("hidden text-right text-sm num lg:block", !r.followers && "text-ink-3")}>{r.followers}</span>
-      <span className="flex justify-end">
+      <span className="flex justify-end max-sm:col-start-3 max-sm:row-start-2 max-sm:self-start">
         {follow?.state === "following" ? (
           <Button asChild size="sm" variant="ghost" className="relative z-10 text-ink-2">
             <Link href={follow.href} title="Edit, pause or stop it in your Copying tab">
@@ -589,11 +584,12 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
 }
 
 /** Ranks 1–3 on a disc (the first in the brand colour), the rest as plain numbers. */
-function Rank({ n }: { n: number }) {
+function Rank({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cn(
         "inline-flex size-6 items-center justify-center rounded-full font-mono text-xs font-medium",
+        className,
         n === 1 ? "bg-signal-soft text-signal" : n <= 3 ? "bg-muted text-foreground" : "text-ink-3",
       )}
     >
