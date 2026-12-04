@@ -151,9 +151,9 @@ function words(e: unknown) {
 }
 
 /** A pickable card for step 1: one line for what it copies, one for what it can't. */
-function KindCard({ on, onChange, icon, title, line, cant, disabled }: { on: boolean; onChange: (v: boolean) => void; icon: React.ReactNode; title: string; line: string; cant: string; disabled?: boolean }) {
+function KindCard({ on: picked, onChange, icon, title, line, cant, disabled }: { on: boolean; onChange: (v: boolean) => void; icon: React.ReactNode; title: string; line: string; cant: string; disabled?: boolean }) {
   // under the wall (no pool takes a copy) the cards say what copying is, dimmed, unpicked and without the fine print
-  on = on && !disabled;
+  const on = picked && !disabled;
   return (
     <button
       type="button"
@@ -1071,7 +1071,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                     wayIn.open({ action: "copy this wallet" });
                   }}
                 >
-                  {IS_TESTNET ? "Try it, or connect" : "Connect a wallet"}
+                  {IS_TESTNET ? "Try it, or connect" : "Connect wallet"}
                 </Button>
               ) : (
                 <Button onClick={run} disabled={busy || !access.data || problems.length > 0}>

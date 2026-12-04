@@ -18,6 +18,9 @@ export const parseLevel = (s: string) => {
 /** A price to show in an input: five significant figures, grouped ("4,479.1"). */
 export const levelText = (p: number) => p.toLocaleString("en-US", { maximumSignificantDigits: 5, useGrouping: true });
 
+/** The price a level really acts at: the pool's price step it snaps to (see tickCondition). */
+export const snapLevel = (frame: PriceFrame, direction: Direction, price: number, spacing: number) => priceAt(frame, tickCondition(frame, direction, price, spacing).tick);
+
 /** How far `level` is from the market, in % (signed). */
 export const pctFrom = (level: number, market: number) => ((level - market) / market) * 100;
 

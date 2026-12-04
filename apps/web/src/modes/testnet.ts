@@ -2,7 +2,7 @@
 // Contract addresses come from the deploy scripts' address book (packages/shared/addresses/testnet.json).
 import book from "@tsuneni/shared/addresses/testnet.json";
 import { reactiveMainnet } from "@tsuneni/shared";
-import type { Address, Hex } from "viem";
+import { type Address, type Hex, zeroAddress } from "viem";
 import { mainnetConfig } from "./mainnet";
 import { BUILD_MODE, indexerFor, type Mode } from "./env";
 import type { ChainConfig, ModeConfig, Pool, PoolKey, Token } from "./types";
@@ -73,6 +73,8 @@ export const testnetConfig = {
         "0x149f1d59df38d4e90abbfa7c3952233a0afb8258", // generation 4
       ],
       copyExecutor: (book.baseSepolia as { copyExecutor?: string }).copyExecutor as Address | undefined,
+      universalRouter: ((book.baseSepolia as { universalRouter?: string }).universalRouter || zeroAddress) as Address,
+      v4Quoter: "0x5e6b8b8afa7e5cef6c09dd2a67aba9fb12c75623" as Address,
       baselineExecutor: book.baseSepolia.baselineExecutor as Address,
       positionManager: book.baseSepolia.positionManager as Address,
       stateView: "0x571291b572ed32ce6751a2cb2486ebee8defb9b4",
@@ -108,6 +110,8 @@ export const testnetConfig = {
         "0xa683b48fe94972467a5db215a77f1d7b49a8eff0", // generation 4
       ],
       copyExecutor: (book.unichainSepolia as { copyExecutor?: string }).copyExecutor as Address | undefined,
+      universalRouter: ((book.unichainSepolia as { universalRouter?: string }).universalRouter || zeroAddress) as Address,
+      v4Quoter: "0x572b9cdbcd8c2b8f3fe849b9d250f35284455d7f" as Address,
       positionManager: book.unichainSepolia.positionManager as Address,
       stateView: "0xc199f1072a74d4e905aba1a84d9a45e2546b6222",
       priceMover: book.unichainSepolia.priceMover as Address,

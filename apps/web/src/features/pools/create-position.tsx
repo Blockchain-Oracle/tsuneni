@@ -484,7 +484,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               )}
             </>
           ) : !address ? (
-            <Button onClick={() => (onClose(), wayIn.open({ action: "add liquidity" }))}>{IS_TESTNET ? "Try it, or connect" : "Connect a wallet"}</Button>
+            <Button onClick={() => (onClose(), wayIn.open({ action: "add liquidity" }))}>{IS_TESTNET ? "Try it, or connect" : "Connect wallet"}</Button>
           ) : (
             <Button onClick={run} disabled={!ready || busy}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}

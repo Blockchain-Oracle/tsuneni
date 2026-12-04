@@ -44,7 +44,8 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
     router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
   };
   const [flipped, setFlipped] = useState(false);
-  const [table, setTable] = useState<PoolTable>("transactions");
+  // ?table=rules opens on the rules (Trade's chart key links here)
+  const [table, setTable] = useState<PoolTable>(params.get("table") === "rules" ? "rules" : "transactions");
 
   const slot = usePoolPrice(chain.id, pool.id);
   const detail = useQuery({ queryKey: ["pool", chain.id, pool.id], queryFn: () => indexer.pool(chain.id, pool.id), refetchInterval: 15_000 });

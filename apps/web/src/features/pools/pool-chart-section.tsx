@@ -7,6 +7,7 @@
 import { ChartNoAxesColumnIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { stable } from "@/features/explore/money";
@@ -64,7 +65,8 @@ export function ChartError({ title = "Missing chart data", line }: { title?: str
   );
 }
 
-export type RuleMark = { price: number; mine: boolean; title: string };
+/** A level on the price chart: a live rule (yours in the brand colour), or `draft`, the one being typed in a ticket. */
+export type RuleMark = { price: number; mine: boolean; title: string; draft?: boolean };
 
 export function PoolChartSection({
   chain,
@@ -119,14 +121,16 @@ export function PoolChartSection({
   const defaultHalf = useMemo(() => (detail && tick != null ? liquidityHalf(detail.ranges, tick, spacing) : 0), [detail, tick, spacing]);
   const depth = useMemo(() => (detail && tick != null && sqrt ? depthOf(detail.ranges, shown, tick, sqrt, spacing, levels) : null), [detail, shown, tick, sqrt, spacing, levels]);
 
-  // only the rules near what's drawn: a trigger far off would squash the price into a line
+  // only the rules near what's drawn: a trigger far off would squash the price into a line. A level being typed is
+  // drawn while it's within a quarter of the drawn prices, so a take profit a few % up still shows on a flat day.
   const lines: ChartLine[] = useMemo(() => {
     const ps = pricePoints.map((p) => p.price);
     if (!ps.length) return [];
     const lo = Math.min(...ps);
     const hi = Math.max(...ps);
     const pad = (hi - lo || hi * 0.02) * 0.6;
-    return marks.filter((m) => m.price >= lo - pad && m.price <= hi + pad).map((m) => ({ price: m.price, tone: m.mine ? "signal" : "muted", title: m.title, dashed: true }));
+    return marks
+      .filter((m) => (m.draft ? m.price >= lo * 0.75 && m.price <= hi * 1.25 : m.price >= lo - pad && m.price <= hi + pad)).map((m) => ({ price: m.price, tone: m.draft ? "wait" : m.mine ? "signal" : "muted", title: m.title, dashed: !m.draft }));
   }, [marks, pricePoints]);
 
   const series = tab === "price" ? priceQ : tab === "volume" ? volumeQ : null;
@@ -161,7 +165,7 @@ export function PoolChartSection({
         <Delta value={at != null && from ? ((at - from) / from) * 100 : null} />
       </div>
     );
-    if (tab === "price") caption = priceHover ? hoverTime(priceHover.time) : periodNote;
+    if (tab === "price") caption = priceHover ? hoverTime(priceHover.time) : (periodNote ?? PERIOD_WORDS[period]);
     else if (levelHover)
       caption = `${levelHover.side === "ask" ? "Buying" : "Selling"} ${fmtAmount(levelHover.cumulative, 4)} ${shown.base.symbol} takes the price to ${fmtPrice(levelHover.price)}`;
   } else if (tab === "volume") {
@@ -248,24 +252,23 @@ export function PoolChartSection({
       );
 
   const zoomable = tab === "liquidity" || tab === "depth";
-  const live_ = marks.length;
+  // the key under the chart: each rule in the tone it's drawn in (yours brand, others grey), and on Price, how many
+  // sit too far from the drawn prices to show
+  const liveRules = marks.filter((m) => !m.draft);
+  const live_ = liveRules.length;
+  const mine = liveRules.filter((m) => m.mine).length;
+  const offChart = tab === "price" ? live_ - lines.filter((l) => l.tone !== "wait").length : 0;
   return (
     <section className="flex flex-col" aria-label="Charts">
-      <div role="tablist" aria-label="Chart" className="mb-6 flex h-12 items-center gap-6">
+      <Tabs value={tab} onValueChange={(v) => onTab(v as ChartTab)} className="gap-0">
+      <TabsList variant="line" aria-label="Chart" className="mb-6 h-12! gap-6">
         {CHART_TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={t.key === tab}
-            onClick={() => onTab(t.key)}
-            className={cn("text-lg leading-6 outline-none hover:text-neutral1 focus-visible:underline", t.key === tab ? "text-neutral1" : "text-neutral2")}
-          >
+          <TabsTrigger key={t.key} value={t.key} className="text-lg! leading-6!">
             {t.label}
-          </button>
+          </TabsTrigger>
         ))}
-      </div>
-      <div className="relative">
+      </TabsList>
+      <TabsContent value={tab} className="relative text-base">
         <div className="pointer-events-none absolute top-0 left-0 z-[4] flex max-w-full flex-col gap-1 pr-2 pb-2">
           {loading && !failed ? <Skeleton className="h-8 w-56" /> : figure}
           {caption && <span className="text-base text-neutral2 max-[451px]:text-sm [&_button]:pointer-events-auto">{caption}</span>}
@@ -276,7 +279,7 @@ export function PoolChartSection({
             <ChartNoAxesColumnIcon className="size-4 text-neutral2" aria-hidden /> Data may be outdated
           </div>
         )}
-      </div>
+      </TabsContent>
       <div className="mt-3 flex w-full flex-row-reverse items-center justify-between gap-4 max-[641px]:flex-col max-[641px]:items-stretch">
         {zoomable ? (
           <ZoomControls
@@ -304,12 +307,23 @@ export function PoolChartSection({
           </ToggleGroup>
         )}
         {(tab === "price" || tab === "liquidity") && live_ > 0 && (
-          <button type="button" onClick={onRules} className="flex items-center gap-2 self-start text-sm text-neutral2 hover:text-neutral1 max-[641px]:self-start">
-            <span aria-hidden className="w-4 border-t-2 border-dashed border-accent1" />
-            {live_} live {live_ === 1 ? "rule" : "rules"} on this pool
+          <button type="button" onClick={onRules} className="flex flex-wrap items-center gap-x-3 gap-y-1 self-start text-sm text-neutral2 hover:text-neutral1 max-[641px]:self-start">
+            {mine > 0 && (
+              <span className="flex items-center gap-2">
+                <span aria-hidden className="w-4 border-t-2 border-dashed border-accent1" />
+                {mine} yours{live_ === mine && ` on this pool${offChart > 0 ? ` · ${offChart} off the chart` : ""}`}
+              </span>
+            )}
+            {live_ - mine > 0 && (
+              <span className="flex items-center gap-2">
+                <span aria-hidden className="w-4 border-t-2 border-dashed border-neutral3" />
+                {live_ - mine} {mine > 0 ? (live_ - mine === 1 ? "other" : "others") : `live ${live_ === 1 ? "rule" : "rules"}`} on this pool{offChart > 0 && ` · ${offChart} off the chart`}
+              </span>
+            )}
           </button>
         )}
       </div>
+      </Tabs>
     </section>
   );
 }

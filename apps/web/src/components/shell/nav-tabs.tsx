@@ -1,9 +1,9 @@
 "use client";
-// The header's places (D3): Explore · Copy · Pool · Portfolio, each a link with a menu of its parts that opens on
-// hover (75 ms in, 150 ms out) and closes on a route change. Trade joins with the swap. Each tab names the paths it
+// The header's places: Trade · Explore · Copy · Pool · Portfolio, each a link with a menu of its parts that opens on
+// hover (75 ms in, 150 ms out) and closes on a route change. Each tab names the paths it
 // lights on; a wallet opened from the Copy boards lights Copy, someone else's portfolio lights nothing.
 
-import { ActivityIcon, CoinsIcon, CompassIcon, CopyIcon, LayersIcon, type LucideIcon, PlusIcon, ScrollTextIcon, TrendingUpIcon, UsersIcon, WalletIcon } from "lucide-react";
+import { ActivityIcon, ArrowLeftRightIcon, CoinsIcon, CrosshairIcon, RepeatIcon, ScaleIcon, CompassIcon, CopyIcon, LayersIcon, type LucideIcon, PlusIcon, ScrollTextIcon, TrendingUpIcon, UsersIcon, WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +16,18 @@ export type NavItem = { label: string; href: string; icon: LucideIcon };
 export type NavTab = { key: string; label: string; href: string; icon: LucideIcon; items: NavItem[] };
 
 export const NAV_TABS: NavTab[] = [
+  {
+    key: "trade",
+    label: "Trade",
+    href: "/trade",
+    icon: ArrowLeftRightIcon,
+    items: [
+      { label: "Order at a price", href: "/trade?tab=order", icon: CrosshairIcon },
+      { label: "Swap", href: "/trade?tab=swap", icon: ArrowLeftRightIcon },
+      { label: "Recurring", href: "/trade?tab=recurring", icon: RepeatIcon },
+      { label: "Keep a mix", href: "/trade?tab=mix", icon: ScaleIcon },
+    ],
+  },
   {
     key: "explore",
     label: "Explore",
@@ -68,6 +80,7 @@ export function useActiveTab(): string | null {
   const onLeaders = useOnLeaders();
   const { address } = useConnectedWallet();
   if (onLeaders) return "copy";
+  if (pathname.startsWith("/trade")) return "trade";
   if (pathname.startsWith("/explore")) return "explore";
   if (pathname.startsWith("/positions")) return "pool";
   if (pathname === "/portfolio" || (address && pathname.toLowerCase().startsWith(`/portfolio/${address.toLowerCase()}`))) return "portfolio";

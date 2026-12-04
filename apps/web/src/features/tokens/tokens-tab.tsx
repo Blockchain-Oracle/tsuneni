@@ -6,28 +6,24 @@ import { useQueries } from "@tanstack/react-query";
 import { ArrowLeftRightIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import type { Address } from "viem";
 import { ChainLogo, TokenLogo, Unit } from "@/components/marks/token-pair";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { OrderDialog } from "@/features/orders/order-dialog";
 import { readSlot0, type WalletLine } from "@/lib/chain";
 import { balance, quoteValue } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { priceAt } from "@/lib/price";
 import { type ChainConfig, chainList, poolOn } from "@/modes/testnet";
-import { type ChainToken, ordersFor, orderSide, pricePool, tokenHref, tokensOf, valueOf, weth } from "./tokens";
+import { ordersFor, orderSide, pricePool, tokenHref, tokensOf, valueOf, weth } from "./tokens";
 import { WrapDialog } from "./wrap-dialog";
 
 export function TokensTab({
-  address,
   mine,
   wallets,
   rules,
   chainKey = "all",
 }: {
-  address: Address;
   mine: boolean;
   wallets: { data?: WalletLine; isError: boolean }[];
   rules: RuleRow[] | undefined;
@@ -40,7 +36,6 @@ export function TokensTab({
       return { queryKey: ["slot0", c.id, pp?.id], queryFn: () => readSlot0(c.id, pp!.id), enabled: !!pp, refetchInterval: 15_000 };
     }),
   });
-  const [ordering, setOrdering] = useState<ChainToken | null>(null);
   const [wrapping, setWrapping] = useState<{ chain: ChainConfig; direction: "wrap" | "unwrap" } | null>(null);
   const wethPrice = (i: number) => {
     const pp = pricePool(chainList[i]!);
@@ -94,8 +89,10 @@ export function TokensTab({
                     <DropdownMenuContent align="end">
                       <DropdownMenuGroup>
                         {!t.native && (
-                          <DropdownMenuItem onSelect={() => setOrdering(t)}>
-                            <PlusIcon /> Add order
+                          <DropdownMenuItem asChild>
+                            <Link href={`/trade?chain=${c.key}${pricePool(c) ? `&pool=${pricePool(c)!.id}` : ""}&side=${orderSide(t.token)}`}>
+                              <PlusIcon /> {orderSide(t.token) === "buy" ? `Buy ${pricePool(c)?.frame.base.symbol ?? "WETH"} at a price` : "Sell at a price"}
+                            </Link>
                           </DropdownMenuItem>
                         )}
                         {(t.native || isWeth) && (
@@ -113,7 +110,6 @@ export function TokensTab({
         })}
       </ul>
       <p className="mt-2 text-xs text-ink-3">Worth at each chain&apos;s {chainList.map((c) => pricePool(c) && `${c.name.replace(" Sepolia", "")} ${poolOn(c, pricePool(c)!.id)?.label ?? ""}`).filter(Boolean).join(" · ")} Testnet pool price</p>
-      {ordering && <OrderDialog owner={address} initial={{ chainId: ordering.chain.id, side: orderSide(ordering.token) }} onClose={() => setOrdering(null)} />}
       {wrapping && <WrapDialog chain={wrapping.chain} direction={wrapping.direction} onClose={() => setWrapping(null)} />}
     </>
   );

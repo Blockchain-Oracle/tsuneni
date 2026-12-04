@@ -184,10 +184,9 @@ export function PriceChart({ points, live, lines, height = 300, windowStart, col
         title: "",
       }),
     );
-    // muted lines (other rules, for context) get no tag: tags are for what you're looking at
+    // every line gets its tag; other people's rules (muted) in a quieter grey than yours
     place.current = () => {
       const placed = lines
-        .filter((l) => l.tone !== "muted")
         .map((l) => ({ y: s.priceToCoordinate(l.price) as number | null, text: `${l.title ? `${l.title[0]!.toUpperCase()}${l.title.slice(1)} ` : ""}${fmtPrice(l.price)}`, tone: l.tone }))
         .filter((t): t is Tag => t.y != null)
         .sort((a, b) => a.y - b.y);
@@ -216,7 +215,8 @@ export function PriceChart({ points, live, lines, height = 300, windowStart, col
     // every bar in view, by index (not fitContent, which reads the box's width before autoSize has measured it), with
     // a little room on the left so the first day's label ("2 Dec") isn't cut at the edge
     const ts = chart.current?.timeScale();
-    if (ts && data.length) ts.setVisibleLogicalRange({ from: -Math.max(2, data.length * 0.04), to: data.length - 1 + Math.max(4, data.length * 0.06) });
+    const narrow = (box.current?.clientWidth ?? 1000) < 500;
+    if (ts && data.length) ts.setVisibleLogicalRange({ from: -Math.max(2, data.length * 0.04), to: data.length - 1 + Math.max(4, data.length * (narrow ? 0.12 : 0.06)) });
     // the chart effect may already have disposed this series (unmount, theme change): only clean up a live one
     return () => {
       if (series.current === s) made.forEach((pl) => s.removePriceLine(pl));
@@ -235,7 +235,7 @@ export function PriceChart({ points, live, lines, height = 300, windowStart, col
             key={i}
             aria-hidden
             className="pointer-events-none absolute left-1 z-[3] -translate-y-1/2 rounded-r-sm border-l-2 bg-surface1 px-1 text-[11px] leading-[14px] whitespace-nowrap num"
-            style={{ top: t.y, borderColor: `var(${TONE[t.tone]})`, color: `var(${TONE[t.tone]})` }}
+            style={{ top: t.y, borderColor: `var(${TONE[t.tone]})`, color: `var(${t.tone === "muted" ? "--neutral2" : TONE[t.tone]})` }}
           >
             {t.text}
           </span>

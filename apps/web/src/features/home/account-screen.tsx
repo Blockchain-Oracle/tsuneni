@@ -13,8 +13,6 @@ import { type Address, formatEther } from "viem";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { FundsCard } from "@/features/try/funds-checklist";
 import { OpenPresetDialog } from "@/features/try/open-preset";
-import { OrderDialog } from "@/features/orders/order-dialog";
-import { RebalanceDialog } from "@/features/orders/rebalance-dialog";
 import { type RuleCall, RuleControls, RuleTxDialog } from "@/features/position/rule-controls";
 import { useRenewTestRules } from "@/features/try/use-renew-test-rules";
 import { KeepItDialog } from "@/features/try/keep-it";
@@ -138,8 +136,6 @@ export function AccountScreen({ address }: { address: string }) {
   const strayTest = storedTest && (!storedTest.keptAt || storedTest.transitAt) ? testWalletAddress() : null;
   const [keeping, setKeeping] = useState(false);
   const [collecting, setCollecting] = useState(false);
-  const [ordering, setOrdering] = useState(false);
-  const [rebalancing, setRebalancing] = useState(false);
   const [protecting, setProtecting] = useState(false);
   // "?follow=1" opens Follow on arrival (the AI connector's and the bot's Follow links)
   const [followAsked, setFollowing] = useQueryFlag("follow");
@@ -478,8 +474,6 @@ export function AccountScreen({ address }: { address: string }) {
       {isDemoTrader && <DemoTrade me={me || undefined} />}
       {mine && opening && IS_TESTNET && <OpenPresetDialog onOpenChange={setOpening} testWallet={testWallet} />}
       {followAsked && canFollow && <FollowDialog leader={address as Address} leaderPools={leaderPools} onClose={() => setFollowing(false)} />}
-      {mine && ordering && <OrderDialog owner={address as Address} onClose={() => setOrdering(false)} />}
-      {mine && rebalancing && <RebalanceDialog owner={address as Address} onClose={() => setRebalancing(false)} />}
       {ruleTx && (
         <RuleTxDialog key={`${ruleTx.r.id}-${ruleTx.call}`} call={ruleTx.call} r={ruleTx.r} tick={0} name={ruleTx.name} onSwitch={(call) => setRuleTx({ ...ruleTx, call })} onClose={() => setRuleTx(null)} />
       )}
@@ -731,11 +725,15 @@ export function AccountScreen({ address }: { address: string }) {
                           </Link>
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem onSelect={() => setOrdering(true)}>
-                        <RuleGlyph kind="order" className="text-ink-2" /> Token order
+                      <DropdownMenuItem asChild>
+                        <Link href="/trade?tab=order">
+                          <RuleGlyph kind="order" className="text-ink-2" /> Order at a price
+                        </Link>
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setRebalancing(true)}>
-                        <ScaleIcon /> Rebalance
+                      <DropdownMenuItem asChild>
+                        <Link href="/trade?tab=mix">
+                          <ScaleIcon /> Keep a mix
+                        </Link>
                       </DropdownMenuItem>
                       {open.length > 0 && (
                         <DropdownMenuItem onSelect={() => setProtecting(true)}>
@@ -886,7 +884,7 @@ export function AccountScreen({ address }: { address: string }) {
             </TabsContent>
 
             <TabsContent value="tokens" className="mt-4">
-              <TokensTab address={address as Address} mine={mine} wallets={wallets} rules={idx.data?.rules} chainKey={chainFilter} />
+              <TokensTab mine={mine} wallets={wallets} rules={idx.data?.rules} chainKey={chainFilter} />
             </TabsContent>
 
             <TabsContent value="rules" className="mt-4">
@@ -1062,7 +1060,7 @@ function RulesList({ rules, mine, capSpent, onPick }: { rules: RuleRow[]; mine: 
                   )}
                 </span>
                 {NEEDS_YOU.includes(st) && <span className="mt-0.5 block text-xs text-down">{stopWhy(r)}</span>}
-                {capSpent.has(r.id) && <span className="mt-0.5 block text-xs text-wait">Paused: it sold all its cap allows. Delete it and set up a Rebalance with a higher cap.</span>}
+                {capSpent.has(r.id) && <span className="mt-0.5 block text-xs text-wait">Paused: it sold all its cap allows. Delete it and set up Keep a mix again with a higher cap.</span>}
               </span>
               <StatusChip tone={stateTone[st]} live={st === "watching"}>
                 {stateLabel[st]}

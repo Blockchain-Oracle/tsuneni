@@ -27,6 +27,8 @@ const PAGE = 50;
 const GRID = "grid-cols-[3.5rem_minmax(15rem,1.6fr)_6rem_minmax(8rem,1fr)_minmax(8rem,1fr)_7.5rem]";
 /** A pool's own list (its page): Time, Type, value, the base and quote amounts in their own columns, Wallet. */
 const POOL_GRID = "grid-cols-[3.5rem_minmax(8rem,1.2fr)_5.5rem_minmax(5.5rem,1fr)_minmax(5.5rem,1fr)_7rem]";
+/** A pool priced in a stable token: its own column already says what each row was worth, so there's no Value. */
+const POOL_GRID_STABLE = "grid-cols-[3.5rem_minmax(8rem,1.2fr)_minmax(5.5rem,1fr)_minmax(5.5rem,1fr)_7rem]";
 /** A token's page, in the reference's order: Time, Type, the token's amount, what it went for, value, Wallet. */
 const TOKEN_GRID = "grid-cols-[3.5rem_minmax(7rem,1.1fr)_minmax(5.5rem,1fr)_minmax(7rem,1fr)_5.5rem_7rem]";
 type Filter = "all" | "swap" | "add" | "remove" | "rule";
@@ -146,6 +148,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
     next.set("action", id);
     return `${path}?${next}`;
   };
+  const stableQuote = !token && !!frame?.quote.stable;
   // Mainnet heads it "USD" as the reference does; Testnet's test USDC is no money, so it's "Value", its unit in the tip
   const valueHead = IS_TESTNET ? (
     <Tooltip>
@@ -171,22 +174,23 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      {!token && valueHead}
+      {!token && !stableQuote && valueHead}
       <span className="text-right">{token ? token.symbol : frame ? frame.base.symbol : "Token amount"}</span>
       <span className="text-right">{token ? "For" : frame ? frame.quote.symbol : "Token amount"}</span>
       {token && valueHead}
       <span className="text-right">Wallet</span>
     </>
   );
-  const grid = token ? TOKEN_GRID : frame ? POOL_GRID : GRID;
+  const grid = token ? TOKEN_GRID : frame ? (stableQuote ? POOL_GRID_STABLE : POOL_GRID) : GRID;
+  const cols = stableQuote ? 5 : 6;
   return (
-    <TableFrame grid={grid} minWidth={frame || token ? 672 : 900} head={head}>
+    <TableFrame grid={grid} minWidth={frame || token ? (stableQuote ? 520 : 672) : 900} head={head}>
       {q.isPending ? (
-        <TableState grid={grid} cols={6} state="loading" />
+        <TableState grid={grid} cols={cols} state="loading" />
       ) : q.isError && !q.data ? (
-        <TableState grid={grid} cols={6} state="error" onRetry={() => q.refetch()} />
+        <TableState grid={grid} cols={cols} state="error" onRetry={() => q.refetch()} />
       ) : rows.length === 0 ? (
-        <TableState grid={grid} cols={6} state="empty" empty={filter === "rule" ? "No rule has acted here yet" : filter !== "all" ? "None of this type yet" : "No transactions yet"} />
+        <TableState grid={grid} cols={cols} state="empty" empty={filter === "rule" ? "No rule has acted here yet" : filter !== "all" ? "None of this type yet" : "No transactions yet"} />
       ) : (
         <>
           {rows.map((r) => {
@@ -223,7 +227,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
                     <span className={p.good ? "text-success" : "text-critical"}>{p.type}</span>
                     {ruleChip}
                   </span>
-                  {!token && value}
+                  {!token && !stableQuote && value}
                   <span className="text-right num">{txAmount(p.base)}</span>
                   <span className="text-right num">
                     {txAmount(p.quote)}
@@ -256,7 +260,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
           <div ref={end} />
           {q.isFetchingNextPage && (
             <div className={rowClass(grid)} aria-label="Loading more">
-              {Array.from({ length: 6 }, (_, i) => (
+              {Array.from({ length: cols }, (_, i) => (
                 <Skeleton key={i} className={cn("h-4", i === 1 ? "w-40" : "ml-auto w-14", i === 0 && "ml-0 w-6")} />
               ))}
             </div>

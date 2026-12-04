@@ -52,7 +52,7 @@ export function TokenHoldings({ t, h, onOrder, onRule, onConnect }: { t: ChainTo
       <section className="flex flex-col gap-3 rounded-[20px] border border-surface3 p-4" aria-label="Your balance">
         <p className="text-base text-neutral2">Your {token.symbol} balance and your orders on it show here with a wallet.</p>
         <Button variant="signal-soft" size="xl" className="w-fit" onClick={onConnect}>
-          Connect a wallet
+          Connect wallet
         </Button>
       </section>
     );
@@ -102,7 +102,7 @@ export function TokenHoldings({ t, h, onOrder, onRule, onConnect }: { t: ChainTo
             <div className="flex flex-col items-start gap-3 rounded-[20px] border border-dashed border-surface3 p-4">
               <p className="text-sm text-neutral2">{token.stable ? `An order spends ${token.symbol} on ${base} at your price, e.g. 5 ${token.symbol} if ${base} falls 5%.` : t.native ? `An order buys ${token.symbol} with USDC at your price, e.g. 5 USDC if ${token.symbol} falls 5%.` : `An order sells at your price, e.g. 0.001 ${token.symbol} if it rises 5%, or falls 5%.`}</p>
               <Button variant="signal-soft" size="lg" onClick={onOrder}>
-                <PlusIcon data-icon="inline-start" /> Add order
+                <PlusIcon data-icon="inline-start" /> Order at a price
               </Button>
             </div>
           ) : (

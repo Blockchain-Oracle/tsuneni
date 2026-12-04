@@ -80,7 +80,7 @@ export function TelegramSection() {
           <span className="max-w-[34ch] text-right text-sm text-ink-3">{IS_TESTNET ? "Not switched on for this app yet" : `${MODE_NAME}'s alerts bot isn't connected yet`}</span>
         ) : !address ? (
           <Button variant="outline" size="sm" onClick={() => (IS_TESTNET ? wayIn.open({ action: "turn on Telegram alerts" }) : wayIn.connectOwn())}>
-            Connect a wallet
+            Connect wallet
           </Button>
         ) : phase.at === "linked" || (linkedBot && phase.at === "idle") ? (
           <span className="flex items-center gap-2 text-sm text-up">

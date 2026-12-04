@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { price as fmtPrice } from "@/lib/format";
 import type { PriceFrame } from "@/lib/price";
 import { cn } from "@/lib/utils";
-import { type Direction, atPct, levelText, parseLevel, pctFrom } from "./levels";
+import { type Direction, atPct, levelText, parseLevel, pctFrom, snapLevel } from "./levels";
 
 export const chip =
   "inline-flex h-7 shrink-0 items-center justify-center rounded-full border border-surface3 px-2 text-sm font-[535] text-neutral2 outline-none hover:bg-surface1-hovered focus-visible:outline-1 focus-visible:outline-neutral2 disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-surface3 aria-pressed:text-neutral1";
@@ -30,6 +30,8 @@ export function PriceCard({
   error,
   presets = [1, 5, 10],
   showMarket = false,
+  spacing,
+  from = "today's",
   disabled,
 }: {
   /** "Sell when 1 ETH falls to" (the token's logo is drawn in) */
@@ -44,6 +46,10 @@ export function PriceCard({
   presets?: number[];
   /** a Market chip (a level at today's price): off for a stop or a dip, where it would act at once */
   showMarket?: boolean;
+  /** the pool's price steps: a chip's level and a typed one (when the field is left) move onto the step it acts at */
+  spacing?: number;
+  /** what `market` is, in "+5.0 % from today's 4,479.1" ("the buy at" when the card reads from another level) */
+  from?: string;
   disabled?: boolean;
 }) {
   const id = useId();
@@ -53,12 +59,18 @@ export function PriceCard({
   const level = parseLevel(value);
   const sign = direction === "falls" ? -1 : 1;
   const pct = market && level > 0 ? pctFrom(level, market) : null;
-  const near = (p: number) => pct != null && Math.abs(pct - p) < 0.05;
+
   const [b, q] = flipped ? [frame.quote, frame.base] : [frame.base, frame.quote];
   const shown = flipped ? flipText : value;
+  const snap = (p: number) => (spacing ? snapLevel(frame, direction, p, spacing) : p);
+  // the step a typed level acts at, when it isn't the number typed (shown until the field is left, then taken)
+  const stepText = spacing && level > 0 ? levelText(snap(level)) : null;
+  const offStep = stepText != null && stepText !== levelText(level);
+  // a chip reads pressed when the level is the one it sets (on the price step, when snapping)
+  const near = (p: number) => (spacing ? !!market && level > 0 && levelText(snap(atPct(market, p))) === levelText(level) : pct != null && Math.abs(pct - p) < 0.05);
   const set = (p: number) => {
     if (!market) return;
-    const next = atPct(market, p);
+    const next = snap(atPct(market, p));
     onChange(levelText(next));
     setFlipText(levelText(1 / next));
   };
@@ -98,6 +110,12 @@ export function PriceCard({
               onChange(x > 0 ? String(1 / x) : "");
             } else onChange(t);
           }}
+          onBlur={() => {
+            if (!offStep) return;
+            const next = snap(level);
+            onChange(levelText(next));
+            setFlipText(levelText(1 / next));
+          }}
           className="num min-w-0 flex-1 bg-transparent text-[36px] leading-[44px] font-[485] text-neutral1 outline-none placeholder:text-neutral3 disabled:opacity-60"
         />
         <span className="flex shrink-0 items-center gap-1 text-base text-neutral1">
@@ -113,7 +131,8 @@ export function PriceCard({
           <>
             {pct != null && <span className={pct < 0 ? "text-critical" : "text-success"}>{signed(pct)}</span>}
             {pct != null && " from "}
-            today&apos;s {fmtPrice(market)}
+            {from} {fmtPrice(market)}
+            {offStep && <span className="text-neutral1"> · acts at {stepText}, this pool&apos;s nearest price step</span>}
           </>
         )}
       </div>
@@ -148,4 +167,6 @@ export function PriceLine({ label, value, sub }: { label: string; value: string;
 }
 
 /** Today's price is needed to seed a level: a level `pct` % away, as input text. */
-export const seedLevel = (market: number, pct: number) => levelText(atPct(market, pct));
+/** A first level `pct` % from the market, on the pool's price step when its spacing is given. */
+export const seedLevel = (market: number, pct: number, step?: { frame: PriceFrame; direction: Direction; spacing: number }) =>
+  levelText(step ? snapLevel(step.frame, step.direction, atPct(market, pct), step.spacing) : atPct(market, pct));

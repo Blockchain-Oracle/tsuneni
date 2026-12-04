@@ -52,8 +52,10 @@ export function tickCondition(frame: PriceFrame, direction: "falls" | "rises", p
   const t = tickAt(frame, price);
   const tickGoesDown = frame.inverted ? direction === "rises" : direction === "falls";
   // snap to the pool's spacing on the side that fires no later than the price the user typed: BELOW (tick ≤ t) fires
-  // sooner with t rounded up, ABOVE (tick ≥ t) with t rounded down
-  const tick = tickGoesDown ? Math.ceil(t / spacing) * spacing : Math.floor(t / spacing) * spacing;
+  // sooner with t rounded up, ABOVE (tick ≥ t) with t rounded down. A price within half a tick of a step is that step:
+  // a step's price shown to 5 digits ("4,255.6") reads back a fraction of a tick off it, and must land on it again.
+  const near = Math.round(t / spacing) * spacing;
+  const tick = Math.abs(t - near) < 0.5 ? near : tickGoesDown ? Math.ceil(t / spacing) * spacing : Math.floor(t / spacing) * spacing;
   return { trigger: tickGoesDown ? ("BELOW" as const) : ("ABOVE" as const), tick };
 }
 

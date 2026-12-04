@@ -104,7 +104,7 @@ export function TicketGallery() {
 
       <Section title="Hover cards · an action · a not filled · a rule (hover or tap the words)">
         <div className="flex flex-wrap items-center gap-6 text-sm">
-          {acted ? <ActionHover action={acted} rule={ruleOf(acted.ruleKey)} /> : <span className="text-neutral3">reading the demo wallet's actions…</span>}
+          {acted ? <ActionHover action={acted} rule={ruleOf(acted.ruleKey)} /> : <span className="text-neutral3">reading the demo wallet&apos;s actions…</span>}
           {notFilled && <ActionHover action={notFilled} rule={ruleOf(notFilled.ruleKey)} />}
           {someRule && <RuleHover rule={someRule} />}
         </div>

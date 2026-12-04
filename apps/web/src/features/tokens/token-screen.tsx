@@ -7,16 +7,20 @@
 
 import { ArrowLeftRightIcon, ArrowRightIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { type Address, erc20Abi } from "viem";
+import { erc20Abi } from "viem";
 import { useBalance, useReadContract } from "wagmi";
 import { MobileBar } from "@/components/shell/mobile-bar";
+import { useMedia } from "@/hooks/use-media";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAccountIndex, useBudgets, usePoolPrice } from "@/features/data/hooks";
 import { totals, usePoolEntries } from "@/features/explore/explore-data";
 import { useTokenRows } from "@/features/explore/tokens-table";
-import { OrderDialog } from "@/features/orders/order-dialog";
+import { BUY_TYPES, type OrderType, SELL_TYPES, type Side } from "@/features/trade/encode-order";
+import { type DraftLevel, OrderForm } from "@/features/trade/order-form";
+import { tradeHref } from "@/features/trade/pairs";
 import { tokenFill } from "@/features/pools/pool-charts";
 import { usePoolSeries } from "@/features/pools/pool-series";
 import { type ChartLine } from "@/features/position/price-chart";
@@ -98,6 +102,11 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
         }));
       });
   }, [orders, chain, token.stable]);
+  // the level being typed in the rail's ticket, drawn on the chart as Trade draws it
+  const [drafts, setDrafts] = useState<DraftLevel[]>([]);
+  // only while the rail is on screen: under 1025 px it's hidden (the phone bar opens Trade instead)
+  const wide = useMedia("(min-width: 1025px)");
+  const shownLines = useMemo(() => (wide ? [...lines, ...drafts.map((d) => ({ price: d.price, tone: "wait" as const, title: d.title }))] : lines), [lines, drafts, wide]);
 
   // your balance: native ETH from the chain, a token from its contract
   const eth = useBalance({ address, chainId: chain.id, query: { enabled: !!address && t.native } });
@@ -155,33 +164,43 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
     now,
   };
 
-  const [ordering, setOrdering] = useState(false);
+  // the rail's ticket, pinned to this token: a sell of it, or (USDC, native ETH) a buy of ETH with it
+  const [side, setSide] = useState<Side>(buysNative ? "buy" : orderSide(token));
+  const [type, setType] = useState<OrderType>(side === "sell" ? "sl" : "dip");
+  const pair = chartPool && frame ? { chain, pool: chartPool, frame } : null;
+  const router = useRouter();
   const [wrapping, setWrapping] = useState<"wrap" | "unwrap" | null>(null);
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow } | null>(null);
   const w = weth(chain);
   const isWeth = token.address.toLowerCase() === w.address.toLowerCase();
   const canOrder = !t.native || buysNative;
   const canWrap = t.native || isWeth;
-  const order = () => (address ? setOrdering(true) : wayIn.open({ action: "place an order" }));
+  // "Add order": the rail's ticket on a wide screen; Trade's on a phone, where the rail is hidden
+  const order = () => {
+    if (pair && window.matchMedia("(min-width: 1025px)").matches) document.getElementById("token-ticket")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    else if (pair) router.push(tradeHref(pair, { side }));
+  };
   const wrap = () => (address ? setWrapping(t.native ? "wrap" : "unwrap") : wayIn.open({ action: t.native ? "wrap ETH" : "unwrap WETH" }));
 
+  const wrapButton = (bar: boolean) => (
+    <Button variant={canOrder ? "secondary" : "signal"} className={cn("h-[46px] w-full min-w-0 gap-2 rounded-2xl px-4 text-base", bar && !canOrder && "hover:brightness-110", bar && canOrder && "w-auto shrink-0")} style={bar && !canOrder ? { background: tokenFill(token.symbol) } : undefined} onClick={wrap}>
+      {/* beside "Order at a price" in the phone bar there's room for the verb only */}
+      <ArrowLeftRightIcon className="size-5" /> {bar && canOrder ? (t.native ? "Wrap" : "Unwrap") : t.native ? "Wrap into WETH" : "Unwrap into ETH"}
+    </Button>
+  );
   const actions = (bar: boolean) => (
     <>
       {canOrder && (
         <Button
           variant="signal"
-          className={cn("h-[46px] w-full gap-2 rounded-2xl px-4 text-base", bar && "hover:brightness-110")}
+          className={cn("h-[46px] w-full min-w-0 gap-2 rounded-2xl px-4 text-base", bar && "hover:brightness-110")}
           style={bar ? { background: tokenFill(token.symbol) } : undefined}
           onClick={order}
         >
-          <PlusIcon className="size-5" /> {buysNative ? `Buy ${token.symbol}` : "Add order"}
+          <PlusIcon className="size-5" /> {buysNative ? `Buy ${token.symbol}` : "Order at a price"}
         </Button>
       )}
-      {canWrap && (
-        <Button variant={canOrder ? "secondary" : "signal"} className={cn("h-[46px] w-full gap-2 rounded-2xl px-4 text-base", bar && !canOrder && "hover:brightness-110")} style={bar && !canOrder ? { background: tokenFill(token.symbol) } : undefined} onClick={wrap}>
-          <ArrowLeftRightIcon className="size-5" /> {t.native ? "Wrap into WETH" : "Unwrap into ETH"}
-        </Button>
-      )}
+      {canWrap && wrapButton(bar)}
     </>
   );
 
@@ -201,7 +220,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
       )}
       <div className="flex items-start gap-20 max-[1025px]:flex-col max-[1025px]:gap-0">
         <div className="flex min-w-0 flex-1 flex-col gap-10 max-[1025px]:w-full max-[769px]:gap-8">
-          <TokenChartSection t={t} pools={pools} historySince={historySince} ethToday={ethToday} lines={lines} />
+          <TokenChartSection t={t} pools={pools} historySince={historySince} ethToday={ethToday} lines={shownLines} />
           <div className="min-[1025px]:hidden">
             <TokenHoldings t={t} h={holdings} onOrder={order} onRule={(call, r) => setRuleTx({ call, r })} onConnect={() => wayIn.open({ action: "see your balance" })} />
           </div>
@@ -223,16 +242,34 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           <TokenActivity t={t} entries={entries} loading={all.stats.isPending} error={all.stats.isError} onRetry={() => all.stats.refetch()} />
         </div>
         <aside className="flex w-[360px] shrink-0 flex-col gap-10 max-[1025px]:hidden" aria-label={`Your ${token.symbol}`}>
-          <div className="flex flex-col gap-2">
-            {actions(false)}
-            {buysNative && <p className="pt-1 text-sm text-neutral2">An order can buy {token.symbol} with USDC. It can&apos;t sell native {token.symbol}: orders draw tokens through Permit2, which moves ERC-20s only.</p>}
-          </div>
+          {canOrder && pair && (
+            <section id="token-ticket" aria-label={`Order ${token.symbol} at a price`} className="flex flex-col gap-4 rounded-[24px] border border-surface3 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-[535] text-neutral1">Order at a price</h2>
+                <Link href={tradeHref(pair, { side, type })} className="inline-flex items-center gap-0.5 text-sm text-neutral2 hover:text-neutral1">
+                  Open in Trade <ArrowRightIcon className="size-3.5" aria-hidden />
+                </Link>
+              </div>
+              <OrderForm
+                pair={pair}
+                owner={address}
+                side={side}
+                type={type}
+                onSide={(s) => {
+                  setSide(s);
+                  setType(s === "sell" ? "sl" : "dip");
+                }}
+                onType={(t) => (side === "sell" ? SELL_TYPES : BUY_TYPES).includes(t) && setType(t)}
+                onLevel={setDrafts}
+              />
+            </section>
+          )}
+          {canWrap && <div className="flex flex-col gap-2">{wrapButton(false)}</div>}
           <TokenHoldings t={t} h={holdings} onOrder={order} onRule={(call, r) => setRuleTx({ call, r })} onConnect={() => wayIn.open({ action: "see your balance" })} />
         </aside>
       </div>
       <MobileBar>{actions(true)}</MobileBar>
 
-      {ordering && address && <OrderDialog owner={address as Address} initial={{ chainId: chain.id, side: buysNative ? "buy" : orderSide(token) }} onClose={() => setOrdering(false)} />}
       {wrapping && <WrapDialog chain={chain} direction={wrapping} onClose={() => setWrapping(null)} />}
       {ruleTx && <RuleTxDialog key={`${ruleTx.r.id}-${ruleTx.call}`} call={ruleTx.call} r={ruleTx.r} tick={slot.data?.tick ?? 0} name="Order" onSwitch={(call) => setRuleTx({ ...ruleTx, call })} onClose={() => setRuleTx(null)} />}
     </div>

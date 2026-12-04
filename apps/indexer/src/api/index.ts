@@ -819,6 +819,8 @@ app.get("/pool/:chainId/:poolId", async (c) => {
   if (!p) return c.json({ error: "not indexed" }, 404);
   const onChain = await chainPool(chainId, poolId);
   const held = onChain?.ranges ?? ranges;
+  // its price and holdings a day ago, as /pools gives them (the header's 24 h change reads it)
+  const dayAgo = await tvlAt(chainId, poolId, now - 86_400, held);
   return c.body(
     json({
       now,
@@ -832,6 +834,7 @@ app.get("/pool/:chainId/:poolId", async (c) => {
         ...holdings(p, held),
         windows: windows(swaps, now, onChain?.protocolFee),
         historySince: first?.time ?? null,
+        dayAgo,
       },
       ranges: held.filter((r) => r.liquidity > 0n).map((r) => ({ lower: r.lower, upper: r.upper, liquidity: r.liquidity })),
       swaps: swaps.slice(0, 25).map((x) => ({ time: x.time, tx: x.tx, tick: x.tick, amount0: x.amount0, amount1: x.amount1 })),

@@ -19,6 +19,9 @@ const nextConfig: NextConfig = {
       { source: "/pools", destination: "/explore/pools", permanent: false },
       { source: "/token/:chain/:token", destination: "/explore/tokens/:chain/:token", permanent: false },
       { source: "/leaders", destination: "/copy", permanent: false },
+      // the reference's trading paths open Trade's tabs (any ?chain=&pool= carries over)
+      { source: "/swap", destination: "/trade?tab=swap", permanent: false },
+      { source: "/limit", destination: "/trade?tab=order", permanent: false },
     ];
   },
   turbopack: {

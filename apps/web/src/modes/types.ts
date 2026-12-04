@@ -35,6 +35,10 @@ export type ChainConfig = {
   baselineExecutor?: Address;
   positionManager: Address;
   stateView: Address;
+  /** Trade's Swap: the Universal Router (2.1.2, from the address book) and v4's quoter (Uniswap's v4 deployments,
+   *  `refs/uniswap-sdks/sdks/sdk-core/src/addresses.ts`; each checked on-chain to name this chain's PoolManager) */
+  universalRouter: Address;
+  v4Quoter: Address;
   /** "Move the price" (Testnet only: Mainnet prices move on their own) */
   priceMover?: Address;
   /** Try's funder (TestnetFunder), once deployed: grants test wallets their starting funds (Testnet only) */

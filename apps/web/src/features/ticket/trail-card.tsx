@@ -4,26 +4,27 @@
 // between this card and the price card.
 import { TokenLogo } from "@/components/marks/token-pair";
 import { Slider } from "@/components/ui/slider";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { price as fmtPrice } from "@/lib/format";
 import type { PriceFrame } from "@/lib/price";
 import { cn } from "@/lib/utils";
+import { Choices } from "./choices";
 import { trailError, trailLevel } from "./levels";
 import { card, chip } from "./price-card";
 
 const CHIPS = [1, 2, 5, 10];
 
-/** Fixed price or Trailing, the segmented switch over a stop loss or a dip buy. */
+/** Fixed price or Trailing, over a stop loss or a dip buy: the ticket's pick-one chips, like the kind chips above. */
 export function FixedOrTrailing({ value, onChange }: { value: "fixed" | "trailing"; onChange: (v: "fixed" | "trailing") => void }) {
   return (
-    <ToggleGroup type="single" variant="outline" size="sm" value={value} onValueChange={(v) => v && onChange(v as "fixed" | "trailing")} aria-label="Fixed price or trailing">
-      <ToggleGroupItem value="fixed" className="px-3 text-xs">
-        Fixed price
-      </ToggleGroupItem>
-      <ToggleGroupItem value="trailing" className="px-3 text-xs">
-        Trailing
-      </ToggleGroupItem>
-    </ToggleGroup>
+    <Choices
+      label="Fixed price or trailing"
+      value={value}
+      options={[
+        { key: "fixed" as const, label: "Fixed price" },
+        { key: "trailing" as const, label: "Trailing" },
+      ]}
+      onPick={onChange}
+    />
   );
 }
 
@@ -49,7 +50,7 @@ export function TrailCard({ side, frame, market, value, onChange }: { side: "sel
         />
         <span className="text-[36px] leading-[44px] font-[485] text-neutral2">%</span>
       </div>
-      <p className="num min-h-5 text-sm" aria-live="polite">
+      <p className="num min-h-5 text-sm text-pretty" aria-live="polite">
         {error && value.trim() ? (
           <span className="text-critical">{error}</span>
         ) : level && market ? (
