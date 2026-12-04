@@ -28,7 +28,7 @@ Testnet, where the judged loop runs: Reactive Lasna with Base Sepolia and Unicha
 
 | | |
 |---|---|
-| **Copy trading** | The Copier subscribes to followed wallets' token transfers and position NFTs on both chains; a leader's swap is read from its first two token legs (one out to the pool or router, one in), a position from its mint or its leaving. It calls the CopyExecutor on the chain each copy lands on, which sizes it by the follow's share, caps and daily limits, checks the pool's price against the leader's fill, and swaps through the Universal Router or mints through the PositionManager. [Follow a wallet](/docs/guide/follow) |
+| **Copy trading** | The Copier subscribes to followed wallets' token transfers and position NFTs on both chains; a leader's swap is read from its first two token legs (one out to the pool or router, one in), a position from its mint or its leaving. It calls the CopyExecutor on the chain each copy lands on, which sizes it by the follow's share, caps and daily limits, checks the pool's price against the leader's fill, and swaps through the Universal Router or mints through the PositionManager. [Copy a wallet](/docs/guide/follow) |
 | **Exit in steps** | An exit rule takes a share of what's left (`shareBps`); the last step takes the rest |
 | **A second pool's agreement** | Any price rule can name a second pool of the same pair (`checkKey`, `agreeTicks`); outside the band it skips and stays armed (reason 33) |
 | **Move when it earns more** | A timed Move compares two pools' fee growth per unit of liquidity (`feeEdgeBps`), on a run of checks |

@@ -20,7 +20,7 @@ function fixFor(reason: number | null, owner: string | null) {
   const following = owner ? `/account/${owner}?tab=following` : null;
   if (!following) return null;
   if (reason === 5) return { href: following, text: "Top up your copy budget" };
-  if (reason === 38 || reason === 41 || reason === 42) return { href: following, text: "Raise its limits (Edit on Following)" };
+  if (reason === 38 || reason === 41 || reason === 42) return { href: following, text: "Raise its limits (Edit on Copying)" };
   if (reason === 37) return { href: following, text: "Add that pool to the follow" };
   return null;
 }
@@ -46,7 +46,7 @@ export function CopyBody({ data }: { data: CopyData }) {
           <span className="text-lg font-semibold">{copyTitle(c)}</span>
           {c.state === "done" && <StatusChip tone="up">Done</StatusChip>}
           {chip && <StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
-          {c.queued && <StatusChip tone="muted">Queued behind other followers</StatusChip>}
+          {c.queued && <StatusChip tone="muted">Queued behind other copiers</StatusChip>}
         </div>
         <Stopwatch
           ms={c.latencyMs ? Number(c.latencyMs) : null}

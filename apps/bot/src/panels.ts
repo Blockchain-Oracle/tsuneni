@@ -475,7 +475,7 @@ export async function settingsPanel(chatId: number): Promise<Panel> {
   grid(kb, [L("acted"), L("skipped"), L("needs"), L("budget")]);
   head("Your positions");
   grid(kb, [L("out"), L("back"), L("edge"), L("trigger"), [`✎ Near: ${c.near}%`, "v1:near"], L("moves")]);
-  head("Wallets you follow");
+  head("Wallets you copy");
   grid(kb, [L("copies")]);
   head("When");
   grid(kb, [L("digest"), [`✎ at ${c.dailyHour != null ? hh(localHour(c.dailyHour, c.tz)) : "09:00"}`, "v1:dg"]]);
@@ -652,7 +652,7 @@ export async function leadersPanel(chatId: number, kind: "l" | "t", w: string, f
   kb.text("🔄 Refresh", `v1:lead:${kind}:${window}:r`).text("🏠 Home", "v1:home");
   const who = mine ? "you" : v.label;
   const place = !me ? "" : d.me ? (d.me.rank > rows.length ? ` · ${who} #${d.me.rank}, ${d.me.figure} USDC` : "") : ` · ${mine ? "you're" : `${v.label} is`} not on it yet`;
-  const text = `🏆 <b>${name}</b> · ${d.total} on the board${place} · tap one to follow it`;
+  const text = `🏆 <b>${name}</b> · ${d.total} on the board${place} · tap one to watch it`;
   return {
     pic: { key: picKey("leaders", kind, window, me, mine, rows.map((r) => [r.wallet, r.label, r.rank, r.figure, r.short])), draw: () => leadersCard(rows, title, me ? { wallet: me, chip: mine ?? "Watched" } : undefined) },
     text,

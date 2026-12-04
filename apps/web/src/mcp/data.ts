@@ -575,7 +575,7 @@ function lpRowV(r: LpLeader, app: string, fig: Fig): LeaderRowV {
     r.rules ? `${plural(r.rules, "rule")} live` : "",
     r.unpriced ? `${plural(r.unpriced, "position")} not priced (no deposit on record)` : "",
   ];
-  const short = [r.open ? `${plural(r.open, "open position")}` : "no open positions", r.rules ? `${plural(r.rules, "rule")} live` : "", r.followers ? plural(r.followers, "follower") : ""];
+  const short = [r.open ? `${plural(r.open, "open position")}` : "no open positions", r.rules ? `${plural(r.rules, "rule")} live` : "", r.followers ? plural(r.followers, "copier") : ""];
   return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.pnl, figure: fig(r.pnl), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
 }
 
@@ -588,7 +588,7 @@ function traderRowV(r: TraderLeader, app: string, fig: Fig): LeaderRowV {
     r.orders ? `${plural(r.orders, "token order")}` : "",
     r.copiesLanded ? `${plural(r.copiesLanded, "copy", "copies")} of it landed so far` : "",
   ];
-  const short = [plural(r.trades, "trade"), `${quoteValue(r.volume)} USDC traded`, r.followers ? plural(r.followers, "follower") : ""];
+  const short = [plural(r.trades, "trade"), `${quoteValue(r.volume)} USDC traded`, r.followers ? plural(r.followers, "copier") : ""];
   return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.result, figure: fig(r.result), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
 }
 

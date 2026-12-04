@@ -137,7 +137,7 @@ export function followState(f: FollowRow, leaders: LeaderRow[] = [], nowS = Math
 
 export const followStateLabel: Record<FollowState, string> = {
   starting: "Starting",
-  following: "Following",
+  following: "Copying",
   paused: "Paused",
   "paused-today": "Paused today",
   "budget-empty": "Budget empty",

@@ -988,7 +988,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
             <>
               <Button variant="outline" asChild>
                 <Link href={`/account/${me}?tab=following`} onClick={onClose}>
-                  See Following
+                  See Copying
                 </Link>
               </Button>
               <Button onClick={onClose}>Done</Button>

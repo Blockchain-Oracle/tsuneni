@@ -1,29 +1,29 @@
 ---
 title: Leaders
-description: "The top LPs and traders on Tsuneni's pools, ranked by what the chain shows, each with its record and a Follow button."
+description: "The top LPs and traders on Tsuneni's pools, ranked by what the chain shows, each with its record and a Copy button."
 icon: Trophy
 ---
 
-<Shot src="/shots/wide/leaders-lps.webp" alt="Leaders, the LPs tab on Testnet: nine wallets ranked by PnL to date, each with its rank, a picture made from its address, its label or short address, its open positions and rules, its PnL in USDC to four decimals, its value, fees and followers, and a Follow button; two wallets at 0.0000 share rank 2; beside the board, the latest rule actions with their seconds" caption="Leaders, in the top bar (a tab on a phone)." />
+<Shot src="/shots/wide/leaders-lps.webp" alt="Leaders, the LPs tab on Testnet: nine wallets ranked by PnL to date, each with its rank, a picture made from its address, its label or short address, its open positions and rules, its PnL in USDC to four decimals, its value, fees and copiers, and a Copy button; two wallets at 0.0000 share rank 2; beside the board, the latest rule actions with their seconds" caption="Leaders, in the top bar (a tab on a phone)." />
 
-**Leaders** ranks every wallet on Tsuneni's pools, so you can find one worth following without knowing its address. Press a row for the wallet's page; press **Follow** to copy it.
+**Leaders** ranks every wallet on Tsuneni's pools, so you can find one worth following without knowing its address. Press a row for the wallet's page; press **Copy** to copy its trades. **LPs** provide liquidity in the pools, ranked by profit to date; **traders** swap in them, ranked by how their swaps did at today's price. On Mainnet the board counts from 4 December 2026, when its index began: a position opened before then isn't ranked yet.
 
 | Board | Ranked by |
 |---|---|
 | **LPs** | **PnL to date**: what its open positions are worth at today's price, plus fees not yet collected, plus everything it withdrew, minus everything it deposited. Each deposit and withdrawal is valued at the price of its own block, and a re-range's withdraw and re-deposit in one transaction count as moving, not as profit |
-| **Traders** | **PnL at today's price** over a window (24 h, 7 days, 30 days or all): USDC received minus USDC paid, plus the ETH it bought minus the ETH it sold, valued at ETH's price now. A copy counts for its follower and a token order for its owner. Price movers, Tsuneni's funders and the polling bot are left out, and so are the swaps inside a re-range or an exit |
+| **Traders** | **PnL at today's price** over a window (24 h, 7 days, 30 days or all): USDC received minus USDC paid, plus the ETH it bought minus the ETH it sold, valued at ETH's price now. A copy counts for its copier and a token order for its owner. Price movers, Tsuneni's funders and the polling bot are left out, and so are the swaps inside a re-range or an exit |
 
-Each row has its rank, the wallet's picture (made from its address, so it looks the same here, on its page and in Telegram), its label or short address, a few facts and its figure; LPs add value, fees and followers, traders volume, trades and followers. Sort by any column (highest first; press it again for lowest first), filter by chain, and search by address or label. Paste an address that isn't on the board and the search offers its page. Your own wallet carries a **You** chip, and a strip above the board gives your place, or says you're not on it yet. The tab, window, chain and search stay in the page's link, so a view can be shared.
+Each row has its rank, the wallet's picture (made from its address, so it looks the same here, on its page and in Telegram), its label or short address, a few facts and its figure; LPs add value, fees and copiers, traders volume, trades and copiers. Sort by any column (highest first; press it again for lowest first), filter by chain, and search by address or label. Paste an address that isn't on the board and the search offers its page. Your own wallet carries a **You** chip, and a strip above the board gives your place, or says you're not on it yet. The tab, window, chain and search stay in the page's link, so a view can be shared.
 
 When any figure on a board is under a cent, every row keeps four decimals, and rows that read the same share a rank (1, 2, 2, 4). The app, the [Telegram bot](/docs/guide/telegram) and the [AI connector](/docs/guide/ai) all use this one rule, so they never show the same board differently.
 
 Beside the board, **Latest rule actions** shows what anyone's rules did last, each with its seconds and its [proof](/docs/guide/proof): what following a wallet sets running.
 
-<Shot src="/shots/wide/leaders-traders.webp" alt="Leaders, the Traders tab over all time: four wallets ranked by PnL at today's price, the demo wallet first at +0.7029 USDC with 46 trades, the demo trader second with 5 trades and 2 followers, each with its volume, trades, followers and a Follow button" caption="Traders, over a window." />
+<Shot src="/shots/wide/leaders-traders.webp" alt="Leaders, the Traders tab over all time: four wallets ranked by PnL at today's price, the demo wallet first at +0.7029 USDC with 46 trades, the demo trader second with 5 trades and 2 copiers, each with its volume, trades, copiers and a Copy button" caption="Traders, over a window." />
 
 ## Follow from the board
 
-**Follow** on a row opens the Follow dialog for that wallet, with the pools it uses, without leaving the board; the steps are in [Follow a wallet](/docs/guide/follow). A wallet you already follow reads **Following** and opens your Following tab, where you edit, pause or stop it.
+**Copy** on a row opens the Copy dialog for that wallet, with the pools it uses, without leaving the board; the steps are in [Copy a wallet](/docs/guide/follow). A wallet you already copy reads **Copying** and opens your Copying tab, where you edit, pause or stop it.
 
 ## A wallet's PnL
 

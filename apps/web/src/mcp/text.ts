@@ -133,7 +133,7 @@ export function followingText(d: FollowingData): string {
 export function leaderText(d: LeaderData): string {
   const n = d.followers.positions + d.followers.swaps;
   const lines = [
-    `${d.frame.modeName} · ${d.demo ? "Tsuneni's demo trader " : ""}${d.address}: ${n ? `${n} follow${n === 1 ? "" : "s"} (${d.followers.swaps} copy its swaps, ${d.followers.positions} its positions)` : "no followers yet"}${d.watchedOn.length ? `; the Copier on Reactive watches it on ${d.watchedOn.join(" and ")}` : ""}.`,
+    `${d.frame.modeName} · ${d.demo ? "Tsuneni's demo trader " : ""}${d.address}: ${n ? `${n} copier${n === 1 ? "" : "s"} (${d.followers.swaps} copy its swaps, ${d.followers.positions} its positions)` : "no copiers yet"}${d.watchedOn.length ? `; the Copier on Reactive watches it on ${d.watchedOn.join(" and ")}` : ""}.`,
   ];
   if (d.events.length) {
     lines.push("Lately:");
@@ -142,7 +142,7 @@ export function leaderText(d: LeaderData): string {
       lines.push(`- ${e.kind} on ${e.chainName}${out ? ` · copies: ${out}` : ""} · ${e.txUrl}`);
     }
   }
-  lines.push(`To follow it: ${d.followUrl} opens Follow in Tsuneni (choose swaps or positions, the size and the daily caps; the follower signs there with their own wallet, and copies then run on-chain about a second after its transactions).`);
+  lines.push(`To copy it: ${d.followUrl} opens Copy trades in Tsuneni (choose swaps or positions, the size and the daily caps; the follower signs there with their own wallet, and copies then run on-chain about a second after its transactions).`);
   if (d.demo) lines.push(`On Testnet, a follower can press Make it trade on the demo trader's page to make it swap, and watch their copy land.`);
   return lines.join("\n");
 }
@@ -156,8 +156,8 @@ export function leadersText(d: LeadersData): string {
   const what = d.kind === "lp" ? "Top LPs" : `Top traders, ${({ "24h": "last 24 hours", "7d": "last 7 days", "30d": "last 30 days", all: "all time" } as const)[d.window ?? "7d"]}`;
   const lines = [`${d.frame.modeName} · ${what}${d.chainName ? ` on ${d.chainName}` : ""} (${d.total} on the board).`, d.scoring];
   if (!d.rows.length) lines.push(d.kind === "lp" ? "No LP positions in Tsuneni's pools yet." : "No trades in Tsuneni's pools in this window.");
-  for (const r of d.rows) lines.push(`${r.rank}. ${r.wallet}${tag(r.label, d.me?.wallet === r.wallet)}: ${r.words}${r.followers ? ` · ${r.followers} follower${r.followers === 1 ? "" : "s"}` : ""} · ${r.accountUrl}`);
+  for (const r of d.rows) lines.push(`${r.rank}. ${r.wallet}${tag(r.label, d.me?.wallet === r.wallet)}: ${r.words}${r.followers ? ` · ${r.followers} copier${r.followers === 1 ? "" : "s"}` : ""} · ${r.accountUrl}`);
   if (d.me && !d.rows.some((r) => r.wallet === d.me?.wallet)) lines.push(`Your wallet: #${d.me.rank}, ${d.me.words} · ${d.me.accountUrl}`);
-  lines.push(`To follow one: its page opens Follow (${d.rows[0]?.followUrl ?? `${d.frame.app}/account/<wallet>?follow=1`}); the follower picks swaps or positions, the size and the caps, and signs there with their own wallet.`);
+  lines.push(`To copy one: its page opens Copy trades (${d.rows[0]?.followUrl ?? `${d.frame.app}/account/<wallet>?follow=1`}); the follower picks swaps or positions, the size and the caps, and signs there with their own wallet.`);
   return lines.join("\n");
 }

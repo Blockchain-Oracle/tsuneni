@@ -508,9 +508,9 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
   // a phone's line is short: positions, rules and followers for an LP, trades and followers for a trader (value, fees
   // and volume are on the wallet's page)
   const narrow = lp
-    ? [lp.open ? n(lp.open, "position") : "no\u00a0positions", lp.rules ? n(lp.rules, "rule") : null, r.followers ? n(r.followers, "follower") : null]
+    ? [lp.open ? n(lp.open, "position") : "no\u00a0positions", lp.rules ? n(lp.rules, "rule") : null, r.followers ? n(r.followers, "copier") : null]
     : t
-      ? [n(t.trades, "trade"), r.followers ? n(r.followers, "follower") : null]
+      ? [n(t.trades, "trade"), r.followers ? n(r.followers, "copier") : null]
       : [];
   return (
     <li className={cn("group relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-4 py-3 hover:bg-muted/40", grid, you && "bg-signal-soft/30")}>
