@@ -3,7 +3,7 @@
 // pool price (its last point adds the fees waiting), or a trader's window marked at each moment's price. The last
 // point is the board's figure, shown the way the board shows it.
 
-import { type BarPrice, BaselineSeries, TickMarkType, type UTCTimestamp, createChart } from "lightweight-charts";
+import { type BarPrice, BaselineSeries, type IChartApi, TickMarkType, type UTCTimestamp, createChart } from "lightweight-charts";
 import { boardFigure } from "@tsuneni/shared";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
@@ -149,12 +149,41 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
     for (const p of points) seen.set(Math.floor(p.t) + local, p.v);
     const rows = [...seen].sort((a, b) => a[0] - b[0]);
     const start = rows[0]![0];
-    const edge = (rows.at(-1)![0] - start) / 20;
+    const short = rows.at(-1)![0] - start <= 36 * 3600;
     const day = (t: number) => new Date(t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-    const c = createChart(box.current, {
+    const hhmm = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
+    const font = `${css("--font-plex-mono") || "ui-monospace"}, monospace`;
+    const pen = document.createElement("canvas").getContext("2d");
+    if (pen) pen.font = `12px ${font}`; // the chart's default label size
+    const width = (text: string) => pen?.measureText(text).width ?? text.length * 7.2;
+    let chart: IChartApi | null = null;
+    // The axis names a day once: a new day reads "Dec 4", not a bare "4", and the leftmost tick carries its date (with
+    // its time over a day or so, "Dec 3 12:22"), since a bare "12:22" there can't be placed; the rest keep their time.
+    // The library spaces ticks for 8-character labels, so a tick whose label would run into that longer first one is
+    // left blank. It formats a pass's ticks left to right and keeps each label until its time-scale options change:
+    // the first call is the leftmost tick, and a resize gets a fresh formatter. Times are shifted to local above, so
+    // they read as UTC here.
+    const axis = () => {
+      let lead: number | null = null;
+      let leadEnd = -Infinity;
+      return (t: unknown, type: TickMarkType) => {
+        const at = Number(t);
+        const x = chart?.timeScale().timeToCoordinate(at as UTCTimestamp) ?? null;
+        if (lead === null || at <= lead) {
+          lead = at;
+          const label = type <= TickMarkType.DayOfMonth || !short ? day(at) : `${day(at)} ${hhmm(at)}`;
+          // a label at the fixed left edge is pushed right to fit
+          if (x != null) leadEnd = Math.max(0, x - width(label) / 2) + width(label);
+          return label;
+        }
+        const label = type <= TickMarkType.DayOfMonth ? day(at) : hhmm(at);
+        return x != null && x - width(label) / 2 < leadEnd + 12 ? "" : label;
+      };
+    };
+    const c = (chart = createChart(box.current, {
       height: 150,
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: css("--ink-3"), fontFamily: `${css("--font-plex-mono") || "ui-monospace"}, monospace`, attributionLogo: false },
+      layout: { background: { color: "transparent" }, textColor: css("--ink-3"), fontFamily: font, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: css("--border") } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.08 } },
       localization: { tickmarksPriceFormatter: (ps: BarPrice[]) => ps.map((x) => String(Number(x.toFixed(dp))).replace("-", "−")) },
@@ -164,14 +193,14 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
         secondsVisible: false,
         fixLeftEdge: true,
         fixRightEdge: true,
-        // a new day reads "Dec 3", not a bare "3", and so does the leftmost tick (a bare "12:14" there can't be placed);
-        // other ticks keep the time (times are shifted to local above, so read them as UTC here)
-        tickMarkFormatter: (t: unknown, type: TickMarkType) => (type <= TickMarkType.DayOfMonth || Number(t) - start <= edge ? day(Number(t)) : null),
+        tickMarkFormatter: axis(),
+        // the library bolds a month's first day, which reads as "today"
+        allowBoldLabels: false,
       },
       handleScroll: false,
       handleScale: false,
       crosshair: { horzLine: { labelVisible: true }, vertLine: { labelVisible: true } },
-    });
+    }));
     const up = css("--up");
     const down = css("--down");
     const s = c.addSeries(BaselineSeries, {
@@ -192,7 +221,12 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
     // a point's colour draws the segment that starts at it: muted when both ends read zero
     s.setData(rows.map(([t, v], i) => ({ time: t as UTCTimestamp, value: v, ...(i + 1 < rows.length && zero(v) && zero(rows[i + 1][1]) ? { topLineColor: muted, bottomLineColor: muted } : {}) })));
     c.timeScale().fitContent();
-    return () => c.remove();
+    const resized = () => c.applyOptions({ timeScale: { tickMarkFormatter: axis() } });
+    c.timeScale().subscribeSizeChange(resized);
+    return () => {
+      c.timeScale().unsubscribeSizeChange(resized);
+      c.remove();
+    };
   }, [points, dp, resolvedTheme]);
   return <div ref={box} className="h-[150px] w-full" />;
 }
