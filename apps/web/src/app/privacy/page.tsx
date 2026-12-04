@@ -27,7 +27,7 @@ export default function Page() {
       )}
       <h2>Telegram alerts</h2>
       <p>
-        If you link a wallet to {IS_TESTNET ? "@TsuneniBot" : "Tsuneni's alerts bot (once Mainnet's bot is connected)"} (Settings → Telegram), it keeps your Telegram chat id and the addresses you follow, to send you what your rules did. A link code records the address it was made for and a one-way hash of your IP address (ten links an hour per address, each one-time), and expires after ten minutes. Send the bot <code>/forget</code> to delete everything it keeps about you. Telegram sees the messages under its own policy.
+        If you link a wallet to {IS_TESTNET ? "@TsuneniBot (Settings → Telegram)" : "Tsuneni's alerts bot (Settings → Telegram, once Mainnet's bot is connected)"}, it keeps your Telegram chat id and the addresses you follow, to send you what your rules did. A link code records the address it was made for and a one-way hash of your IP address (ten links an hour per address, each one-time), and expires after ten minutes. Send the bot <code>/forget</code> to delete everything it keeps about you. Telegram sees the messages under its own policy.
       </p>
       <h2>In your AI app</h2>
       <p>
