@@ -324,8 +324,8 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
             <div className="flex flex-col gap-1">
               <PriceCard label={{ before: "2 · Then sell when", after: "rises to" }} frame={frame} market={buyAt} direction="rises" value={tpText} onChange={setTp} error={tpErr ?? protectClash} presets={[5, 10, 20]} spacing={pool.key.tickSpacing} from="the buy at" />
               <PriceCard label={{ before: "Or when", after: "falls to" }} frame={frame} market={buyAt} direction="falls" value={slText} onChange={setSl} error={slErr} presets={[3, 5, 10]} spacing={pool.key.tickSpacing} from="the buy at" />
-              <p className="num px-1 pt-1 text-xs text-neutral2">
-                Sells at most {sellAmount > 0n ? `${units(sellAmount, base.decimals, 6)} ${base.symbol}` : `what the buy brings`}, which can include {base.symbol} you held{" "}
+              <p className="num px-1 pt-1 text-xs text-pretty text-neutral2">
+                Sells at most {sellAmount > 0n ? `${units(sellAmount, base.decimals, 6)} ${base.symbol}` : `what the buy brings`}, which can include {base.symbol}{"\u00a0you\u00a0held\u00a0"}
                 <InfoTip label="How much the protection sells">
                   The take profit and stop are read from the buy at {at(buyAt)}. They sell at most what the buy should bring at its worst fill. If the buy gets less (a part fill, or the price moved before it filled), that can include {base.symbol} you already held.
                 </InfoTip>

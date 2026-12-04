@@ -1,7 +1,7 @@
 "use client";
 // Trade · Keep a mix: hold your two tokens at a split by value ("half ETH, half USDC"). When the split drifts past the
 // band, it sells the excess side back to the target, within what you allow it to sell. Checked on the pool's swaps and
-// on Reactive's slow clock (about every 18 minutes), at most once per "Check at most every". Two ERC-20s only: it
+// on Reactive's slow clock (about every 18 minutes), at most once per "Act at most every". Two ERC-20s only: it
 // reads balances, so a native-ETH pool can't be kept (it says why).
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { useState } from "react";
@@ -119,17 +119,17 @@ export function MixForm({ pair, owner }: { pair: Pair; owner: Address | undefine
       <Row label="Act when off by">
         <Choices label="Act when off by" value={band} options={BANDS.map((x) => ({ key: x, label: `${x} %` }))} onPick={setBand} />
       </Row>
-      <Row label="Check at most every">
-        <Choices label="Check at most every" value={every} options={MIX_EVERY.map((e) => ({ key: e.s, label: e.label }))} onPick={setEvery} />
+      <Row label="Act at most every">
+        <Choices label="Act at most every" value={every} options={MIX_EVERY.map((e) => ({ key: e.s, label: e.label }))} onPick={setEvery} />
       </Row>
       <Row label="Ends in">
         <Choices label="Ends in" value={days} options={ENDS_IN_DAYS.map((d) => ({ key: d, label: `${d} days` }))} onPick={setDays} />
       </Row>
       </fieldset>
-      <Outcome lines={[{ when: "Now", then: today }]} />
+      {!blocked && <Outcome lines={[{ when: "Now", then: today }]} />}
       <Details
         rows={[
-          { label: "Checked", value: "On every swap, and about every 18 min", tip: "Reactive's slow clock checks it about every 18 minutes too; it acts at most once per “Check at most every”." },
+          { label: "Checked", value: "On every swap, and about every 18 min", tip: "Reactive's slow clock checks it about every 18 minutes too; it acts at most once per “Act at most every”." },
           { label: "May sell", value: baseBal != null && quoteBal != null ? `≤ ${units(baseBal, base.decimals, 5)} ${base.symbol} and ≤ ${units(quoteBal, quote.decimals, 2)} ${quote.symbol}` : "—", tip: "What your wallet holds today: it never sells more than this of either." },
           { label: "Gas budget", value: !owner ? "With a wallet" : topUp > 0n ? `Tops up ${units(topUp, 18, 3)} ETH` : budgetRead ? "Covered" : "Reading…" },
           { label: "Network fee", value: fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH · ${MODE_NAME}` : "When you sign" },

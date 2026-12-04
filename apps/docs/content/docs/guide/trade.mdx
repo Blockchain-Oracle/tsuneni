@@ -95,7 +95,7 @@ Keeps your WETH and USDC at a split by value, say 50 / 50, valued at the pool's 
 |---|---|
 | **Keep** | The split, on one slider |
 | **Act when off by** | 2, 5 or 10 %. Inside the band nothing trades, so small moves never cost a swap |
-| **Check at most every** | 1 h, 6 h or a day. It's checked on the pool's swaps and on Reactive's cron, never more often than this |
+| **Act at most every** | 1 h, 6 h or a day. It's checked on the pool's swaps and on Reactive's cron (about every 18 min), and acts at most once in this time |
 | **Ends in** | 7, 30 or 90 days |
 
 Before you save, it shows today's split and what it would do now: *Today 62 / 38: it would sell 0.004 WETH*. It may sell at most what you hold today of each token (its Permit2 limits). Each check that's due is a callback paid from your gas budget, whether it trades or not. When it ends or stops, set it up again from **Keep a mix**.

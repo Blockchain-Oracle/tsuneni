@@ -35,7 +35,7 @@ export function PairPicker({ pair, onPick }: { pair: Pair; onPick: (p: Pair) => 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Pair: ${name} on ${pair.chain.name}, ${feeText(pair.pool.key.fee)}. Change`}
+        aria-label={`Change pair (${name} on ${pair.chain.name} · ${feeText(pair.pool.key.fee)})`}
         className="flex h-12 items-center gap-2.5 rounded-full border border-surface3 py-1 pr-3 pl-1.5 outline-none hover:bg-surface1-hovered focus-visible:outline-1 focus-visible:outline-neutral2 data-[state=open]:bg-surface1-hovered"
       >
         <PairLogo base={pair.frame.base} quote={pair.frame.quote} chain={pair.chain} size={36} />
@@ -69,10 +69,10 @@ export function PairPicker({ pair, onPick }: { pair: Pair; onPick: (p: Pair) => 
                       <span className="text-sm text-neutral1">
                         {p.frame.base.symbol}/{p.frame.quote.symbol} <span className="text-neutral2">{feeText(p.pool.key.fee)}</span>
                       </span>
-                      {isTry(p) && <span className="text-xs font-normal text-neutral2">Try pool: where a test wallet starts</span>}
+                      {isTry(p) && <span className="text-xs font-normal text-neutral2">Test wallets start here</span>}
                     </span>
                     <Price p={p} />
-                    {on && <CheckIcon className="size-4 text-accent1-ink" aria-label="Chosen" />}
+                    {on ? <CheckIcon className="size-4 text-accent1-ink" aria-label="Chosen" /> : <span className="size-4 shrink-0" aria-hidden />}
                   </DropdownMenuItem>
                 );
               })}

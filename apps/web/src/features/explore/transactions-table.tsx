@@ -20,7 +20,7 @@ import { indexer, type TxRow } from "@/lib/indexer";
 import { flipFrame, frameFor, type PriceFrame, priceAt } from "@/lib/price";
 import { cn } from "@/lib/utils";
 import { type ChainConfig, chainById, explorerTx, IS_TESTNET, type Token } from "@/modes/testnet";
-import { rowClass, TableFrame, TableState } from "./explore-table";
+import { rowClass, TableFrame, TableRow, TableState } from "./explore-table";
 import { money } from "./money";
 
 const PAGE = 50;
@@ -221,7 +221,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
               const p = poolLine(r, own);
               const value = <span className="text-right num">{money(p.value, { compact: false })}</span>;
               return (
-                <div key={r.id} role="row" className={cn(rowClass(grid), "h-[58px]")}>
+                <TableRow key={r.id} className={cn(rowClass(grid), "h-[58px]")}>
                   {time}
                   <span className="flex min-w-0 items-center whitespace-nowrap">
                     <span className={p.good ? "text-success" : "text-critical"}>{p.type}</span>
@@ -235,13 +235,13 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
                   </span>
                   {token && value}
                   {who}
-                </div>
+                </TableRow>
               );
             }
             const l = lineOf(r);
             if (!l) return null;
             return (
-              <div key={r.id} role="row" className={cn(rowClass(GRID), "h-[58px]")}>
+              <TableRow key={r.id} className={cn(rowClass(GRID), "h-[58px]")}>
                 {time}
                 <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                   <span className="text-neutral2">{l.verb}</span>
@@ -254,7 +254,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
                 <Amount leg={l.legs[0]} chain={l.chain} />
                 <Amount leg={l.legs[1]} chain={l.chain} />
                 {who}
-              </div>
+              </TableRow>
             );
           })}
           <div ref={end} />

@@ -245,7 +245,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           {canOrder && pair && (
             <section id="token-ticket" aria-label={`Order ${token.symbol} at a price`} className="flex flex-col gap-4 rounded-[24px] border border-surface3 p-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-[535] text-neutral1">Order at a price</h2>
+                <h2 className="text-base font-[535] text-neutral1">Order</h2>
                 <Link href={tradeHref(pair, { side, type })} className="inline-flex items-center gap-0.5 text-sm text-neutral2 hover:text-neutral1">
                   Open in Trade <ArrowRightIcon className="size-3.5" aria-hidden />
                 </Link>

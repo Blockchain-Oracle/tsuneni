@@ -56,7 +56,7 @@ export function TrailCard({ side, frame, market, value, onChange }: { side: "sel
         ) : level && market ? (
           <span className="text-neutral2">
             {side === "sell" ? "Peak" : "Low"} <span className="text-neutral1">{fmtPrice(market)}</span> → {side === "sell" ? "Stop" : "Buy"}{" "}
-            <span className={side === "sell" ? "text-critical" : "text-success"}>{fmtPrice(level)}</span> {frame.quote.symbol} · it moves with the {side === "sell" ? "peak" : "low"}
+            <span className={side === "sell" ? "text-critical" : "text-success"}>{fmtPrice(level)}</span> {frame.quote.symbol}
           </span>
         ) : null}
       </p>

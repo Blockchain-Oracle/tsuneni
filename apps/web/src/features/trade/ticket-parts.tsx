@@ -45,7 +45,7 @@ export function SideSwitch({ side, onSide, sellDisabled, sellReason }: { side: S
 /** What the chosen kind does, in one line; its example in today's numbers sits behind the (i), not on the page. */
 export function Headline({ title, example }: { title: string; example: string | null }) {
   return (
-    <p className="px-1 text-sm text-pretty text-neutral1">
+    <p className="px-1 text-sm text-balance text-neutral1">
       {title}
       {example && (
         <>

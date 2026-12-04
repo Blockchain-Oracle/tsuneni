@@ -7,11 +7,12 @@
 // "Then protect" open, a pinned ticket would hide its own button until the page's end.
 // Everything that picks the ticket lives in the URL (./pairs.ts), so any page can link to a filled-in ticket.
 import { useQuery } from "@tanstack/react-query";
-import { ChartSplineIcon, ChevronRightIcon } from "lucide-react";
+import { ChartSplineIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePoolPrice } from "@/features/data/hooks";
 import { type ChartTab, Delta, PoolChartSection, type RuleMark } from "@/features/pools/pool-chart-section";
@@ -107,7 +108,7 @@ export function TradeScreen() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 max-[900px]:max-w-[560px]">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 min-[900px]:flex min-[900px]:gap-x-6">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 min-[900px]:flex min-[900px]:gap-x-6">
         <PairPicker
           pair={t.pair}
           onPick={(p) => {
@@ -123,13 +124,15 @@ export function TradeScreen() {
               <Delta value={((market - dayAgo) / dayAgo) * 100} />
               <span className="text-xs text-neutral2">24 h</span>
             </>
+          ) : detail.isPending ? (
+            <Skeleton className="h-4 w-20 self-center" />
           ) : null}
         </div>
         <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="inline-flex items-center gap-0.5 text-sm whitespace-nowrap text-neutral2 hover:text-neutral1 max-[900px]:hidden min-[900px]:ml-auto">
           Pool page <ChevronRightIcon className="size-4" aria-hidden />
         </Link>
-        <Button variant="secondary" size="sm" className="col-start-2 row-start-1 h-10 gap-1.5 self-center px-3.5 aria-expanded:bg-surface3 min-[900px]:hidden" aria-expanded={chartOnPhone} aria-controls="trade-chart" onClick={() => setChartOnPhone((o) => !o)}>
-          <ChartSplineIcon className="size-4" aria-hidden /> Chart
+        <Button variant="secondary" size="sm" className="col-start-2 row-start-1 h-10 gap-1.5 self-center px-3.5 ring-inset aria-expanded:ring-1 aria-expanded:ring-neutral1 min-[900px]:hidden" aria-expanded={chartOnPhone} aria-controls="trade-chart" onClick={() => setChartOnPhone((o) => !o)}>
+          {chartOnPhone ? <XIcon className="size-4" aria-hidden /> : <ChartSplineIcon className="size-4" aria-hidden />} Chart
         </Button>
       </header>
       {chartOnPhone && (

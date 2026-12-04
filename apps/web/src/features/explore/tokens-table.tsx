@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { chainList, IS_TESTNET } from "@/modes/testnet";
 import { type ChainToken, pricePool, tokenHref, tokensOf } from "@/features/tokens/tokens";
 import { type PoolEntry, useDayPrices } from "./explore-data";
-import { HeadCell, Move, pinnedCell, rowClass, type Sort, Sparkline, TableFrame, TableState } from "./explore-table";
+import { HeadCell, Move, pinnedCell, rowClass, type Sort, Sparkline, TableFrame, TableRow, TableState } from "./explore-table";
 import { money, moveOf, unitNote } from "./money";
 
 type Key = "price" | "h1" | "d1" | "tvl" | "volume";
@@ -89,9 +89,9 @@ export function TokensTable({ entries, net, q, statsLoading, onRetry }: { entrie
         rows.map((r, i) => {
           const href = tokenHref(r);
           return (
-            <div
+            <TableRow
               key={`${r.chain.id}-${r.key}`}
-              role="row"
+             
               onClick={(ev) => {
                 if (!(ev.target as HTMLElement).closest("a,button")) router.push(href);
               }}
@@ -113,7 +113,7 @@ export function TokensTable({ entries, net, q, statsLoading, onRetry }: { entrie
               <span className="flex justify-end">
                 <Sparkline points={r.line} />
               </span>
-            </div>
+            </TableRow>
           );
         })
       )}

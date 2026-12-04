@@ -11,7 +11,7 @@ import { getAddress } from "viem";
 import { PairLogo } from "@/components/marks/token-pair";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { Skeleton } from "@/components/ui/skeleton";
-import { rowClass, TableFrame, TableState } from "@/features/explore/explore-table";
+import { rowClass, TableFrame, TableRow, TableState } from "@/features/explore/explore-table";
 import type { PoolEntry } from "@/features/explore/explore-data";
 import { poolHref } from "@/features/explore/pools-table";
 import { TransactionsTable } from "@/features/explore/transactions-table";
@@ -173,9 +173,9 @@ export function PoolTables({
               const inRange = tick != null && p.lower != null && p.upper != null ? tick >= p.lower && tick < p.upper : null;
               const href = `/positions/v4/${chain.key}/${p.tokenId}`;
               return (
-                <div
+                <TableRow
                   key={p.tokenId}
-                  role="row"
+                 
                   onClick={(ev) => !(ev.target as HTMLElement).closest("a,button") && router.push(href)}
                   className={cn(rowClass(POS_GRID), "cursor-pointer")}
                 >
@@ -189,7 +189,7 @@ export function PoolTables({
                   </span>
                   <span className="text-right">{owner(p.owner)}</span>
                   <span className="text-right num">{rulesOn(p.tokenId) || <span className="text-neutral3">0</span>}</span>
-                </div>
+                </TableRow>
               );
             })
           )}
@@ -222,7 +222,7 @@ export function PoolTables({
               const st = stateOf(r);
               const href = r.tokenId ? `/positions/v4/${chain.key}/${r.tokenId}` : null;
               return (
-                <div key={r.id} role="row" className={rowClass(RULE_GRID)}>
+                <TableRow key={r.id} className={rowClass(RULE_GRID)}>
                   <span className="flex min-w-0 items-center gap-2">
                     <RuleGlyph kind={g} size={20} />
                     <span className="truncate">{ruleName[g]}</span>
@@ -240,7 +240,7 @@ export function PoolTables({
                   </span>
                   <span className="text-right">{owner(r.owner)}</span>
                   <span className="text-right text-sm text-neutral2">{Number(r.lastAt) > 0 && now ? ago(Number(r.lastAt) * 1000, now) : "Not yet"}</span>
-                </div>
+                </TableRow>
               );
             })
           )}

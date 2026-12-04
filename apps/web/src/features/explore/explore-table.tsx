@@ -6,7 +6,7 @@
 // first column pinned and an arrow to the rest.
 
 import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Children, type ComponentProps, Fragment, isValidElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -44,17 +44,24 @@ export function HeadCell<K extends string>({
   ) : (
     label
   );
-  if (k == null || !sort || !onSort) return <span className={cn("flex items-center justify-end whitespace-nowrap", className)}>{text}</span>;
+  if (k == null || !sort || !onSort)
+    return (
+      <span role="columnheader" className={cn("flex items-center justify-end whitespace-nowrap", className)}>
+        {text}
+      </span>
+    );
   return (
-    <button
-      type="button"
-      onClick={() => onSort(nextSort(sort, k))}
-      aria-sort={active ? (sort.asc ? "ascending" : "descending") : undefined}
-      className={cn("flex items-center justify-end gap-1 whitespace-nowrap outline-none hover:text-neutral1 focus-visible:outline-1 focus-visible:outline-neutral2", active && "text-neutral1", className)}
-    >
-      {active && (sort.asc ? <ArrowUpIcon className="size-4" aria-hidden /> : <ArrowDownIcon className="size-4" aria-hidden />)}
-      {text}
-    </button>
+    // the sort state belongs to the column header; the button inside it only changes it
+    <div role="columnheader" aria-sort={active ? (sort.asc ? "ascending" : "descending") : "none"} className={cn("flex items-center justify-end", className)}>
+      <button
+        type="button"
+        onClick={() => onSort(nextSort(sort, k))}
+        className={cn("flex items-center gap-1 whitespace-nowrap outline-none hover:text-neutral1 focus-visible:outline-1 focus-visible:outline-neutral2", active && "text-neutral1")}
+      >
+        {active && (sort.asc ? <ArrowUpIcon className="size-4" aria-hidden /> : <ArrowDownIcon className="size-4" aria-hidden />)}
+        {text}
+      </button>
+    </div>
   );
 }
 
@@ -83,11 +90,17 @@ export function TableFrame({ grid, minWidth, head, children }: { grid: string; m
       <div ref={box} className="relative -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
         <div style={{ minWidth }} role="table">
           <div role="row" className={cn("grid h-12 items-center gap-x-4 rounded-xl bg-surface2 px-4 text-sm text-neutral2", grid)}>
-            {head}
+            {cellsOf(head, "columnheader")}
           </div>
           <div role="rowgroup">{children}</div>
         </div>
       </div>
+      {more && (
+        <>
+          <div aria-hidden className="pointer-events-none absolute top-0 right-0 z-[1] h-12 w-20 rounded-r-xl bg-linear-to-l from-surface2 from-40% to-transparent max-md:right-0" />
+          <div aria-hidden className="pointer-events-none absolute top-12 right-0 bottom-0 z-[1] w-12 bg-linear-to-l from-surface1 to-transparent" />
+        </>
+      )}
       {more && (
         <button
           type="button"
@@ -102,6 +115,33 @@ export function TableFrame({ grid, minWidth, head, children }: { grid: string; m
   );
 }
 
+/**
+ * Each child of a table row as a cell (or a header), so the ARIA table reads with the same columns in the header and
+ * the rows. The wrapper is `display: contents`: the child stays the grid item (a pinned first cell still sticks) and a
+ * link keeps its own role inside the cell. Fragments are unwrapped; a HeadCell already is a column header.
+ */
+export function cellsOf(children: ReactNode, role: "cell" | "columnheader" = "cell"): ReactNode {
+  return Children.map(children, (c) => {
+    if (c == null || typeof c === "boolean") return c;
+    if (isValidElement(c) && c.type === Fragment) return cellsOf((c.props as { children?: ReactNode }).children, role);
+    if (isValidElement(c) && c.type === HeadCell) return c;
+    return (
+      <div role={role} className="contents">
+        {c}
+      </div>
+    );
+  });
+}
+
+/** A table row whose children are its cells (see `cellsOf`). */
+export function TableRow({ children, ...props }: ComponentProps<"div">) {
+  return (
+    <div role="row" {...props}>
+      {cellsOf(children)}
+    </div>
+  );
+}
+
 /** A 64 px row; `pinned` keeps its first cell in place while the table scrolls sideways on a phone. */
 export const rowClass = (grid: string) => cn("group grid h-16 items-center gap-x-4 rounded-xl px-4 text-base hover:bg-surface1-hovered", grid);
 // pinned at every width: the table scrolls wherever its column is narrower than it (768 px, the pool page's column)
@@ -112,7 +152,7 @@ export function TableState({ grid, cols, state, onRetry, empty }: { grid: string
   if (state === "empty")
     return (
       <div className="flex h-40 items-center justify-center text-base text-neutral2" role="row">
-        {empty ?? "No data found"}
+        <div role="cell">{empty ?? "No data found"}</div>
       </div>
     );
   const rows = (
@@ -128,21 +168,25 @@ export function TableState({ grid, cols, state, onRetry, empty }: { grid: string
   );
   if (state === "loading")
     return (
-      <div aria-label="Loading" role="row">
-        {rows}
+      <div role="row">
+        <div role="cell" aria-label="Loading">
+          {rows}
+        </div>
       </div>
     );
   return (
     <div className="relative" role="row">
-      {rows}
-      <div className="absolute inset-x-0 top-10 mx-auto flex w-[min(340px,90%)] flex-col items-center gap-2 rounded-xl border border-surface3 bg-surface1 p-6 text-center shadow-medium">
-        <p className="text-base font-medium">Couldn&apos;t load this table</p>
-        <p className="text-sm text-neutral2">The index isn&apos;t answering right now. Your positions and rules aren&apos;t affected.</p>
-        {onRetry && (
-          <Button size="sm" variant="secondary" className="mt-2" onClick={onRetry}>
-            Retry
-          </Button>
-        )}
+      <div role="cell">
+        {rows}
+        <div className="absolute inset-x-0 top-10 mx-auto flex w-[min(340px,90%)] flex-col items-center gap-2 rounded-xl border border-surface3 bg-surface1 p-6 text-center shadow-medium">
+          <p className="text-base font-medium">Couldn&apos;t load this table</p>
+          <p className="text-sm text-neutral2">The index isn&apos;t answering right now. Your positions and rules aren&apos;t affected.</p>
+          {onRetry && (
+            <Button size="sm" variant="secondary" className="mt-2" onClick={onRetry}>
+              Retry
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

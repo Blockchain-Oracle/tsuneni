@@ -12,7 +12,7 @@ import { pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { IS_TESTNET } from "@/modes/testnet";
 import type { PoolEntry } from "./explore-data";
-import { HeadCell, pinnedCell, rowClass, type Sort, TableFrame, TableState } from "./explore-table";
+import { HeadCell, pinnedCell, rowClass, type Sort, TableFrame, TableRow, TableState } from "./explore-table";
 import { money, unitNote } from "./money";
 
 type Key = "tvl" | "vol1d" | "vol30d" | "volTvl" | "apr" | "rules";
@@ -81,9 +81,9 @@ export function PoolsTable({ entries, loading, error, onRetry, q, compact = fals
         rows.map((e, i) => {
           const href = poolHref(e);
           return (
-            <div
+            <TableRow
               key={`${e.chain.id}-${e.pool.id}`}
-              role="row"
+             
               onClick={(ev) => {
                 if (!(ev.target as HTMLElement).closest("a,button")) router.push(href);
               }}
@@ -117,7 +117,7 @@ export function PoolsTable({ entries, loading, error, onRetry, q, compact = fals
                 )}
               </span>
               <span className="text-right num">{e.day.rules ?? <Dash />}</span>
-            </div>
+            </TableRow>
           );
         })
       )}
