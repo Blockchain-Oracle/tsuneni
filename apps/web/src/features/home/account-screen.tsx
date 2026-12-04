@@ -288,6 +288,8 @@ export function AccountScreen({ address }: { address: string }) {
   // a wallet others follow and that holds no position reads as a leader: its figures, and its trades first
   const lead = useLeader(address, !mine);
   const onLpBoard = !!useLeaders("lp", { me: address }).data?.me;
+  // the same query WalletPnl reads (shared cache): a trader's card below carries its PnL
+  const onTraderBoard = !!useLeaders("trader", { window: "all", me: address }).data?.me;
   const leaderView = isLeaderView({ mine, openPositions: open.length, positionsLoading, followedBy, lead: lead.data });
   const showTrades = !mine && (leaderView || (lead.data?.events.length ?? 0) > 0);
   const defaultTab = leaderView ? "trades" : "positions";
@@ -398,8 +400,9 @@ export function AccountScreen({ address }: { address: string }) {
               <Unit symbol="USDC" size={13} className={KPI_UNIT} />
             </dd>
           </div>
-          {/* on the LP board the PnL card below carries this wallet's PnL to date (closed positions too): one PnL a page */}
-          {!onLpBoard && (
+          {/* on a board, the PnL card below carries this wallet's PnL (an LP's to date, closed positions too; a trader's
+              swaps): one PnL a page, never a positions "0.00" above a trader's real figure */}
+          {!onLpBoard && !(onTraderBoard && !mine && open.length === 0) && (
             <div>
               <dt className="label-micro">PnL</dt>
               <dd className={cn("num-display text-xl font-medium md:text-2xl", totalPnl != null && totalPnl > 0.005 ? "text-up" : totalPnl != null && totalPnl < -0.005 ? "text-down" : "")}>
