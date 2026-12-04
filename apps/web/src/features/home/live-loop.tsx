@@ -95,7 +95,14 @@ export function LiveLoop() {
       return r.json();
     },
     enabled: !!watchId,
-    refetchInterval: (q) => (q.state.data?.status === "done" || q.state.data?.status === "failed" ? false : q.state.data?.status === "slow" ? 3_000 : 600),
+    // a done press can still lack its Lasna reaction (Lasna's logs trail the callback by a moment): keep asking for a
+    // minute so the middle leg lights on its own
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      if (d?.status === "failed") return false;
+      if (d?.status === "done") return !d.reactiveTx && Date.now() - d.at < 60_000 ? 1_500 : false;
+      return d?.status === "slow" ? 3_000 : 600;
+    },
   });
   const pressing = !!mine && mine.id == null;
   const shown: LoopRow | null = pressing ? null : ((watchId ? press.data : null) ?? state.data?.last ?? null);
