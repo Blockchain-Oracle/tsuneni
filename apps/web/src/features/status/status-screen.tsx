@@ -121,9 +121,8 @@ function Watcher() {
               <div className="flex items-baseline gap-1 text-xs text-ink-3 num">
                 {units(d.balance, 18, 3)} <LReact />
               </div>
-              {BigInt(d.balance) < WATCHER_LOW && (
-                <p className="text-xs text-wait">{empty ? "No fuel yet: no rule can act until the team funds it." : "Low: reactions stop for everyone at zero. The team tops it up."}</p>
-              )}
+              {/* empty: the chip and the line on top of the page say it; low: said here */}
+              {BigInt(d.balance) < WATCHER_LOW && !empty && <p className="text-xs text-wait">Low: reactions stop for everyone at zero. The team tops it up.</p>}
             </div>
           )}
           {d.debt != null && d.debt !== "0" && (
@@ -169,7 +168,8 @@ function Watcher() {
               <div className={cn("flex flex-wrap items-baseline gap-x-2 text-sm num", d.copier.state !== "active" && "text-wait", d.copier.state === "in-debt" && "text-down")}>
                 {d.copier.state === "active" ? "Copying" : d.copier.state === "fuel-low" ? (BigInt(d.copier.balance) === 0n ? "Waiting for fuel · copies wait" : "Fuel low · copies wait") : d.copier.state === "paused" ? "Paused" : "In debt · copies stopped"}
                 <span className="text-xs text-ink-3">
-                  ≈ {Math.max(0, Math.floor((Number(d.copier.balance) - Number(d.copier.fuelFloor)) / 7e16))} trades&apos; copies left · {units(d.copier.balance, 18, 3)} <LReact />
+                  {Number(d.copier.balance) > Number(d.copier.fuelFloor) && <>≈ {Math.floor((Number(d.copier.balance) - Number(d.copier.fuelFloor)) / 7e16)} trades&apos; copies left · </>}
+                  {units(d.copier.balance, 18, 3)} <LReact />
                 </span>
               </div>
             </div>

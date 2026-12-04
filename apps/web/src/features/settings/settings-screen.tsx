@@ -82,10 +82,16 @@ function AboutData() {
           <span className="text-foreground">On-chain:</span> your positions, rules, budgets and every action, public on {IS_TESTNET ? "Base Sepolia, Unichain Sepolia and Reactive Lasna" : "Base, Unichain and Reactive Network"}. Our indexer only reads them.
         </li>
         <li>
-          <span className="text-foreground">In this browser:</span> a test wallet&apos;s key, the theme, what the bell has shown you, and the rules of positions you moved with Keep it.
+          <span className="text-foreground">In this browser:</span>{" "}
+          {IS_TESTNET ? "a test wallet's key, the theme, what the bell has shown you, and the rules of positions you moved with Keep it." : "the theme and what the bell has shown you."}
         </li>
+        {IS_TESTNET && (
+          <li>
+            <span className="text-foreground">On our server, for Try only:</span> each test wallet&apos;s address, the grants sent to it, and a one-way hash of the IP that asked (for the daily limit).
+          </li>
+        )}
         <li>
-          <span className="text-foreground">On our server, for Try only:</span> each test wallet&apos;s address, the grants sent to it, and a one-way hash of the IP that asked (for the daily limit).
+          <span className="text-foreground">For Telegram alerts, if you turn them on:</span> your address, the chat they go to, and a one-way hash of the IP that asked for the link.
         </li>
       </ul>
       <p className="flex flex-wrap gap-x-4 gap-y-1">

@@ -4,12 +4,15 @@
 // forget) happens in Telegram itself, so the app never has to authenticate a chat.
 
 import { CheckIcon, CopyIcon, Loader2Icon, SendIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
 import { shortHash } from "@/lib/format";
+import { useWayIn } from "@/features/try/way-in";
+import { IS_TESTNET, MODE_NAME } from "@/modes/testnet";
 
 type Link = { state: "ready"; code: string; url: string; bot: string; expiresAt: number };
 type Phase = { at: "idle" } | { at: "making" } | { at: "ready"; link: Link } | { at: "linked"; bot: string } | { at: "off" } | { at: "error"; text: string };
@@ -22,6 +25,14 @@ export function TelegramSection() {
   const [now, setNow] = useState(0);
   const mounted = useMounted();
   const linkedBot = mounted && address ? remembered(address) : null;
+  const wayIn = useWayIn();
+  // each mode runs its own bot: say up front when this app has none, rather than after a press
+  const probe = useQuery({
+    queryKey: ["telegram-probe"],
+    queryFn: () => fetch("/api/telegram/link?probe=1", { cache: "no-store" }).then((r) => r.json() as Promise<{ state: "on" | "off" }>),
+    staleTime: 5 * 60_000,
+  });
+  const off = probe.data?.state === "off";
 
   // waiting for Start in Telegram: ask every 2 s whether the bot used the code
   useEffect(() => {
@@ -63,8 +74,12 @@ export function TelegramSection() {
             A message when a rule acts, skips or fails, with its three transactions. Read-only: the bot can&apos;t act on your positions.
           </p>
         </div>
-        {!address ? (
-          <span className="text-sm text-ink-3">Connect a wallet first</span>
+        {off ? (
+          <span className="max-w-[34ch] text-right text-sm text-ink-3">{IS_TESTNET ? "Not switched on for this app yet" : `${MODE_NAME}'s alerts bot isn't connected yet`}</span>
+        ) : !address ? (
+          <Button variant="outline" size="sm" onClick={() => (IS_TESTNET ? wayIn.open({ action: "turn on Telegram alerts" }) : wayIn.connectOwn())}>
+            Connect a wallet
+          </Button>
         ) : phase.at === "linked" || (linkedBot && phase.at === "idle") ? (
           <span className="flex items-center gap-2 text-sm text-up">
             <CheckIcon className="size-4" /> On for {shortHash(address)} ·{" "}

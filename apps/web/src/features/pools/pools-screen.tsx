@@ -25,7 +25,7 @@ import { knownPools, poolView, span, WINDOW_LABEL, WINDOW_S, windowLabel } from 
 import { TapTip } from "@/components/marks/info-tip";
 
 // one fixed template for the header and every row (each is its own grid): no `auto` column, or they drift apart
-export const POOL_GRID = "lg:grid-cols-[minmax(12rem,1.4fr)_6rem_6.5rem_7rem_5.5rem_5.5rem_3.5rem_10rem]";
+export const POOL_GRID = "lg:grid-cols-[minmax(12rem,1.4fr)_6rem_6.5rem_9rem_5.5rem_8.5rem_3.5rem_9rem]";
 const WINDOWS: PoolWindowKey[] = ["1d", "1w", "1m"];
 
 export function PoolsScreen() {
@@ -97,7 +97,7 @@ export function PoolsScreen() {
           <span>Pool</span>
           <span className="text-right">Price</span>
           <span className="text-right">TVL</span>
-          <span className="text-right">Volume · {windowLabel(window, covered)}</span>
+          <span className="text-right whitespace-nowrap">Volume · {windowLabel(window, covered)}</span>
           <span className="text-right">Fees</span>
           <span className="text-right">Fee APR</span>
           <span className="text-right">Rules</span>

@@ -47,7 +47,10 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   if (!BOT) return NextResponse.json({ state: "off" }, noStore);
-  const code = new URL(req.url).searchParams.get("code") ?? "";
+  const url = new URL(req.url);
+  // ?probe: whether this app has a bot at all, so Settings can say so before anyone presses (a mode's bot is its own)
+  if (url.searchParams.has("probe")) return NextResponse.json({ state: "on", bot: BOT }, noStore);
+  const code = url.searchParams.get("code") ?? "";
   if (!/^[A-Za-z0-9_-]{10,40}$/.test(code)) return NextResponse.json({ error: "bad-code" }, { status: 400 });
   const sql = await tables().catch(() => null);
   if (!sql) return NextResponse.json({ state: "down" }, { status: 503 });

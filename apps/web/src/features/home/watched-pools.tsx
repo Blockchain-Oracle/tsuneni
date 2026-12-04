@@ -9,12 +9,9 @@ import { TokenPair } from "@/components/marks/token-pair";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePoolPrice } from "@/features/data/hooks";
 import { knownPools, poolView } from "@/features/pools/pool-stats";
-import { price as fmtPrice } from "@/lib/format";
+import { price as fmtPrice, quoteValue } from "@/lib/format";
 import { indexer, type PoolStats } from "@/lib/indexer";
 import { type ChainConfig, chainList, type Pool } from "@/modes/testnet";
-
-/** "270.4K", "2.85M": a pool's TVL in a narrow card */
-const compact = (x: number) => x.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 4 });
 
 export function WatchedPools() {
   const stats = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, refetchInterval: 20_000 });
@@ -44,7 +41,7 @@ function Row({ chain, pool, stats, loading, now }: { chain: ChainConfig; pool: P
         </span>
         <span className="text-right text-sm num">
           {v.price != null ? fmtPrice(v.price) : "—"}
-          <span className="block text-xs text-ink-3">{loading ? <Skeleton className="ml-auto h-3 w-12" /> : v.tvl != null ? `TVL ${compact(v.tvl)}` : "TVL —"}</span>
+          <span className="block text-xs text-ink-3">{loading ? <Skeleton className="ml-auto h-3 w-12" /> : v.tvl != null ? `TVL ${quoteValue(v.tvl)}` : "TVL —"}</span>
         </span>
         <ChevronRightIcon className="size-4 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
       </Link>

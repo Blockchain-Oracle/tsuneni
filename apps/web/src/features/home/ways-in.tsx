@@ -31,7 +31,8 @@ export function WaysIn() {
   const wayIn = useWayIn();
   // Mainnet's demo wallet with nothing on it yet: its button would open an empty page, so Testnet's way in takes its place
   const demo = useAccountIndex(testnet.demoWallet);
-  const demoEmpty = !IS_TESTNET && !!demo.data && !demo.data.positions.length && !demo.data.rules.length;
+  // (shown only once the index says it holds something: an index that's down never brings the empty page back)
+  const demoEmpty = !IS_TESTNET && !(demo.data && (demo.data.positions.length || demo.data.rules.length));
   useEffect(() => {
     if (address) router.replace(`/account/${address}`);
   }, [address, router]);
@@ -66,7 +67,7 @@ export function WaysIn() {
             OTHER_MODE_URL && (
               <Button variant="outline" size="xl" asChild>
                 <a href={OTHER_MODE_URL}>
-                  <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet first
+                  <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
                 </a>
               </Button>
             )
@@ -89,7 +90,7 @@ export function WaysIn() {
             OTHER_MODE_URL &&
             !demoEmpty && (
               <a href={OTHER_MODE_URL} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
-                Try it on Testnet first
+                Try it on Testnet
               </a>
             )
           )}
@@ -204,7 +205,8 @@ function DemoPosition() {
             <Skeleton className="mt-4 h-40 w-full" />
           )}
         </div>
-        {!(empty && !loops.length) && (
+        {/* nothing to list (Mainnet before its first loop), or the index down (the card above already says so): no box */}
+        {!((empty || demoDown) && !loops.length) && (
           <>
             <p className="label-micro mt-2 px-1">Latest loops on the demo wallet</p>
             <ul className="divide-y rounded-lg border bg-card">

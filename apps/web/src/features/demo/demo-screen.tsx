@@ -79,14 +79,19 @@ export function DemoScreen() {
             </a>
           </Button>
         ) : null}
-        <Button variant="outline" asChild>
-          <Link href={`/account/${testnet.demoWallet}`}>
-            Watch the demo wallet <ArrowRightIcon data-icon="inline-end" />
-          </Link>
-        </Button>
-        <Button variant="ghost" asChild>
-          <a href={`${DOCS_URL}/docs/build/proof`}>Every proof on record</a>
-        </Button>
+        {/* the demo wallet and the proofs on record are Testnet's: Mainnet keeps only the way there */}
+        {IS_TESTNET && (
+          <>
+            <Button variant="outline" asChild>
+              <Link href={`/account/${testnet.demoWallet}`}>
+                Watch the demo wallet <ArrowRightIcon data-icon="inline-end" />
+              </Link>
+            </Button>
+            <Button variant="ghost" asChild>
+              <a href={`${DOCS_URL}/docs/build/proof`}>Every proof on record</a>
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );
