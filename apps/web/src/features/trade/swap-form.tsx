@@ -30,6 +30,8 @@ import { minOutOf, quote, signRouterPermit, swapCall } from "./swap";
 import type { Pair } from "./pairs";
 import { TicketBar } from "./ticket-button";
 import { Choices } from "./ticket-parts";
+import type { Side } from "./encode-order";
+import { useShortfall } from "./shortfall";
 import { useTokenBalance } from "./use-balance";
 
 const SLIPPAGE = [10, 50, 100] as const; // 0.1 / 0.5 / 1 %
@@ -46,13 +48,14 @@ type Phase =
   | { at: "done"; hash: Hex; got: string }
   | { at: "error"; text: string };
 
-export function SwapForm({ pair, owner }: { pair: Pair; owner: Address | undefined }) {
+export function SwapForm({ pair, owner, side = "sell" }: { pair: Pair; owner: Address | undefined; side?: Side }) {
   const { chain, pool, frame } = pair;
   const qc = useQueryClient();
   const wayIn = useWayIn();
   const { connector } = useAccount();
   // selling the base (ETH) for the quote (USDC), or the other way
-  const [sellBase, setSellBase] = useState(true);
+  // a link can open it on either side (Order's "Swap USDC for WETH" opens it buying)
+  const [sellBase, setSellBase] = useState(side !== "buy");
   const tIn = sellBase ? frame.base : frame.quote;
   const tOut = sellBase ? frame.quote : frame.base;
   const zeroForOne = tIn.address.toLowerCase() === pool.key.currency0.toLowerCase();
@@ -63,6 +66,7 @@ export function SwapForm({ pair, owner }: { pair: Pair; owner: Address | undefin
   const outBalance = useTokenBalance(chain.id, tOut, owner);
   const raw = parseAmount(text, tIn.decimals);
   const amtErr = raw > 0n ? amountError(raw, owner ? balance : undefined, tIn) : null;
+  const short = useShortfall({ pair, token: tIn, need: raw, balance: owner ? balance : undefined, owner, testWallet: isTestWallet(connector), offerSwap: false });
   const slot = usePoolPrice(chain.id, pool.id);
   const market = slot.data ? priceAt(frame, slot.data.tick) : null;
 
@@ -169,8 +173,10 @@ export function SwapForm({ pair, owner }: { pair: Pair; owner: Address | undefin
           valueInQuote={sellBase ? (market ? inNum * market : null) : inNum}
           quoteSymbol={frame.quote.symbol}
           error={amtErr}
+          fix={short.fix}
           connected={!!owner}
         />
+        {short.dialogs}
         <button
           type="button"
           aria-label={`Swap ${tOut.symbol} for ${tIn.symbol} instead`}

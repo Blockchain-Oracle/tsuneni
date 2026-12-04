@@ -4,7 +4,9 @@
 // usage: node apps/docs/scripts/capture.mjs <url> <width> <height> <dark|light> <out.png> ["Button,Other button"] [scroll-to text]
 // A width under 500 shoots a phone (mobile viewport, 2x), e.g. 390 844. BLOCK="*indexer*" fails matching requests.
 // TYPE="weth" types into the focused field after the clicks (a search); KEY="/" presses a key first (opens search);
-// HOVER="Copy" rests the pointer on that link or button last (a tab's hover menu).
+// FILL="4476" replaces the focused field's text after the clicks and then leaves the field (click a field's label to
+// focus it), e.g. a level typed past the market; HOVER="Copy" rests the pointer on that link or button last (a tab's
+// hover menu).
 // Clicks match a button, radio, tab, menu item, switch, label or link by its whole text or aria-label, and press it with
 // the mouse; a link that leaves the page is followed.
 import { spawn } from "node:child_process";
@@ -60,6 +62,14 @@ for (const c of clicks.split(",").filter(Boolean)) {
 if (process.env.TYPE) {
   await send("Input.insertText", { text: process.env.TYPE });
   await wait(2500);
+}
+// FILL: select what the focused field holds, type over it as a person would, then leave the field (its blur checks run)
+if (process.env.FILL) {
+  await evalJs("document.activeElement?.select?.()");
+  await send("Input.insertText", { text: process.env.FILL });
+  await wait(600);
+  await evalJs("document.activeElement?.blur?.()");
+  await wait(1500);
 }
 // HOVER="Copy": rest the pointer on the link or button with that text (a tab's menu)
 if (process.env.HOVER) {

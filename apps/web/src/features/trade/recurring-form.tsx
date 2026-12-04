@@ -19,6 +19,7 @@ import { nativeBase, type Pair } from "./pairs";
 import { nowS, useSave, useTopUp } from "./save";
 import { Choices, Headline, Row, SideSwitch } from "./ticket-parts";
 import { Saved, TicketButton } from "./ticket-button";
+import { useShortfall } from "./shortfall";
 import { useTokenBalance } from "./use-balance";
 
 const TIMES = [5, 10, 30] as const;
@@ -46,6 +47,7 @@ export function RecurringForm({ pair, owner, side, onSide }: { pair: Pair; owner
   const life = recurringLifetime(per, total, every);
   const { topUp, ready: budgetRead } = useTopUp(owner, chain.id);
   const save = useSave();
+  const short = useShortfall({ pair, token: tokenIn, need: per, balance: owner ? balance : undefined, owner, testWallet: save.testWallet });
   const ready = per > 0n && !err && budgetRead && !(side === "sell" && noSell);
 
   const build = (expiresAt: number) => [recurringInput({ chainId: chain.id, pool: pool.key, tokenIn: tokenIn.address, perBuy: per, total, interval: every, expiresAt, slippageBps: slip })];
@@ -88,8 +90,10 @@ export function RecurringForm({ pair, owner, side, onSide }: { pair: Pair; owner
         valueInQuote={side === "sell" ? (market ? perNum * market : null) : perNum}
         quoteSymbol={quote.symbol}
         error={err}
+        fix={short.fix}
         connected={!!owner}
       />
+      {short.dialogs}
       <Row label="Every">
         <Choices label="Every" value={every} options={EVERY.map((e) => ({ key: e.s, label: e.label }))} onPick={setEvery} />
       </Row>

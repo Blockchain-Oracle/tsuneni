@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePoolPrice } from "@/features/data/hooks";
 import { type ChartTab, Delta, PoolChartSection, type RuleMark } from "@/features/pools/pool-chart-section";
@@ -95,7 +96,7 @@ export function TradeScreen() {
           <OrderForm key={`${chain.id}-${pool.id}`} pair={t.pair} owner={owner} side={t.side} type={t.type} onSide={(side) => t.set({ side })} onType={(type) => t.set({ type })} onLevel={setDrafts} />
         </TabsContent>
         <TabsContent value="swap" className="text-base">
-          <SwapForm key={`${chain.id}-${pool.id}`} pair={t.pair} owner={owner} />
+          <SwapForm key={`${chain.id}-${pool.id}`} pair={t.pair} owner={owner} side={t.side} />
         </TabsContent>
         <TabsContent value="recurring" className="text-base">
           <RecurringForm key={`${chain.id}-${pool.id}`} pair={t.pair} owner={owner} side={t.side} onSide={(side) => t.set({ side })} />
@@ -118,7 +119,19 @@ export function TradeScreen() {
           }}
         />
         <div className="col-start-1 row-start-2 flex items-baseline gap-2 whitespace-nowrap">
-          <span className="num text-2xl text-neutral1 max-[640px]:text-xl">{market ? fmtPrice(market) : "—"}</span>
+          {market ? (
+            <span className="num text-2xl text-neutral1 max-[640px]:text-xl">{fmtPrice(market)}</span>
+          ) : slot.isError ? (
+            // the chain's RPC didn't answer: a muted dash that says why, as the ticket's price card does
+            <Tooltip>
+              <TooltipTrigger className="num text-2xl text-neutral3 outline-none focus-visible:outline-1 focus-visible:outline-neutral2 max-[640px]:text-xl" aria-label="Today's price: can't read it yet, retrying">
+                —
+              </TooltipTrigger>
+              <TooltipContent>Can&apos;t read today&apos;s price yet. Retrying…</TooltipContent>
+            </Tooltip>
+          ) : (
+            <Skeleton className="h-7 w-24 self-center" aria-hidden />
+          )}
           <span className="text-sm text-neutral2">{frame.quote.symbol}</span>
           {market && dayAgo ? (
             <>

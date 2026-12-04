@@ -41,6 +41,7 @@ import { nativeBase, type Pair, tradeHref, tradePairs } from "./pairs";
 import { nowS, type Pull, type SaveRequest, useSave, useTopUp } from "./save";
 import { Choices, Headline, Row, SideSwitch } from "./ticket-parts";
 import { Saved, TicketButton } from "./ticket-button";
+import { useShortfall } from "./shortfall";
 import { useTokenBalance } from "./use-balance";
 
 const TYPE_LABEL: Record<OrderType, string> = { tp: "Take profit", sl: "Stop loss", both: "Both", dip: "Buy the dip", pump: "Buy the pump" };
@@ -129,18 +130,20 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
 
   const { topUp, ready: budgetRead } = useTopUp(owner, chain.id);
   const save = useSave();
+  const short = useShortfall({ pair, token: tokenIn, need: sellAll ? 0n : raw, balance: owner ? balance : undefined, owner, testWallet: save.testWallet });
 
   // the levels drawn on the chart while you type (in this pool's frame, so only when it's this pool's price)
   const oneName = side === "buy" ? "New buy" : type === "tp" ? "New take profit" : "New stop";
   const drawn: DraftLevel[] = !watched
     ? (
         [
-          [firesAt, oneName],
-          [both?.rise.firesAt, "New take profit"],
-          [both?.fall.firesAt, "New stop"],
+          // a level whose card shows an error isn't drawn: its step would sit on the wrong side of the market
+          [one && !one.error ? one.firesAt : null, oneName],
+          [both && !both.rise.error && !both.clash ? both.rise.firesAt : null, "New take profit"],
+          [both && !both.fall.error && !both.clash ? both.fall.firesAt : null, "New stop"],
           [trailAt, side === "sell" ? "New trailing stop" : "New trailing buy"],
-          [protecting ? tp : null, "Then take profit"],
-          [protecting ? sl : null, "Then stop"],
+          [protecting && !tpErr && !protectClash ? tp : null, "Then take profit"],
+          [protecting && !slErr && !protectClash ? sl : null, "Then stop"],
         ] as const
       )
         .filter(([x]) => !!x && x > 0)
@@ -308,10 +311,12 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
           valueInQuote={side === "sell" ? (market ? amt * market : null) : amt}
           quoteSymbol={quote.symbol}
           error={amtErr}
+          fix={short.fix}
           all={side === "sell" ? all : undefined}
           onAll={side === "sell" ? setAll : undefined}
           connected={!!owner}
         />
+        {short.dialogs}
       </div>
 
       {side === "buy" && (
@@ -342,7 +347,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
         <Choices label="Ends in" value={days} options={ENDS_IN_DAYS.map((d) => ({ key: d, label: `${d} days` }))} onPick={setDays} />
       </Row>
 
-      <Outcome lines={sellAll || raw > 0n ? lines : lines.map((l) => ({ ...l, tone: undefined }))} note={type === "both" ? "When one sells, the other is cancelled." : protecting ? "The protection starts only once the buy fills." : undefined} />
+      <Outcome lines={sellAll || (raw > 0n && !amtErr) ? lines : lines.map((l) => ({ ...l, tone: undefined }))} note={type === "both" ? "When one sells, the other is cancelled." : protecting ? "The protection starts only once the buy fills." : undefined} />
 
       <Details
         rows={[

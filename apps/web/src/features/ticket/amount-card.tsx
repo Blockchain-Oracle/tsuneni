@@ -2,6 +2,7 @@
 // The ticket's amount card: "Sell" over a big amount with the token beside it, its value in the quote token under it,
 // the wallet's balance with Max, and a 0–25–50–75–100 % slider (an exchange ticket's). A sell can instead take "all
 // of it when it fires": no amount, the wallet's balance at that moment.
+import Link from "next/link";
 import { formatUnits, parseUnits } from "viem";
 import { TokenLogo } from "@/components/marks/token-pair";
 import { Slider } from "@/components/ui/slider";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { card } from "./price-card";
 
 const STOPS = [0, 25, 50, 75, 100];
+const fixLink = "text-neutral1 underline decoration-neutral3 underline-offset-2 outline-none hover:decoration-neutral1 focus-visible:outline-1 focus-visible:outline-neutral2";
 
 /** The typed amount in raw units: 0n when empty, -1n when it isn't a number. */
 export function parseAmount(text: string, decimals: number): bigint {
@@ -45,6 +47,7 @@ export function AmountCard({
   all,
   onAll,
   connected = true,
+  fix,
 }: {
   label: string;
   token: Token;
@@ -60,6 +63,8 @@ export function AmountCard({
   all?: boolean;
   onAll?: (on: boolean) => void;
   connected?: boolean;
+  /** a way out when the amount is more than the wallet holds (wrap, swap, test funds), shown after the reason */
+  fix?: { label: string; href?: string; onClick?: () => void } | null;
 }) {
   const raw = parseAmount(value, token.decimals);
   const pct = balance && balance > 0n && raw > 0n ? Math.min(100, Number((raw * 10_000n) / balance) / 100) : 0;
@@ -102,7 +107,25 @@ export function AmountCard({
       </div>
       <div className="num flex min-h-5 items-center justify-between gap-3 text-sm text-neutral2">
         <span className={showError ? "text-critical" : undefined}>
-          {showError ? error : all ? `Whatever ${token.symbol} your wallet holds then` : valueInQuote != null && raw > 0n ? `≈ ${quoteValue(valueInQuote)} ${quoteSymbol}` : ""}
+          {showError ? (
+            <>
+              {error}
+              {fix && (
+                <>
+                  {" · "}
+                  {fix.href ? (
+                    <Link href={fix.href} scroll={false} className={fixLink}>
+                      {fix.label}
+                    </Link>
+                  ) : (
+                    <button type="button" onClick={fix.onClick} className={fixLink}>
+                      {fix.label}
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          ) : all ? `Whatever ${token.symbol} your wallet holds then` : valueInQuote != null && raw > 0n ? `≈ ${quoteValue(valueInQuote)} ${quoteSymbol}` : ""}
         </span>
         {connected && (
           <span className="flex items-center gap-1.5">
