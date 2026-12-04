@@ -100,7 +100,7 @@ function Connected({ address, drawer }: { address: string; drawer: Drawer }) {
       <WalletPicture address={address} size={32} />
       <span className="hidden num lg:inline">{shortHash(address)}</span>
       {inbox.unread > 0 && (
-        <span className="absolute -top-0.5 left-6 flex min-w-[18px] items-center justify-center rounded-full border-2 border-surface1 bg-accent1 px-1 text-[10px] leading-[14px] font-semibold text-white num">
+        <span className="absolute -top-0.5 left-6 flex min-w-[18px] items-center justify-center rounded-full border-2 border-surface1 bg-accent1-fill px-1 text-[10px] leading-[14px] font-semibold text-white num">
           {inbox.unread > 9 ? "9+" : inbox.unread}
         </span>
       )}

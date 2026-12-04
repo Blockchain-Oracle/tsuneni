@@ -25,7 +25,7 @@ export function ShellGallery() {
             <WalletPicture address={a} size={32} />
             <span className="num">{shortHash(a)}</span>
             {inbox.unread > 0 && (
-              <span className="absolute -top-0.5 left-6 flex min-w-[18px] items-center justify-center rounded-full border-2 border-surface1 bg-accent1 px-1 text-[10px] leading-[14px] font-semibold text-white num">{inbox.unread}</span>
+              <span className="absolute -top-0.5 left-6 flex min-w-[18px] items-center justify-center rounded-full border-2 border-surface1 bg-accent1-fill px-1 text-[10px] leading-[14px] font-semibold text-white num">{inbox.unread}</span>
             )}
           </span>
           <DrawerPreview address={a} />

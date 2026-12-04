@@ -24,7 +24,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: `bg-neutral1 text-surface1 hover:bg-neutral1-hovered aria-expanded:bg-neutral1-hovered ${flat}`,
-        signal: `bg-accent1 text-white hover:bg-accent1-hovered aria-expanded:bg-accent1-hovered ${flat}`,
+        signal: `bg-accent1-fill text-white hover:bg-accent1-fill-hovered aria-expanded:bg-accent1-fill-hovered ${flat}`,
         "signal-soft": `bg-accent2 text-accent1-ink hover:bg-accent2-hovered hover:text-accent1-ink aria-expanded:bg-accent2-hovered ${flat}`,
         secondary: `bg-surface3 text-neutral1 hover:bg-surface3-hovered aria-expanded:bg-surface3-hovered ${flat}`,
         outline:

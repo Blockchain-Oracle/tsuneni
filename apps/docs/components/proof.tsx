@@ -25,7 +25,7 @@ export function Tx({ chain, hash }: { chain: Chain; hash: string }) {
 function Leg({ n, title, chain, hash, note }: { n: number; title: string; chain: Chain; hash: string; note?: string }) {
   return (
     <li className="relative flex gap-3 pb-5 last:pb-0">
-      <span className="z-10 flex size-6 shrink-0 items-center justify-center rounded-full bg-signal text-[11px] font-semibold text-white dark:text-[#0c0b0a]">{n}</span>
+      <span className="z-10 flex size-6 shrink-0 items-center justify-center rounded-full bg-signal-fill text-[11px] font-semibold text-white">{n}</span>
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-[14px] font-medium">{title}</span>
         <span className="flex items-center gap-1.5 text-[12.5px] text-fd-muted-foreground">

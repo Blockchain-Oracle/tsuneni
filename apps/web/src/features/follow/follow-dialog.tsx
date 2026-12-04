@@ -166,13 +166,13 @@ function KindCard({ on: picked, onChange, icon, title, line, cant, disabled }: {
         on ? "border-signal/50 bg-signal-soft" : !disabled && "hover:bg-muted/60",
       )}
     >
-      <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md", on ? "bg-signal text-background" : "bg-muted text-ink-2")}>{icon}</span>
+      <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md", on ? "bg-signal-fill text-white" : "bg-muted text-ink-2")}>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
         <span className="mt-0.5 block text-sm text-ink-2">{line}</span>
         {!disabled && <span className="mt-1 block text-xs text-ink-3">{cant}</span>}
       </span>
-      <span className={cn("mt-1 flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-signal bg-signal text-background" : "border-line-strong")} aria-hidden>
+      <span className={cn("mt-1 flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-signal-fill bg-signal-fill text-white" : "border-line-strong")} aria-hidden>
         {on && <CheckIcon className="size-3" />}
       </span>
     </button>

@@ -83,6 +83,8 @@
   --color-surface5: var(--surface5);
   --color-accent1: var(--accent1);
   --color-accent1-hovered: var(--accent1-hovered);
+  --color-accent1-fill: var(--accent1-fill);
+  --color-accent1-fill-hovered: var(--accent1-fill-hovered);
   --color-accent2: var(--accent2);
   --color-accent2-hovered: var(--accent2-hovered);
   --color-accent2-solid: var(--accent2-solid);
@@ -128,6 +130,7 @@
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-signal: var(--signal);
+  --color-signal-fill: var(--accent1-fill);
   --color-signal-ink: var(--accent1-ink);
   --color-accent1-ink: var(--accent1-ink);
   --color-signal-soft: var(--signal-soft);
@@ -197,6 +200,10 @@
   --accent2-solid: #fff2ee;
   /* the brand as text: vermilion itself is 3.1:1 on white, so links and labels take a deeper shade (5.2:1) */
   --accent1-ink: #c43d14;
+  /* the brand under text (buttons, badges, a done step): white reads 3.1:1 on vermilion, 4.7:1 on this deeper shade
+     (Abu chose it, 2026-12-04); marks, dots, chart lines and the switch keep vermilion */
+  --accent1-fill: #d23f12;
+  --accent1-fill-hovered: #b8370f;
   --success: #0c8911;
   --success-hovered: #06742c;
   --success-secondary: rgba(15, 194, 68, 0.06);
@@ -236,6 +243,8 @@
   --accent2-hovered: rgba(255, 91, 46, 0.12);
   --accent2-solid: #261915;
   --accent1-ink: #ff5b2e;
+  --accent1-fill: #d23f12;
+  --accent1-fill-hovered: #b8370f;
   --success: #21c95e;
   --success-hovered: #15863c;
   --success-secondary: rgba(33, 201, 94, 0.12);

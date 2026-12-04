@@ -30,7 +30,7 @@ export type Viewer = "none" | "owner" | "other";
 export function StepDot({ state, n }: { state: "todo" | "active" | "done" | "failed"; n: number }) {
   return (
     <span
-      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${state === "done" ? "bg-signal text-signal-foreground" : state === "active" ? "bg-signal-soft text-signal-ink" : state === "failed" ? "bg-down-soft text-down" : "border text-ink-3"}`}
+      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${state === "done" ? "bg-signal-fill text-signal-foreground" : state === "active" ? "bg-signal-soft text-signal-ink" : state === "failed" ? "bg-down-soft text-down" : "border text-ink-3"}`}
     >
       {state === "done" ? <CheckIcon className="size-3.5" /> : state === "active" ? <Loader2Icon className="size-3.5 animate-spin" /> : state === "failed" ? <XIcon className="size-3.5" /> : n}
     </span>

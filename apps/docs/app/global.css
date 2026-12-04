@@ -53,6 +53,8 @@
   --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
   --color-signal: var(--signal);
   --color-signal-soft: var(--signal-soft);
+  /* the brand under text (a numbered step): the app's fill, white on #d23f12 (4.7:1) in both modes */
+  --color-signal-fill: #d23f12;
   --color-up: var(--up);
   --color-up-soft: var(--up-soft);
   --color-down: var(--down);

@@ -111,7 +111,7 @@ export function DesignGallery() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="w-24 shrink-0 text-xs text-neutral2">states</span>
             <Button variant="signal">Rest</Button>
-            <Button variant="signal" className="bg-accent1-hovered">Hover</Button>
+            <Button variant="signal" className="bg-accent1-fill-hovered">Hover</Button>
             <Button variant="signal" className="outline-1 outline-offset-2 outline-neutral2">Focus</Button>
             <Button variant="signal" className="scale-[0.98]">Pressed</Button>
             <Button variant="secondary" className="bg-surface3-hovered">Hover</Button>

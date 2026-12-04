@@ -395,7 +395,7 @@ export function Leg({ mark, label, where, href, hash, running, last, market, lan
       <span
         className={cn(
           "relative z-10 flex size-[19px] shrink-0 items-center justify-center rounded-full",
-          done ? (market ? "bg-foreground text-background" : "bg-signal text-signal-foreground") : running ? "border border-signal text-signal-ink" : "border bg-card",
+          done ? (market ? "bg-foreground text-background" : "bg-signal-fill text-signal-foreground") : running ? "border border-signal text-signal-ink" : "border bg-card",
         )}
         aria-hidden
       >
