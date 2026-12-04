@@ -3,6 +3,7 @@
 // draw their labels 1.5x too large.
 // usage: node apps/docs/scripts/capture.mjs <url> <width> <height> <dark|light> <out.png> ["Button,Other button"] [scroll-to text]
 // A width under 500 shoots a phone (mobile viewport, 2x), e.g. 390 844. BLOCK="*indexer*" fails matching requests.
+// Clicks match a button, radio, tab, label or link by its whole text; a link that leaves the page is followed.
 import { spawn } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,10 +36,11 @@ if (process.env.BLOCK) {
 }
 await send("Page.enable");
 await send("Page.navigate", { url });
-await wait(8000);
+// WAIT=<ms>: longer for a state that comes after retries (a lookup's error shows after React Query's three)
+await wait(+(process.env.WAIT ?? 8000));
 const evalJs = async (expr) => (await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 for (const c of clicks.split(",").filter(Boolean)) {
-  const ok = await evalJs(`(async()=>{const f=()=>[...document.querySelectorAll('button,[role=radio],[role=tab],label')].find(e=>e.textContent.trim()===${JSON.stringify(c)});for(let i=0;i<60&&!f();i++)await new Promise(r=>setTimeout(r,250));const el=f();el?.click();return !!el})()`);
+  const ok = await evalJs(`(async()=>{const f=()=>[...document.querySelectorAll('button,[role=radio],[role=tab],label,a[href]')].find(e=>e.textContent.trim()===${JSON.stringify(c)});for(let i=0;i<60&&!f();i++)await new Promise(r=>setTimeout(r,250));const el=f();el?.click();return !!el})()`);
   console.log("click", c, ok);
   await wait(2500);
 }

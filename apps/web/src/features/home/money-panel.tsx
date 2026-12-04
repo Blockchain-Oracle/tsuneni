@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import type { BudgetLine, WalletLine } from "@/lib/chain";
-import { ago, amount as fmt, quoteValue, shortHash, units } from "@/lib/format";
+import { ago, amount as fmt, balance, quoteValue, shortHash, units } from "@/lib/format";
 import { acrossWords, useAcrossStatus } from "@/features/data/across";
 import type { MoveRow } from "@/lib/indexer";
 import { type ChainConfig, chainById, chainList, explorerAddress, explorerTx, POOL_TAG, tokenOn } from "@/modes/testnet";
@@ -139,13 +139,13 @@ function WalletTable({ wallets, failed }: { wallets: WalletLine[]; failed: Chain
                 <ChainLogo chain={w.chain} size={14} /> {w.chain.name.replace(" Sepolia", "")}
               </span>
             </td>
-            <td className="py-0.5 text-right">{fmt(Number(formatEther(w.eth)), 4)}</td>
+            <td className="py-0.5 text-right">{balance(w.eth, 18, 4)}</td>
             {columns.map((s) => {
               const t = w.tokens.find((x) => x.address !== zeroAddress && tokenOn(w.chain, x.address)?.symbol === s);
               const tok = t ? tokenOn(w.chain, t.address)! : null;
               return (
                 <td key={s} className="py-0.5 text-right">
-                  {t && tok ? units(t.balance, tok.decimals, 4) : <span className="text-ink-3">—</span>}
+                  {t && tok ? balance(t.balance, tok.decimals, 4) : <span className="text-ink-3">—</span>}
                 </td>
               );
             })}
