@@ -6,10 +6,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { copyExecutorAbi } from "@tsuneni/shared/abis/copyExecutor";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { CheckIcon, Layers3Icon, Loader2Icon, RepeatIcon, ShieldIcon, XIcon } from "lucide-react";
+import { CheckIcon, Loader2Icon, MinusIcon, XIcon } from "lucide-react";
+import { InfoTip } from "@/components/marks/info-tip";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { WatchLine } from "@/components/marks/watch-line";
 import Link from "next/link";
-import { useState } from "react";
-import { type Address, type Hex, erc20Abi, maxUint256, parseUnits } from "viem";
+import { useEffect, useRef, useState } from "react";
+import { type Address, type Hex, erc20Abi, getAddress, maxUint256, parseUnits } from "viem";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { AmountText, ChainLogo, NetworkLogo, TokenLogo } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -34,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { chainById, chainList, explorerTx } from "@/modes/testnet";
 import type { FollowRow } from "@/lib/indexer";
+import type { GlyphKind } from "@/lib/rules";
 import type { ChainConfig, Token } from "@/modes/types";
 import {
   COPY,
@@ -48,8 +52,10 @@ import {
   SIDE,
   type StepState,
   followPools,
+  STEP_GAS,
   liveAmount,
   readCopyAccess,
+  readGasPrices,
 } from "./follow";
 
 const STEPS = ["What", "Where", "Size", "Protect", "Sign"] as const;
@@ -166,6 +172,32 @@ function TokenAmount({ id, token, value, onChange, invalid, label }: { id: strin
   );
 }
 
+/** The size step's one big amount, in the quote token with its logo (the other token's figure follows at today's price). */
+function BigAmount({ id, token, value, onChange, invalid }: { id: string; token: Token; value: string; onChange: (v: string) => void; invalid?: boolean }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-sunken px-3 py-2 focus-within:ring-2 focus-within:ring-ring" data-invalid={invalid || undefined}>
+      <Input
+        id={id}
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="num-display h-10 min-w-0 flex-1 border-0 bg-transparent px-0 text-2xl shadow-none focus-visible:ring-0 md:text-2xl dark:bg-transparent"
+        aria-invalid={invalid || undefined}
+      />
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-sm font-medium">
+        <TokenLogo token={token} size={18} />
+        {token.symbol}
+      </span>
+    </div>
+  );
+}
+
+/** A plain decimal string (never "3e-7", which parseUnits refuses), rounded to three significant figures. */
+const plain = (x: number, decimals: number) => {
+  const s = Number(x.toPrecision(3)).toFixed(Math.min(decimals, 12));
+  return s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
+};
+
 /** Edit: a leader's live follows on one chain, as the draft they were saved with (kinds, chain and pools stay). */
 function draftFromFollows(follows: FollowRow[], test: boolean): Draft {
   const chain = chainById(follows[0]!.chainId)!;
@@ -249,6 +281,14 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
   const capOf = (t: Token) => parse(d.cap[t.address.toLowerCase()], t.decimals);
   const totalOf = (t: Token) => parse(d.total[t.address.toLowerCase()], t.decimals);
   const dayOf = (t: Token) => parse(d.day[t.address.toLowerCase()], t.decimals);
+  // one big amount in the quote token sets both tokens' figures: the base token's is its worth at today's price (More
+  // options sets each token on its own)
+  const qKey = frame.quote.address.toLowerCase();
+  const bKey = frame.base.address.toLowerCase();
+  const withBase = (rec: Record<string, string>, v: string) => {
+    const n = Number(v);
+    return { ...rec, [qKey]: v, [bKey]: price && n > 0 && Number.isFinite(n) ? plain(n / price, frame.base.decimals) : rec[bKey] ?? "" };
+  };
   const swapTokens = d.side === "both" ? pairTokens : [sellToken!];
   const used = [...new Set([...(d.positions ? pairTokens.filter((t) => capOf(t) > 0n) : []), ...(d.swaps ? swapTokens : [])])];
   const share = Number(d.sharePct);
@@ -472,7 +512,24 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
   const stepBlocked =
     step === 1 ? !d.positions && !d.swaps : step === 2 ? (d.positions && !lpPools.length) || !chain.copyExecutor : step === 3 ? Object.keys(sizeProblems).length > 0 : step === 4 ? !!protectProblem : false;
   const busy = running;
-  const left = steps ? steps.filter((s) => s.state !== "done").length : access.data && step === 5 && !problems.length ? plan().length : 0;
+  // what's left to sign, and an upper bound on its network gas at today's fees (gas ceilings from real calls, plus the
+  // chain's own bound on each transaction's L1 data fee)
+  const toSign: FollowStep[] = steps ? steps.filter((s) => s.state !== "done") : access.data && step === 5 && !problems.length ? plan() : [];
+  const left = toSign.length;
+  const gasPrices = useQuery({ queryKey: ["gas-prices", chain.id], queryFn: () => readGasPrices(chain), enabled: step === 5 && !saved, staleTime: 30_000 });
+  const gasBound =
+    gasPrices.data && toSign.length
+      ? toSign.reduce(
+          (t, s) => t + (s.kind === "follow" ? STEP_GAS.follow * BigInt(Math.max(1, s.inputs.length)) : s.kind === "edit" ? STEP_GAS.edit : STEP_GAS.other) * gasPrices.data.perGas + gasPrices.data.l1PerTx,
+          0n,
+        )
+      : null;
+  // each step's content takes the focus (not the stepper's first pill, whose ring stayed on "1 What" through step 5)
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    bodyRef.current?.focus({ preventScroll: true });
+  }, [step, saved]);
+  const who = <span className="font-mono">{shortHash(getAddress(leader))}</span>;
   const close = () => !busy && onClose();
   const until = new Date((nowS() + d.days * 86_400) * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -487,23 +544,32 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
 
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
+      <DialogContent
+        className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[560px]"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          bodyRef.current?.focus({ preventScroll: true });
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>{edit?.length ? (saved ? "Follow saved" : `Edit follow · ${shortHash(leader)}`) : saved ? `Following ${shortHash(leader)}` : `Follow ${shortHash(leader)}`}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle>{edit?.length ? saved ? "Follow saved" : <>Edit follow · {who}</> : saved ? <>Following {who}</> : <>Follow {who}</>}</DialogTitle>
+          {/* the line says what following is once, on the first step (screen readers keep it on every step) */}
+          <DialogDescription className={cn(!saved && step !== firstStep && "sr-only")}>
             {saved
               ? "Copies start within a minute of their next move. Each lands in your wallet with its three transactions in Activity."
               : "What they do on Uniswap, done in your own wallet about a second later, sized to your limits."}
           </DialogDescription>
         </DialogHeader>
 
+        {/* the steps stay in view while a long step scrolls under them */}
         {!saved && (
-          <Stepper value={step} onValueChange={(s) => !busy && s < step && setStep(s)} className="my-1">
+          <Stepper value={step} onValueChange={(s) => !busy && s < step && setStep(s)} className="sticky -top-4 z-20 -mx-4 border-b bg-popover px-4 py-2 data-[orientation=horizontal]:w-[calc(100%+2rem)]">
             {STEPS.map((name, i) => (
               <StepperItem key={name} step={i + 1} completed={step > i + 1} disabled={busy || i + 1 > step || i + 1 < firstStep} className="not-last:flex-1">
                 <StepperTrigger className="gap-2">
                   <StepperIndicator />
-                  <StepperTitle className="hidden text-xs sm:block">{name}</StepperTitle>
+                  {/* phones name only the step you are on */}
+                  <StepperTitle className={cn("text-xs", i + 1 === step ? "block" : "hidden sm:block")}>{name}</StepperTitle>
                 </StepperTrigger>
                 {i < STEPS.length - 1 && <StepperSeparator />}
               </StepperItem>
@@ -511,6 +577,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
           </Stepper>
         )}
 
+        <div ref={bodyRef} tabIndex={-1} role="group" aria-label={saved ? "Saved" : `Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`} className="outline-none">
         {saved ? (
           <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
             <p className="font-medium text-up">
@@ -525,7 +592,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
             <KindCard
               on={d.positions}
               onChange={(v) => set({ positions: v, protect: !v && d.protect === "keep" ? "none" : d.protect })}
-              icon={<Layers3Icon className="size-4" />}
+              icon={<RuleGlyph kind="copy-lp" className="text-current" />}
               title="Its positions"
               line="When they open a position, the same range opens in your wallet. When they close it, yours closes."
               cant="In the pools you pick, on the chain they open it."
@@ -533,7 +600,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
             <KindCard
               on={d.swaps}
               onChange={(v) => set({ swaps: v })}
-              icon={<RepeatIcon className="size-4" />}
+              icon={<RuleGlyph kind="copy-swap" className="text-current" />}
               title="Its swaps"
               line="When they buy or sell, you trade a share of it in a pool you pick, never far from the price they got."
               cant="Not seen: swaps paid in native ETH, and the middle legs of a multi-hop route."
@@ -614,40 +681,39 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
           </div>
         ) : step === 3 ? (
           <div className="flex flex-col gap-4">
-            <Field data-invalid={!!sizeProblems.positions || undefined}>
-              <FieldLabel>Each copy, at most</FieldLabel>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {pairTokens
-                  .filter((t) => d.positions || swapTokens.includes(t))
-                  .map((t) => (
-                    <TokenAmount key={t.address} id={`cap-${t.symbol}`} label={`${t.symbol} per copy`} token={t} value={d.cap[t.address.toLowerCase()] ?? ""} onChange={(v) => set({ cap: { ...d.cap, [t.address.toLowerCase()]: v } })} invalid={!!sizeProblems[t.address.toLowerCase()]} />
-                  ))}
-              </div>
+            <Field data-invalid={!!sizeProblems.positions || !!sizeProblems[qKey] || !!sizeProblems[bKey] || undefined}>
+              <FieldLabel htmlFor="cap-big">Each copy, at most</FieldLabel>
+              <BigAmount id="cap-big" token={frame.quote} value={d.cap[qKey] ?? ""} onChange={(v) => set({ cap: withBase(d.cap, v) })} invalid={!!sizeProblems[qKey]} />
               {sizeProblems.positions ? (
                 <FieldError>{sizeProblems.positions}</FieldError>
               ) : (
                 pairTokens.map((t) => sizeProblems[t.address.toLowerCase()] && <FieldError key={t.address}>{`${t.symbol}: ${sizeProblems[t.address.toLowerCase()]}`}</FieldError>)
               )}
-              <FieldDescription>
-                {d.positions ? "A position copy takes their range and as much liquidity as these allow at today's price." : ""} {d.swaps ? "A swap copy never sells more than this of a token." : ""}
+              <FieldDescription className="flex items-center gap-1.5">
+                <span>
+                  <AmountText size={11} text={`and ${d.cap[bKey] || "0"} ${frame.base.symbol}`} />
+                </span>
+                <InfoTip label="How a copy is sized">
+                  The {frame.base.symbol} figure is the same worth{price ? " at today's price" : ""}.{d.positions ? " A position copy takes their range with as much liquidity as this allows." : ""}
+                  {d.swaps ? " A swap copy never sells more." : ""}
+                </InfoTip>
               </FieldDescription>
             </Field>
             <Field>
-              <FieldLabel>In all, copies may use</FieldLabel>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {pairTokens
-                  .filter((t) => used.includes(t) || (d.positions && capOf(t) > 0n))
-                  .map((t) => (
-                    <TokenAmount key={t.address} id={`total-${t.symbol}`} label={`${t.symbol} in all`} token={t} value={d.total[t.address.toLowerCase()] ?? ""} onChange={(v) => set({ total: { ...d.total, [t.address.toLowerCase()]: v } })} />
-                  ))}
-              </div>
-              <FieldDescription>A Permit2 allowance until {until}: the tokens stay in your wallet until a copy uses them.</FieldDescription>
+              <FieldLabel htmlFor="total-big">In all, copies may use</FieldLabel>
+              <BigAmount id="total-big" token={frame.quote} value={d.total[qKey] ?? ""} onChange={(v) => set({ total: withBase(d.total, v) })} />
+              <FieldDescription className="flex items-center gap-1.5">
+                <span>
+                  <AmountText size={11} text={`and ${d.total[bKey] || "0"} ${frame.base.symbol}, until ${until}`} />
+                </span>
+                <InfoTip label="Where the tokens stay">A Permit2 allowance: the tokens stay in your wallet until a copy uses them.</InfoTip>
+              </FieldDescription>
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={!!sizeProblems.share || undefined}>
                 <FieldLabel htmlFor="f-share">{d.swaps ? "Share of their size (%)" : "At most this share of their size (%)"}</FieldLabel>
                 <Input id="f-share" inputMode="decimal" value={d.sharePct} onChange={(e) => set({ sharePct: e.target.value })} className="num" />
-                {sizeProblems.share ? <FieldError>{sizeProblems.share}</FieldError> : <FieldDescription>Then your caps cut it down.</FieldDescription>}
+                {sizeProblems.share ? <FieldError>{sizeProblems.share}</FieldError> : <FieldDescription>Of each trade they make, never above your cap.</FieldDescription>}
               </Field>
               <Field data-invalid={!!sizeProblems.perDay || undefined}>
                 <FieldLabel htmlFor="f-day">Copies a day, at most</FieldLabel>
@@ -686,6 +752,22 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
             </button>
             {more && (
               <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+                <Field className="sm:col-span-2">
+                  <FieldLabel>Each copy, per token</FieldLabel>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {pairTokens.map((t) => (
+                      <TokenAmount key={t.address} id={`cap-${t.symbol}`} label={`${t.symbol} per copy`} token={t} value={d.cap[t.address.toLowerCase()] ?? ""} onChange={(v) => set({ cap: { ...d.cap, [t.address.toLowerCase()]: v } })} invalid={!!sizeProblems[t.address.toLowerCase()]} />
+                    ))}
+                  </div>
+                </Field>
+                <Field className="sm:col-span-2">
+                  <FieldLabel>In all, per token</FieldLabel>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {pairTokens.map((t) => (
+                      <TokenAmount key={t.address} id={`total-${t.symbol}`} label={`${t.symbol} in all`} token={t} value={d.total[t.address.toLowerCase()] ?? ""} onChange={(v) => set({ total: { ...d.total, [t.address.toLowerCase()]: v } })} />
+                    ))}
+                  </div>
+                </Field>
                 <Field data-invalid={!!sizeProblems.slip || undefined}>
                   <FieldLabel htmlFor="f-slip">Slippage (%)</FieldLabel>
                   <Input id="f-slip" inputMode="decimal" value={d.slippagePct} onChange={(e) => set({ slippagePct: e.target.value })} className="num" />
@@ -726,9 +808,9 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
               {(
                 [
                   { v: "none", title: "None", line: "Each copy stays as it lands." },
-                  ...(d.positions ? [{ v: "keep", title: "Keep in range", line: "Each copied position re-ranges when the price leaves it." }] : []),
-                  { v: "exit", title: d.swaps && !d.positions ? "Stop and target" : "Exit at a price", line: d.swaps && !d.positions ? "Sell what each copy bought if the price moves past your levels." : "Close each copy if the price moves past your levels." },
-                ] as { v: Draft["protect"]; title: string; line: string }[]
+                  ...(d.positions ? [{ v: "keep", glyph: "keep", title: "Keep in range", line: "Each copied position re-ranges when the price leaves it." }] : []),
+                  { v: "exit", glyph: "either", title: d.swaps && !d.positions ? "Stop and target" : "Exit at a price", line: d.swaps && !d.positions ? "Sell what each copy bought if the price moves past your levels." : "Close each copy if the price moves past your levels." },
+                ] as { v: Draft["protect"]; glyph?: GlyphKind; title: string; line: string }[]
               ).map((o) => {
                 const on = d.protect === o.v;
                 return (
@@ -740,7 +822,9 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
                     onClick={() => set({ protect: o.v })}
                     className={cn("flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-signal-soft ring-1 ring-signal/40" : "hover:bg-muted")}
                   >
-                    <ShieldIcon className={cn("size-4 shrink-0", on ? "text-signal" : "text-ink-3")} />
+                    <span className={cn("flex w-5 shrink-0 justify-center", on ? "text-signal" : "text-ink-3")}>
+                      {o.glyph ? <RuleGlyph kind={o.glyph} className="text-current" /> : <MinusIcon className="size-4" />}
+                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="font-medium">{o.title}</span>
                       <span className="text-ink-3"> · {o.line}</span>
@@ -751,39 +835,41 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
               })}
             </div>
             {d.protect === "exit" && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor="f-fall">If {frame.base.symbol} falls (%)</FieldLabel>
-                  <Input id="f-fall" inputMode="decimal" value={d.fallPct} onChange={(e) => set({ fallPct: e.target.value })} className="num" />
-                  <div className="flex gap-1">
-                    {["3", "5", "10"].map((x) => (
-                      <Button key={x} type="button" size="xs" variant={d.fallPct === x ? "secondary" : "outline"} onClick={() => set({ fallPct: x })}>
-                        {x}%
-                      </Button>
-                    ))}
-                  </div>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="f-rise">If {frame.base.symbol} rises (%)</FieldLabel>
-                  <Input id="f-rise" inputMode="decimal" value={d.risePct} onChange={(e) => set({ risePct: e.target.value })} className="num" />
-                  <div className="flex gap-1">
-                    {["5", "10", "20"].map((x) => (
-                      <Button key={x} type="button" size="xs" variant={d.risePct === x ? "secondary" : "outline"} onClick={() => set({ risePct: x })}>
-                        {x}%
-                      </Button>
-                    ))}
-                  </div>
-                </Field>
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="f-fall">If {frame.base.symbol} falls (%)</FieldLabel>
+                    <Input id="f-fall" inputMode="decimal" value={d.fallPct} onChange={(e) => set({ fallPct: e.target.value })} className="num" />
+                    <PctChips options={["3", "5", "10"]} value={d.fallPct} onPick={(x) => set({ fallPct: x })} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="f-rise">If {frame.base.symbol} rises (%)</FieldLabel>
+                    <Input id="f-rise" inputMode="decimal" value={d.risePct} onChange={(e) => set({ risePct: e.target.value })} className="num" />
+                    <PctChips options={["5", "10", "20"]} value={d.risePct} onPick={(x) => set({ risePct: x })} />
+                  </Field>
+                </div>
                 {protectProblem ? (
-                  <p className="text-sm text-down sm:col-span-2">{protectProblem}</p>
+                  <p className="text-sm text-down">{protectProblem}</p>
                 ) : (
-                  <p className="text-xs text-ink-3 sm:col-span-2 num">
-                    From each copy&apos;s own price{price ? `, e.g. from ${fmtPrice(price)}: ${fall > 0 ? `at ${fmtPrice(price * (1 - fall / 100))}` : ""}${fall > 0 && rise > 0 ? " or " : ""}${rise > 0 ? `at ${fmtPrice(price * (1 + rise / 100))}` : ""} ${frame.quote.symbol}` : ""}, whichever comes first. It&apos;s your own rule from then on.
-                  </p>
+                  <div className="flex flex-col gap-2 rounded-lg bg-sunken px-4 pt-3 pb-5">
+                    {price != null && (
+                      <WatchLine
+                        low={fall > 0 ? price * (1 - fall / 100) : price}
+                        high={rise > 0 ? price * (1 + rise / 100) : price}
+                        price={price}
+                        inRange
+                        notches={[
+                          ...(fall > 0 ? [{ price: price * (1 - fall / 100), kind: "exit-falls" as const }] : []),
+                          ...(rise > 0 ? [{ price: price * (1 + rise / 100), kind: "exit-rises" as const }] : []),
+                        ]}
+                        size="full"
+                      />
+                    )}
+                    <p className={cn("text-xs text-ink-3", price != null && "mt-3")}>From each copy&apos;s own price{price != null ? ` (today's ${fmtPrice(price)} ${frame.quote.symbol} shown)` : ""}, whichever comes first.</p>
+                  </div>
                 )}
-              </div>
+              </>
             )}
-            {d.protect !== "none" && <p className="text-xs text-ink-3">Protection runs as your own rules on {chain.name}: they need a gas budget there, and the Sign step tops it up if it&apos;s short.</p>}
           </div>
         ) : (
           <div className="flex flex-col gap-4">
@@ -791,7 +877,9 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
               <dt className="text-ink-3">Copies</dt>
               <dd className="flex flex-col gap-1">
                 {readBack.map((l) => (
-                  <AmountText key={l} text={l} size={13} />
+                  <p key={l}>
+                    <AmountText text={l} size={13} />
+                  </p>
                 ))}
               </dd>
               <dt className="text-ink-3">Limits</dt>
@@ -825,7 +913,10 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
                     </span>
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="flex items-center gap-1.5">
-                        <ChainLogo chain={s.chain} size={12} /> <AmountText text={s.label} size={12} />
+                        <ChainLogo chain={s.chain} size={12} />
+                        <span>
+                          <AmountText text={s.label} size={12} />
+                        </span>
                       </span>
                       {s.hash && (
                         <a href={explorerTx(s.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
@@ -839,12 +930,16 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
             )}
             {access.data && (
               <p className="text-xs text-ink-3 num">
-                Copy budget on {chain.name}: {units(access.data.budget, 18, 3)} ETH
-                {access.data.owed > 0n ? ` · owes ${units(access.data.owed, 18, 3)}` : ""} · your balances {pairTokens.map((t) => t.symbol).join(" and ")} stay in your wallet.
+                <AmountText
+                  size={11}
+                  text={`In your wallet on ${chain.name}: ${pairTokens.map((t) => `${units(access.data.balances[t.address.toLowerCase()] ?? 0n, t.decimals, 4)} ${t.symbol}`).join(" · ")} · ${units(access.data.eth, 18, 3)} ETH.${gasBound != null ? ` Network gas for the ${left} step${left === 1 ? "" : "s"}: at most ${units(gasBound, 18, 2)} ETH.` : ""} Copy budget ${units(access.data.budget, 18, 3)} ETH${access.data.owed > 0n ? `, owes ${units(access.data.owed, 18, 3)} ETH` : ""}. Tokens stay in your wallet until a copy uses them.`}
+                />
               </p>
             )}
           </div>
         )}
+
+        </div>
 
         {problems.length > 0 && step >= 2 && !saved && (
           <Alert>
@@ -905,3 +1000,18 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
   );
 }
 
+/** The quick picks under a % field; the one matching the field is marked as chosen. */
+function PctChips({ options, value, onPick }: { options: string[]; value: string; onPick: (x: string) => void }) {
+  return (
+    <div className="flex gap-1">
+      {options.map((x) => {
+        const on = value.trim() === x;
+        return (
+          <Button key={x} type="button" size="xs" variant="outline" aria-pressed={on} onClick={() => onPick(x)} className={cn("num", on && "border-signal/60 bg-signal-soft text-foreground hover:bg-signal-soft dark:border-signal/60 dark:bg-signal-soft dark:hover:bg-signal-soft")}>
+            {x}%
+          </Button>
+        );
+      })}
+    </div>
+  );
+}

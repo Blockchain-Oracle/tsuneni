@@ -2,7 +2,7 @@
 // A copy's proof: what the followed wallet did (its own transaction is the first leg), the Copier's reaction on
 // Reactive, and the copy landing in the follower's wallet, each with its hash, and the clock from the first to the last.
 
-import { CopyPlusIcon } from "lucide-react";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
 import Link from "next/link";
 import { StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
@@ -41,7 +41,7 @@ export function CopyBody({ data }: { data: CopyData }) {
     <div className="flex flex-col gap-6 px-5 pb-8">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <CopyPlusIcon className="size-4 text-signal" />
+          <RuleGlyph kind={c.action === 8 ? "copy-lp" : "copy-swap"} />
           <span className="text-lg font-semibold">{copyTitle(c)}</span>
           {c.state === "done" && <StatusChip tone="up">Done</StatusChip>}
           {chip && <StatusChip tone={chip.tone}>{chip.label}</StatusChip>}

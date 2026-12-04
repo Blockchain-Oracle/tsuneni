@@ -440,6 +440,7 @@ export const leaderEvent = onchainTable("leader_event", (t) => ({
   chainId: t.integer().notNull(),
   leader: t.hex(),
   kind: t.text().notNull(), // "position" (a mint to it) · "close" (its position left) · "swap"
+  side: t.text(), // a swap's side, said for WETH: "buy" or "sell" (from its trigger transfer's token and direction)
   tx: t.hex().notNull(),
   block: t.bigint().notNull(),
   timeMs: t.bigint(),

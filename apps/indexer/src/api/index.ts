@@ -541,12 +541,46 @@ app.get("/leader/:address", async (c) => {
     : [];
   const byEvent = new Map<string, Record<string, number>>();
   for (const o of outcomes) byEvent.set(o.eventKey, { ...(byEvent.get(o.eventKey) ?? {}), [o.state]: Number(o.n) });
+  // why the copies that didn't land were skipped, by reason (the page says it under "1 skipped")
+  const skipRows = events.length
+    ? await db
+        .select({ eventKey: schema.copy.eventKey, reason: schema.copy.reason, n: count() })
+        .from(schema.copy)
+        .where(and(inArray(schema.copy.eventKey, events.map((e) => e.id)), inArray(schema.copy.state, ["skipped", "failed"])))
+        .groupBy(schema.copy.eventKey, schema.copy.reason)
+    : [];
+  const skipsOf = new Map<string, Record<string, number>>();
+  for (const o of skipRows) skipsOf.set(o.eventKey, { ...(skipsOf.get(o.eventKey) ?? {}), [String(o.reason ?? -1)]: Number(o.n) });
+  // the leader's own figures (its page leads with them): trades in all and since 00:00 UTC, copies landed, and the
+  // median time from its transaction to a landed copy over the latest 200 (a queued copy counts its wait)
+  const dayStart = BigInt(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
+  const [all] = await db.select({ n: count() }).from(schema.leaderEvent).where(eq(schema.leaderEvent.leader, address));
+  const [today] = await db
+    .select({ n: count() })
+    .from(schema.leaderEvent)
+    .where(and(eq(schema.leaderEvent.leader, address), gte(schema.leaderEvent.timeMs, dayStart)));
+  const [landed] = await db
+    .select({ n: count() })
+    .from(schema.copy)
+    .where(and(eq(schema.copy.leader, address), eq(schema.copy.state, "done")));
+  const times = (
+    await db
+      .select({ ms: schema.copy.latencyMs })
+      .from(schema.copy)
+      .where(and(eq(schema.copy.leader, address), eq(schema.copy.state, "done"), isNotNull(schema.copy.latencyMs)))
+      .orderBy(desc(schema.copy.callbackTimeMs))
+      .limit(200)
+  )
+    .map((r) => Number(r.ms))
+    .sort((a, b) => a - b);
+  const mid = times.length ? (times.length % 2 ? times[(times.length - 1) / 2]! : (times[times.length / 2 - 1]! + times[times.length / 2]!) / 2) : null;
   return c.body(
     json({
       address,
       watched,
       followers: followers.map((f) => ({ ...f, count: Number(f.n), n: undefined })),
-      events: events.map((e) => ({ ...e, copies: byEvent.get(e.id) ?? {} })),
+      events: events.map((e) => ({ ...e, copies: byEvent.get(e.id) ?? {}, skips: skipsOf.get(e.id) ?? {} })),
+      stats: { trades: Number(all?.n ?? 0), tradesToday: Number(today?.n ?? 0), copies: Number(landed?.n ?? 0), medianCopyMs: mid, sample: times.length },
     }),
     200,
     { "content-type": "application/json", "cache-control": "max-age=10" },

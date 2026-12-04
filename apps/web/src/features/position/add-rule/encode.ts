@@ -55,6 +55,10 @@ export type Draft = {
    *  takes an equal part of the position as it was (a third, then half of what's left, then the rest) */
   steps: number;
   stepGapPct: string;
+  /** exit in steps on a rise: the last step trails instead of waiting at a level. Saved with the steps and armed at
+   *  once, it takes out whatever is left if the price turns `trailPct` from its best since saving (so it also guards
+   *  the whole position before the first step) */
+  trailRest: boolean;
   /** exit: a saved step's share of what's left, in bps (0 = all), kept through an edit */
   shareBps: number;
   /** keep, exit, trailing: a second pool of the same pair on this chain that must agree before it acts ("" = none) */
@@ -99,6 +103,7 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     alsoExitAt: p ? seedPrice(p * 0.9) : "",
     steps: 1,
     stepGapPct: "5",
+    trailRest: false,
     shareBps: 0,
     agreeWith: "",
     agreeKey: null,
@@ -205,6 +210,7 @@ export function check(d: Draft, price: number | null): Problem[] {
   if (d.kind === "exit" && d.steps > 1) {
     const g = num(d.stepGapPct);
     if (!(g >= 0.5 && g <= 50)) out.push({ field: "stepGapPct", text: "Between 0.5% and 50%" });
+    if (trailsRest(d) && !(num(d.trailPct) >= 0.1 && num(d.trailPct) <= 50)) out.push({ field: "trailPct", text: "Between 0.1% and 50%" });
   }
   if (d.agreeWith && d.kind !== "fees" && !(num(d.agreePct) > 0 && num(d.agreePct) <= 50)) out.push({ field: "agreePct", text: "Above 0 and at most 50%" });
   return out;
@@ -311,22 +317,32 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
   }
 }
 
+/** Whether a ladder's last step trails: only on a rise (taking profit in steps, the rest on a trailing stop). */
+export const trailsRest = (d: Draft) => d.kind === "exit" && d.steps > 1 && d.exitMode === "rises" && d.trailRest;
+
 /** An exit in steps: each step's level (the typed one first, then `stepGapPct` further each time) and its share of
- *  what's left then, so every step takes an equal part of the position as it was. The last takes the rest. */
-export function ladderSteps(d: Draft): { at: number; shareBps: number }[] {
+ *  what's left then, so every step takes an equal part of the position as it was. The last takes the rest, at its
+ *  level or, with `trailRest`, on a trail (`trail`: its level is then only where it would have been). */
+export function ladderSteps(d: Draft): { at: number; shareBps: number; trail?: boolean }[] {
   const first = exitLevel(d);
   const g = Number(d.stepGapPct) / 100;
   const n = Math.max(1, Math.min(4, d.steps));
   return Array.from({ length: n }, (_, k) => ({
     at: first * (d.exitMode === "falls" ? (1 - g) ** k : (1 + g) ** k),
     shareBps: k === n - 1 ? 0 : Math.round(10_000 / (n - k)),
+    ...(k === n - 1 && trailsRest(d) && { trail: true }),
   }));
 }
 
-/** The steps as rules, one transaction: each an exit at its level taking its share. */
+/** The steps as rules, one transaction: each an exit at its level taking its share, and a trailing last step taking
+ *  the rest (paid out like the others). Consecutive rule ids: the app groups them back into one ladder. */
 export function encodeLadder(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame, expiresAt = 0, price: number | null = null): RuleInputArg[] {
   const key = d.exitMode === "falls" ? "fallsTo" : "risesTo";
-  return ladderSteps(d).map((s) => ({ ...encode({ ...d, [key]: String(s.at), shareBps: s.shareBps }, live, frame, null, expiresAt, price), nextIndex: 0 }));
+  return ladderSteps(d).map((s) => {
+    const atLevel = encode({ ...d, [key]: String(s.at), shareBps: s.shareBps }, live, frame, null, expiresAt, price);
+    if (!s.trail) return { ...atLevel, nextIndex: 0 };
+    return { ...encode({ ...d, kind: "trailing" }, live, frame, null, expiresAt, price), payout: atLevel.payout, nextIndex: 0 };
+  });
 }
 
 /** The token an exit pays out when it pays in one (the one a next step sells), and the one it buys. */

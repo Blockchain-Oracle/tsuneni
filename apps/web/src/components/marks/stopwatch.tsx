@@ -25,8 +25,7 @@ export function Stopwatch({ ms, precision, legs, names = legNames(), size = "sm"
     // a span: it sits inside links and lines of text (a div there is invalid HTML and breaks hydration)
     <span className={cn("inline-flex shrink-0 flex-col items-start gap-1", className)}>
       <span className={cn("num-display font-medium leading-none whitespace-nowrap", size === "lg" ? "text-display" : "text-base")}>
-        {/* in a list, every row in seconds (a whole-second chain's "≈ 2 s" beside a "1.2 s"); a headline keeps ms */}
-        {ms == null ? "—" : size === "sm" && precision !== "s" ? `${(ms / 1000).toFixed(1)} s` : latency(ms, precision)}
+        {ms == null ? "—" : latency(ms, precision)}
       </span>
       {size === "lg" ? (
         // large: each dot named, so the dots carry their own key (a hollow one is a leg with no transaction)

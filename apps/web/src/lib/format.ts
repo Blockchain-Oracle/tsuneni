@@ -93,10 +93,11 @@ export function dateTime(ms: number) {
   });
 }
 
-/** Latency on Base's millisecond clock in ms ("1,200 ms"); where an end is a whole-second chain, "≈ 2 s". */
+/** Latency in seconds to a tenth ("1.2 s"), the hero clock's unit on every surface (a figure in ms would claim more
+ *  than the chains' clocks resolve); where an end is a whole-second chain, "≈ 2 s". */
 export function latency(ms: number, precision: string | null | undefined) {
   if (precision === "s") return `≈ ${(ms / 1000).toFixed(0)} s`;
-  return `${ms.toLocaleString("en-US")} ms`;
+  return `${(ms / 1000).toFixed(1)} s`;
 }
 
 /** Reactive against the polling bot, in words that match the figures: how far apart at the median and at p90. */

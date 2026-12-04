@@ -78,6 +78,8 @@ export function DemoTrade({ me }: { me?: string }) {
       const d = q.state.data;
       const settled = d && ((d.copy && d.reactiveTx) || d.trade.status === "failed");
       if (settled) return false;
+      // a landed copy whose reaction isn't readable yet: keep looking a while (the leg says it's finding it)
+      if (d?.copy && !d.reactiveTx) return q.state.dataUpdateCount < 40 ? 3_000 : false;
       if (watchId == null) return d && Date.now() - d.trade.at < WAIT_MS ? 2_000 : false;
       return startedAt && Date.now() - startedAt > WAIT_MS ? false : 1_000;
     },
@@ -115,6 +117,8 @@ export function DemoTrade({ me }: { me?: string }) {
   const condition = refused ?? (st && st !== "ready" ? st : null);
   const late = watchId != null && timedOut && !copy && w?.trade.status !== "failed";
   const whose = following ? "your" : "the demo wallet's";
+  // the footer at rest: one line (the legs above already say what a press does)
+  const IDLE = following ? "One real swap on Base Sepolia; your copy lands at your size." : "One real swap on Base Sepolia; the demo wallet copies it. Follow to get yours.";
 
   if (!IS_TESTNET || st === "off") return null;
   return (
@@ -125,29 +129,26 @@ export function DemoTrade({ me }: { me?: string }) {
         </span>
         {left != null && <span className="font-mono text-[11px] text-ink-3 num">{left} left today</span>}
       </header>
-      {/* phones: words, time, legs, button; wider: the legs beside the time and the button */}
+      {/* phones: time, legs, button; wider: the legs beside the time and the button (the legs say what happens) */}
       <div className="grid gap-5 p-5 md:grid-cols-2 md:gap-x-10">
-        <p className="text-sm text-ink-2 md:col-start-1">
-          {following ? "The demo trader swaps a little WETH. Your copy lands in your wallet, at your size." : "The demo trader swaps a little WETH, and the demo wallet, which follows it, gets a copy. Follow it to get yours too."}
-        </p>
         <div className="flex items-end justify-between gap-4 md:col-start-1">
           {copy?.latencyMs != null ? (
-            <Link href={`/account/${watcher}?action=copy:${copy.id}`} className="num-display text-[48px] leading-none hover:text-signal" title={`Open ${whose} copy's proof`}>
+            <Link href={`/account/${watcher}?action=copy:${copy.id}`} className="num-display text-[40px] leading-none whitespace-nowrap hover:text-signal sm:text-[48px]" title={`Open ${whose} copy's proof`}>
               {fmtSeconds(copy.latencyMs)}
             </Link>
           ) : (
-            <span className={cn("num-display text-[48px] leading-none", sinceS == null && "text-ink-3")}>{sinceS != null ? `${sinceS.toFixed(1)} s` : pressing ? "0.0 s" : "—"}</span>
+            <span className={cn("num-display text-[40px] leading-none whitespace-nowrap sm:text-[48px]", sinceS == null && "text-ink-3")}>{sinceS != null ? `${sinceS.toFixed(1)} s` : pressing ? "0.0 s" : "–.– s"}</span>
           )}
           <span className="pb-1 text-right text-xs text-ink-3">
             {running || pressing ? "since you pressed" : `their swap to ${whose} copy`}
             {watchId == null && w?.trade.at ? <span className="block num">last trade · {ago(w.trade.at)}</span> : null}
           </span>
         </div>
-        <div className="flex flex-col gap-2 md:col-start-2 md:row-span-3 md:row-start-1 md:self-center">
+        <div className="flex flex-col gap-2 md:col-start-2 md:row-span-2 md:row-start-1 md:self-center">
         <ol className="flex flex-col rounded-lg bg-sunken px-3 py-1.5">
           <Leg
             mark={<Image src="/logos/uniswap.svg" alt="" width={14} height={14} className="size-3.5" />}
-            label={side ? `They ${side === "buy" ? "buy" : "sell"} WETH` : "They swap"}
+            label={side ? `They ${side === "buy" ? "bought" : "sold"} WETH` : "They swap"}
             where={base.name}
             href={w?.trade.tx ? explorerTx(base.id, w.trade.tx) : null}
             hash={w?.trade.tx ?? null}
@@ -161,10 +162,11 @@ export function DemoTrade({ me }: { me?: string }) {
             href={w?.reactiveTx ? `${testnet.reactive.explorer}/tx/${w.reactiveTx}` : null}
             hash={w?.reactiveTx ?? null}
             running={watchId != null && !timedOut && !!w?.trade.tx && !w?.reactiveTx && w?.trade.status !== "failed"}
+            landed={!!copy}
           />
           <Leg
             mark={<Seal size={14} />}
-            label={following ? "Your copy" : "The demo wallet's copy"}
+            label={following ? "Your copy" : "Demo wallet's copy"}
             where={base.name}
             href={copy ? explorerTx(base.id, copy.callbackTx) : null}
             hash={copy?.callbackTx ?? null}
@@ -194,7 +196,7 @@ export function DemoTrade({ me }: { me?: string }) {
             : condition === "cooldown"
               ? waitS > 0
                 ? <span className="num">{watchId != null ? "Next trade" : "Someone just traded · next"} in {waitS} s</span>
-                : "One press, one real swap on Base Sepolia. Reactive does the rest."
+                : IDLE
               : condition === "busy"
                 ? "A trade is going out now."
                 : condition === "capped"
@@ -202,12 +204,26 @@ export function DemoTrade({ me }: { me?: string }) {
                   : condition === "ip-capped"
                     ? "That's today's trades from your network."
                     : condition === "low-fuel"
-                      ? "Paused to save the Copier's fuel."
+                      ? (
+                          <>
+                            Paused: the Copier&apos;s fuel on Lasna is low, and trades resume once it&apos;s topped up.{" "}
+                            <Link href="/status" className="text-signal hover:underline">
+                              See its fuel
+                            </Link>
+                          </>
+                        )
                       : condition === "empty"
-                        ? "The demo trader is out of tokens right now."
+                        ? (
+                            <>
+                              Paused: the demo trader is out of tokens until it&apos;s refilled.{" "}
+                              <Link href="/status" className="text-signal hover:underline">
+                                Status
+                              </Link>
+                            </>
+                          )
                         : condition && condition.includes(" ")
                           ? condition
-                          : "One press, one real swap on Base Sepolia. Reactive does the rest."}
+                          : IDLE}
         </p>
         </div>
       </div>

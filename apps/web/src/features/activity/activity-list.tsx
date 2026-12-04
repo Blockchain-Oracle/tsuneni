@@ -1,7 +1,8 @@
 "use client";
 
-import { ChevronRightIcon, CopyPlusIcon, ExternalLinkIcon, FuelIcon, MinusCircleIcon, PlusCircleIcon, UsersIcon } from "lucide-react";
+import { ChevronRightIcon, ExternalLinkIcon, FuelIcon, MinusCircleIcon, PlusCircleIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
+import { getAddress } from "viem";
 import { usePathname, useSearchParams } from "next/navigation";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { StatusChip } from "@/components/marks/status-chip";
@@ -141,6 +142,7 @@ function CopyItem({ c }: { c: CopyRow }) {
   const moved = c.state === "done" ? swapWords(c) : null;
   const why = copyWhy(c);
   const at = Number(c.callbackTimeMs ?? c.originTimeMs ?? 0);
+  const who = c.leader ? shortHash(getAddress(c.leader)) : "a wallet";
   return (
     <li>
       <Link
@@ -149,7 +151,7 @@ function CopyItem({ c }: { c: CopyRow }) {
         className="group flex items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <span className="flex w-5 shrink-0 items-center justify-center">
-          <CopyPlusIcon className={c.state === "done" ? "size-4 text-signal" : "size-4 text-ink-3"} />
+          <RuleGlyph kind={c.action === 8 ? "copy-lp" : "copy-swap"} className={c.state === "done" ? undefined : "text-ink-3"} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -159,14 +161,14 @@ function CopyItem({ c }: { c: CopyRow }) {
           <span className={META}>
             <span className="inline-flex items-center gap-1.5" title={chain?.name}>
               {chain && <ChainLogo chain={chain} size={12} />}
-              <span>
-                {c.leader ? shortHash(c.leader) : "a wallet"} {leaderWords(c)}
-              </span>
+              {/* a landed swap shows your amounts and whom it copied; otherwise what they did (theirs and yours on one
+                  line pushed the time onto a line by itself) */}
+              <span>{moved ? `from ${who}` : `${who} ${leaderWords(c)}`}</span>
             </span>
             {c.tokenId && c.tokenId !== "0" && c.action === 8 && <span className="font-mono">#{c.tokenId}</span>}
             {moved && <span className="num"><AmountText text={moved} size={11} /></span>}
             {why && <span className="text-wait">{why}</span>}
-            <span className="num">{at ? ago(at) : "—"}</span>
+            <span className="num whitespace-nowrap">{at ? ago(at) : "—"}</span>
           </span>
         </span>
         <Stopwatch ms={c.latencyMs ? Number(c.latencyMs) : null} precision={c.precision} legs={[!!c.originTx, !!c.reactiveTx, !!c.callbackTx]} names={["their tx", "reactive", "copy"]} className="items-end" />

@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, CornerDownRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ArrowDownUpIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, CornerDownRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ArrowDownUpIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
@@ -34,7 +35,7 @@ import { type ChartLine, PriceChart } from "@/features/position/price-chart";
 import { ago, amount as fmt, pct, price as fmtPrice, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { priceAt, type PriceFrame } from "@/lib/price";
-import { describe, glyphOf, isRecurring, nextTrigger, ruleName, stateLabel, stateOf, stateTone, triggerTicks, TRIGGER } from "@/lib/rules";
+import { describe, glyphOf, groupLadders, isRecurring, nextTrigger, payoutWords, ruleName, stateLabel, stateOf, stateTone, stepShare, triggerTicks, TRIGGER } from "@/lib/rules";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { wagmiConfig } from "@/lib/wagmi";
 import { switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
@@ -456,21 +457,33 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
         </Empty>
       ) : onCurrent.length ? (
         <ul className="flex flex-col gap-2">
-          {onCurrent.map((r) => (
+          {groupLadders(onCurrent).map((item) =>
+            Array.isArray(item) ? (
+              <LadderCard
+                key={item[0]!.id}
+                rungs={item}
+                frame={frame}
+                price={v?.price ?? null}
+                mine={mine && !!live?.owner}
+                tick={live?.tick}
+                onPick={(r, call) => (call === "edit" ? setEditingRule(r) : call === "duplicate" ? setSettingUp(r) : call === "next" ? setAddingNext(r) : setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] }))}
+              />
+            ) : (
             <RuleCard
-              key={r.id}
-              r={r}
-              then={stepAfter(r)}
+              key={item.id}
+              r={item}
+              then={stepAfter(item)}
               frame={frame}
               price={v?.price ?? null}
               mine={mine && !!live?.owner}
               tick={live?.tick}
-              dueAt={idx.data?.waits?.find((w) => w.id === r.id)?.dueAt ?? null}
+              dueAt={idx.data?.waits?.find((w) => w.id === item.id)?.dueAt ?? null}
               onPick={(call) =>
-                call === "edit" ? setEditingRule(r) : call === "duplicate" ? setSettingUp(r) : call === "next" ? setAddingNext(r) : setRuleTx({ call, r, name: ruleName[glyphOf(r, frame)] })
+                call === "edit" ? setEditingRule(item) : call === "duplicate" ? setSettingUp(item) : call === "next" ? setAddingNext(item) : setRuleTx({ call, r: item, name: ruleName[glyphOf(item, frame)] })
               }
             />
-          ))}
+            ),
+          )}
         </ul>
       ) : (
         <Empty className="border border-dashed py-8">
@@ -678,6 +691,93 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           }}
         />}
     </div>
+  );
+}
+
+/** A ladder's steps as one card: "Exit in 3 steps", each step with its level, its state and its own controls. */
+function LadderCard({
+  rungs,
+  frame,
+  price,
+  mine,
+  tick,
+  onPick,
+}: {
+  rungs: RuleRow[];
+  frame: ReturnType<typeof valued>["frame"];
+  price: number | null;
+  mine?: boolean;
+  tick?: number;
+  onPick: (r: RuleRow, c: RuleCall) => void;
+}) {
+  const states = rungs.map(stateOf);
+  const done = states.filter((x) => x === "completed").length;
+  // the card's own state: the first step still to act speaks for it (Done once every step has)
+  const lead = states.find((x) => x !== "completed");
+  return (
+    <li className="rounded-lg border bg-card p-4">
+      <div className="flex items-start gap-3">
+        <RuleGlyph kind={glyphOf(rungs[0]!, frame)} className="mt-0.5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">Exit in {rungs.length} steps</span>
+            <StatusChip tone={lead ? stateTone[lead] : stateTone.completed} live={lead === "watching"}>
+              {lead ? stateLabel[lead] : stateLabel.completed}
+            </StatusChip>
+          </div>
+          <p className="mt-0.5 text-xs text-ink-3 num">
+            {done} of {rungs.length} done
+          </p>
+          <ol className="mt-2 flex flex-col">
+            {rungs.map((r, i) => {
+              const st = states[i]!;
+              const next = st === "watching" ? nextTrigger(r, frame ?? undefined, price) : null;
+              return (
+                <li key={r.id} className="flex items-start gap-2.5 border-t py-2 first:border-t-0 first:pt-0 last:pb-0">
+                  <span
+                    className={cn(
+                      "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] num",
+                      st === "completed" ? "bg-up text-white" : st === "watching" ? "border border-signal text-signal" : "border text-ink-3",
+                    )}
+                    aria-label={`Step ${i + 1}`}
+                  >
+                    {st === "completed" ? <CheckIcon className="size-3" /> : i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className={cn("text-sm", st === "completed" ? "text-ink-3" : "text-ink-2")}>
+                      {i === rungs.length - 1 && !stepShare(r)
+                        ? // a trailing last step is live from the start: until step 1 acts it takes all of it
+                          r.trigger === TRIGGER.TRAILING && done === 0
+                          ? `${describe(r, frame).replace(/^Exits/, "Takes all of it out")} (the rest, after step 1)`
+                          : describe(r, frame).replace(/^Exits/, "Takes the rest out")
+                        : describe(r, frame)}
+                    </p>
+                    {next && (
+                      <p className="mt-0.5 text-xs text-signal num">
+                        acts at {fmtPrice(next.price)} · {pct(next.pct, true)} from now
+                      </p>
+                    )}
+                    {st !== "watching" && st !== "completed" && <p className="mt-0.5 text-xs text-ink-3">{stateLabel[st]}</p>}
+                  </div>
+                  {mine && tick != null && st !== "completed" && <RuleControls r={r} name={`Step ${i + 1} of the exit`} onPick={(c) => onPick(r, c)} canEdit />}
+                </li>
+              );
+            })}
+          </ol>
+          <details className="group mt-2 text-xs text-ink-3">
+            <summary className="w-fit cursor-pointer list-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+              Details <ChevronDownIcon className="inline size-3 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 num">
+              <span>each pays out {payoutWords(rungs[0]!, frame)}</span>
+              {rungs[0]!.slippageBps != null && <span>slippage {(rungs[0]!.slippageBps / 100).toFixed(rungs[0]!.slippageBps % 10 ? 2 : 1)}%</span>}
+              {rungs[0]!.expiresAt && Number(rungs[0]!.expiresAt) > 0 && <span>until {new Date(Number(rungs[0]!.expiresAt) * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>}
+              <span>v{rungs[0]!.version} · saved {ago(Number(rungs[0]!.updatedAt) * 1000)}</span>
+            </div>
+          </details>
+        </div>
+      </div>
+    </li>
   );
 }
 

@@ -301,6 +301,8 @@ export type LeaderEventRow = {
   chainId: number;
   leader: string | null;
   kind: "position" | "close" | "swap";
+  /** a swap's side, said for WETH */
+  side?: "buy" | "sell" | null;
   tx: string;
   block: string;
   timeMs: string | null;
@@ -318,7 +320,10 @@ export type LeaderData = {
   address: string;
   watched: LeaderRow[];
   followers: { chainId: number | null; action: number; status: number; listed: boolean | null; count: number }[];
-  events: (LeaderEventRow & { copies: Partial<Record<CopyRow["state"], number>> })[];
+  /** each event's copies by state, and the ones that didn't land by reason code ("-1" for none) */
+  events: (LeaderEventRow & { copies: Partial<Record<CopyRow["state"], number>>; skips?: Record<string, number> })[];
+  /** its trades in all and since 00:00 UTC, copies landed, and the median trade-to-copy time over `sample` copies */
+  stats?: { trades: number; tradesToday: number; copies: number; medianCopyMs: number | null; sample: number };
 };
 
 export type PositionData = {

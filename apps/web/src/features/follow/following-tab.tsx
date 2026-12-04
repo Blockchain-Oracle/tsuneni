@@ -8,7 +8,7 @@ import { copyExecutorAbi } from "@tsuneni/shared/abis/copyExecutor";
 import { ArrowRightIcon, EllipsisIcon, Loader2Icon, PauseIcon, PencilIcon, PlayIcon, SquareIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { type Address, type Hex, formatEther } from "viem";
+import { type Address, type Hex, formatEther, getAddress } from "viem";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
@@ -18,6 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { useProofHref } from "@/features/activity/activity-list";
@@ -174,42 +175,69 @@ export function FollowingTab({ address, mine, data, loading }: { address: Addres
             const last = mineCopies[0] as CopyRow | undefined;
             const lastSkip = mineCopies.find((c) => c.state === "skipped" || c.state === "failed");
             const kinds = new Set(g.follows.filter((f) => f.status !== 5).map((f) => f.action));
-            const chains = [...new Set(g.follows.map((f) => f.chainId))].map((id) => chainById(id)).filter(Boolean) as ChainConfig[];
             const live = g.follows.filter((f) => f.status !== 5);
             const paused = live.length > 0 && live.every((f) => f.status === 2);
             const why = followStateWhy[g.state];
             return (
               <li key={g.leader} className="flex items-start gap-3 px-4 py-3.5">
-                <Link href={`/account/${g.leader}`} className="mt-0.5" aria-label={`Open ${g.leader}`}>
+                <Link href={`/account/${g.leader}`} className="mt-0.5" aria-label={`Open ${getAddress(g.leader)}`}>
                   <AddressMark address={g.leader} />
                 </Link>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/account/${g.leader}`} className="font-mono text-sm font-medium hover:text-signal hover:underline">
-                      {shortHash(g.leader)}
+                      {shortHash(getAddress(g.leader))}
                     </Link>
                     {g.leader === testnet.demoLeader?.toLowerCase() && <StatusChip tone="muted">Demo trader</StatusChip>}
                     {kinds.has(8) && <StatusChip tone="muted">Positions</StatusChip>}
                     {kinds.has(9) && <StatusChip tone="muted">Swaps</StatusChip>}
-                    <span className="flex items-center gap-1">
-                      {chains.map((c) => (
-                        <ChainLogo key={c.id} chain={c} size={12} />
-                      ))}
-                    </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-ink-3">{g.follows.map(followWhere).join(" · ")}</p>
+                  {/* where each follow copies, with the chain it lands on */}
+                  <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-ink-3">
+                    {g.follows.map((f) => {
+                      const c = chainById(f.chainId);
+                      return (
+                        <span key={f.id} className="inline-flex min-w-0 items-center gap-1">
+                          {c && <ChainLogo chain={c} size={11} />}
+                          <span className="truncate">
+                            {followWhere(f)}
+                            {/* phones: the chain's logo says where */}
+                            {c && <span className="hidden sm:inline">{` on ${c.name}`}</span>}
+                          </span>
+                        </span>
+                      );
+                    })}
+                  </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
                     <span className="num">
                       <span className="font-medium text-foreground">{today}</span> today · <span className="font-medium text-foreground">{total}</span> in all
-                      {skips > 0 && <span className="text-ink-3"> · {skips} skipped</span>}
+                      {skips > 0 &&
+                        (lastSkip ? (
+                          <>
+                            {" · "}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Link href={href(`copy:${lastSkip.id}`)} scroll={false} className="text-ink-3 underline decoration-dotted underline-offset-2 hover:text-signal">
+                                  {skips} skipped
+                                </Link>
+                              </TooltipTrigger>
+                              <TooltipContent>Last skipped {ago(Number(lastSkip.callbackTimeMs ?? lastSkip.originTimeMs ?? 0))}: {copyWhy(lastSkip)}</TooltipContent>
+                            </Tooltip>
+                          </>
+                        ) : (
+                          <span className="text-ink-3"> · {skips} skipped</span>
+                        ))}
                     </span>
                     {last && (
-                      <Link href={href(`copy:${last.id}`)} scroll={false} className="inline-flex min-w-0 items-center gap-1.5 hover:text-signal">
-                        <span className="truncate">
+                      // phones: the trade on one line, its time and stopwatch on the next, never cut
+                      <Link href={href(`copy:${last.id}`)} scroll={false} className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 hover:text-signal">
+                        <span className="whitespace-nowrap">
                           Last: <AmountText text={swapWords(last) ?? copyTitle(last)} size={11} />
                         </span>
-                        <span className="text-ink-3 num">{ago(Number(last.callbackTimeMs ?? last.originTimeMs ?? 0))}</span>
-                        {last.latencyMs && last.state === "done" && <Stopwatch ms={Number(last.latencyMs)} precision={last.precision} legs={[!!last.originTx, !!last.reactiveTx, !!last.callbackTx]} className="hidden flex-row items-center gap-1.5 sm:inline-flex" />}
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="text-ink-3 num">{ago(Number(last.callbackTimeMs ?? last.originTimeMs ?? 0))}</span>
+                          {last.latencyMs && last.state === "done" && <Stopwatch ms={Number(last.latencyMs)} precision={last.precision} legs={[!!last.originTx, !!last.reactiveTx, !!last.callbackTx]} className="inline-flex shrink-0 flex-row items-center gap-1.5 whitespace-nowrap" />}
+                        </span>
                       </Link>
                     )}
                   </div>

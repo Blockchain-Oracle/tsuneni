@@ -19,6 +19,8 @@ import type { MoveRow } from "@/lib/indexer";
 import { type ChainConfig, chainById, chainList, explorerAddress, explorerTx, POOL_TAG, tokenOn } from "@/modes/testnet";
 
 type Props = {
+  /** a leader's page (followed, no position of its own): what it holds, without an LP's lines or rule budgets */
+  leader?: boolean;
   mine: boolean;
   /** the wallet: its copy budgets on each chain's CopyExecutor are read here */
   address?: Address;
@@ -235,11 +237,13 @@ export function MoneyPanel(p: Props) {
     <section aria-labelledby="money" className="rounded-lg border bg-card">
       <header className="px-5 pt-4">
         <h2 id="money" className="text-base font-semibold">
-          Where the money is
+          {p.leader ? "What it holds" : "Where the money is"}
         </h2>
-        <p className="text-xs text-ink-3">Valued in <Unit symbol="USDC" size={11} /> at the {POOL_TAG} price</p>
+        {!p.leader && <p className="text-xs text-ink-3">Valued in <Unit symbol="USDC" size={11} /> at the {POOL_TAG} price</p>}
       </header>
       <div className="divide-y px-5">
+        {!p.leader && (
+        <>
         <Line
           label="In positions"
           sub={p.unpriced ? `${p.positionsCount} priced · ${p.unpriced} unpriced` : `${p.positionsCount}`}
@@ -258,6 +262,8 @@ export function MoneyPanel(p: Props) {
           }
           value={p.loading ? <Skeleton className="h-4 w-12" /> : p.fees != null ? <>{quoteValue(p.fees)} <Unit symbol="USDC" size={13} className="font-normal text-ink-3" /></> : "—"}
         />
+        </>
+        )}
         <div className="flex flex-col gap-1.5 py-2.5">
           <span className="text-sm text-ink-2">Wallet</span>
           {p.wallets.some((w) => w === undefined) ? (
@@ -268,6 +274,7 @@ export function MoneyPanel(p: Props) {
             chainList.map((c) => <Unreadable key={c.id} chain={c} />)
           )}
         </div>
+        {!p.leader && (
         <div className="flex flex-col gap-2 py-2.5">
           <span className="text-sm text-ink-2">Gas budgets</span>
           {p.budgets.map((ls, i) =>
@@ -295,6 +302,7 @@ export function MoneyPanel(p: Props) {
             </details>
           )}
         </div>
+        )}
         {copyLines.length > 0 && (
           <div className="flex flex-col gap-2 py-2.5">
             <span className="text-sm text-ink-2">Copy budgets</span>
@@ -350,7 +358,7 @@ export function MoneyPanel(p: Props) {
       </div>
       <p className="border-t px-5 py-3 text-xs text-ink-3">
         {/* what the Executor holds of yours: the gas budget, and a payout only when one couldn't be sent */}
-        {p.budgets.some((b) => b?.some((l) => l.kept.length > 0)) ? (
+        {p.mine && p.budgets.some((b) => b?.some((l) => l.kept.length > 0)) ? (
           <>
             Tsuneni holds your gas budget and a payout your wallet couldn&apos;t take ·{" "}
             <Link href="/settings" className="text-signal hover:underline">
@@ -359,7 +367,7 @@ export function MoneyPanel(p: Props) {
             {" · withdraw any time"}
           </>
         ) : (
-          `Tsuneni holds only your gas budget${copyLines.length ? " and copy budget" : ""} · withdraw any time`
+          `Tsuneni holds only ${p.mine ? "your" : "its"} gas budget${copyLines.length ? " and copy budget" : ""} · ${p.mine ? "withdraw any time" : "only the owner can withdraw"}`
         )}
       </p>
       {dialog && (

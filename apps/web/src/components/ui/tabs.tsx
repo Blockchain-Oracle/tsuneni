@@ -24,7 +24,7 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-muted-foreground group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
+  "group/tabs-list inline-flex w-fit items-center justify-center-safe rounded-lg p-[3px] text-muted-foreground group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
   {
     variants: {
       variant: {
@@ -44,8 +44,33 @@ function TabsList({
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> &
   VariantProps<typeof tabsListVariants>) {
+  // a list that scrolls sideways (a phone) keeps its chosen tab in view, on arrival and on every change
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const list = ref.current
+    if (!list) return
+    const show = () => {
+      if (list.scrollWidth <= list.clientWidth) return
+      const on = list.querySelector<HTMLElement>('[data-state="active"]')
+      if (!on) return
+      const a = on.getBoundingClientRect()
+      const b = list.getBoundingClientRect()
+      if (a.left < b.left) list.scrollLeft -= b.left - a.left + 8
+      else if (a.right > b.right) list.scrollLeft += a.right - b.right + 8
+    }
+    show()
+    // the chosen tab changes, or the labels grow (counts arriving) until the list overflows
+    const watch = new MutationObserver(show)
+    watch.observe(list, { subtree: true, attributes: true, attributeFilter: ["data-state"], childList: true, characterData: true })
+    window.addEventListener("resize", show)
+    return () => {
+      watch.disconnect()
+      window.removeEventListener("resize", show)
+    }
+  }, [])
   return (
     <TabsPrimitive.List
+      ref={ref}
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}

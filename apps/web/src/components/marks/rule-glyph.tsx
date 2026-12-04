@@ -87,6 +87,21 @@ const paths: Record<GlyphKind, React.ReactNode> = {
       <circle cx="15.6" cy="3.4" r="1.6" fill="currentColor" stroke="none" />
     </>
   ),
+  // copy trading: the leader's swap (faint), then the same swap in your wallet a beat later
+  "copy-swap": (
+    <>
+      <path d="M1 4h8.5M7 1.5 9.5 4 7 6.5" strokeOpacity={0.45} />
+      <path d="M8 10h11M16.5 7.5 19 10l-2.5 2.5" />
+    </>
+  ),
+  // the leader's range (faint), then the same range in your wallet
+  "copy-lp": (
+    <>
+      <path d="M1.5 2h7v5h-7z" strokeOpacity={0.45} />
+      <path d="M8.5 7l3 0.5" strokeDasharray="1.5 1.5" strokeOpacity={0.55} />
+      <path d="M11.5 7h7v5h-7z" />
+    </>
+  ),
 };
 
 export function RuleGlyph({ kind, className, title }: { kind: GlyphKind; className?: string; title?: string }) {

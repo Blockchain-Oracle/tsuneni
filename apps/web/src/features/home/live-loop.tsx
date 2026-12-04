@@ -275,14 +275,14 @@ export function LiveLoopView(p: LiveLoopViewProps) {
           <div className="flex items-end justify-between gap-4">
             {latencyMs != null ? (
               proofHref ? (
-                <Link href={proofHref} className="num-display text-[48px] leading-none hover:text-signal" title="Open this loop's proof">
+                <Link href={proofHref} className="num-display text-[48px] leading-none whitespace-nowrap hover:text-signal" title="Open this loop's proof">
                   {fmtSeconds(latencyMs)}
                 </Link>
               ) : (
-                <span className="num-display text-[48px] leading-none">{fmtSeconds(latencyMs)}</span>
+                <span className="num-display text-[48px] leading-none whitespace-nowrap">{fmtSeconds(latencyMs)}</span>
               )
             ) : (
-              <span className={cn("num-display text-[48px] leading-none", sinceS == null && "text-ink-3")}>{sinceS != null ? `${sinceS.toFixed(1)} s` : "0.0 s"}</span>
+              <span className={cn("num-display text-[48px] leading-none whitespace-nowrap", sinceS == null && "text-ink-3")}>{sinceS != null ? `${sinceS.toFixed(1)} s` : "–.– s"}</span>
             )}
             <span className="pb-1 text-right text-xs text-ink-3">
               {p.running
@@ -315,6 +315,7 @@ export function LiveLoopView(p: LiveLoopViewProps) {
               href={(l?.reactiveTx ?? s?.reactiveTx) ? `${testnet.reactive.explorer}/tx/${l?.reactiveTx ?? s?.reactiveTx}` : null}
               hash={l ? l.reactiveTx : (s?.reactiveTx ?? null)}
               running={p.running && !!s?.tx && !s?.reactiveTx}
+              landed={!!(l ? l.callbackTx : s?.callbackTx)}
             />
             <Leg
               mark={<Seal size={14} />}
@@ -384,22 +385,24 @@ function ConditionLine({ condition, waitS, mine, onTry }: { condition: string; w
   }
 }
 
-/** One leg of the loop. `market`: the swap is the market's, so its check is ink; Reactive's and the rule's are vermilion. */
-export function Leg({ mark, label, where, href, hash, running, last, market }: { mark: ReactNode; label: string; where?: string; href: string | null; hash: string | null | undefined; running?: boolean; last?: boolean; market?: boolean }) {
+/** One leg of the loop. `market`: the swap is the market's, so its check is ink; Reactive's and the rule's are vermilion.
+ *  `landed`: a later leg is done, so this one happened even while its hash is still being looked up (never a dash). */
+export function Leg({ mark, label, where, href, hash, running, last, market, landed }: { mark: ReactNode; label: string; where?: string; href: string | null; hash: string | null | undefined; running?: boolean; last?: boolean; market?: boolean; landed?: boolean }) {
+  const done = !!hash || !!landed;
   return (
     <li className="relative flex items-center gap-3 py-2">
-      {!last && <span className={cn("absolute top-[26px] left-[9px] h-[calc(100%-12px)] w-px", hash && !market ? "bg-signal/50" : "bg-line-strong")} aria-hidden />}
+      {!last && <span className={cn("absolute top-[26px] left-[9px] h-[calc(100%-12px)] w-px", done && !market ? "bg-signal/50" : "bg-line-strong")} aria-hidden />}
       <span
         className={cn(
           "relative z-10 flex size-[19px] shrink-0 items-center justify-center rounded-full",
-          hash ? (market ? "bg-foreground text-background" : "bg-signal text-signal-foreground") : running ? "border border-signal text-signal" : "border bg-card",
+          done ? (market ? "bg-foreground text-background" : "bg-signal text-signal-foreground") : running ? "border border-signal text-signal" : "border bg-card",
         )}
         aria-hidden
       >
-        {running ? <Loader2Icon className="size-3 animate-spin" /> : hash ? <CheckIcon className="size-3" strokeWidth={3} /> : null}
+        {running && !done ? <Loader2Icon className="size-3 animate-spin" /> : done ? <CheckIcon className="size-3" strokeWidth={3} /> : null}
       </span>
-      <span className={cn("flex min-w-0 flex-1 items-center gap-2 text-sm", !hash && "text-ink-3")}>
-        <span className={cn("flex shrink-0", !hash && "opacity-50")}>{mark}</span>
+      <span className={cn("flex min-w-0 flex-1 items-center gap-2 text-sm", !done && "text-ink-3")}>
+        <span className={cn("flex shrink-0", !done && "opacity-50")}>{mark}</span>
         <span className="truncate">
           {label}
           {where && <span className="hidden text-ink-3 sm:inline"> · {where}</span>}
@@ -410,7 +413,15 @@ export function Leg({ mark, label, where, href, hash, running, last, market }: {
           {shortHash(hash)} <ExternalLinkIcon className="size-3" aria-hidden />
         </a>
       ) : (
-        <span className="font-mono text-xs text-ink-3">{running ? "…" : "—"}</span>
+        <span className="inline-flex items-center gap-1 text-xs text-ink-3">
+          {landed ? (
+            <>
+              <Loader2Icon className="size-3 animate-spin" aria-hidden /> finding its hash
+            </>
+          ) : (
+            <span className="font-mono">{running ? "…" : "—"}</span>
+          )}
+        </span>
       )}
     </li>
   );

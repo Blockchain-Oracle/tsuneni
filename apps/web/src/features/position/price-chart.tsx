@@ -2,7 +2,7 @@
 
 import { AreaSeries, type IChartApi, type ISeriesApi, LineStyle, type Time, TickMarkType, type UTCTimestamp, createChart } from "lightweight-charts";
 import { useTheme } from "next-themes";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { price as fmtPrice } from "@/lib/format";
 
 export type ChartLine = { price: number; tone: "signal" | "wait" | "up" | "down" | "muted"; title: string; dashed?: boolean };
@@ -18,6 +18,11 @@ type Props = {
 };
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const TONE: Record<ChartLine["tone"], string> = { signal: "--signal", wait: "--wait", up: "--up", down: "--down", muted: "--ink-3" };
+
+/** A line's tag, placed on it at the chart's left edge. */
+type Tag = { y: number; text: string; tone: ChartLine["tone"] };
+const TAG_GAP = 17;
 
 /** Bucket sizes in seconds. The chart spaces points evenly whatever their times, so swaps at irregular times would
  * bend its axis (two labels for the same minute); even buckets keep the axis linear in time. */
@@ -46,6 +51,10 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Area"> | null>(null);
   const { resolvedTheme } = useTheme();
+  // each line's tag ("Trail 3,824.3"), drawn by us on the line's left end: the chart's own chips sit on the price
+  // axis and covered its numbers
+  const [tags, setTags] = useState<Tag[]>([]);
+  const place = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!box.current) return;
@@ -86,7 +95,13 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
     });
     chart.current = c;
     series.current = s;
+    // the tags follow the price scale: re-place them when the view or the size changes
+    const again = () => requestAnimationFrame(() => place.current());
+    c.timeScale().subscribeVisibleLogicalRangeChange(again);
+    c.timeScale().subscribeSizeChange(again);
     return () => {
+      c.timeScale().unsubscribeVisibleLogicalRangeChange(again);
+      c.timeScale().unsubscribeSizeChange(again);
       chart.current = null;
       series.current = null;
       // a paint may already be queued for this frame (data set just before an unmount or a theme change): hide the
@@ -121,15 +136,26 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
     const made = lines.map((l) =>
       s.createPriceLine({
         price: l.price,
-        color: css(l.tone === "signal" ? "--signal" : l.tone === "wait" ? "--wait" : l.tone === "up" ? "--up" : l.tone === "down" ? "--down" : "--ink-3"),
+        color: css(TONE[l.tone]),
         lineWidth: l.tone === "signal" || l.tone === "wait" ? 2 : 1,
         lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
-        // muted lines (other rules, for context) keep their title on the line but no chip on the axis: the chips are
-        // for what you're looking at, or they stack up at the edge
-        axisLabelVisible: l.tone !== "muted",
-        title: l.title,
+        // no chip on the axis (it covered the axis's own numbers): the tag below says the line's name and price
+        axisLabelVisible: false,
+        title: "",
       }),
     );
+    // muted lines (other rules, for context) get no tag: tags are for what you're looking at
+    place.current = () => {
+      const placed = lines
+        .filter((l) => l.tone !== "muted")
+        .map((l) => ({ y: s.priceToCoordinate(l.price) as number | null, text: `${l.title ? `${l.title[0]!.toUpperCase()}${l.title.slice(1)} ` : ""}${fmtPrice(l.price)}`, tone: l.tone }))
+        .filter((t): t is Tag => t.y != null)
+        .sort((a, b) => a.y - b.y);
+      // two lines close together: push the lower tag down so both read
+      for (let i = 1; i < placed.length; i++) if (placed[i]!.y - placed[i - 1]!.y < TAG_GAP) placed[i]!.y = placed[i - 1]!.y + TAG_GAP;
+      setTags(placed);
+    };
+    requestAnimationFrame(() => place.current());
     const ts = chart.current?.timeScale();
     ts?.fitContent();
     // a little room on the left, so the first day's label ("2 Dec") isn't cut at the edge
@@ -145,7 +171,19 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
   const short = windowStart != null && windowStart > 0 && first != null && first - windowStart > 3_600;
   return (
     <div className="flex w-full flex-col gap-1">
-      <div ref={box} className="w-full" style={{ height }} role="img" aria-label="Price chart with the range and rule triggers" />
+      <div className="relative w-full">
+        <div ref={box} className="w-full" style={{ height }} role="img" aria-label="Price chart with the range and rule triggers" />
+        {tags.map((t, i) => (
+          <span
+            key={i}
+            aria-hidden
+            className="pointer-events-none absolute left-1 z-[3] -translate-y-1/2 rounded-r-sm border-l-2 bg-card px-1 font-mono text-[10px] leading-[14px] whitespace-nowrap"
+            style={{ top: t.y, borderColor: `var(${TONE[t.tone]})`, color: `var(${TONE[t.tone]})` }}
+          >
+            {t.text}
+          </span>
+        ))}
+      </div>
       {short && (
         <p className="text-xs text-ink-3">
           This pool&apos;s history starts{" "}

@@ -7,9 +7,9 @@
 // swaps everything into the route's token and deposits on Across with you as the depositor (a refund comes to you);
 // the other Executor opens the position on arrival. Any mismatch on arrival sends the tokens to your wallet.
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { CheckIcon, Loader2Icon } from "lucide-react";
+import { CheckIcon, InfoIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { type Address, type Hex, parseEther, toHex, zeroAddress } from "viem";
 import { useAccount, useReadContract } from "wagmi";
@@ -23,15 +23,16 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useBudgets } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { draftFrom, emptyPermits, encode, GEN5_OFF, parsePrice, pctToTicks, type RuleInputArg, seedPrice } from "@/features/position/add-rule/encode";
-import { isTestWallet } from "@/features/try/way-in";
+import { isTestWallet, useWayIn } from "@/features/try/way-in";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { amount as fmtAmount, pct, price as fmtPrice, shortHash, toNumber, units } from "@/lib/format";
 import { type PriceFrame, frameFor, priceAt, tickCondition } from "@/lib/price";
 import { ACTION, describe, OPT, refusal, stateOf, TRIGGER, watchesElsewhere } from "@/lib/rules";
-import type { RuleRow } from "@/lib/indexer";
+import { indexer, type PoolStats, type RuleRow } from "@/lib/indexer";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { chainList, explorerTx } from "@/modes/testnet";
 import { TRY_RULE_TTL_S } from "@/modes/try";
@@ -74,9 +75,32 @@ function blank(): RuleInputArg {
 // Live rules only: a rule arrives active, so a paused one stays here, paused, rather than waking up on the new position.
 const carryable = (r: RuleRow) => [ACTION.RERANGE, ACTION.EXIT, ACTION.COLLECT, ACTION.COMPOUND].includes(r.action as 1) && !watchesElsewhere(r) && ["watching", "mirroring"].includes(stateOf(r));
 
+
+/** What a pool's fees paid per unit of what it holds over its last week, valued in token1 at its own price (the
+ *  indexer's fees and holdings, raw units: decimals cancel). null when it holds nothing. */
+function weekYield(p: PoolStats | undefined): number | null {
+  if (!p) return null;
+  const r = 1.0001 ** p.tick;
+  const w = p.windows["1w"];
+  const held = Number(p.tvl0) * r + Number(p.tvl1);
+  return held > 0 ? (Number(w.fee0) * r + Number(w.fee1)) / held : null;
+}
+
+/** The other pool's last week against this one's, in words: "2.4× this one's", "35% more", "20% less". */
+function feeGapWords(label: string, other: number | null, here: number | null): string | null {
+  if (other == null || here == null) return null;
+  if (other === 0 && here === 0) return "Neither pool earned fees in the last week.";
+  if (here === 0) return `Last week only the ${label} pool earned fees.`;
+  const x = other / here;
+  const words = x >= 2 ? `${x.toFixed(1)}× this one's fees` : x >= 1 ? `${Math.round((x - 1) * 100)}% more fees than this one` : `${Math.round((1 - x) * 100)}% less in fees than this one`;
+  return `Last week the ${label} pool earned ${words}, per dollar held.`;
+}
+
 export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: LivePosition; frame: PriceFrame; rules?: RuleRow[]; onClose: () => void }) {
   const qc = useQueryClient();
   const { address, connector } = useAccount();
+  const wayIn = useWayIn();
+  const owns = !!address && !!live.owner && address.toLowerCase() === live.owner.toLowerCase();
   const chain = live.chain;
   const other = chainList.find((c) => c.id !== chain.id)!;
   const targets = chainList.flatMap((c) =>
@@ -101,6 +125,10 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
   const [checkEvery, setCheckEvery] = useState(6 * 3600);
   const [inRow, setInRow] = useState(2);
   const fees = when === "fees";
+  // the two pools' last week from the indexer, so "by at least" isn't picked blind
+  const poolStats = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, enabled: fees, staleTime: 60_000 });
+  const statOf = (id: string) => poolStats.data?.pools.find((p) => p.chainId === chain.id && p.poolId.toLowerCase() === id.toLowerCase());
+  const feeGap = fees && poolStats.data ? feeGapWords(target.pool.label, weekYield(statOf(target.pool.id)), weekYield(statOf(live.poolId))) : null;
   const px = priceAt(frame, live.tick);
   const [level, setLevel] = useState(() => seedPrice(px * 0.97));
   const [fee, setFee] = useState(FEES[1]!);
@@ -250,8 +278,8 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>{phase.at === "done" ? "Move rule saved" : "Move the position at a price"}</DialogTitle>
-          <DialogDescription>{phase.at === "done" ? `${sentence}.` : "To another pool here, or to the other chain through Across."}</DialogDescription>
+          <DialogTitle>{phase.at === "done" ? "Move rule saved" : fees ? "Move the position when another pool earns more" : "Move the position at a price"}</DialogTitle>
+          <DialogDescription>{phase.at === "done" ? `${sentence}.` : fees ? `Between two pools of this pair on ${chain.name}.` : "To another pool here, or to the other chain through Across."}</DialogDescription>
         </DialogHeader>
 
         {phase.at === "done" ? (
@@ -344,8 +372,20 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
                     </ToggleGroup>
                   </Field>
                 </div>
-                <p className="text-xs text-ink-2">
-                  Each check compares what one unit of liquidity earned in each pool since the last, from the pools&apos; own fee growth. It moves once the {target.pool.label} pool earned {edge / 100}% more{inRow > 1 ? ` on ${inRow} checks running (${(inRow * checkEvery) / 3600} h)` : ""}. Each check is one callback, paid from your gas budget.
+                <p className="flex items-start gap-1.5 text-xs text-ink-2">
+                  <span>
+                    {feeGap ?? "Reading both pools' fees…"} It moves after {inRow > 1 ? `${inRow} checks running (${(inRow * checkEvery) / 3600} h)` : "one check"} at {edge / 100}% or more.
+                  </span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button type="button" className="mt-px shrink-0 text-ink-3 hover:text-foreground" aria-label="How the check works">
+                        <InfoIcon className="size-3.5" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-[280px]">
+                      Each check compares what one unit of liquidity earned in each pool since the last check, from the pools&apos; own fee growth on-chain. Each check is one callback, paid from your gas budget. The week above is the indexer&apos;s count of fees and holdings.
+                    </TooltipContent>
+                  </Tooltip>
                 </p>
               </>
             ) : (
@@ -452,15 +492,28 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
           </Alert>
         )}
 
+        {/* a Save that can't be pressed says why, with the fix */}
+        {phase.at !== "done" && !owns && (
+          <p className="text-xs text-ink-3">
+            {!address ? "Connect the owner's wallet to save." : <>Only the owner&apos;s wallet ({shortHash(live.owner ?? "")}) can save a rule on this position.</>}
+          </p>
+        )}
         <DialogFooter>
           {phase.at === "done" ? (
             <Button onClick={onClose}>Done</Button>
+          ) : !address ? (
+            <>
+              <Button variant="outline" onClick={onClose}>
+                Back
+              </Button>
+              <Button onClick={() => (onClose(), wayIn.connectOwn())}>Connect</Button>
+            </>
           ) : (
             <>
               <Button variant="outline" onClick={onClose} disabled={busy}>
                 Back
               </Button>
-              <Button onClick={run} disabled={busy || !!levelError || !!routeError || (!fires && !fees) || (cross && !route) || !budgetsKnown}>
+              <Button onClick={run} disabled={busy || !owns || !!levelError || !!routeError || (!fires && !fees) || (cross && !route) || !budgetsKnown}>
                 {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
                 {busy ? signing : phase.at === "error" ? "Try again" : cross ? "Register and save · 2 steps" : "Save rule"}
               </Button>

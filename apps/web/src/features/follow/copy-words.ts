@@ -1,5 +1,5 @@
 // One set of words for a copy, used by Activity, the proof sheet, the Following tab and the bell: what it did
-// ("Copied a position", "Bought 0.0003 WETH for 1 USDC") or why it didn't ("Skipped · the leader closed it first").
+// ("Copied a position", "Copied a buy of WETH") or why it didn't ("Skipped · the leader closed it first").
 
 import type { CopyRow, FollowRow } from "@/lib/indexer";
 import { shortHash, units } from "@/lib/format";
@@ -37,10 +37,11 @@ export function copyTitle(c: CopyRow) {
     const chain = chainById(c.chainId);
     const tout = chain && c.tokenOut ? tokenOf(chain, c.tokenOut) : undefined;
     const tin = chain && c.tokenIn ? tokenOf(chain, c.tokenIn) : undefined;
-    // the quote (stable) sold is a buy of the other token; the other way round a sale
-    const verb = tin?.stable ? "Bought" : "Sold";
+    // the quote (stable) sold is a buy of the other token; the other way round a sale. One form, done or not, like a
+    // position's: "Copied a buy of WETH", "Copy a buy of WETH" (with its Skipped chip)
     const what = tin?.stable ? tout?.symbol : tin?.symbol;
-    return done ? `${verb} ${what ?? "a token"} · copied` : `Copy a ${tin?.stable ? "buy" : "sale"}${what ? ` of ${what}` : ""}`;
+    const trade = `a ${tin?.stable ? "buy" : "sale"}${what ? ` of ${what}` : ""}`;
+    return done ? `Copied ${trade}` : `Copy ${trade}`;
   }
   return done ? "Copied" : "Copy";
 }
@@ -60,9 +61,11 @@ const COPY_REASON: Record<number, string> = {
   32: "the pool couldn't fill it within your slippage of their price",
 };
 
+/** A copy's skip reason code in words. */
+export const copyReason = (reason: number) => COPY_REASON[reason] ?? reasonText[reason] ?? `reason ${reason}`;
+
 /** Why a copy didn't happen, in the same words as a rule's skip. */
-export const copyWhy = (c: CopyRow) =>
-  c.reason != null && c.state !== "done" ? (COPY_REASON[c.reason] ?? reasonText[c.reason] ?? `reason ${c.reason}`) : null;
+export const copyWhy = (c: CopyRow) => (c.reason != null && c.state !== "done" ? copyReason(c.reason) : null);
 
 /** "Positions in 0.30% · Base Sepolia" for a follow. */
 export function followWhere(f: FollowRow) {

@@ -67,6 +67,9 @@ export type CopyAccess = {
   ruleApproved: boolean;
   ruleAllowance: Record<string, { amount: bigint; expiration: number }>;
   live: number;
+  /** what the wallet holds now: each token, and ETH for the network gas of the steps */
+  balances: Record<string, bigint>;
+  eth: bigint;
 };
 
 export async function readCopyAccess(chain: ChainConfig, user: Address): Promise<CopyAccess> {
@@ -91,7 +94,26 @@ export async function readCopyAccess(chain: ChainConfig, user: Address): Promise
     allow(chain.executor),
     Promise.all(tokens.map((t) => c.readContract({ address: t.address, abi: erc20Abi, functionName: "allowance", args: [user, PERMIT2] }).then((a) => [t.address.toLowerCase(), a] as const))).then(Object.fromEntries),
   ]);
-  return { budget, owed, approved, allowance, toPermit2, ruleBudget, ruleApproved, ruleAllowance, live: Number(live) };
+  const [balances, eth] = await Promise.all([
+    Promise.all(tokens.map((t) => c.readContract({ address: t.address, abi: erc20Abi, functionName: "balanceOf", args: [user] }).then((b) => [t.address.toLowerCase(), b] as const))).then(Object.fromEntries),
+    c.getBalance({ address: user }),
+  ]);
+  return { budget, owed, approved, allowance, toPermit2, ruleBudget, ruleApproved, ruleAllowance, live: Number(live), balances, eth };
+}
+
+const GAS_ORACLE = "0x420000000000000000000000000000000000000F" as const;
+const gasOracleAbi = [{ type: "function", name: "getL1FeeUpperBound", stateMutability: "view", inputs: [{ name: "unsignedTxSize", type: "uint256" }], outputs: [{ name: "", type: "uint256" }] }] as const;
+
+/** Gas ceilings per step, from real calls on Base Sepolia (2026-12-04): a follow 296k (535k for two at once), an
+ *  approval or top-up about 47k. Rounded up, so the total is an upper bound. */
+export const STEP_GAS = { follow: 300_000n, edit: 200_000n, other: 80_000n } as const;
+
+/** What one more unit of gas and one transaction's L1 data cost now on an OP Stack chain (Base, Unichain): the
+ *  wallet's max fee per gas, and the chain's own upper bound for a transaction's L1 fee (its GasPriceOracle). */
+export async function readGasPrices(chain: ChainConfig) {
+  const c = clientFor(chain.id);
+  const [fees, l1] = await Promise.all([c.estimateFeesPerGas(), c.readContract({ address: GAS_ORACLE, abi: gasOracleAbi, functionName: "getL1FeeUpperBound", args: [800n] }).catch(() => 0n)]);
+  return { perGas: fees.maxFeePerGas ?? 0n, l1PerTx: l1 };
 }
 
 /** A Permit2 allowance still good at `now` (seconds), as an amount. */

@@ -801,12 +801,17 @@ async function noteLeaderEvent(
   if (key !== id) return null;
   const isPosition = o.contract === deployments.positionManager[o.chainId];
   const closing = isPosition && o.topic1 !== 0n;
+  // a position's leader is in its Transfer (from when it leaves, to when minted); a swap's comes from its follow
+  const leaderOf = isPosition ? addressOf(closing ? o.topic1 : o.topic2) : who ? lower(who) : null;
+  // a swap's trigger is one of its token transfers: WETH leaving the leader (or USDC arriving) is a sale of WETH
+  const weth = deployments.tokens[o.chainId]?.[1];
+  const sends = !!leaderOf && addressOf(o.topic1) === leaderOf;
   const row = {
     id,
     chainId: o.chainId,
-    // a position's leader is in its Transfer (from when it leaves, to when minted); a swap's comes from its follow
-    leader: isPosition ? addressOf(closing ? o.topic1 : o.topic2) : who ? lower(who) : null,
+    leader: leaderOf,
     kind: isPosition ? (closing ? "close" : "position") : "swap",
+    side: isPosition || !leaderOf || !weth ? null : (o.contract === weth) === sends ? "sell" : "buy",
     tx: o.tx,
     block: o.block,
     timeMs: await blockTimeMs(o.chainId, o.block),

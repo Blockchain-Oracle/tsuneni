@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useAccountIndex } from "@/features/data/hooks";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
 import { DOCS_URL, MODE_NAME } from "@/modes/testnet";
@@ -26,27 +27,28 @@ function reportUrl() {
 const SEEN = "tsuneni.tour.v1";
 export const TOUR_EVENT = "tsuneni:tour";
 
+// each capture comes in the light and the dark theme (`<name>-light.webp`, `<name>-dark.webp`), shown with the theme
 const STEPS = [
   {
-    img: "/tour/step-position.webp",
-    w: 1000,
-    h: 396,
-    alt: "A position's page: its price chart with the range and each rule's level drawn on it, and what the position holds",
+    img: "/tour/step-position",
+    w: 788,
+    h: 392,
+    alt: "A position's price chart with its range and each rule's level drawn on it",
     title: "Your position, watched",
-    line: "Your Uniswap v4 position stays in your wallet. Its page shows the price against its range, with each rule's level drawn on it, and what it holds.",
+    line: "Your Uniswap v4 position stays in your wallet. Its page shows the price against its range, with each rule's level drawn on it.",
   },
   {
-    img: "/tour/step-rules.webp",
-    w: 520,
-    h: 430,
+    img: "/tour/step-rules",
+    w: 600,
+    h: 454,
     alt: "Add rule: Keep in range, Exit, Trailing exit, Fees and Move",
     title: "Rules you set",
     line: "Keep it in range, exit at a price (or whichever comes first), trail the price, collect fees, move it, then trade back after. Reactive checks them on every swap.",
   },
   {
-    img: "/tour/step-proof.webp",
-    w: 384,
-    h: 560,
+    img: "/tour/step-proof",
+    w: 440,
+    h: 650,
     alt: "The proof sheet: the swap, Reactive's reaction and the callback, about a second apart",
     title: "Proof of every action",
     line: "When a rule acts you get three transactions: the swap that crossed it, Reactive's reaction, and the callback that acted. Each opens on its explorer.",
@@ -63,12 +65,14 @@ export function HelpMenu() {
   // the next visit instead of opening behind that sheet or dialog, or right after it closes
   const asked = useSearchParams().size > 0;
   const [deferred, setDeferred] = useState(false);
-  useEffect(() => {
-    if (asked) setDeferred(true);
-  }, [asked]);
-  // once, on your first visit to your own Portfolio (never over the landing a judge opens first)
+  if (asked && !deferred) setDeferred(true);
+  // once, on your first visit to your own Portfolio (never over the landing a judge opens first), on its Positions tab
+  // (another tab writes ?tab=, so it counts as asked) and once the wallet has a position for step one to be about
   const seen = !mounted || localStorage.getItem(SEEN) === "1";
-  const auto = !seen && !dismissed && !asked && !deferred && !!address && pathname.toLowerCase() === `/account/${address.toLowerCase()}`;
+  const home = !!address && pathname.toLowerCase() === `/account/${address.toLowerCase()}`;
+  const idx = useAccountIndex(home && !seen ? address : "");
+  const hasPosition = (idx.data?.positions.length ?? 0) > 0;
+  const auto = !seen && !dismissed && !asked && !deferred && home && hasPosition;
   const open = touring || auto;
   // ⌘K → "Take the tour" (the menu itself is hidden on phones, where Find is the way to it)
   useEffect(() => {
@@ -156,7 +160,8 @@ function Tour({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         {/* the part of the screen the sentence names, cropped, at full size where it fits */}
         <div className="flex h-[300px] items-center justify-center overflow-hidden rounded-lg border bg-sunken">
-          <Image src={s.img} alt={s.alt} width={s.w} height={s.h} className="h-auto max-h-full w-auto max-w-full" priority />
+          <Image src={`${s.img}-light.webp`} alt={s.alt} width={s.w} height={s.h} className="h-auto max-h-full w-auto max-w-full dark:hidden" priority />
+          <Image src={`${s.img}-dark.webp`} alt={s.alt} width={s.w} height={s.h} className="hidden h-auto max-h-full w-auto max-w-full dark:block" priority />
         </div>
         {/* a plain row, not the sticky footer bar: that would sit over the capture's bottom edge */}
         <div className="flex items-center justify-between gap-2">

@@ -11,6 +11,38 @@ export const TRIGGER = { OUT_OF_RANGE: 1, BELOW: 2, ABOVE: 3, EITHER: 4, TRAILIN
 export const stepShare = (r: Pick<RuleRow, "action" | "shareBps">) =>
   r.action === 2 && r.shareBps && r.shareBps > 0 && r.shareBps < 10_000 ? `${+(r.shareBps / 100).toFixed(1)}%` : null;
 
+/** A ladder: exits saved in one batch on one position (consecutive rule numbers on one Executor, the same trigger),
+ *  every step but the last taking a share. Returns the rules in their order with each ladder folded into one item,
+ *  its steps in order, so a list draws it as one card. */
+export function groupLadders<T extends Pick<RuleRow, "id" | "chainId" | "executor" | "ruleId" | "tokenId" | "action" | "trigger" | "shareBps">>(rules: T[]): (T | T[])[] {
+  const rung = (r: T) => r.action === ACTION.EXIT && !!r.shareBps && r.shareBps > 0 && r.shareBps < 10_000;
+  const byKey = new Map(rules.map((r) => [`${r.chainId}:${r.executor.toLowerCase()}:${r.ruleId}`, r]));
+  const at = (r: T, d: number) => byKey.get(`${r.chainId}:${r.executor.toLowerCase()}:${BigInt(r.ruleId) + BigInt(d)}`);
+  const ladderOf = new Map<string, T[]>();
+  for (const r of rules) {
+    if (!rung(r) || ladderOf.has(r.id)) continue;
+    // start only at the ladder's first step: the rule before it isn't a step of the same ladder
+    const prev = at(r, -1);
+    if (prev && rung(prev) && prev.tokenId === r.tokenId && prev.trigger === r.trigger) continue;
+    const steps = [r];
+    // the next step: an exit at the same kind of level, or a trailing exit taking the rest (a ladder's trailing last step)
+    const follows = (x: T) => x.trigger === r.trigger || (x.trigger === TRIGGER.TRAILING && !x.shareBps);
+    for (let x = at(r, 1); x && x.action === ACTION.EXIT && x.tokenId === r.tokenId && follows(x) && rung(steps.at(-1)!); x = at(x, 1)) steps.push(x);
+    if (steps.length > 1) for (const s of steps) ladderOf.set(s.id, steps);
+  }
+  const out: (T | T[])[] = [];
+  const shown = new Set<T[]>();
+  for (const r of rules) {
+    const l = ladderOf.get(r.id);
+    if (!l) out.push(r);
+    else if (!shown.has(l)) {
+      shown.add(l);
+      out.push(l);
+    }
+  }
+  return out;
+}
+
 /** The second pool a rule waits on to agree: "the 0.12% pool", or null. */
 export function agreePoolName(r: Pick<RuleRow, "chainId" | "checkPool">): string | null {
   if (!r.checkPool || /^0x0*$/.test(r.checkPool)) return null;
@@ -57,7 +89,9 @@ export type GlyphKind =
   | "order-rises"
   | "move"
   | "rebalance"
-  | "price-trigger";
+  | "price-trigger"
+  | "copy-swap"
+  | "copy-lp";
 
 /** The rule's pool as the person reads it (base / quote), from its own chain and action pool. */
 export function ruleFrame(r: { chainId?: number; actionPool?: string | null }): PriceFrame | undefined {
@@ -101,6 +135,8 @@ export const ruleName: Record<GlyphKind, string> = {
   move: "Move",
   rebalance: "Rebalance",
   "price-trigger": "Price trigger",
+  "copy-swap": "Copy swaps",
+  "copy-lp": "Copy positions",
 };
 
 const every = (s: number) => (s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`);
@@ -124,6 +160,35 @@ function moveDestination(r: RuleRow): string {
   const chain = chainById(r.destChainId ?? r.chainId);
   const pool = chain && r.targetPool ? poolOn(chain, r.targetPool) : undefined;
   return chain ? ` to ${chain.name}'s ${pool?.label ?? "other"} pool` : "";
+}
+
+/** What an exit pays out in: "both tokens" or "all in USDC" (payout 1 = token0, 2 = token1; USDC is token0 when the
+ *  frame is inverted). */
+export function payoutWords(r: Pick<RuleRow, "payout">, frame?: PriceFrame | null): string {
+  if (!r.payout) return "both tokens";
+  if (!frame) return `all in token${r.payout - 1}`;
+  return `all in ${(r.payout === 1) === frame.inverted ? frame.quote.symbol : frame.base.symbol}`;
+}
+
+/** A trailing exit's turn as a percentage of the price people see. */
+function trailPct(r: Pick<RuleRow, "trail">, frame?: PriceFrame): number {
+  const ticks = Math.abs(r.trail ?? 0);
+  const falls = frame ? (r.trail ?? 0) > 0 !== frame.inverted : true;
+  return falls ? (1 - 1.0001 ** -ticks) * 100 : (1.0001 ** ticks - 1) * 100;
+}
+
+/** A ladder in one line: "Exit in 3 steps · 2,084 / 1,982.3 / 1,885.6 USDC", or with a trailing last step
+ *  "Exit in 3 steps · 2,084 / 1,982.3 USDC, the rest on a 3.0% trail". */
+export function ladderWords(steps: RuleRow[], frame?: PriceFrame | null): string {
+  const f = frame ?? undefined;
+  const last = steps.at(-1)!;
+  const trails = last.trigger === TRIGGER.TRAILING;
+  const levels = (trails ? steps.slice(0, -1) : steps).map((r) => {
+    const t = r.trigger === TRIGGER.BELOW ? r.below : r.above;
+    return f && t != null ? fmtPrice(priceAt(f, t)) : `tick ${t}`;
+  });
+  const q = f ? `\u00a0${f.quote.symbol}` : "";
+  return `Exit in ${steps.length} steps · ${levels.join(" / ")}${q}${trails ? `, the rest on a ${trailPct(last, f).toFixed(1)}% trail` : ""}`;
 }
 
 export function describe(r: RuleRow, frame?: PriceFrame): string {
@@ -176,11 +241,8 @@ function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
       return `${what} if ${b} falls to ${fmtPrice(lo!)} or rises to ${fmtPrice(hi!)}${q}`;
     }
     case TRIGGER.TRAILING: {
-      const ticks = Math.abs(r.trail ?? 0);
       // the price falls when the tick does (trail > 0) in a plain frame, or rises in an inverted one
-      const falls = frame ? (r.trail ?? 0) > 0 !== frame.inverted : true;
-      const pctMove = falls ? (1 - 1.0001 ** -ticks) * 100 : (1.0001 ** ticks - 1) * 100;
-      return `${what} if ${b} turns ${pctMove.toFixed(1)}% from its best`;
+      return `${what} if ${b} turns ${trailPct(r, frame).toFixed(1)}% from its best`;
     }
     case TRIGGER.SCHEDULE:
       if (r.action === ACTION.REBALANCE) {

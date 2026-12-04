@@ -41,6 +41,7 @@ import { TokensTab } from "@/features/tokens/tokens-tab";
 import { DemoTrade } from "@/features/follow/demo-trade";
 import { FollowDialog } from "@/features/follow/follow-dialog";
 import { FollowingTab } from "@/features/follow/following-tab";
+import { LeaderFigures, LeaderTrades, isLeaderView, useLeader } from "@/features/follow/leader-view";
 import { V3List } from "@/features/v3/move-from-v3";
 import { readV3Positions } from "@/features/v3/v3";
 import { BudgetDialog } from "@/features/money/budget-dialog";
@@ -50,7 +51,7 @@ import type { BudgetLine } from "@/lib/chain";
 import { chargePerAction, amount as fmt, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import { type ActionRow, indexer, type RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
-import { describe, glyphOf, NEEDS_YOU, outcome, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
+import { describe, glyphOf, groupLadders, NEEDS_YOU, outcome, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { chainById, chainList, explorerAddress, POOL_TAG, poolOn, testnet } from "@/modes/testnet";
 
@@ -103,7 +104,8 @@ export function AccountScreen({ address }: { address: string }) {
   const [opening, setOpening] = useQueryFlag("open");
   // ?tab=rules|activity opens that tab (the bell's "All activity" lands here); the "away" line switches it too
   const tabParam = useSearchParams().get("tab");
-  const tabFor = (p: string | null) => (p === "rules" || p === "activity" || p === "tokens" || p === "following" ? p : "positions");
+  // no ?tab: the page's own default (Positions, or Trades for a leader's page, known once its data is in)
+  const tabFor = (p: string | null) => (p === "positions" || p === "rules" || p === "activity" || p === "tokens" || p === "following" || p === "trades" ? p : null);
   const [tab, setTab] = useState(tabFor(tabParam));
   // a link to this page with another ?tab (the bell, ⌘K) switches it while the page stays open
   const [tabFrom, setTabFrom] = useState(tabParam);
@@ -273,6 +275,24 @@ export function AccountScreen({ address }: { address: string }) {
   const myIdx = useAccountIndex(canFollow && me ? me : "");
   const followingThem = (myIdx.data?.follows ?? []).some((f) => f.leader.toLowerCase() === address.toLowerCase() && f.status !== 5);
   const isDemoTrader = !!testnet.demoLeader && address.toLowerCase() === testnet.demoLeader.toLowerCase();
+  // a wallet others follow and that holds no position reads as a leader: its figures, and its trades first
+  const lead = useLeader(address, !mine);
+  const leaderView = isLeaderView({ mine, openPositions: open.length, positionsLoading, followedBy, lead: lead.data });
+  const showTrades = !mine && (leaderView || (lead.data?.events.length ?? 0) > 0);
+  const defaultTab = leaderView ? "trades" : "positions";
+  const shownTab = tab ?? defaultTab;
+  const tradesChain = chainFilter === "all" ? undefined : chainList.find((c) => c.key === chainFilter)?.id;
+  // picking a tab writes it to the URL (History API, synced into useSearchParams): a reload or a shared link keeps it,
+  // and the first-visit tour, which waits for a visit that came for nothing in particular, steps aside
+  const pickTab = (t: string) => {
+    const next = tabFor(t) ?? "positions";
+    setTab(next);
+    const q = new URLSearchParams(window.location.search);
+    if (next === defaultTab) q.delete("tab");
+    else q.set("tab", next);
+    const qs = q.toString();
+    window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+  };
   const copies = idx.data?.copies ?? [];
   const figure = (n: number) => (positionsLoading ? "…" : unpriced && !priced.length ? "—" : quoteValue(n));
 
@@ -288,7 +308,7 @@ export function AccountScreen({ address }: { address: string }) {
                 <EyeIcon className="size-3" /> Read only
               </span>
             )}
-            {followedBy > 0 && (
+            {followedBy > 0 && !leaderView && (
               <span className="inline-flex items-center gap-1 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal" title="Wallets copying this one through Tsuneni now">
                 <UsersIcon className="size-3" /> Followed by {followedBy}
                 <span className="hidden sm:inline">on Tsuneni</span>
@@ -321,7 +341,9 @@ export function AccountScreen({ address }: { address: string }) {
               </DropdownMenuContent>
             </DropdownMenu>
           </h1>
+            {/* held until the viewer's follows are read, so it never says Follow to someone already following */}
             {canFollow &&
+              !(me && myIdx.isPending) &&
               (followingThem && me ? (
                 <Button size="sm" variant="outline" className="font-sans" asChild>
                   <Link href={`/account/${me}?tab=following`} title="Edit, pause or stop it in your Following tab">
@@ -335,6 +357,9 @@ export function AccountScreen({ address }: { address: string }) {
               ))}
           </div>
         </div>
+        {leaderView ? (
+          <LeaderFigures followedBy={followedBy} lead={lead.data} down={indexDown} />
+        ) : (
         <dl className="grid w-full grid-cols-3 gap-x-4 gap-y-3 md:flex md:w-auto md:gap-x-8">
           <div>
             <dt className="label-micro">
@@ -398,6 +423,7 @@ export function AccountScreen({ address }: { address: string }) {
             </dd>
           </div>
         </dl>
+        )}
       </div>
 
       {mine && <FundsCard address={me} testWallet={testWallet} />}
@@ -471,7 +497,7 @@ export function AccountScreen({ address }: { address: string }) {
               type="button"
               className="order-last basis-full text-left text-ink-2 underline-offset-4 hover:text-signal hover:underline sm:order-none sm:basis-auto"
               onClick={() => {
-                setTab("activity");
+                pickTab("activity");
                 markSeen(Math.max(...away.map((a) => Number(a.callbackTimeMs ?? 0))));
               }}
             >
@@ -521,7 +547,7 @@ export function AccountScreen({ address }: { address: string }) {
                     <NeedGroup title={`Rules that stopped acting · ${stoppedNeedingYou.length}`}>
                       {stoppedNeedingYou.map((r) =>
                         isOrder(r) ? (
-                          <button key={r.id} type="button" onClick={() => setTab("rules")} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left hover:bg-muted">
+                          <button key={r.id} type="button" onClick={() => pickTab("rules")} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left hover:bg-muted">
                             <span className="min-w-0 truncate">{describe(r, frameOf(r))}</span>
                             <span className="shrink-0 text-xs text-down">{stateLabel[stateOf(r)]}</span>
                           </button>
@@ -597,10 +623,15 @@ export function AccountScreen({ address }: { address: string }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <Tabs value={tab} onValueChange={setTab}>
+          <Tabs value={shownTab} onValueChange={pickTab}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* a phone scrolls the tabs in their own row rather than the page sideways */}
               <TabsList className="max-w-full overflow-x-auto">
+                {showTrades && (
+                  <TabsTrigger value="trades">
+                    Trades <span className="ml-1 text-ink-3 num">{lead.data?.stats?.trades ?? lead.data?.events.length ?? "—"}</span>
+                  </TabsTrigger>
+                )}
                 <TabsTrigger value="positions">
                   Positions <span className="ml-1 text-ink-3 num">{open.length}</span>
                   {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-wait-soft px-1 text-[11px] text-wait num">{outOfRange.length} out</span>}
@@ -660,6 +691,11 @@ export function AccountScreen({ address }: { address: string }) {
               </div>
             </div>
 
+            {showTrades && (
+              <TabsContent value="trades" className="mt-4">
+                <LeaderTrades lead={lead.data} loading={lead.isLoading} chainId={tradesChain} />
+              </TabsContent>
+            )}
             <TabsContent value="positions" className="mt-4 flex flex-col gap-3">
               <div className="overflow-hidden rounded-lg border bg-card">
                 <div className={cn("hidden gap-x-4 border-b px-4 py-2 text-[11px] uppercase tracking-wide text-ink-3", ROW_GRID, (shown.length || positionsLoading) && "lg:grid")}>
@@ -807,6 +843,7 @@ export function AccountScreen({ address }: { address: string }) {
         <aside>
           <div className="xl:sticky xl:top-24">
             <MoneyPanel
+              leader={leaderView}
               mine={mine}
               address={address as Address}
               positionsValue={positionsLoading || (!priced.length && unpriced > 0) ? null : value}
@@ -864,7 +901,39 @@ function RulesList({ rules, mine, capSpent, onPick }: { rules: RuleRow[]; mine: 
     );
   return (
     <ul className="divide-y rounded-lg border bg-card">
-      {[...rules].sort((a, b) => stateRank[stateOf(a)] - stateRank[stateOf(b)]).map((r) => {
+      {groupLadders([...rules].sort((a, b) => stateRank[stateOf(a)] - stateRank[stateOf(b)])).map((item) => {
+        // a ladder: one row for its steps, led by the first step still to act
+        if (Array.isArray(item)) {
+          const r0 = item[0]!;
+          const chain = chainById(r0.chainId);
+          const pool = chain && r0.actionPool ? poolOn(chain, r0.actionPool) : undefined;
+          const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+          const states = item.map(stateOf);
+          const at = states.findIndex((x) => x !== "completed");
+          const lead = at >= 0 ? states[at]! : "completed";
+          return (
+            <li key={r0.id}>
+              <Link href={`/position/${chainKeyOf(r0.chainId)}/${r0.tokenId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none">
+                <span className="flex w-5 shrink-0 items-center justify-center">
+                  <RuleGlyph kind={glyphOf(r0, frame)} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">
+                    Exit in {item.length} steps{at >= 0 ? ` · next: ${describe(item[at]!, frame)}` : ""}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
+                    {chain && <ChainLogo chain={chain} size={12} />}
+                    {chain?.name} · <span className="font-mono">#{r0.tokenId}</span> · <span className="num">{states.filter((x) => x === "completed").length} of {item.length} done</span>
+                  </span>
+                </span>
+                <StatusChip tone={stateTone[lead]} live={lead === "watching"}>
+                  {stateLabel[lead]}
+                </StatusChip>
+              </Link>
+            </li>
+          );
+        }
+        const r = item;
         const chain = chainById(r.chainId);
         const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
         const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
