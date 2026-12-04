@@ -558,13 +558,13 @@ const signedUsdc = (x: number) => (Math.abs(x) < 0.00005 ? "0.00" : Math.abs(x) 
 
 function lpRowV(r: LpLeader, app: string): LeaderRowV {
   const parts = [
-    `${signedUsdc(r.pnl)} USDC profit to date`,
+    `${signedUsdc(r.pnl)} USDC PnL to date`,
     r.open ? `${quoteValue(r.value)} USDC open in ${plural(r.open, "position")}` : "no position open",
     r.fees > 0.005 ? `${quoteValue(r.fees)} USDC fees uncollected` : "",
     r.rules ? `${plural(r.rules, "rule")} live` : "",
     r.unpriced ? `${plural(r.unpriced, "position")} not priced (no deposit on record)` : "",
   ];
-  const short = [r.open ? `${r.open} open` : "none open", r.rules ? `${plural(r.rules, "rule")} live` : "", r.followers ? plural(r.followers, "follower") : ""];
+  const short = [r.open ? `${plural(r.open, "open position")}` : "no open positions", r.rules ? `${plural(r.rules, "rule")} live` : "", r.followers ? plural(r.followers, "follower") : ""];
   return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.pnl, words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
 }
 
@@ -588,7 +588,7 @@ export async function leadersData(kind: "lp" | "trader", window: LeaderWindow, c
     const d = await indexer.leaders("lp", o);
     return {
       view: "leaders", frame: frameOf(app), kind, window: null, chainName: chainId ? chainById(chainId)?.name ?? null : null,
-      scoring: "Profit to date per wallet, in USDC: what its open positions are worth at today's price, plus fees not yet collected, plus everything it withdrew, minus everything it deposited (each deposit and withdrawal valued at the price of its own block). A re-range's withdraw and re-deposit in one transaction count as moving, not as profit.",
+      scoring: "PnL to date per wallet, in USDC: what its open positions are worth at today's price, plus fees not yet collected, plus everything it withdrew, minus everything it deposited (each deposit and withdrawal valued at the price of its own block). A re-range's withdraw and re-deposit in one transaction count as moving, not as profit.",
       total: d.total, rows: d.rows.slice(0, 10).map((r) => lpRowV(r, app)), me: d.me ? lpRowV(d.me, app) : null,
     };
   }

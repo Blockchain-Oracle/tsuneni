@@ -138,7 +138,7 @@ export function homeCard(d: PositionsData, label: string, need = d.summary.unwat
 export function positionsCard(rows: PositionV[], page: number, pages: number, label: string): El {
   return stage(
     { title: `Positions · ${label}`, testnet: TESTNET, right: pages > 1 ? box({ fontSize: 30, color: C.ink3 }, `page ${page + 1} of ${pages}`) : null },
-    box({ flexDirection: "column", gap: 14, marginTop: 4 }, ...rows.map((p) => row(p, 1088))),
+    box({ flex: 1, flexDirection: "column", justifyContent: "flex-start", gap: 12, marginTop: 16 }, ...rows.map((p) => row(p, 1088))),
   );
 }
 
@@ -332,27 +332,36 @@ export function pnlCard(p: PositionV, actions: number, medianMs: number | null):
 }
 
 /** A list row (Rules, Activity): a mark, a title over a line, an optional middle pair, and chips at the right. */
-function listRow(o: { mark?: El | null; title: string; sub: string; mid?: [string, string] | null; right: (El | null)[] }, width: number): El {
+function listRow(o: { mark?: El | null; title: string; tail?: string; badge?: El | null; sub: string; mid?: [string, string] | null; right: (El | null)[] }, width: number): El {
   return box(
-    { alignItems: "center", gap: 18, width, paddingBottom: 12, borderBottom: `2px solid ${C.line}` },
+    { alignItems: "center", gap: 18, width, paddingBottom: 10, borderBottom: `2px solid ${C.line}` },
     o.mark ?? null,
     box(
       { flexDirection: "column", width: o.mid ? 470 : 720, gap: 2 },
-      amountLine({ fontSize: 30, fontWeight: 600 }, clipWords(o.title, o.mid ? 28 : 42), 28),
-      box({ fontSize: 26, color: C.ink3 }, clipWords(o.sub, o.mid ? 34 : 52)),
+      o.tail || o.badge
+        ? // a name first, its address quieter after it, then a chip (You)
+          box(
+            { alignItems: "center", gap: 12, lineHeight: 1.15 },
+            box({ fontSize: 30, fontWeight: 600 }, clipWords(o.title, 24)),
+            o.tail ? box({ fontSize: 28, color: C.ink3 }, o.tail) : null,
+            o.badge ?? null,
+          )
+        : amountLine({ fontSize: 30, fontWeight: 600, lineHeight: 1.15 }, clipWords(o.title, o.mid ? 28 : 42), 28),
+      box({ fontSize: 26, color: C.ink3, lineHeight: 1.15 }, clipWords(o.sub, o.mid ? 34 : 52)),
     ),
     o.mid ? box({ flexDirection: "column", width: 300, gap: 2 }, box({ fontSize: 30 }, o.mid[0]), box({ fontSize: 26, color: C.ink3 }, o.mid[1])) : null,
     box({ flex: 1, justifyContent: "flex-end", alignItems: "center", gap: 14 }, ...o.right),
   );
 }
+/** A list under a card's header: it fills the card from the top (a short last page stays up, never sinks to the foot). */
+const listBox = (...rows: El[]) => box({ flex: 1, flexDirection: "column", justifyContent: "flex-start", gap: 8, marginTop: 20 }, ...rows);
 const pageTag = (page: number, pages: number) => (pages > 1 ? box({ fontSize: 30, color: C.ink3 }, `page ${page + 1} of ${pages}`) : null);
 
 /** A page of rules (5 at most), what needs you first: each with its next trigger and its state. */
 export function rulesCard(rows: RuleRowV[], page: number, pages: number, label: string): El {
   return stage(
     { title: `Rules · ${label}`, testnet: TESTNET, right: pageTag(page, pages) },
-    box(
-      { flexDirection: "column", gap: 12, marginTop: 4 },
+    listBox(
       ...rows.map((r) => {
         const [at, away] = r.next ? r.next.replace(/\u00a0/g, " ").split(" · ") : [null, null];
         const tone: Tone = r.needsYou ? "down" : (r.tone as Tone);
@@ -384,8 +393,7 @@ export function activityCard(
   return stage(
     { title: `Activity · ${label}`, testnet: TESTNET, right: pageTag(page, pages) },
     rows.length
-      ? box(
-          { flexDirection: "column", gap: 12, marginTop: 28, marginBottom: 20 },
+      ? listBox(
           // each row leads with its rule's glyph, as the app's Activity does
           ...rows.map((a) =>
             listRow(
@@ -403,26 +411,31 @@ export function activityCard(
   );
 }
 
-/** The board's top five: rank, who (a Tsuneni label or the short address), a few facts, and the score in USDC. */
-export function leadersCard(rows: LeaderRowV[], title: string, empty: string): El {
+/** The board's top five: rank, who (a Tsuneni label, then the short address quieter), a few facts, and the figure in
+ *  USDC. Under a cent anywhere on the board, every row keeps four decimals, so a tie or a near-tie reads as one. The
+ *  chat's own wallet gets a You chip. */
+export function leadersCard(rows: LeaderRowV[], title: string, me?: string): El {
+  const fine = rows.some((r) => Math.abs(r.score) < 0.01);
+  const fig = (x: number) => (fine ? `${x > 0.00005 ? "+" : x < -0.00005 ? "−" : ""}${Math.abs(x).toFixed(4)}` : signed(x));
   return stage(
     { title, testnet: TESTNET },
-    rows.length
-      ? box(
-          { flexDirection: "column", gap: 12, marginTop: 4 },
-          ...rows.map((r) =>
-            listRow(
-              {
-                mark: box({ width: 52, justifyContent: "center", fontSize: 34, fontWeight: 500, fontFamily: MONO, color: r.rank === 1 ? C.signal : C.ink3 }, String(r.rank)),
-                title: r.label ? `${r.label} · ${short(r.wallet)}` : short(r.wallet),
-                sub: r.short,
-                right: [box({ alignItems: "center", gap: 8, fontSize: 32, fontWeight: 600, color: pnlColor(r.score) }, signed(r.score), unit("USDC", 26, { color: C.ink2, fontSize: 26, fontWeight: 500 }))],
-              },
-              1088,
-            ),
-          ),
-        )
-      : box({ fontSize: 34, color: C.ink2 }, empty),
+    listBox(
+      ...rows.map((r) =>
+        listRow(
+          {
+            mark: box({ width: 52, justifyContent: "center", fontSize: 34, fontWeight: 500, fontFamily: MONO, color: r.rank === 1 ? C.signal : C.ink3 }, String(r.rank)),
+            title: r.label ?? short(r.wallet),
+            tail: r.label ? short(r.wallet) : undefined,
+            badge: me && r.wallet === me ? chip("You", "signal", 22) : null,
+            sub: r.short,
+            right: [
+              box({ alignItems: "center", gap: 8, fontSize: 32, fontWeight: 600, color: pnlColor(r.score) }, fig(r.score), unit("USDC", 26, { color: C.ink2, fontSize: 26, fontWeight: 500 })),
+            ],
+          },
+          1088,
+        ),
+      ),
+    ),
   );
 }
 

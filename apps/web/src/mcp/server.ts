@@ -26,7 +26,7 @@ const INSTRUCTIONS = [
   "Flow: tsuneni_positions (pass the person's wallet address; without one it shows Tsuneni's demo wallet, and says so) → tsuneni_position for one position's rules and its latest actions, each with its three transactions (the swap, Reactive's reaction, the callback) → tsuneni_set_rule to draft a rule.",
   "tsuneni_set_rule never signs: it returns the rule in words, a link that opens it filled in inside Tsuneni (the person reviews and signs there with their own wallet), and, with `owner`, the unsigned transactions for that wallet. Keep each step's gas limit: it has headroom for the Executor's own calls.",
   IS_TESTNET ? "tsuneni_live_loop shows a rule firing for real: its card's Run it now presses the loop from the person's own browser, and the three transactions appear within a few seconds." : "",
-  "Copy trading: tsuneni_following shows whom a wallet follows and its latest copies (each with the leader's transaction, Reactive's reaction and the copy); tsuneni_leader shows a wallet as a leader (its followers, what it did lately, how the copies went) and a link that opens Follow for it inside Tsuneni, where the follower signs. tsuneni_leaders is the board to pick one from: top LPs by profit to date, top traders by a window's result.",
+  "Copy trading: tsuneni_following shows whom a wallet follows and its latest copies (each with the leader's transaction, Reactive's reaction and the copy); tsuneni_leader shows a wallet as a leader (its followers, what it did lately, how the copies went) and a link that opens Follow for it inside Tsuneni, where the follower signs. tsuneni_leaders is the board to pick one from: top LPs by PnL to date, top traders by a window's result at today's price.",
   "tsuneni_why_omni gives the measured latency, a polling bot beside it, and what a slower stop costs in ETH's own price history.",
   `Chains: ${chains}. Pass mode "${MODE === "testnet" ? "mainnet" : "testnet"}" to ask the other Tsuneni; it answers only once that one is live.`,
   "When a card shows, point the person to it instead of repeating it. Never ask anyone for a seed phrase or a private key.",
@@ -280,7 +280,7 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
     {
       title: "Top LPs and traders",
       description:
-        "Tsuneni's board of wallets to follow: LPs ranked by profit to date (open positions at today's price, uncollected fees, withdrawals, minus deposits), or traders ranked by a window's swaps marked at today's price. Each row has the wallet's page, where Follow opens. Pass `me` to get that wallet's own place.",
+        "Tsuneni's board of wallets to follow: LPs ranked by PnL to date (open positions at today's price, uncollected fees, withdrawals, minus deposits), or traders ranked by a window's swaps marked at today's price. Each row has the wallet's page, where Follow opens. Pass `me` to get that wallet's own place.",
       inputSchema: z.object({
         kind: z.enum(["lp", "trader"]).optional().describe("lp (liquidity providers, the default) or trader"),
         window: z.enum(["24h", "7d", "30d", "all"]).optional().describe("Traders only: the window of trades (7d when left out)"),

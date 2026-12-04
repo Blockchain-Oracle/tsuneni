@@ -69,8 +69,15 @@ export function Phones({ children }: { children: ReactNode }) {
   )
 }
 
-/** A wide capture of the app (desktop), framed like a window. */
-export function Shot({ src, alt, caption }: { src: string; alt: string; caption?: ReactNode }) {
+/** Where a capture comes from, named on its frame: the web app, the bot in Telegram, or the card in an AI chat. */
+function frameLabel(src: string) {
+  if (src.includes("/shots/telegram/")) return "Telegram · @TsuneniBot"
+  if (src.includes("/wide/ai-") && !src.includes("/wide/ai-page")) return "Tsuneni card · in an AI chat"
+  return "app.tsuneni · Testnet"
+}
+
+/** A wide capture (the app on a desktop, a bot picture, an AI card), framed like a window and labelled with its source. */
+export function Shot({ src, alt, caption, label }: { src: string; alt: string; caption?: ReactNode; label?: string }) {
   return (
     <figure className="not-prose my-8">
       <div className="overflow-hidden rounded-[14px] border border-fd-border bg-black shadow-[0_18px_50px_-24px_rgb(0_0_0/0.5)]">
@@ -78,7 +85,7 @@ export function Shot({ src, alt, caption }: { src: string; alt: string; caption?
           <span className="size-2.5 rounded-full bg-white/15" />
           <span className="size-2.5 rounded-full bg-white/15" />
           <span className="size-2.5 rounded-full bg-white/15" />
-          <span className="ms-3 truncate font-mono text-[11px] text-white/45">app.tsuneni · Testnet</span>
+          <span className="ms-3 truncate font-mono text-[11px] text-white/45">{label ?? frameLabel(src)}</span>
         </div>
         {/* biome-ignore lint/performance/noImgElement: a static export; the file is pre-sized */}
         <img src={src} alt={alt} loading="lazy" decoding="async" className="block h-auto w-full" />

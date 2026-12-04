@@ -603,18 +603,44 @@ export async function loopPanel(_chatId: number, o: { fresh?: boolean; note?: st
 const WINDOWS = ["24h", "7d", "30d", "all"] as const;
 const WINDOW_LABEL: Record<(typeof WINDOWS)[number], string> = { "24h": "24 h", "7d": "7 days", "30d": "30 days", all: "All time" };
 
-/** The board: top LPs by profit to date, or top traders by a window's trades at today's price. A row opens the wallet's
- *  page in Tsuneni, where Follow is (following is signed there); the chat's own wallet gets its place in the caption. */
+/** The board: top LPs by PnL to date, or top traders by a window's trades at today's price. A row opens the wallet's
+ *  page in Tsuneni, where Follow is (following is signed there). The caption is one line: the count, the chat's own
+ *  place when it is past the top five (in the top five its row carries a You chip), and that a tap leads to Follow. */
 export async function leadersPanel(chatId: number, kind: "l" | "t", w: string, fresh = false): Promise<Panel> {
   const window = (WINDOWS as readonly string[]).includes(w) ? (w as (typeof WINDOWS)[number]) : "7d";
   const v = await viewer(chatId);
-  const d = await leaders(kind === "l" ? "lp" : "trader", window, v.active?.address, fresh);
+  const me = v.active?.address.toLowerCase();
+  const d = await leaders(kind === "l" ? "lp" : "trader", window, me, fresh);
   const rows = d.rows.slice(0, 5);
-  const title = kind === "l" ? "Top LPs · profit to date" : `Top traders · ${WINDOW_LABEL[window].toLowerCase()}`;
-  const mine = d.me ? `\nYou (${esc(v.label)}): #${d.me.rank}, ${signed(d.me.score)} USDC` : "";
-  const text = `🏆 <b>${kind === "l" ? "Top LPs" : "Top traders"}</b> · ${d.total} on the board${mine}`;
+  const name = kind === "l" ? "Top LPs" : "Top traders";
+  const title = kind === "l" ? "Top LPs · PnL to date" : `Top traders · ${WINDOW_LABEL[window].toLowerCase()} · at today's price`;
   const kb = new InlineKeyboard();
   kb.text(kind === "l" ? "• LPs" : "LPs", "v1:lead:l").text(kind === "t" ? "• Traders" : "Traders", `v1:lead:t:${window}`).row();
+
+  // an empty window points at the nearest one that has trades
+  if (!rows.length) {
+    const wider = kind === "t" ? WINDOWS.slice(WINDOWS.indexOf(window) + 1) : [];
+    let next: { w: (typeof WINDOWS)[number]; total: number } | null = null;
+    for (const x of wider) {
+      const t = (await leaders("trader", x, undefined).catch(() => null))?.total ?? 0;
+      if (t) {
+        next = { w: x, total: t };
+        break;
+      }
+    }
+    if (kind === "t") {
+      for (const x of WINDOWS) {
+        const b = kb.text(x === window ? `• ${WINDOW_LABEL[x]}` : WINDOW_LABEL[x], `v1:lead:t:${x}`);
+        if (next && x === next.w) b.primary();
+      }
+      kb.row();
+    } else if (TESTNET) kb.url("🧪 Try it on Testnet ↗", APP_URL).primary().row();
+    kb.text("🔄 Refresh", `v1:lead:${kind}:${window}:r`).text("🏠 Home", "v1:home");
+    const big = kind === "l" ? "No LPs yet" : window === "all" ? "No trades yet" : `No trades in ${WINDOW_LABEL[window].toLowerCase()}`;
+    const sub = kind === "l" ? "Open a position in a Tsuneni pool" : next ? `${plural(next.total, "trader")} in ${WINDOW_LABEL[next.w].toLowerCase()}` : "No trades in Tsuneni's pools yet";
+    return { pic: strip(name, big, sub), text: `🏆 <b>${name}</b> · none ${kind === "l" ? "yet" : "in this window"}`, kb };
+  }
+
   if (kind === "t") {
     for (const x of WINDOWS) kb.text(x === window ? `• ${WINDOW_LABEL[x]}` : WINDOW_LABEL[x], `v1:lead:t:${x}`);
     kb.row();
@@ -625,8 +651,13 @@ export async function leadersPanel(chatId: number, kind: "l" | "t", w: string, f
     if (i % 2 === 1 || i === rows.length - 1) kb.row();
   });
   kb.text("🔄 Refresh", `v1:lead:${kind}:${window}:r`).text("🏠 Home", "v1:home");
-  const empty = kind === "l" ? "No LP positions in Tsuneni's pools yet" : "No trades in this window";
-  return { pic: { key: picKey("leaders", kind, window, rows.map((r) => [r.wallet, r.score.toFixed(4), r.short])), draw: () => leadersCard(rows, title, empty) }, text, kb };
+  const mine = d.me && d.me.rank > rows.length ? ` · you #${d.me.rank}, ${signed(d.me.score)} USDC` : "";
+  const text = `🏆 <b>${name}</b> · ${d.total} on the board${mine} · tap one to follow it`;
+  return {
+    pic: { key: picKey("leaders", kind, window, me, rows.map((r) => [r.wallet, r.score.toFixed(4), r.short])), draw: () => leadersCard(rows, title, me) },
+    text,
+    kb,
+  };
 }
 
 export function helpPanel(): Panel {
