@@ -33,6 +33,7 @@ export function PriceCard({
   spacing,
   from = "today's",
   disabled,
+  marketFailed = false,
 }: {
   /** "Sell when 1 ETH falls to" (the token's logo is drawn in) */
   label: { before: string; after: string };
@@ -51,8 +52,13 @@ export function PriceCard({
   /** what `market` is, in "+5.0 % from today's 4,479.1" ("the buy at" when the card reads from another level) */
   from?: string;
   disabled?: boolean;
+  /** today's price couldn't be read (the chain's RPC didn't answer): said under the number instead of a skeleton */
+  marketFailed?: boolean;
 }) {
   const id = useId();
+  // nothing typed and no price to seed from yet: the card is still reading it (or can't), which is no mistake of the
+  // person's, so "Enter a price" waits until there's a price or they type
+  const shownError = market == null && !value.trim() ? null : error;
   // flipped: the price read the other way (1 USDC in ETH); the level stays in quote per base underneath
   const [flipped, setFlipped] = useState(false);
   const [flipText, setFlipText] = useState("");
@@ -75,7 +81,7 @@ export function PriceCard({
     setFlipText(levelText(1 / next));
   };
   return (
-    <div className={cn(card, error && "ring-1 ring-critical/60")} role="group" aria-labelledby={`${id}-label`}>
+    <div className={cn(card, shownError && "ring-1 ring-critical/60")} role="group" aria-labelledby={`${id}-label`}>
       <div className="flex items-center justify-between gap-3">
         <label id={`${id}-label`} htmlFor={id} className="flex items-center gap-1 text-sm text-neutral2">
           {label.before} 1 <TokenLogo token={b} size={16} /> <span className="text-neutral1">{b.symbol}</span> {label.after}
@@ -101,7 +107,7 @@ export function PriceCard({
           disabled={disabled}
           value={shown}
           placeholder="0"
-          aria-invalid={!!error || undefined}
+          aria-invalid={!!shownError || undefined}
           onChange={(e) => {
             const t = e.target.value.replace(/[^0-9.,]/g, "");
             if (flipped) {
@@ -113,6 +119,9 @@ export function PriceCard({
           onBlur={() => {
             if (!offStep) return;
             const next = snap(level);
+            // a step already past today's price would act at once: keep what was typed, under "Too close", rather than
+            // swap in a number on the wrong side of the market
+            if (market != null && (direction === "falls" ? next >= market : next <= market)) return;
             onChange(levelText(next));
             setFlipText(levelText(1 / next));
           }}
@@ -122,11 +131,18 @@ export function PriceCard({
           <TokenLogo token={q} size={20} /> {q.symbol}
         </span>
       </div>
-      <div className="num min-h-5 text-sm text-neutral2" aria-live="polite">
-        {error ? (
-          <span className="text-critical">{error}</span>
+      <div className="num min-h-5 text-sm text-pretty text-neutral2" aria-live="polite">
+        {shownError ? (
+          <span className="text-critical">{shownError}</span>
         ) : market == null ? (
-          <Skeleton className="h-4 w-40" />
+          marketFailed ? (
+            <span>Can&apos;t read today&apos;s price yet. Retrying…</span>
+          ) : (
+            <>
+              <Skeleton className="h-4 w-40" />
+              <span className="sr-only">Reading today&apos;s price</span>
+            </>
+          )
         ) : (
           <>
             {pct != null && <span className={pct < 0 ? "text-critical" : "text-success"}>{signed(pct)}</span>}

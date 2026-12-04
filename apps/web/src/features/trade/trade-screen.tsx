@@ -53,9 +53,10 @@ export function TradeScreen() {
       ...(detail.data?.rules ?? [])
         .filter((r) => ["watching", "mirroring"].includes(stateOf(r)))
         .flatMap((r) => triggerTicks(r).map((tick) => ({ price: priceAt(frame, tick), mine: !!me && r.owner.toLowerCase() === me, title: jobName(r, frame), rule: r.id }))),
-      ...drafts.map((d) => ({ price: d.price, mine: true, title: d.title, draft: true })),
+      // the levels being typed belong to the Order ticket: another tab leaves them off the chart
+      ...(t.tab === "order" ? drafts : []).map((d) => ({ price: d.price, mine: true, title: d.title, draft: true })),
     ],
-    [detail.data?.rules, frame, me, drafts],
+    [detail.data?.rules, frame, me, drafts, t.tab],
   );
 
   const chart = (

@@ -68,6 +68,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
   const wMarket = wSlot.data ? priceAt(w.frame, wSlot.data.tick) : null;
   const wTick = wSlot.data?.tick;
   const wSpacing = w.pool.key.tickSpacing;
+  const wFailed = wSlot.isError && !wSlot.data;
   const crossChain = !!watched && watched.chain.id !== chain.id;
 
   const [trailing, setTrailing] = useState(false);
@@ -166,7 +167,8 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
   };
   const cond = condition();
   const trigger: TriggerAt = watched ? { chainId: watched.chain.id, poolId: watched.pool.id } : null;
-  const ready = !!cond && !amtErr && !protectErr && (!protecting || sellAmount > 0n) && budgetRead && !(side === "sell" && noSell);
+  // a level is only checked against the market once the price is in (unread, a stop could sit past it and act at once)
+  const ready = wTick != null && !!cond && !amtErr && !protectErr && (!protecting || sellAmount > 0n) && budgetRead && !(side === "sell" && noSell);
 
   const build = (expiresAt: (u: number) => number, until: number) => {
     const spec = { chainId: chain.id, pool: pool.key, tokenIn: tokenIn.address, condition: cond!, amount: raw, all: sellAll, slippageBps: slip, expiresAt: expiresAt(until), trigger };
@@ -281,8 +283,8 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
           <TrailCard side={side} frame={w.frame} market={wMarket} value={trailPct} onChange={setTrailPct} />
         ) : type === "both" ? (
           <>
-            <PriceCard label={{ before: "Take profit when", after: "rises to" }} frame={w.frame} market={wMarket} direction="rises" value={level2} onChange={setLevel2} error={both?.rise.error ?? both?.clash} spacing={wSpacing} />
-            <PriceCard label={{ before: "Stop when", after: "falls to" }} frame={w.frame} market={wMarket} direction="falls" value={level} onChange={setLevel} error={both?.fall.error} spacing={wSpacing} />
+            <PriceCard label={{ before: "Take profit when", after: "rises to" }} frame={w.frame} market={wMarket} direction="rises" value={level2} onChange={setLevel2} error={both?.rise.error ?? both?.clash} spacing={wSpacing} marketFailed={wFailed} />
+            <PriceCard label={{ before: "Stop when", after: "falls to" }} frame={w.frame} market={wMarket} direction="falls" value={level} onChange={setLevel} error={both?.fall.error} spacing={wSpacing} marketFailed={wFailed} />
           </>
         ) : (
           <PriceCard
@@ -294,6 +296,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
             onChange={setLevel}
             error={one?.error}
             spacing={wSpacing}
+            marketFailed={wFailed}
           />
         )}
         <AmountCard
