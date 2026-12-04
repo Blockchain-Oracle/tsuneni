@@ -201,7 +201,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, unreadable,
         <p className="font-medium text-up">
           {phase.tokenId != null ? (
             <>
-              <Link href={`/position/${chain.key}/${phase.tokenId}`} onClick={onLeave} className="underline-offset-2 hover:underline">
+              <Link href={`/positions/v4/${chain.key}/${phase.tokenId}`} onClick={onLeave} className="underline-offset-2 hover:underline">
                 Position #{phase.tokenId.toString()}
               </Link>{" "}
               is open
@@ -381,7 +381,7 @@ export function PresetAction({ phase, chain, ready, testWallet, onRun, onClose }
         </Button>
         {phase.tokenId != null && (
           <Button asChild>
-            <Link href={`/position/${chain.key}/${phase.tokenId}?move=1`} onClick={onClose}>
+            <Link href={`/positions/v4/${chain.key}/${phase.tokenId}?move=1`} onClick={onClose}>
               <ArrowDownUpIcon data-icon="inline-start" /> Move the price
             </Link>
           </Button>

@@ -32,7 +32,7 @@ export function BackToLeaders() {
       q = sessionStorage.getItem(BOARD_KEY) ?? "";
     } catch {}
   return (
-    <Link href={q ? `/leaders?${q}` : "/leaders"} className="inline-flex w-fit items-center gap-1 text-sm text-ink-2 hover:text-foreground">
+    <Link href={q ? `/copy?${q}` : "/copy"} className="inline-flex w-fit items-center gap-1 text-sm text-ink-2 hover:text-foreground">
       <ChevronLeftIcon className="size-4" /> Leaders
     </Link>
   );
@@ -89,7 +89,7 @@ export function WalletPnl({ address }: { address: string }) {
   const same = me ? rows.findIndex((r) => fig(score(r)) === fig(score(me))) : -1;
   const rank = me ? (same >= 0 ? same + 1 : me.rank) : null;
   const tone = figure?.startsWith("+") ? "text-up" : figure?.startsWith("−") ? "text-down" : "";
-  const boardHref = `/leaders${kind === "trader" ? `?kind=traders${window === "7d" ? "" : `&window=${window}`}` : ""}`;
+  const boardHref = `/copy${kind === "trader" ? `?kind=traders${window === "7d" ? "" : `&window=${window}`}` : ""}`;
 
   return (
     <section className="flex flex-col gap-3 rounded-lg border bg-card p-4" aria-label="PnL over time">

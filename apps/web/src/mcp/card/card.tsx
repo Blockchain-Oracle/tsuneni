@@ -1126,7 +1126,7 @@ function LoopView({ d }: { d: LoopData }) {
         callback: h("Callback", c.name, c.logo, row.callbackTx, `${c.explorer}/tx/`),
         error: row.error,
       });
-      if (row.callbackTx && pos?.owner) setProofUrl(`${d.frame.app}/account/${pos.owner}?action=${c.id}-${row.callbackTx}`);
+      if (row.callbackTx && pos?.owner) setProofUrl(`${d.frame.app}/portfolio/${pos.owner}?action=${c.id}-${row.callbackTx}`);
       if (row.status === "done" || row.status === "failed") {
         settled = true;
         break;

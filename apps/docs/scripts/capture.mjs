@@ -40,7 +40,7 @@ await send("Page.navigate", { url });
 await wait(+(process.env.WAIT ?? 8000));
 const evalJs = async (expr) => (await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 for (const c of clicks.split(",").filter(Boolean)) {
-  const ok = await evalJs(`(async()=>{const f=()=>[...document.querySelectorAll('button,[role=radio],[role=tab],label,a[href]')].find(e=>e.textContent.trim()===${JSON.stringify(c)});for(let i=0;i<60&&!f();i++)await new Promise(r=>setTimeout(r,250));const el=f();el?.click();return !!el})()`);
+  const ok = await evalJs(`(async()=>{const f=()=>[...document.querySelectorAll('button,[role=radio],[role=tab],label,a[href]')].find(e=>e.textContent.trim()===${JSON.stringify(c)}||e.getAttribute('aria-label')===${JSON.stringify(c)});for(let i=0;i<60&&!f();i++)await new Promise(r=>setTimeout(r,250));const el=f();el?.click();return !!el})()`);
   console.log("click", c, ok);
   await wait(2500);
 }

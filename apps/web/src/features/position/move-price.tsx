@@ -436,7 +436,7 @@ export function MovePriceDialog({
           waitedS={waitedS}
           acted={acted}
           resend={mine && mirrorAgeS > 60 ? { onResend: () => void resendRule(), busy: resending } : null}
-          tryHref={address ? `/account/${address}?open=1` : null}
+          tryHref={address ? `/portfolio/${address}?open=1` : null}
           unreachable={targets.filter((_, i) => reachOf(i) === false).map((t) => t.key)}
         />
         <DialogFooter>

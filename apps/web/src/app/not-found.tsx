@@ -14,7 +14,7 @@ export default function NotFound() {
   const pathname = usePathname();
   const palette = usePalette();
   const { address } = useConnectedWallet();
-  const home = `/account/${address ?? testnet.demoWallet}`;
+  const home = `/portfolio/${address ?? testnet.demoWallet}`;
   return (
     <OffRange
       code="404"
@@ -34,7 +34,7 @@ export default function NotFound() {
             </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link href="/pools">Pools</Link>
+            <Link href="/explore/pools">Pools</Link>
           </Button>
           <Button variant="ghost" onClick={palette.open}>
             <SearchIcon />

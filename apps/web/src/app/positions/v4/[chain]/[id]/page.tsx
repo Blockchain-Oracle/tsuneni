@@ -6,7 +6,7 @@ import { PositionRoute } from "@/modes/object-routes";
 
 export const metadata: Metadata = { title: "Position" };
 
-export default function Page({ params }: PageProps<"/position/[chain]/[id]">) {
+export default function Page({ params }: PageProps<"/positions/v4/[chain]/[id]">) {
   return (
     <Suspense fallback={<Skeleton className="h-96 w-full rounded-lg" />}>
       <Position params={params} />
@@ -14,7 +14,7 @@ export default function Page({ params }: PageProps<"/position/[chain]/[id]">) {
   );
 }
 
-async function Position({ params }: { params: PageProps<"/position/[chain]/[id]">["params"] }) {
+async function Position({ params }: { params: PageProps<"/positions/v4/[chain]/[id]">["params"] }) {
   const { chain, id } = await params;
   if ((chain !== "base" && chain !== "unichain") || !/^\d+$/.test(id)) notFound();
   return <PositionRoute chainKey={chain} tokenId={id} />;

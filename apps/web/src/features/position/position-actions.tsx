@@ -515,11 +515,11 @@ export function ManageDialog({
             moving && phase.newId != null ? (
               <Button asChild>
                 <Link
-                  href={`/position/${live.chain.key}/${phase.newId}`}
+                  href={`/positions/v4/${live.chain.key}/${phase.newId}`}
                   onClick={(e) => {
                     // navigate first, then close: the dialog unmounting mid-click must not drop the navigation
                     e.preventDefault();
-                    router.push(`/position/${live.chain.key}/${phase.newId}`);
+                    router.push(`/positions/v4/${live.chain.key}/${phase.newId}`);
                     onClose();
                   }}
                 >
@@ -533,10 +533,10 @@ export function ManageDialog({
                 </Button>
                 <Button asChild>
                   <Link
-                    href={`/account/${address}`}
+                    href={`/portfolio/${address}`}
                     onClick={(e) => {
                       e.preventDefault();
-                      router.push(`/account/${address}`);
+                      router.push(`/portfolio/${address}`);
                       onClose();
                     }}
                   >

@@ -32,7 +32,7 @@ function Switch({
       >
         <CheckIcon
           strokeWidth={3}
-          className="size-3.5 text-accent1-ink opacity-0 transition-opacity duration-80 group-data-[size=sm]/switch:size-2.5 group-data-checked/switch:opacity-100"
+          className="size-3.5 text-accent1 opacity-0 transition-opacity duration-80 group-data-[size=sm]/switch:size-2.5 group-data-checked/switch:opacity-100"
         />
       </SwitchPrimitive.Thumb>
     </SwitchPrimitive.Root>

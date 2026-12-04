@@ -8,7 +8,7 @@ import { type ChainKey, configFor } from "@/modes/testnet";
 
 export const metadata: Metadata = { title: "Pool" };
 
-export default function Page({ params }: PageProps<"/pool/[chain]/[id]">) {
+export default function Page({ params }: PageProps<"/explore/pools/[chain]/[id]">) {
   return (
     <Suspense fallback={<Skeleton className="h-96 w-full rounded-lg" />}>
       <PoolPage params={params} />
@@ -17,7 +17,7 @@ export default function Page({ params }: PageProps<"/pool/[chain]/[id]">) {
 }
 
 /** Only pools Tsuneni watches have a home, in either mode (`pool-not-listed` otherwise: the not-found page). */
-async function PoolPage({ params }: { params: PageProps<"/pool/[chain]/[id]">["params"] }) {
+async function PoolPage({ params }: { params: PageProps<"/explore/pools/[chain]/[id]">["params"] }) {
   const { chain, id } = await params;
   const known = (["testnet", "mainnet"] as const).some((m) => {
     const c = configFor(m).chains[chain as ChainKey];

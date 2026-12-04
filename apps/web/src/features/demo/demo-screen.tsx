@@ -3,6 +3,7 @@
 // enhanced); until then a captioned walk-through built from real screens of this app, labelled as such, and the same
 // loop to follow live, step by step, with the proof.
 
+import { ModeLink } from "@/modes/mode-link";
 import { ArrowRightIcon, FlaskConicalIcon } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -71,18 +72,18 @@ export function DemoScreen() {
           <Button onClick={() => wayIn.open()}>
             <FlaskConicalIcon data-icon="inline-start" /> Try it now
           </Button>
-        ) : OTHER_MODE_URL ? (
+        ) : (
           <Button asChild>
-            <a href={`${OTHER_MODE_URL}/demo`}>
+            <ModeLink to="testnet" href="/demo">
               <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
-            </a>
+            </ModeLink>
           </Button>
-        ) : null}
+        )}
         {/* the demo wallet and the proofs on record are Testnet's: Mainnet keeps only the way there */}
         {IS_TESTNET && (
           <>
             <Button variant="outline" asChild>
-              <Link href={`/account/${testnet.demoWallet}`}>
+              <Link href={`/portfolio/${testnet.demoWallet}`}>
                 Watch the demo wallet <ArrowRightIcon data-icon="inline-end" />
               </Link>
             </Button>

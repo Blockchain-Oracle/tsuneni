@@ -1,4 +1,4 @@
-// A link that opens Add rule already filled in: `/position/base/34622?add=exit&falls=2900`. The AI connector's
+// A link that opens Add rule already filled in: `/positions/v4/base/34622?add=exit&falls=2900`. The AI connector's
 // "Open in Tsuneni" uses it, and so can any shared link. It only fills the form: the person still reviews the rule,
 // sees its checks, and signs it in their own wallet.
 import type { Draft } from "./encode";

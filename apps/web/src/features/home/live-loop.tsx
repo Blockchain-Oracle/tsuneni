@@ -80,7 +80,7 @@ export function LiveLoop() {
       reactiveTx: p.reactiveTx!,
       chainId: a.chainId,
       callbackTx: a.callbackTx,
-      href: `/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`,
+      href: `/portfolio/${a.owner ?? testnet.demoWallet}?action=${a.id}`,
     };
   }, [recent.data]);
   // the press being watched: this visitor's own, or the one in flight when they arrived
@@ -207,7 +207,7 @@ export function LiveLoopView(p: LiveLoopViewProps) {
   const l = !s && !p.pressing ? (p.latest ?? null) : null;
   const done = s?.status === "done";
   const base = testnet.chains.base;
-  const proofHref = done && s?.callbackTx ? `/account/${testnet.demoWallet}?action=${base.id}-${s.callbackTx}` : (l?.href ?? null);
+  const proofHref = done && s?.callbackTx ? `/portfolio/${testnet.demoWallet}?action=${base.id}-${s.callbackTx}` : (l?.href ?? null);
   // while it runs: seconds since the press (the measured figure replaces it once the callback lands)
   const sinceS = p.running && p.startedAt && p.now ? Math.max(0, (p.now - p.startedAt) / 1000) : null;
   const latencyMs = done ? s?.latencyMs : l?.latencyMs;

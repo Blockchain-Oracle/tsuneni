@@ -123,7 +123,7 @@ function Body({ data }: { data: ActionData }) {
   const why = o !== "done" ? whyNot(a, rule ?? undefined) : null;
   const mark: Mark | undefined = unfilled ? "unfilled" : o === "skipped" ? "skipped" : o === "failed" ? "failed" : undefined;
   // after a skip or a no-fill: where its rule lives now, and the way there (a position's page, or the token's for an order)
-  const ruleHome = rule ? (rule.tokenId && rule.tokenId !== "0" ? `/position/${chain.key}/${rule.tokenId}` : rule.tokenIn ? `/token/${chain.key}/${rule.tokenIn.toLowerCase()}` : null) : null;
+  const ruleHome = rule ? (rule.tokenId && rule.tokenId !== "0" ? `/positions/v4/${chain.key}/${rule.tokenId}` : rule.tokenIn ? `/explore/tokens/${chain.key}/${rule.tokenIn.toLowerCase()}` : null) : null;
   // one phrase from the rule alone, so every action of the same rule says the same thing
   const ruleState = rule ? stateOf(rule) : null;
   const ruleNow = !rule || !ruleState
@@ -164,11 +164,11 @@ function Body({ data }: { data: ActionData }) {
           <p className="text-sm text-ink-2">
             {after && before ? (
               <>
-                <Link href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal-ink hover:underline">#{before.tokenId}</Link>
+                <Link href={`/positions/v4/${chain.key}/${before.tokenId}`} className="font-mono text-signal-ink hover:underline">#{before.tokenId}</Link>
                 {r0 && <span className="whitespace-nowrap num"> · {fmtPrice(r0[0])}–{fmtPrice(r0[1])}</span>}{" "}
                 <span className="whitespace-nowrap">
                   →{" "}
-                  <Link href={`/position/${chain.key}/${after.tokenId}`} className="font-mono text-signal-ink hover:underline">#{after.tokenId}</Link>
+                  <Link href={`/positions/v4/${chain.key}/${after.tokenId}`} className="font-mono text-signal-ink hover:underline">#{after.tokenId}</Link>
                   {r1 && <span className="num"> · {fmtPrice(r1[0])}–{fmtPrice(r1[1])}</span>}
                 </span>
                 {/* the default re-range needs no swap: the new range sits just beside the price, all in one token */}
@@ -182,7 +182,7 @@ function Body({ data }: { data: ActionData }) {
                 {arrival.opened && arrival.newTokenId ? (
                   <>
                     opened{"\u00a0"}
-                    <Link href={`/position/${chain.key}/${arrival.newTokenId}`} className="font-mono text-signal-ink hover:underline">
+                    <Link href={`/positions/v4/${chain.key}/${arrival.newTokenId}`} className="font-mono text-signal-ink hover:underline">
                       #{arrival.newTokenId}
                     </Link>
                   </>
@@ -195,7 +195,7 @@ function Body({ data }: { data: ActionData }) {
             ) : (
               [
                 before && (
-                  <Link key="pos" href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal-ink hover:underline">
+                  <Link key="pos" href={`/positions/v4/${chain.key}/${before.tokenId}`} className="font-mono text-signal-ink hover:underline">
                     #{before.tokenId}
                   </Link>
                 ),
@@ -219,7 +219,7 @@ function Body({ data }: { data: ActionData }) {
       )}
       {after && (
         <Button variant="outline" size="sm" className="-mt-3 w-fit" asChild>
-          <Link href={`/position/${chain.key}/${after.tokenId}`}>
+          <Link href={`/positions/v4/${chain.key}/${after.tokenId}`}>
             Open #{after.tokenId} <ArrowRightIcon data-icon="inline-end" />
           </Link>
         </Button>
@@ -304,7 +304,7 @@ function Body({ data }: { data: ActionData }) {
               {a.reason === 5 && owner && (
                 <>
                   {" · "}
-                  <Link href={`/account/${owner}`} className="text-signal-ink hover:underline">
+                  <Link href={`/portfolio/${owner}`} className="text-signal-ink hover:underline">
                     Top up
                   </Link>
                 </>
@@ -351,7 +351,7 @@ function Body({ data }: { data: ActionData }) {
               {owner && (
                 <>
                   {" · "}
-                  <Link href={`/account/${owner}?tab=tokens`} className="text-signal-ink hover:underline">
+                  <Link href={`/portfolio/${owner}?tab=tokens`} className="text-signal-ink hover:underline">
                     See the wallet
                   </Link>
                 </>
@@ -370,7 +370,7 @@ function Body({ data }: { data: ActionData }) {
                   {owner && (
                     <>
                       {" · "}
-                      <Link href={`/account/${owner}`} className="text-signal-ink hover:underline">
+                      <Link href={`/portfolio/${owner}`} className="text-signal-ink hover:underline">
                         Settle
                       </Link>
                     </>

@@ -453,10 +453,10 @@ export function RuleTxDialog({
             phase.newId != null ? (
               <Button asChild>
                 <Link
-                  href={`/position/${chain.key}/${phase.newId}`}
+                  href={`/positions/v4/${chain.key}/${phase.newId}`}
                   onClick={(e) => {
                     e.preventDefault();
-                    router.push(`/position/${chain.key}/${phase.newId}`);
+                    router.push(`/positions/v4/${chain.key}/${phase.newId}`);
                     onClose();
                   }}
                 >

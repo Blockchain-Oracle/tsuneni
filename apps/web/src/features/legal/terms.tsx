@@ -1,5 +1,6 @@
 "use client";
 // Client text: it reads the mode on screen, which the browser can switch in place.
+import { ModeLink } from "@/modes/mode-link";
 import Link from "next/link";
 import { DOCS_URL, IS_TESTNET, OTHER_MODE_URL } from "@/modes/testnet";
 
@@ -40,13 +41,13 @@ export function TermsText() {
           <h2>Mainnet</h2>
           <p>
             The same contracts run on Base, Unichain and Reactive Network as a beta
-            {OTHER_MODE_URL ? (
+            {IS_TESTNET ? (
               <>
                 {" "}
                 (
-                <a href={OTHER_MODE_URL} className={link}>
-                  the Mainnet app
-                </a>
+                <ModeLink to="mainnet" href="/" className={link}>
+                  Mainnet mode
+                </ModeLink>
                 )
               </>
             ) : null}

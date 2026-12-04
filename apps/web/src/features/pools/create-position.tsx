@@ -477,7 +477,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               </Button>
               {phase.tokenId != null && (
                 <Button asChild>
-                  <Link href={`/position/${chain.key}/${phase.tokenId}`} onClick={onClose}>
+                  <Link href={`/positions/v4/${chain.key}/${phase.tokenId}`} onClick={onClose}>
                     Open #{phase.tokenId.toString()}
                   </Link>
                 </Button>

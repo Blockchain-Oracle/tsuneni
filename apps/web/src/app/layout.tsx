@@ -1,10 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { Suspense } from "react";
-import { BottomTabs } from "@/components/shell/bottom-tabs";
+import { Header, HeaderFrame } from "@/components/shell/header";
 import { OfflineBanner } from "@/components/shell/offline-banner";
-import { StatusBar } from "@/components/shell/status-bar";
-import { TestnetStrip, TopBar, TopBarFrame } from "@/components/shell/top-bar";
 import { ProofSheet } from "@/features/proof/proof-sheet";
 import { MODE_SCRIPT } from "@/modes/mode-script";
 import { Providers } from "./providers";
@@ -36,21 +34,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <Providers>
           <div className="flex min-h-dvh flex-col">
-            {/* the mode stays in view: the strip, the offline line and the bar scroll as one sticky block */}
-            <div className="sticky top-0 z-40">
-              <TestnetStrip />
-              <OfflineBanner />
-              <Suspense fallback={<TopBarFrame />}>
-                <TopBar />
-              </Suspense>
-            </div>
-            <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pt-6 pb-24 lg:pb-16 md:px-6 md:pt-8">{children}</main>
-            <Suspense>
-              <StatusBar />
+            <Suspense fallback={<HeaderFrame />}>
+              <Header />
             </Suspense>
-            <Suspense>
-              <BottomTabs />
-            </Suspense>
+            <OfflineBanner />
+            {/* 1200 px of content with 16 px gutters (24 from 768 px); no footer in the app, as in the reference */}
+            <main className="mx-auto w-full max-w-[1232px] flex-1 px-4 pt-4 pb-16 md:px-6 md:pt-6">{children}</main>
           </div>
           <Suspense>
             <ProofSheet />

@@ -73,7 +73,7 @@ function Lookup({ unlisted }: { unlisted: string[] }) {
       className="flex flex-wrap items-center gap-2 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ok) router.push(`/position/${chain}/${id.trim()}`);
+        if (ok) router.push(`/positions/v4/${chain}/${id.trim()}`);
       }}
     >
       <span className="text-ink-3">
@@ -384,7 +384,7 @@ export function AccountScreen({ address }: { address: string }) {
               !(me && myIdx.isPending) &&
               (followingThem && me ? (
                 <Button size="sm" variant="outline" className="font-sans" asChild>
-                  <Link href={`/account/${me}?tab=following`} title="Edit, pause or stop it in your Copying tab">
+                  <Link href={`/portfolio/${me}?tab=following`} title="Edit, pause or stop it in your Copying tab">
                     <CheckIcon data-icon="inline-start" /> Copying
                   </Link>
                 </Button>
@@ -574,7 +574,7 @@ export function AccountScreen({ address }: { address: string }) {
                       {unguarded.map((v) => (
                         <Link
                           key={`${v.live.chain.id}-${v.live.tokenId}`}
-                          href={`/position/${v.live.chain.key}/${v.live.tokenId}`}
+                          href={`/positions/v4/${v.live.chain.key}/${v.live.tokenId}`}
                           className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted"
                         >
                           <span className="flex min-w-0 items-center gap-2">
@@ -598,7 +598,7 @@ export function AccountScreen({ address }: { address: string }) {
                             <span className="shrink-0 text-xs text-down">{stateLabel[stateOf(r)]}</span>
                           </button>
                         ) : (
-                          <Link key={r.id} href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted">
+                          <Link key={r.id} href={`/positions/v4/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted">
                             <span className="min-w-0 truncate">
                               {describe(r, frameOf(r))} <span className="font-mono text-xs text-ink-3">#{r.tokenId}</span>
                             </span>
@@ -725,7 +725,7 @@ export function AccountScreen({ address }: { address: string }) {
                         </DropdownMenuItem>
                       ) : (
                         <DropdownMenuItem asChild>
-                          <Link href="/pools">
+                          <Link href="/explore/pools">
                             <PlusIcon /> Position with rules
                           </Link>
                         </DropdownMenuItem>
@@ -804,7 +804,7 @@ export function AccountScreen({ address }: { address: string }) {
                         rules={indexDown ? null : rulesFor(v.live.chain.id, v.live.tokenId)}
                         pnl={pnlFor(v)}
                         mine={mine}
-                        href={`/position/${v.live.chain.key}/${v.live.tokenId}`}
+                        href={`/positions/v4/${v.live.chain.key}/${v.live.tokenId}`}
                       />
                     ))}
                   </div>
@@ -841,14 +841,14 @@ export function AccountScreen({ address }: { address: string }) {
                             </Button>
                           ) : (
                             <Button asChild>
-                              <Link href="/pools">
+                              <Link href="/explore/pools">
                                 <PlusIcon data-icon="inline-start" /> Pick a pool and add liquidity
                               </Link>
                             </Button>
                           ))}
                         {IS_TESTNET && (
                           <Button variant="outline" asChild>
-                            <Link href={`/account/${testnet.demoWallet}`}>See one with rules running</Link>
+                            <Link href={`/portfolio/${testnet.demoWallet}`}>See one with rules running</Link>
                           </Button>
                         )}
                       </EmptyContent>
@@ -878,7 +878,7 @@ export function AccountScreen({ address }: { address: string }) {
                     <ReplacedRow key={p.id} p={p} chain={chainById(p.chainId)} />
                   ))}
                   {emptied.map((v) => (
-                    <PositionRow key={`${v.live.chain.id}-${v.live.tokenId}`} v={v} rules={[]} pnl={null} mine={mine} href={`/position/${v.live.chain.key}/${v.live.tokenId}`} />
+                    <PositionRow key={`${v.live.chain.id}-${v.live.tokenId}`} v={v} rules={[]} pnl={null} mine={mine} href={`/positions/v4/${v.live.chain.key}/${v.live.tokenId}`} />
                   ))}
                 </div>
               )}
@@ -1013,7 +1013,7 @@ function RulesList({ rules, mine, capSpent, onPick }: { rules: RuleRow[]; mine: 
           const lead = at >= 0 ? states[at]! : "completed";
           return (
             <li key={r0.id}>
-              <Link href={`/position/${chainKeyOf(r0.chainId)}/${r0.tokenId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none">
+              <Link href={`/positions/v4/${chainKeyOf(r0.chainId)}/${r0.tokenId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none">
                 <span className="flex w-5 shrink-0 items-center justify-center">
                   <RuleGlyph kind={glyphOf(r0, frame)} />
                 </span>
@@ -1053,7 +1053,7 @@ function RulesList({ rules, mine, capSpent, onPick }: { rules: RuleRow[]; mine: 
                   {chain && <ChainLogo chain={chain} size={12} />}
                   {chain?.name} · {pool?.label ?? "pool"} ·{" "}
                   {before?.tokenId && before.tokenId !== "0" ? (
-                    <Link href={`/position/${chainKeyOf(r.chainId)}/${before.tokenId}`} className="text-signal-ink hover:underline">
+                    <Link href={`/positions/v4/${chainKeyOf(r.chainId)}/${before.tokenId}`} className="text-signal-ink hover:underline">
                       next step after #{before.tokenId}
                     </Link>
                   ) : (
@@ -1071,7 +1071,7 @@ function RulesList({ rules, mine, capSpent, onPick }: { rules: RuleRow[]; mine: 
           );
         return (
           <li key={r.id}>
-            <Link href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none">
+            <Link href={`/positions/v4/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none">
               <span className="flex w-5 shrink-0 items-center justify-center">
                 <RuleGlyph kind={glyphOf(r, frame)} />
               </span>

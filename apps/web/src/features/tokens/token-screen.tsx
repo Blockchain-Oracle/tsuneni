@@ -107,7 +107,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
     return parent ? (
       <>
         After{" "}
-        <Link href={`/position/${chain.key}/${parent.tokenId}`} className="text-signal-ink hover:underline">
+        <Link href={`/positions/v4/${chain.key}/${parent.tokenId}`} className="text-signal-ink hover:underline">
           #{parent.tokenId}
         </Link>{" "}
         exits{lvl != null && pFrame ? ` at ${fmtPrice(priceAt(pFrame, lvl))}` : ""} → {said.charAt(0).toLowerCase() + said.slice(1)}
@@ -173,7 +173,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                 {chartPool && (
                   <>
                     {" · "}
-                    <Link href={`/pool/${chain.key}/${chartPool.id}`} className="whitespace-nowrap text-signal-ink hover:underline">
+                    <Link href={`/explore/pools/${chain.key}/${chartPool.id}`} className="whitespace-nowrap text-signal-ink hover:underline">
                       {chartPool.label}
                     </Link>
                   </>

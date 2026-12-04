@@ -218,7 +218,7 @@ function Watched() {
               const pool = chain ? poolOn(chain, p.poolId) : undefined;
               return (
                 <li key={`${p.chainId}-${p.poolId}`} className="flex items-center justify-between gap-3">
-                  <Link href={chain ? `/pool/${chain.key}/${p.poolId}` : "/pools"} className="inline-flex items-center gap-1.5 hover:underline">
+                  <Link href={chain ? `/explore/pools/${chain.key}/${p.poolId}` : "/explore/pools"} className="inline-flex items-center gap-1.5 hover:underline">
                     {chain && <NetworkLogo chain={chain} size={12} />} {chain?.name.replace(" Sepolia", "")} · {pool?.label ?? "pool"}
                   </Link>
                   <span className="num text-ink-2">
@@ -474,7 +474,7 @@ function Recent() {
               const p = a.proof;
               return (
                 <li key={a.id}>
-                  <Link href={`/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
+                  <Link href={`/portfolio/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
                     <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm">

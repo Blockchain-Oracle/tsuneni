@@ -68,8 +68,8 @@ const NEEDS: Record<number, { fix: string; to: (a: Action) => string }> = {
   17: { fix: "Top up the token or renew the allowance", to: () => `${APP_URL}/settings#permissions` },
   19: { fix: "Renew the rule", to: (a) => `${posUrl(a)}${a.ruleId ? `?rule=${a.ruleId}&do=renew` : ""}` },
 };
-const posUrl = (a: Action) => (a.tokenId && a.tokenId !== "0" ? `${APP_URL}/position/${a.chainId === CHAIN_ID.u ? "unichain" : "base"}/${a.tokenId}` : `${APP_URL}/account/${a.owner}`);
-const proofUrl = (a: Action) => `${APP_URL}/account/${a.owner}?action=${encodeURIComponent(a.id)}`;
+const posUrl = (a: Action) => (a.tokenId && a.tokenId !== "0" ? `${APP_URL}/positions/v4/${a.chainId === CHAIN_ID.u ? "unichain" : "base"}/${a.tokenId}` : `${APP_URL}/portfolio/${a.owner}`);
+const proofUrl = (a: Action) => `${APP_URL}/portfolio/${a.owner}?action=${encodeURIComponent(a.id)}`;
 const codeOf = (chainId: number) => (chainId === CHAIN_ID.u ? "u" : "b");
 
 /** A token order that reported done with nothing swapped: no fill, so it is told as a skip. */
@@ -193,7 +193,7 @@ function copyKind(c: Copy): AlertKind | null {
 }
 
 const leaderName = (c: Copy) => (c.leader && c.leader.toLowerCase() === DEMO_LEADER ? "the demo trader" : c.leader ? short(c.leader) : "a wallet");
-const copyProof = (c: Copy) => `${APP_URL}/account/${c.owner}?action=${encodeURIComponent(`copy:${c.id}`)}`;
+const copyProof = (c: Copy) => `${APP_URL}/portfolio/${c.owner}?action=${encodeURIComponent(`copy:${c.id}`)}`;
 
 /** A swap copy's two sides: "Bought 0.0000582 WETH" and "for 0.25 USDC" (USDC sold is a buy of the other token). */
 function swapSides(c: Copy): { head: string; sub: string } | null {
@@ -248,7 +248,7 @@ export async function copyMessage(c: Copy, label: string | null) {
   const what = lp ? (c.closing ? "closing a copy" : "a position copy") : "a swap copy";
   const fix = c.reason != null ? COPY_NEEDS[c.reason] : undefined;
   if (c.state === "failed" || fix) {
-    kb.url(`⚠️ ${fix ?? "See what happened"} ↗`, fix ? `${APP_URL}/account/${c.owner}?tab=following` : copyProof(c)).danger().row();
+    kb.url(`⚠️ ${fix ?? "See what happened"} ↗`, fix ? `${APP_URL}/portfolio/${c.owner}?tab=following` : copyProof(c)).danger().row();
     kb.url("Why ↗", copyProof(c));
     const text = `⚠️ <b>Copying ${esc(who)} needs you</b>: ${esc(why)}${c.state === "failed" ? ", the copy failed" : ""}${hashtag}`;
     return { text, kb, complete: true, draw: null };

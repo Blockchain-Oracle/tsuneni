@@ -2,6 +2,7 @@
 // /ai: add Tsuneni to an AI app. One address per mode (<app>/mcp, src/mcp/endpoint.ts); the AI app's answers come as
 // Tsuneni cards where it draws them (src/mcp/card), as text where it doesn't. Nothing here signs: a rule drafted in a
 // chat opens in Tsuneni filled in, and the person's own wallet signs it.
+import { ModeLink, originOf } from "@/modes/mode-link";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,7 +11,7 @@ import { StatusChip } from "@/components/marks/status-chip";
 import { Button } from "@/components/ui/button";
 import { useMounted } from "@/hooks/use-mounted";
 import { cn } from "@/lib/utils";
-import { DOCS_URL, IS_TESTNET, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
+import { DOCS_URL, IS_TESTNET, MODE, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
 
 type AiApp = { id: string; name: string; logo: string; mono?: boolean; shows: "card" | "text"; how: string; add?: (url: string) => string; command?: (url: string) => string; paste?: boolean };
 
@@ -60,7 +61,8 @@ function Copy({ text, label, className }: { text: string; label: string; classNa
 
 export function AiScreen() {
   const mounted = useMounted();
-  const url = mounted ? `${window.location.origin}/mcp` : "";
+  // each mode's connector answers on its own deployment (one origin shows both modes)
+  const url = mounted && originOf(MODE) ? `${originOf(MODE)}/mcp` : "";
   return (
     <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-10">
       <header className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:pt-10">
@@ -83,9 +85,9 @@ export function AiScreen() {
                 <>
                   {" "}
                   The {IS_TESTNET ? "Mainnet beta" : "Testnet"} has{" "}
-                  <a href={`${OTHER_MODE_URL}/ai`} className="text-signal-ink hover:underline">
+                  <ModeLink to={IS_TESTNET ? "mainnet" : "testnet"} href="/ai" className="text-signal-ink hover:underline">
                     its own address
-                  </a>
+                  </ModeLink>
                   .
                 </>
               )}

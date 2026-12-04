@@ -76,7 +76,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/pools" className="inline-flex w-fit items-center gap-1 text-sm text-ink-3 hover:text-foreground">
+      <Link href="/explore/pools" className="inline-flex w-fit items-center gap-1 text-sm text-ink-3 hover:text-foreground">
         <ArrowLeftIcon className="size-4" /> Pools
       </Link>
 
@@ -183,7 +183,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
                   const [lo, hi] = p.lower != null && p.upper != null ? rangeAt(frame, p.lower, p.upper) : [null, null];
                   return (
                     <li key={p.tokenId}>
-                      <Link href={`/position/${chain.key}/${p.tokenId}`} className="flex items-center justify-between gap-3 py-2 hover:text-signal-ink">
+                      <Link href={`/positions/v4/${chain.key}/${p.tokenId}`} className="flex items-center justify-between gap-3 py-2 hover:text-signal-ink">
                         <span className="font-mono">#{p.tokenId}</span>
                         <span className="text-xs text-ink-3 num">{lo != null && hi != null ? `${fmtPrice(lo)} – ${fmtPrice(hi)}` : ""}</span>
                         <span className="text-xs">{p.mine ? <span className="font-medium text-signal-ink">yours</span> : <span className="font-mono text-ink-3">{shortHash(p.owner ?? "")}</span>}</span>

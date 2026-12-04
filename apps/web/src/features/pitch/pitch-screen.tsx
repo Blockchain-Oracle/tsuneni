@@ -2,6 +2,7 @@
 // /pitch (the app spec): the case for Tsuneni in ten short sections, each a screen tall, with live numbers from the
 // indexer and links to the proof. Arrow keys and Page Up/Down move between sections.
 
+import { ModeLink } from "@/modes/mode-link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
 import Image from "next/image";
@@ -231,9 +232,9 @@ export function PitchScreen() {
               {IS_TESTNET ? "Try it now" : "Open the app"} <ArrowRightIcon data-icon="inline-end" />
             </Link>
           </Button>
-          {!IS_TESTNET && OTHER_MODE_URL && (
+          {!IS_TESTNET && (
             <Button size="lg" variant="outline" asChild>
-              <a href={OTHER_MODE_URL}>Try it on Testnet</a>
+              <ModeLink to="testnet" href="/">Try it on Testnet</ModeLink>
             </Button>
           )}
           <Button size="lg" variant="outline" asChild>

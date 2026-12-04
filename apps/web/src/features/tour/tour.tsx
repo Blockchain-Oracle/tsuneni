@@ -1,23 +1,21 @@
 "use client";
-// The help menu and the tour (the first-run flow "First visit" 2): a one-time, skippable tour in three steps
-// (position → rule → proof), shown once on your first visit to your own Portfolio and replayable from here anytime.
+// The tour (the first-run flow "First visit" 2): a one-time, skippable tour in three steps (position → rule → proof),
+// shown once on your first visit to your own Portfolio and replayable from the company menu and search anytime.
 
-import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, BugIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, PresentationIcon, SparklesIcon, StethoscopeIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAccountIndex } from "@/features/data/hooks";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
-import { DOCS_URL, MODE_NAME } from "@/modes/testnet";
+import { MODE_NAME } from "@/modes/testnet";
 
-const REPO = "https://github.com/Blockchain-Oracle/tsuneni";
+export const REPO = "https://github.com/Blockchain-Oracle/tsuneni";
 /** A new issue, prefilled with the page, the mode and the build (no wallet address: that's yours to add or not). */
-function reportUrl() {
+export function reportUrl() {
   const page = typeof window === "undefined" ? "" : window.location.pathname;
   const build = process.env.NEXT_PUBLIC_BUILD ?? "";
   const body = `**What happened**\n\n\n**What you expected**\n\n\n---\nPage: ${page}\nMode: ${MODE_NAME}${build ? `\nBuild: ${build}` : ""}`;
@@ -55,7 +53,7 @@ const STEPS = [
   },
 ];
 
-export function HelpMenu() {
+export function TourHost() {
   const { address } = useConnectedWallet();
   const pathname = usePathname();
   const mounted = useMounted();
@@ -69,7 +67,7 @@ export function HelpMenu() {
   // once, on your first visit to your own Portfolio (never over the landing a judge opens first), on its Positions tab
   // (another tab writes ?tab=, so it counts as asked) and once the wallet has a position for step one to be about
   const seen = !mounted || localStorage.getItem(SEEN) === "1";
-  const home = !!address && pathname.toLowerCase() === `/account/${address.toLowerCase()}`;
+  const home = !!address && pathname.toLowerCase() === `/portfolio/${address.toLowerCase()}`;
   const idx = useAccountIndex(home && !seen ? address : "");
   const hasPosition = (idx.data?.positions.length ?? 0) > 0;
   const auto = !seen && !dismissed && !asked && !deferred && home && hasPosition;
@@ -86,58 +84,7 @@ export function HelpMenu() {
     setTouring(false);
   };
 
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Help" className="hidden sm:inline-flex">
-            <CircleHelpIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuGroup>
-            <DropdownMenuItem onSelect={() => setTouring(true)}>
-              <CompassIcon /> Take the tour
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/demo">
-                <PlayCircleIcon /> Watch the demo
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/pitch">
-                <PresentationIcon /> The pitch
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <a href={DOCS_URL}>
-                <BookOpenIcon /> Docs <ExternalLinkIcon className="ml-auto" />
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/status">
-                <StethoscopeIcon /> Status
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/ai">
-                <SparklesIcon /> Use in your AI app
-              </Link>
-            </DropdownMenuItem>
-            {/* the beta's bug report: a GitHub issue that already says where, in which mode and on which build */}
-            <DropdownMenuItem asChild>
-              <a href={reportUrl()} target="_blank" rel="noreferrer">
-                <BugIcon /> Report a problem
-              </a>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <p className="px-2 py-1.5 text-xs text-ink-3">Search anything with ⌘K</p>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {open && <Tour onClose={close} />}
-    </>
-  );
+  return open ? <Tour onClose={close} /> : null;
 }
 
 function Tour({ onClose }: { onClose: () => void }) {

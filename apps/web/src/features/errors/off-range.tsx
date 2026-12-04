@@ -151,7 +151,7 @@ function RealLoop() {
       {/* the link never wraps away from its dot */}
       <span className="whitespace-nowrap">
         ·{" "}
-        <Link href={`/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="text-signal-ink underline-offset-2 hover:underline">
+        <Link href={`/portfolio/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="text-signal-ink underline-offset-2 hover:underline">
           See its proof
         </Link>
       </span>

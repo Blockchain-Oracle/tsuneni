@@ -17,7 +17,7 @@ import { capsLine } from "./follow";
 
 /** Where a skipped copy's fix lives, by its reason. */
 function fixFor(reason: number | null, owner: string | null) {
-  const following = owner ? `/account/${owner}?tab=following` : null;
+  const following = owner ? `/portfolio/${owner}?tab=following` : null;
   if (!following) return null;
   if (reason === 5) return { href: following, text: "Top up your copy budget" };
   if (reason === 38 || reason === 41 || reason === 42) return { href: following, text: "Raise its limits (Edit on Copying)" };
@@ -56,7 +56,7 @@ export function CopyBody({ data }: { data: CopyData }) {
           size="lg"
         />
         <p className="text-sm text-ink-2">
-          <Link href={`/account/${c.leader}`} className="font-mono text-signal-ink hover:underline">
+          <Link href={`/portfolio/${c.leader}`} className="font-mono text-signal-ink hover:underline">
             {c.leader ? shortHash(c.leader) : "The wallet"}
           </Link>{" "}
           <AmountText text={leaderWords(c)} size={13} />
@@ -67,7 +67,7 @@ export function CopyBody({ data }: { data: CopyData }) {
                 <>
                   {" "}
                   · your copy{c.closing ? " closed: " : ": "}
-                  <Link href={`/position/${chain.key}/${c.tokenId}`} className="font-mono text-signal-ink hover:underline">
+                  <Link href={`/positions/v4/${chain.key}/${c.tokenId}`} className="font-mono text-signal-ink hover:underline">
                     #{c.tokenId}
                   </Link>
                 </>

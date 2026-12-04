@@ -1,5 +1,6 @@
 "use client";
 
+import { ModeLink } from "@/modes/mode-link";
 import { ArrowRightIcon, ChevronRightIcon, FlaskConicalIcon, WalletIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -34,7 +35,7 @@ export function WaysIn() {
   // (shown only once the index says it holds something: an index that's down never brings the empty page back)
   const demoEmpty = !IS_TESTNET && !(demo.data && (demo.data.positions.length || demo.data.rules.length));
   useEffect(() => {
-    if (address) router.replace(`/account/${address}`);
+    if (address) router.replace(`/portfolio/${address}`);
   }, [address, router]);
 
   return (
@@ -64,16 +65,14 @@ export function WaysIn() {
             </Button>
           )}
           {demoEmpty ? (
-            OTHER_MODE_URL && (
-              <Button variant="outline" size="xl" asChild>
-                <a href={OTHER_MODE_URL}>
-                  <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
-                </a>
-              </Button>
-            )
+            <Button variant="outline" size="xl" asChild>
+              <ModeLink to="testnet" href="/">
+                <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
+              </ModeLink>
+            </Button>
           ) : (
             <Button variant="outline" size="xl" asChild>
-              <Link href={`/account/${testnet.demoWallet}`}>
+              <Link href={`/portfolio/${testnet.demoWallet}`}>
                 Watch the demo wallet <ArrowRightIcon data-icon="inline-end" />
               </Link>
             </Button>
@@ -87,11 +86,10 @@ export function WaysIn() {
               Connect your own
             </button>
           ) : (
-            OTHER_MODE_URL &&
             !demoEmpty && (
-              <a href={OTHER_MODE_URL} className="text-ink-2 underline-offset-4 hover:text-signal-ink hover:underline">
+              <ModeLink to="testnet" href="/" className="text-ink-2 underline-offset-4 hover:text-signal-ink hover:underline">
                 Try it on Testnet
-              </a>
+              </ModeLink>
             )
           )}
         </p>
@@ -152,7 +150,7 @@ function DemoPosition() {
               <LiveDot tone={demoDown ? "wait" : "signal"} /> {demoDown ? MODE_NAME : `Live on ${MODE_NAME}`} · {poolsCard ? "pools your rules can watch" : "demo wallet"}
             </span>
             {watched && (
-              <Link href={`/position/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal-ink hover:underline">
+              <Link href={`/positions/v4/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal-ink hover:underline">
                 #{watched.tokenId} <ChevronRightIcon className="size-3.5" />
               </Link>
             )}
@@ -214,7 +212,7 @@ function DemoPosition() {
           ) : demo.data && !watched ? (
             <p className="mt-4 rounded-md bg-muted px-4 py-6 text-sm text-ink-2">
               No demo position is on watch this minute.{" "}
-              <Link href={`/account/${testnet.demoWallet}`} className="text-signal-ink hover:underline">
+              <Link href={`/portfolio/${testnet.demoWallet}`} className="text-signal-ink hover:underline">
                 See the demo wallet
               </Link>{" "}
               {IS_TESTNET ? "or press Try it now to watch your own." : "or connect your wallet to add rules to yours."}
@@ -234,7 +232,7 @@ function DemoPosition() {
                     const rule = a.ruleKey ? byKey.get(a.ruleKey) : undefined;
                     return (
                       <li key={a.id}>
-                        <Link href={`/account/${testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/40">
+                        <Link href={`/portfolio/${testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/40">
                           <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium">{actionTitle(a, rule)}</span>

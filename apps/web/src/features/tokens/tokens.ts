@@ -24,7 +24,7 @@ export function findToken(chain: ChainConfig, key: string): ChainToken | undefin
   return tokensOf(chain).find((t) => t.key === key.toLowerCase());
 }
 
-export const tokenHref = (t: Pick<ChainToken, "chain" | "key">) => `/token/${t.chain.key}/${t.key}`;
+export const tokenHref = (t: Pick<ChainToken, "chain" | "key">) => `/explore/tokens/${t.chain.key}/${t.key}`;
 
 export const weth = (chain: ChainConfig) => chain.tokens.find((t) => t.symbol === "WETH")!;
 

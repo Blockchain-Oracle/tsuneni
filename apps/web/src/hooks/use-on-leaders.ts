@@ -8,6 +8,6 @@ import { useMounted } from "./use-mounted";
 export function useOnLeaders(): boolean {
   const pathname = usePathname();
   const mounted = useMounted();
-  if (pathname === "/leaders") return true;
-  return mounted && pathname.startsWith("/account") && new URLSearchParams(window.location.search).get("from") === "leaders";
+  if (pathname === "/copy") return true;
+  return mounted && pathname.startsWith("/portfolio") && new URLSearchParams(window.location.search).get("from") === "leaders";
 }

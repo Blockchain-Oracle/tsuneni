@@ -261,7 +261,7 @@ export function ProtectAllDialog({
   const stepFor = (c: ChainConfig) => steps?.find((x) => x.chain.id === c.id);
   const fundsFix = (c: ChainConfig) =>
     testWallet ? (
-      <Link href={`/account/${owner}`} className="underline underline-offset-2" onClick={onClose}>
+      <Link href={`/portfolio/${owner}`} className="underline underline-offset-2" onClick={onClose}>
         Your test funds top it up
       </Link>
     ) : IS_TESTNET ? (
@@ -308,7 +308,7 @@ export function ProtectAllDialog({
                   {chosen
                     .filter((r) => r.l.chain.id === s.chain.id)
                     .map((r) => (
-                      <Link key={keyOf(r.l)} href={`/position/${r.l.chain.key}/${r.l.tokenId}`} className="font-mono text-signal-ink hover:underline" onClick={onClose}>
+                      <Link key={keyOf(r.l)} href={`/positions/v4/${r.l.chain.key}/${r.l.tokenId}`} className="font-mono text-signal-ink hover:underline" onClick={onClose}>
                         #{r.l.tokenId.toString()}
                       </Link>
                     ))}
@@ -322,7 +322,7 @@ export function ProtectAllDialog({
             )}
             <p className="text-ink-2">
               They show under{" "}
-              <Link href={`/account/${owner}?tab=rules`} className="text-signal-ink hover:underline" onClick={onClose}>
+              <Link href={`/portfolio/${owner}?tab=rules`} className="text-signal-ink hover:underline" onClick={onClose}>
                 Rules
               </Link>
               ; if one isn&apos;t watching after a minute, its Resend there lists it again.
@@ -418,7 +418,7 @@ export function ProtectAllDialog({
                         {cross && frame && !guarded && <span className="shrink-0 rounded-[3px] border px-1 text-[10px] text-ink-3">cross-chain</span>}
                       </label>
                       {guarded ? (
-                        <Link href={`/position/${l.chain.key}/${l.tokenId}`} className="shrink-0 text-xs text-signal-ink hover:underline" onClick={onClose}>
+                        <Link href={`/positions/v4/${l.chain.key}/${l.tokenId}`} className="shrink-0 text-xs text-signal-ink hover:underline" onClick={onClose}>
                           Has a stop-loss
                         </Link>
                       ) : !frame ? (

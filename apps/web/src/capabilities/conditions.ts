@@ -40,7 +40,7 @@ const conditions = {
   "faucet-down": { copy: "Our faucet is down right now", fix: { kind: "place", href: "/status", copy: "See status" }, faucets: true },
   "funding-check-failed": { copy: "Couldn't confirm you're a person", fix: { kind: "retry", copy: "Try again" }, faucets: true },
   "keep-needs-wallet": { copy: "Connect your own wallet to keep these", fix: { kind: "connect", copy: "Connect your wallet" } },
-  "try-pools-full": { copy: "Test pools are full right now", fix: { kind: "place", href: `/account/${testnet.demoWallet}`, copy: "Watch it live" } },
+  "try-pools-full": { copy: "Test pools are full right now", fix: { kind: "place", href: `/portfolio/${testnet.demoWallet}`, copy: "Watch it live" } },
   "rule-mirroring": { copy: "Waiting for the Watcher to pick up this rule" },
   "price-mover-refilling": { copy: "The price mover is refilling", fix: { kind: "place", href: "/status#mover", copy: "See its reserve" } },
   "watcher-unhealthy": { copy: "The Watcher is paused for everyone · actions resume when it's funded", fix: { kind: "place", href: "/status", copy: "See status" } },

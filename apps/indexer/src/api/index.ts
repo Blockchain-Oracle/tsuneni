@@ -9,6 +9,7 @@ import { amountsForLiquidity } from "@tsuneni/shared";
 import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard, walletSeries, walletTrades } from "./leaders";
 import { startStallWatchdog } from "./watchdog";
 import { chainPool, lpRate } from "./chain-pools";
+import { series as poolSeries, transactions, tvlAt } from "./explore";
 
 startStallWatchdog();
 
@@ -649,6 +650,8 @@ app.get("/pool/:chainId/:poolId/prices", async (c) => {
 // ---------------------------------------------------------------- pools (S07)
 
 const WINDOWS = { "1d": 86_400, "1w": 7 * 86_400, "1m": 30 * 86_400 } as const;
+// the day before the last one: Explore's "x% today" compares the two
+const PREV_DAY = { from: 2 * 86_400, to: 86_400 } as const;
 type Swap = { poolId: `0x${string}`; chainId: number; amount0: bigint | null; amount1: bigint | null; fee: number | null; time: bigint };
 
 /** Volume and fees per window, counting one side per swap: the input (negative in v4's Swap event), with the
@@ -672,6 +675,19 @@ function windows(swaps: Swap[], now: number, protocolFee = 0) {
     }
     out[w] = acc;
   }
+  const prev = { swaps: 0, in0: 0n, in1: 0n, fee0: 0n, fee1: 0n };
+  for (const x of swaps) {
+    if (x.time < BigInt(now - PREV_DAY.from) || x.time >= BigInt(now - PREV_DAY.to) || x.amount0 == null || x.amount1 == null) continue;
+    prev.swaps++;
+    if (x.amount0 < 0n) {
+      prev.in0 += -x.amount0;
+      prev.fee0 += (-x.amount0 * BigInt(lpRate(x.fee ?? 0, protocolFee, true))) / 1_000_000n;
+    } else if (x.amount1 < 0n) {
+      prev.in1 += -x.amount1;
+      prev.fee1 += (-x.amount1 * BigInt(lpRate(x.fee ?? 0, protocolFee, false))) / 1_000_000n;
+    }
+  }
+  out.prev1d = prev;
   return out;
 }
 
@@ -717,9 +733,11 @@ app.get("/pools", async (c) => {
   }
   const current = (chainId: number, executor: string) => (deployments.executors.v4[chainId] ?? []).includes(executor.toLowerCase() as `0x${string}`);
   const onChain = await Promise.all(pools.map((p) => chainPool(p.chainId, p.poolId)));
+  const held = pools.map((p, i) => onChain[i]?.ranges ?? ranges.filter((r) => r.chainId === p.chainId && r.poolId === p.poolId));
+  const dayAgo = await Promise.all(pools.map((p, i) => tvlAt(p.chainId, p.poolId, now - 86_400, held[i]!)));
   const rows = pools.map((p, i) => {
     const k = `${p.chainId}-${p.poolId}`;
-    const mine = onChain[i]?.ranges ?? ranges.filter((r) => r.chainId === p.chainId && r.poolId === p.poolId);
+    const mine = held[i]!;
     const watching = rules.filter(
       (r) => r.chainId != null && current(r.chainId, r.executor) && (r.triggerPool?.toLowerCase() === p.poolId || r.actionPool?.toLowerCase() === p.poolId),
     ).length;
@@ -733,6 +751,8 @@ app.get("/pools", async (c) => {
       ...holdings(p, mine),
       windows: windows(swaps.filter((x) => x.chainId === p.chainId && x.poolId === p.poolId), now, onChain[i]?.protocolFee),
       historySince: firstSeen.get(k) ?? null,
+      // what it held and its price a day ago (null when the index doesn't reach back that far)
+      dayAgo: dayAgo[i],
       rulesWatching: watching,
     };
   });
@@ -791,6 +811,29 @@ app.get("/pool/:chainId/:poolId", async (c) => {
     200,
     { "content-type": "application/json", "cache-control": "max-age=5" },
   );
+});
+
+/** Every swap, deposit and withdrawal in our pools, newest first: `chainId` and `poolId` narrow it, `before` (seconds)
+ *  pages back, `limit` up to 200. A rule's callback carries `rule` and its owner as the wallet. */
+app.get("/transactions", async (c) => {
+  const chainId = c.req.query("chainId") ? Number(c.req.query("chainId")) : undefined;
+  const poolId = c.req.query("poolId")?.toLowerCase();
+  const before = c.req.query("before") ? BigInt(c.req.query("before")!) : undefined;
+  const limit = c.req.query("limit") ? Number(c.req.query("limit")) : undefined;
+  const rows = await transactions({ chainId, poolId, before, limit });
+  return c.body(json(rows), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
+});
+
+/** A pool's history in buckets from `since` (seconds) in `bucket`-second steps: price candles in ticks, swaps, volume
+ *  in and LP fees per side, and what it held at each bucket's end. At most 400 buckets (the step grows to fit). */
+app.get("/pool/:chainId/:poolId/series", async (c) => {
+  const chainId = Number(c.req.param("chainId"));
+  const poolId = c.req.param("poolId").toLowerCase() as `0x${string}`;
+  const now = Math.floor(Date.now() / 1000);
+  const since = Number(c.req.query("since") ?? now - 86_400);
+  const bucket = Number(c.req.query("bucket") ?? 3600);
+  const body = await poolSeries(chainId, poolId, since, bucket);
+  return c.body(json(body), 200, { "content-type": "application/json", "cache-control": "max-age=15" });
 });
 
 /** JSON with bigints as strings (block numbers, ids and times are bigints in the schema). */

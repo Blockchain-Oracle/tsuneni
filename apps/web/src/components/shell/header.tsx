@@ -1,0 +1,153 @@
+"use client";
+// The header (B1): 72 px, sticky, a line under it once the page scrolls. Left: the logo's menu and the tabs. Centre,
+// from 1560 px: the search field. Right: search (an icon under 1560 px), the preferences while disconnected, the
+// wrench while Testnet mode is on, and the wallet. The tabs fold into the logo's menu under 640 px (680 while
+// disconnected, where the Connect button is wider).
+
+import { EllipsisIcon, SearchIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { Seal } from "@/components/brand/seal";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { usePalette } from "@/features/palette/command-palette";
+import { TourHost } from "@/features/tour/tour";
+import { useConnectedWallet } from "@/hooks/use-connected-wallet";
+import { useMedia } from "@/hooks/use-media";
+import { cn } from "@/lib/utils";
+import { AccountDrawerProvider, useAccountDrawer, WalletButton } from "./account-drawer";
+import { CompanyMenu } from "./company-menu";
+import { NavTabs } from "./nav-tabs";
+import { SettingsList } from "./settings-panel";
+import { TestnetPill } from "./testnet-mode";
+
+// the tabs fold, and the logo's chevron becomes a hamburger, at the same width (CSS, so the server's render is right too)
+const FOLD = {
+  connected: { tabs: "max-[640px]:hidden", menu: "min-[641px]:hidden", chevron: "max-[640px]:hidden" },
+  disconnected: { tabs: "max-[680px]:hidden", menu: "min-[681px]:hidden", chevron: "max-[680px]:hidden" },
+} as const;
+
+function SearchTrigger() {
+  const palette = usePalette();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={palette.open}
+        className="col-start-2 hidden h-10 w-80 items-center gap-2 rounded-[20px] border border-surface3 bg-surface2 px-3 text-left text-base text-neutral2 outline-none hover:bg-surface1-hovered focus-visible:outline-1 focus-visible:outline-neutral2 min-[1560px]:flex"
+      >
+        <SearchIcon className="size-5 shrink-0" aria-hidden />
+        <span className="flex-1 truncate">Search tokens, pools and wallets</span>
+        <kbd className="flex size-5 items-center justify-center rounded-[6px] bg-surface3 text-xs text-neutral2">/</kbd>
+      </button>
+    </>
+  );
+}
+
+function SearchIconButton() {
+  const palette = usePalette();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon" onClick={palette.open} aria-label="Search" className="size-10 rounded-[20px] min-[1560px]:hidden">
+          <SearchIcon className="size-5 text-neutral2" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        Search <kbd className="ml-1 text-neutral2">/</kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** "…" while disconnected: Theme and Testnet mode (the drawer's Settings hold them once a wallet is connected). */
+function PreferencesMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Preferences" className="size-10 rounded-[20px]">
+          <EllipsisIcon className="size-5 text-neutral2" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={14} collisionPadding={12} className="w-[342px] max-w-[calc(100vw-24px)] gap-3 rounded-xl p-4" onFocusOutside={(e) => e.preventDefault()}>
+        <SettingsList connected={false} onGo={() => onOpenChange(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Bar() {
+  const { address } = useConnectedWallet();
+  const drawer = useAccountDrawer();
+  const [prefs, setPrefs] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const fold = address ? FOLD.connected : FOLD.disconnected;
+  const tabsHidden = useMedia(address ? "(max-width: 640px)" : "(max-width: 680px)");
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 0);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  return (
+    <header className={cn("sticky top-0 z-40 border-b bg-surface1 transition-[border-color] duration-200", scrolled ? "border-surface3" : "border-transparent")}>
+      <div className="grid h-[72px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 sm:px-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <CompanyMenu tabsHidden={tabsHidden} icons={fold} />
+          <NavTabs className={fold.tabs} />
+        </div>
+        <SearchTrigger />
+        {/* pinned to the third column: the search field above is display:none under 1560 px and leaves the grid */}
+        <div className="col-start-3 flex items-center justify-end gap-1.5">
+          <SearchIconButton />
+          {!address && <PreferencesMenu open={prefs} onOpenChange={setPrefs} />}
+          <TestnetPill onOpen={() => (address ? drawer.show("settings") : setPrefs(true))} />
+          <WalletButton />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** The pitch reads as a deck: the mark and one way into the app. */
+function PitchBar() {
+  return (
+    <header className="sticky top-0 z-40 bg-surface1">
+      <div className="flex h-[72px] items-center gap-3 px-4 sm:px-3">
+        <Link href="/" className="flex items-center gap-2" aria-label="Tsuneni home">
+          <Seal size={32} />
+          <span className="text-xl font-medium tracking-tight">Tsuneni</span>
+        </Link>
+        <Button asChild variant="signal" size="lg" className="ml-auto h-9 rounded-[20px] px-4 text-base">
+          <Link href="/portfolio">Open the app</Link>
+        </Button>
+      </div>
+    </header>
+  );
+}
+
+export function Header() {
+  const pathname = usePathname();
+  if (pathname === "/pitch") return <PitchBar />;
+  return (
+    <AccountDrawerProvider>
+      <Bar />
+      <Suspense fallback={null}>
+        <TourHost />
+      </Suspense>
+    </AccountDrawerProvider>
+  );
+}
+
+/** The header's frame while the live one streams in: same height, the mark in place. */
+export function HeaderFrame() {
+  return (
+    <header className="sticky top-0 z-40 bg-surface1">
+      <div className="flex h-[72px] items-center gap-2 px-4 sm:px-3">
+        <Seal size={32} />
+      </div>
+    </header>
+  );
+}

@@ -31,7 +31,7 @@ function Row({ chain, pool, stats, loading, now }: { chain: ChainConfig; pool: P
   const v = poolView(chain, pool, stats, "1d", now, slot.data?.tick);
   return (
     <li>
-      <Link href={`/pool/${chain.key}/${pool.id}`} className="group flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/50">
+      <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="group flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/50">
         <TokenPair base={v.frame.base} quote={v.frame.quote} chain={chain} size={26} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">

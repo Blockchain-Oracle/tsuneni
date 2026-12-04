@@ -29,8 +29,8 @@ const remember = (m: Mode) => {
 
 /** An object page names a thing in one world: after a switch, land on that kind's list in the other. */
 function landingAfterSwitch(pathname: string): string | null {
-  if (pathname.startsWith("/position/")) return "/";
-  if (pathname.startsWith("/pool/") || pathname.startsWith("/token/")) return "/pools";
+  if (pathname.startsWith("/positions/v4/")) return "/";
+  if (pathname.startsWith("/explore/pools/") || pathname.startsWith("/explore/tokens/")) return "/explore/pools";
   return null;
 }
 

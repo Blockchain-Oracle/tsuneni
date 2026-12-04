@@ -202,11 +202,11 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
               .filter((c) => c.id !== chainId)
               .map((c) => (
                 <Button key={c.key} asChild>
-                  <Link href={`/position/${c.key}/${tokenId}`}>Look on {c.name}</Link>
+                  <Link href={`/positions/v4/${c.key}/${tokenId}`}>Look on {c.name}</Link>
                 </Button>
               ))}
             <Button variant="ghost" asChild>
-              <Link href={me ? `/account/${me}` : `/account/${testnet.demoWallet}`}>Portfolio</Link>
+              <Link href={me ? `/portfolio/${me}` : `/portfolio/${testnet.demoWallet}`}>Portfolio</Link>
             </Button>
           </>
         }
@@ -223,7 +223,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             {/* the fee tier opens the pool's home: its liquidity, positions, rules and swaps */}
             {live && (
               <Link
-                href={`/pool/${chain.key}/${live.poolId}`}
+                href={`/explore/pools/${chain.key}/${live.poolId}`}
                 title="Open this pool"
                 className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium text-ink-2 num underline-offset-2 hover:text-foreground hover:underline"
               >
@@ -243,7 +243,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             </span>
             <span className="inline-flex items-center gap-2 whitespace-nowrap">
               {live?.owner ? (
-                <Link href={`/account/${live.owner}`} className="hover:text-foreground">
+                <Link href={`/portfolio/${live.owner}`} className="hover:text-foreground">
                   {mine ? "yours" : `owner ${shortHash(live.owner)}`}
                 </Link>
               ) : burned ? (
@@ -264,7 +264,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           {from && (
             <div className="mt-1 text-xs text-ink-3">
               Re-ranged from{" "}
-              <Link href={`/position/${chain.key}/${from.tokenId}`} className="font-mono text-signal-ink hover:underline">
+              <Link href={`/positions/v4/${chain.key}/${from.tokenId}`} className="font-mono text-signal-ink hover:underline">
                 #{from.tokenId}
               </Link>
               {at > 1 && ` · ${at} re-ranges so far`}
@@ -320,7 +320,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           into ? (
             <>
               across the lineage, on{" "}
-              <Link href={`/position/${chain.key}/${into}`} className="font-mono text-signal-ink hover:underline">
+              <Link href={`/positions/v4/${chain.key}/${into}`} className="font-mono text-signal-ink hover:underline">
                 #{into}
               </Link>
             </>
@@ -497,7 +497,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             {into && (
               <EmptyDescription>
                 {older.length ? "Its rule was on an older contract and stopped · " : "A re-range takes its rules along · "}
-                <Link href={`/position/${chain.key}/${into}${older.length ? "?add=1" : ""}`} className="text-signal-ink hover:underline">
+                <Link href={`/positions/v4/${chain.key}/${into}${older.length ? "?add=1" : ""}`} className="text-signal-ink hover:underline">
                   {older.length ? `Add it again on #${into}` : `Open #${into}`}
                 </Link>
               </EmptyDescription>
@@ -526,7 +526,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href={live?.owner ? `/account/${live.owner}` : "/"} className="inline-flex w-fit items-center gap-1 text-sm text-ink-3 hover:text-foreground">
+      <Link href={live?.owner ? `/portfolio/${live.owner}` : "/"} className="inline-flex w-fit items-center gap-1 text-sm text-ink-3 hover:text-foreground">
         <ArrowLeftIcon className="size-4" /> Portfolio
       </Link>
       {header}
@@ -568,7 +568,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           <AlertTitle>{into ? `Re-ranged into #${into}` : "This position is empty"}</AlertTitle>
           <AlertDescription className="flex items-center gap-2">
             {into ? (
-              <Link href={`/position/${chain.key}/${into}`} className="inline-flex items-center gap-1 text-signal-ink hover:underline">
+              <Link href={`/positions/v4/${chain.key}/${into}`} className="inline-flex items-center gap-1 text-signal-ink hover:underline">
                 Open #{into} <ArrowRightIcon className="size-3.5" />
               </Link>
             ) : (

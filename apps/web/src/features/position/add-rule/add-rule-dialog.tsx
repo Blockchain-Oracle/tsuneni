@@ -1109,7 +1109,7 @@ export function AddRuleDialog({
             owner={owner}
             ownerIsDemo={owner.toLowerCase() === testnet.demoWallet.toLowerCase()}
             viewer={!address ? "none" : isOwner ? "owner" : "other"}
-            homeHref={address && !isOwner ? `/account/${address}` : undefined}
+            homeHref={address && !isOwner ? `/portfolio/${address}` : undefined}
             value={value}
             needsAllow={needsAllow}
             phase={phase}

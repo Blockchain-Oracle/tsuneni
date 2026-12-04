@@ -158,6 +158,6 @@ export function leadersText(d: LeadersData): string {
   if (!d.rows.length) lines.push(d.kind === "lp" ? "No LP positions in Tsuneni's pools yet." : "No trades in Tsuneni's pools in this window.");
   for (const r of d.rows) lines.push(`${r.rank}. ${r.wallet}${tag(r.label, d.me?.wallet === r.wallet)}: ${r.words}${r.followers ? ` · ${r.followers} copier${r.followers === 1 ? "" : "s"}` : ""} · ${r.accountUrl}`);
   if (d.me && !d.rows.some((r) => r.wallet === d.me?.wallet)) lines.push(`Your wallet: #${d.me.rank}, ${d.me.words} · ${d.me.accountUrl}`);
-  lines.push(`To copy one: its page opens Copy trades (${d.rows[0]?.followUrl ?? `${d.frame.app}/account/<wallet>?follow=1`}); the follower picks swaps or positions, the size and the caps, and signs there with their own wallet.`);
+  lines.push(`To copy one: its page opens Copy trades (${d.rows[0]?.followUrl ?? `${d.frame.app}/portfolio/<wallet>?follow=1`}); the follower picks swaps or positions, the size and the caps, and signs there with their own wallet.`);
   return lines.join("\n");
 }

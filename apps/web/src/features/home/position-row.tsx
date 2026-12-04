@@ -168,7 +168,7 @@ export function PositionRow({ v, rules, pnl, href, mine }: { v: Valued; rules: R
 export function ReplacedRow({ p, chain }: { p: IndexedPosition; chain: ChainConfig | undefined }) {
   return (
     <Link
-      href={`/position/${chain?.key ?? "base"}/${p.replacedBy}`}
+      href={`/positions/v4/${chain?.key ?? "base"}/${p.replacedBy}`}
       className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-ink-2 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none"
     >
       <span className="font-mono">#{p.tokenId}</span>

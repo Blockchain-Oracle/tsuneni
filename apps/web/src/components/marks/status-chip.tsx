@@ -22,7 +22,7 @@ export function LiveDot({ tone = "signal", className }: { tone?: Tone; className
 
 export function StatusChip({ tone, live, children, className }: { tone: Tone; live?: boolean; children: React.ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-sm px-2 text-xs font-medium whitespace-nowrap", tones[tone], live && "bg-transparent px-0 text-sm", className)}>
+    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-sm px-2 text-xs font-medium whitespace-nowrap", tones[tone], live && "bg-transparent px-0 text-sm font-normal", className)}>
       {live && <LiveDot tone={tone} />}
       {children}
     </span>

@@ -133,7 +133,7 @@ export function DemoTrade({ me }: { me?: string }) {
       <div className="grid gap-5 p-5 md:grid-cols-2 md:gap-x-10">
         <div className="flex items-end justify-between gap-4 md:col-start-1">
           {copy?.latencyMs != null ? (
-            <Link href={`/account/${watcher}?action=copy:${copy.id}`} className="num-display text-[40px] leading-none whitespace-nowrap hover:text-signal-ink sm:text-[48px]" title={`Open ${whose} copy's proof`}>
+            <Link href={`/portfolio/${watcher}?action=copy:${copy.id}`} className="num-display text-[40px] leading-none whitespace-nowrap hover:text-signal-ink sm:text-[48px]" title={`Open ${whose} copy's proof`}>
               {fmtSeconds(copy.latencyMs)}
             </Link>
           ) : (
@@ -184,7 +184,7 @@ export function DemoTrade({ me }: { me?: string }) {
           </Button>
           {copy && (
             <Button variant="ghost" size="xl" asChild>
-              <Link href={`/account/${watcher}?action=copy:${copy.id}`}>
+              <Link href={`/portfolio/${watcher}?action=copy:${copy.id}`}>
                 Proof <ArrowRightIcon data-icon="inline-end" />
               </Link>
             </Button>

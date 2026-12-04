@@ -9,7 +9,8 @@ import { useMounted } from "@/hooks/use-mounted";
 import { PermissionsSection } from "./permissions-section";
 import { TelegramSection } from "./telegram-section";
 import { TestWalletSection } from "./test-wallet-section";
-import { IS_TESTNET, MODE_NAME, OTHER_MODE_URL } from "@/modes/testnet";
+import { IS_TESTNET } from "@/modes/testnet";
+import { TestnetModeSwitch } from "@/components/shell/testnet-mode";
 
 function Appearance() {
   const { theme, setTheme } = useTheme();
@@ -39,30 +40,16 @@ function Appearance() {
 
 function Mode() {
   return (
-    <section aria-labelledby="mode" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-5">
-      <div>
-        <h2 id="mode" className="font-medium">
-          Mode
-        </h2>
-        <p className="mt-0.5 text-sm text-ink-2">
-          {IS_TESTNET
-            ? "Testnet: Base Sepolia, Unichain Sepolia and Reactive Lasna, with test funds."
-            : "Mainnet beta: Base, Unichain and Reactive Network, with real funds. The contracts are unaudited: use small amounts."}
-          {OTHER_MODE_URL ? (
-            <>
-              {" "}
-              <a href={OTHER_MODE_URL} className="text-signal-ink hover:underline">
-                {IS_TESTNET ? "Open the Mainnet beta" : "Open Testnet"}
-              </a>
-            </>
-          ) : IS_TESTNET ? (
-            " Mainnet opens with its beta."
-          ) : null}
-        </p>
-      </div>
-      <span className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-testnet/60 bg-testnet/15 px-2 text-xs font-medium">
-        <span className="size-1.5 rounded-full bg-testnet" aria-hidden /> {MODE_NAME}
-      </span>
+    <section aria-labelledby="mode" className="flex flex-col gap-3 rounded-lg border bg-card p-5">
+      <h2 id="mode" className="font-medium">
+        Mode
+      </h2>
+      <p className="text-sm text-ink-2">
+        {IS_TESTNET
+          ? "Testnet: Base Sepolia, Unichain Sepolia and Reactive Lasna, with test funds."
+          : "Mainnet beta: Base, Unichain and Reactive Network, with real funds. The contracts are unaudited: use small amounts."}
+      </p>
+      <TestnetModeSwitch />
     </section>
   );
 }

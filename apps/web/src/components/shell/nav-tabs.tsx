@@ -1,0 +1,128 @@
+"use client";
+// The header's places (D3): Explore · Copy · Pool · Portfolio, each a link with a menu of its parts that opens on
+// hover (75 ms in, 150 ms out) and closes on a route change. Trade joins with the swap. Each tab names the paths it
+// lights on; a wallet opened from the Copy boards lights Copy, someone else's portfolio lights nothing.
+
+import { ActivityIcon, CoinsIcon, CompassIcon, CopyIcon, LayersIcon, type LucideIcon, PlusIcon, ScrollTextIcon, TrendingUpIcon, UsersIcon, WalletIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { useConnectedWallet } from "@/hooks/use-connected-wallet";
+import { useOnLeaders } from "@/hooks/use-on-leaders";
+import { cn } from "@/lib/utils";
+
+export type NavItem = { label: string; href: string; icon: LucideIcon };
+export type NavTab = { key: string; label: string; href: string; icon: LucideIcon; items: NavItem[] };
+
+export const NAV_TABS: NavTab[] = [
+  { key: "explore", label: "Explore", href: "/explore", icon: CompassIcon, items: [{ label: "Pools", href: "/explore/pools", icon: LayersIcon }] },
+  {
+    key: "copy",
+    label: "Copy",
+    href: "/copy",
+    icon: CopyIcon,
+    items: [
+      { label: "Top traders", href: "/copy?kind=traders", icon: TrendingUpIcon },
+      { label: "Top liquidity providers", href: "/copy", icon: UsersIcon },
+      { label: "Copying", href: "/portfolio?tab=following", icon: CopyIcon },
+    ],
+  },
+  {
+    key: "pool",
+    label: "Pool",
+    href: "/positions",
+    icon: LayersIcon,
+    items: [
+      { label: "View positions", href: "/positions", icon: LayersIcon },
+      { label: "Create position", href: "/explore/pools", icon: PlusIcon },
+    ],
+  },
+  {
+    key: "portfolio",
+    label: "Portfolio",
+    href: "/portfolio",
+    icon: WalletIcon,
+    items: [
+      { label: "Positions", href: "/portfolio?tab=positions", icon: LayersIcon },
+      { label: "Tokens", href: "/portfolio?tab=tokens", icon: CoinsIcon },
+      { label: "Rules", href: "/portfolio?tab=rules", icon: ScrollTextIcon },
+      { label: "Activity", href: "/portfolio?tab=activity", icon: ActivityIcon },
+    ],
+  },
+];
+
+/** Which tab the page belongs to, or null (the landing, someone else's portfolio, Status…). */
+export function useActiveTab(): string | null {
+  const pathname = usePathname();
+  const onLeaders = useOnLeaders();
+  const { address } = useConnectedWallet();
+  if (onLeaders) return "copy";
+  if (pathname.startsWith("/explore")) return "explore";
+  if (pathname.startsWith("/positions")) return "pool";
+  if (pathname === "/portfolio" || (address && pathname.toLowerCase().startsWith(`/portfolio/${address.toLowerCase()}`))) return "portfolio";
+  return null;
+}
+
+export function NavTabs({ className }: { className?: string }) {
+  const active = useActiveTab();
+  return (
+    <nav aria-label="Places" className={cn("flex items-center gap-1", className)}>
+      {NAV_TABS.map((t) => (
+        <Tab key={t.key} tab={t} active={active === t.key} />
+      ))}
+    </nav>
+  );
+}
+
+function Tab({ tab, active }: { tab: NavTab; active: boolean }) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pathname = usePathname();
+  const later = (v: boolean, ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setOpen(v), ms);
+  };
+  // a route change closes it
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <Link
+          href={tab.href}
+          aria-current={active ? "page" : undefined}
+          onPointerEnter={(e) => e.pointerType === "mouse" && later(true, 75)}
+          onPointerLeave={(e) => e.pointerType === "mouse" && later(false, 150)}
+          onFocus={() => later(false, 0)}
+          className={cn(
+            "rounded-md px-3 py-2 text-lg leading-6 outline-none transition-colors focus-visible:outline-1 focus-visible:outline-neutral2",
+            active || open ? "text-neutral1" : "text-neutral2 hover:text-neutral1",
+          )}
+        >
+          {tab.label}
+        </Link>
+      </PopoverAnchor>
+      <PopoverContent
+        align="start"
+        sideOffset={4}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onPointerEnter={() => later(true, 0)}
+        onPointerLeave={() => later(false, 150)}
+        className="w-auto min-w-[180px] gap-1 rounded-lg p-2"
+      >
+        {tab.items.map((i) => (
+          <Link
+            key={i.href}
+            href={i.href}
+            onClick={() => setOpen(false)}
+            className="flex h-12 items-center gap-2 rounded-md bg-surface2 px-3 text-base whitespace-nowrap text-neutral1 hover:bg-surface2-hovered"
+          >
+            <i.icon className="size-6 text-neutral2" aria-hidden />
+            {i.label}
+          </Link>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}

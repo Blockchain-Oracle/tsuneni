@@ -265,7 +265,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
               <Button
                 onClick={() => {
                   // navigate first: closing unmounts this dialog (and a link inside it) before the click lands
-                  router.push(`/position/${chain.key}/${phase.tokenId}`);
+                  router.push(`/positions/v4/${chain.key}/${phase.tokenId}`);
                   onClose();
                 }}
               >

@@ -361,7 +361,7 @@ export function LeadersScreen() {
                     <EmptyTitle>No wallet on this board matches</EmptyTitle>
                     <EmptyDescription>
                       {pasted ? (
-                        <Link href={`/account/${pasted}?from=leaders`} className="text-signal-ink hover:underline">
+                        <Link href={`/portfolio/${pasted}?from=leaders`} className="text-signal-ink hover:underline">
                           Open {shortHash(pasted)}&apos;s page
                         </Link>
                       ) : (
@@ -384,7 +384,7 @@ export function LeadersScreen() {
                         !canFollow || (me && r.wallet === me.toLowerCase())
                           ? null
                           : followed.has(r.wallet)
-                            ? { state: "following", href: `/account/${me}?tab=following` }
+                            ? { state: "following", href: `/portfolio/${me}?tab=following` }
                             : { state: opening === r.wallet ? "opening" : "follow", onClick: () => openFollow(r.wallet) }
                       }
                     />
@@ -416,7 +416,7 @@ export function BoardFooter({ kind, window, canFollow }: { kind: LeaderKind; win
 /** Your wallet's place on the board, or what puts it there. */
 export function YourPlace({ address, place, measure, off }: { address: string; place: { rank: number; total: number; figure: string } | null; measure: string; off: string }) {
   return place ? (
-    <Link href={`/account/${address}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-signal/30 bg-signal-soft/50 px-4 py-2.5 text-sm hover:bg-signal-soft">
+    <Link href={`/portfolio/${address}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-signal/30 bg-signal-soft/50 px-4 py-2.5 text-sm hover:bg-signal-soft">
       <WalletPicture address={address} size={22} />
       <span className="font-medium">You</span>
       <span className="num text-ink-2">
@@ -433,7 +433,7 @@ export function YourPlace({ address, place, measure, off }: { address: string; p
       <WalletPicture address={address} size={22} />
       <span className="text-ink-2">{off}</span>
       <Button asChild size="sm" variant="outline" className="ml-auto">
-        <Link href="/pools">Pools</Link>
+        <Link href="/explore/pools">Pools</Link>
       </Button>
     </div>
   );
@@ -493,7 +493,7 @@ export function BoardEmpty({ kind, window, chainName, wider, onWider }: { kind: 
           </Button>
         ) : (
           <Button asChild size="sm" variant="outline">
-            <Link href="/pools">Pools</Link>
+            <Link href="/explore/pools">Pools</Link>
           </Button>
         )}
       </EmptyContent>
@@ -519,7 +519,7 @@ function SortHead({ on, dir, onClick, children }: { on: boolean; dir: "asc" | "d
 export type FollowState = { state: "following"; href: string } | { state: "follow" | "opening"; onClick: () => void } | null;
 
 export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: boolean; follow: FollowState }) {
-  const href = `/account/${r.wallet}?from=leaders`;
+  const href = `/portfolio/${r.wallet}?from=leaders`;
   const tone = r.score > 0 && r.figure.startsWith("+") ? "text-up" : r.figure.startsWith("−") ? "text-down" : "text-ink-2";
   const lp = r.lp;
   const t = r.trader;
@@ -629,7 +629,7 @@ function LatestActions({ chainId }: { chainId?: number }) {
               const p = a.proof;
               return (
                 <li key={a.id}>
-                  <Link href={`/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-2.5 rounded-md px-2 py-2 hover:bg-muted/50">
+                  <Link href={`/portfolio/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-2.5 rounded-md px-2 py-2 hover:bg-muted/50">
                     <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm leading-snug">{actionTitle(a, rule).replace("your order", "its order") /* anyone's rule, not yours */}</span>

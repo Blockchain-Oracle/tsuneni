@@ -383,8 +383,10 @@ export type PoolStats = {
   updatedAt: string;
   tvl0: string;
   tvl1: string;
-  windows: Record<PoolWindowKey, PoolWindow>;
+  windows: Record<PoolWindowKey, PoolWindow> & { prev1d?: PoolWindow };
   historySince: string | null;
+  /** what it held and its price a day ago; null when the index doesn't reach back that far */
+  dayAgo?: { tick: number; tvl0: string; tvl1: string } | null;
   rulesWatching?: number;
 };
 export type PoolsData = { now: number; pools: PoolStats[] };
@@ -396,6 +398,28 @@ export type PoolData = {
   positions: { tokenId: string; owner: string | null; lower: number | null; upper: number | null }[];
   rules: RuleRow[];
 };
+
+/** One swap, deposit or withdrawal in our pools. Amounts are what went into the pool (+) or came out (−), raw; `rule`
+ *  is set when a rule's callback did it (its owner is then the wallet). */
+export type TxRow = {
+  id: string;
+  type: "swap" | "add" | "remove";
+  chainId: number;
+  poolId: string;
+  time: string;
+  block: string;
+  tx: string;
+  wallet: string | null;
+  amount0: string;
+  amount1: string;
+  tokenId: string | null;
+  /** the pool's tick right after it: value the row there */
+  tick: number;
+  rule: { actionId: string; ruleKey: string | null; kind: string | null } | null;
+};
+/** A pool's history bucket: a price candle in ticks, swaps, volume in and LP fees per side, and what it held at the end
+ *  (raw). `t` is the bucket's start in unix s. */
+export type PoolBucket = { t: number; o: number; h: number; l: number; c: number; n: number; in0: string; in1: string; fee0: string; fee1: string; tvl0: string; tvl1: string };
 
 export type LeaderKind = "lp" | "trader";
 export type LeaderWindow = "24h" | "7d" | "30d" | "all";
@@ -427,6 +451,14 @@ export const indexer = {
   /** a wallet's latest trades in our pools, newest first (its page's Trades tab) */
   walletTrades: (address: string) => get<{ trades: WalletTrade[] }>(`/wallet/${address.toLowerCase()}/trades`),
   pools: () => get<PoolsData>(`/pools`),
+  /** every swap, deposit and withdrawal in our pools, newest first; `before` (unix s) pages back */
+  transactions: (o: { chainId?: number; poolId?: string; before?: string; limit?: number } = {}) =>
+    get<TxRow[]>(
+      `/transactions?limit=${o.limit ?? 50}${o.chainId ? `&chainId=${o.chainId}` : ""}${o.poolId ? `&poolId=${o.poolId.toLowerCase()}` : ""}${o.before ? `&before=${o.before}` : ""}`,
+    ),
+  /** a pool's history from `since` (unix s) in `bucket`-second steps, at most 400 */
+  poolSeries: (chainId: number, poolId: string, since: number, bucket: number) =>
+    get<{ now: number; buckets: PoolBucket[] }>(`/pool/${chainId}/${poolId.toLowerCase()}/series?since=${since}&bucket=${bucket}`),
   pool: (chainId: number, poolId: string) => get<PoolData>(`/pool/${chainId}/${poolId}`),
   account: (address: string) => get<AccountData>(`/account/${address}`),
   /** older actions, before a cursor "ms:id" (the last row's callback time and id; Activity's Show older) */

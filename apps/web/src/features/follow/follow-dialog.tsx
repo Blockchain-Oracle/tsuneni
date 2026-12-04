@@ -3,6 +3,7 @@
 // or both) · where copies land (a chain and its pools) · how big each copy may be and the limits · what each copy
 // arms as protection · the writes the wallet needs, as a checklist that resumes where it stopped.
 
+import { ModeLink } from "@/modes/mode-link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { copyExecutorAbi } from "@tsuneni/shared/abis/copyExecutor";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
@@ -623,10 +624,10 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                   {/* the contract's reason (Permit2 takes ERC-20 tokens only) is in How copying works */}
                   <p>Every pool here is native&nbsp;ETH, and copies need&nbsp;WETH.</p>
                   <p className="flex flex-wrap gap-x-3">
-                    {OTHER_MODE_URL && (
-                      <a href={`${OTHER_MODE_URL.replace(/\/$/, "")}/leaders?kind=traders`} className="text-signal-ink hover:underline">
+                    {!IS_TESTNET && (
+                      <ModeLink to="testnet" href="/copy?kind=traders" className="text-signal-ink hover:underline">
                         Copy a trader on Testnet
-                      </a>
+                      </ModeLink>
                     )}
                     <a href={`${DOCS_URL}/docs/guide/follow`} target="_blank" rel="noreferrer" className="text-signal-ink hover:underline">
                       How copying works ↗
@@ -1037,7 +1038,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
           {saved ? (
             <>
               <Button variant="outline" asChild>
-                <Link href={`/account/${me}?tab=following`} onClick={onClose}>
+                <Link href={`/portfolio/${me}?tab=following`} onClick={onClose}>
                   See Copying
                 </Link>
               </Button>

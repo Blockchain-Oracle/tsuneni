@@ -148,7 +148,7 @@ const HOW = [
 function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain: ChainConfig; pool: Pool; stats: PoolStats | null; loading: boolean; window: PoolWindowKey; now: number; covered: number }) {
   const slot = usePoolPrice(chain.id, pool.id);
   const v = poolView(chain, pool, stats, window, now, slot.data?.tick);
-  const href = `/pool/${chain.key}/${pool.id}`;
+  const href = `/explore/pools/${chain.key}/${pool.id}`;
   const dash = <span className="text-ink-3">—</span>;
   const cell = (x: number | null) => (loading ? <Skeleton className="ml-auto h-4 w-14" /> : x == null ? dash : quoteValue(x));
   return (

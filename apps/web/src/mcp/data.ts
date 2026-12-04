@@ -152,7 +152,7 @@ export function positionV(live: LivePosition, rules: RuleRow[], app: string, poo
     notches,
     keepNotches,
     needsYou: live.liquidity > 0n && !v.inRange && live_.length === 0,
-    url: `${app}/position/${chain.key}/${live.tokenId}`,
+    url: `${app}/positions/v4/${chain.key}/${live.tokenId}`,
     approved: live.executorApproved,
     closed: live.liquidity === 0n,
   };
@@ -192,7 +192,7 @@ export function actionV(a: ActionRow, rule: RuleRow | undefined, app: string): A
     swap: p?.originTx ? hashOf(app, "Swap", p.originChainId ?? a.chainId, p.originTx) : null,
     reaction: p?.reactiveTx ? hashOf(app, "Reactive", testnet.reactive.id, p.reactiveTx) : null,
     callback: hashOf(app, "Callback", a.chainId, a.callbackTx),
-    proofUrl: a.owner ? `${app}/account/${a.owner}?action=${encodeURIComponent(a.id)}` : `${app}/status`,
+    proofUrl: a.owner ? `${app}/portfolio/${a.owner}?action=${encodeURIComponent(a.id)}` : `${app}/status`,
   };
 }
 
@@ -278,9 +278,9 @@ export async function positionsData(address: string | undefined, app: string, li
       pnlCount: known.length,
       owing,
     },
-    accountUrl: `${app}/account/${who}`,
+    accountUrl: `${app}/portfolio/${who}`,
     tryUrl: app,
-    demoUrl: `${app}/account/${testnet.demoWallet}`,
+    demoUrl: `${app}/portfolio/${testnet.demoWallet}`,
   };
 }
 
@@ -386,10 +386,10 @@ export async function loopData(app: string): Promise<LoopData> {
       reactiveExplorer: testnet.reactive.explorer,
       reactiveLogo: abs(app, "/logos/reactive-mark.svg"),
     },
-    positionUrl: position?.url ?? `${app}/account/${testnet.demoWallet}`,
+    positionUrl: position?.url ?? `${app}/portfolio/${testnet.demoWallet}`,
     median,
     position,
-    proofUrl: st?.last?.callbackTx ? `${app}/account/${testnet.demoWallet}?action=${chainId}-${st.last.callbackTx}` : null,
+    proofUrl: st?.last?.callbackTx ? `${app}/portfolio/${testnet.demoWallet}?action=${chainId}-${st.last.callbackTx}` : null,
     limits: { cooldownS: LOOP_LIMITS.cooldownS, perIpPerDay: LOOP_LIMITS.perIpPerDay },
   };
 }
@@ -450,13 +450,13 @@ export async function rulesData(address: string, app: string): Promise<RulesData
       chainKey: chain.key,
       chainName: chain.name,
       tokenId,
-      positionUrl: tokenId ? `${app}/position/${chain.key}/${tokenId}` : null,
+      positionUrl: tokenId ? `${app}/positions/v4/${chain.key}/${tokenId}` : null,
       pair: frame ? `${frame.base.symbol} / ${frame.quote.symbol}` : null,
     });
   }
   const rank = (x: RuleRowV) => (x.needsYou ? 0 : x.tone === "signal" ? 1 : x.tone === "wait" ? 2 : 3);
   rows.sort((a, b) => rank(a) - rank(b) || Number(b.ruleId) - Number(a.ruleId));
-  return { view: "rules", frame: frameOf(app), address, rules: rows, accountUrl: `${app}/account/${address}` };
+  return { view: "rules", frame: frameOf(app), address, rules: rows, accountUrl: `${app}/portfolio/${address}` };
 }
 
 /** What a wallet's rules did, newest first, each with its three transactions. */
@@ -472,7 +472,7 @@ export async function activityData(address: string, app: string): Promise<Activi
     actions,
     total: (account?.totals ?? []).reduce((n, t) => n + t.count, 0) || actions.length,
     median: lat.length ? lat[Math.floor(lat.length / 2)]! : null,
-    accountUrl: `${app}/account/${address}`,
+    accountUrl: `${app}/portfolio/${address}`,
   };
 }
 
@@ -498,7 +498,7 @@ function copyV(c: CopyRow, app: string): CopyV {
       reactive: c.reactiveTx ? `${testnet.reactive.explorer}/tx/${c.reactiveTx}` : null,
       copy: c.callbackTx ? explorerTx(c.chainId, c.callbackTx) : null,
     },
-    proofUrl: `${app}/account/${c.owner}?action=${encodeURIComponent(`copy:${c.id}`)}`,
+    proofUrl: `${app}/portfolio/${c.owner}?action=${encodeURIComponent(`copy:${c.id}`)}`,
   };
 }
 
@@ -511,7 +511,7 @@ export async function followingData(address: string, app: string): Promise<Follo
     .filter((f) => f.status !== 5)
     .map((f) => ({
       leader: f.leader,
-      leaderUrl: `${app}/account/${f.leader}`,
+      leaderUrl: `${app}/portfolio/${f.leader}`,
       what: followWhere(f),
       state: followStateLabel[followState(f, a?.leaders ?? [])],
       copiesToday: sum(f.id, null, "today"),
@@ -525,7 +525,7 @@ export async function followingData(address: string, app: string): Promise<Follo
     follows,
     copies: (a?.copies ?? []).slice(0, 10).map((c) => copyV(c, app)),
     followedBy: a?.followedBy ?? 0,
-    accountUrl: `${app}/account/${address}?tab=following`,
+    accountUrl: `${app}/portfolio/${address}?tab=following`,
   };
 }
 
@@ -551,7 +551,7 @@ export async function leaderData(address: string | undefined, app: string): Prom
       at: e.timeMs ? Number(e.timeMs) : null,
       copies: e.copies,
     })),
-    followUrl: `${app}/account/${who}?follow=1`,
+    followUrl: `${app}/portfolio/${who}?follow=1`,
   };
 }
 
@@ -576,7 +576,7 @@ function lpRowV(r: LpLeader, app: string, fig: Fig): LeaderRowV {
     r.unpriced ? `${plural(r.unpriced, "position")} not priced (no deposit on record)` : "",
   ];
   const short = [r.open ? `${plural(r.open, "open position")}` : "no open positions", r.rules ? `${plural(r.rules, "rule")} live` : "", r.followers ? plural(r.followers, "copier") : ""];
-  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.pnl, figure: fig(r.pnl), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
+  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.pnl, figure: fig(r.pnl), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/portfolio/${r.wallet}`, followUrl: `${app}/portfolio/${r.wallet}?follow=1` };
 }
 
 function traderRowV(r: TraderLeader, app: string, fig: Fig): LeaderRowV {
@@ -589,7 +589,7 @@ function traderRowV(r: TraderLeader, app: string, fig: Fig): LeaderRowV {
     r.copiesLanded ? `${plural(r.copiesLanded, "copy", "copies")} of it landed so far` : "",
   ];
   const short = [plural(r.trades, "trade"), `${quoteValue(r.volume)} USDC traded`, r.followers ? plural(r.followers, "copier") : ""];
-  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.result, figure: fig(r.result), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
+  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.result, figure: fig(r.result), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/portfolio/${r.wallet}`, followUrl: `${app}/portfolio/${r.wallet}?follow=1` };
 }
 
 /** The board: LPs by profit to date, or traders by a window's trades marked at today's price, from the indexer. */
