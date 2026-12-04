@@ -59,6 +59,11 @@ export default createConfig({
     [R]: {
       id: LASNA,
       rpc: rpc(LASNA, MAINNET ? "https://mainnet-rpc.rnk.dev" : "https://lasna-rpc.rnk.dev"),
+      // Reactive mainnet makes a block about every 0.8 s and its public RPC keeps no old history: Ponder's search for a
+      // block 180 s back guesses one block a second, lands too new, then bisects from block 0 into pruned blocks and
+      // stalls at startup (4 Dec). So Reactive's reorg window is off on Mainnet: the indexer only reads, and a reaction
+      // undone by a reorg would stay listed until the next re-index.
+      ...(MAINNET ? { reorgWindow: 0 } : {}),
       pollingInterval: 5_000,
       ethGetLogsBlockRange: 5_000,
       ...rps(LASNA),
