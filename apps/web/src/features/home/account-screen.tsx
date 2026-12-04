@@ -579,7 +579,7 @@ export function AccountScreen({ address }: { address: string }) {
                             <span className="font-mono text-xs text-ink-3">#{v.live.tokenId.toString()}</span>
                           </span>
                           <span className="flex shrink-0 items-center gap-1 text-xs text-ink-2">
-                            {mine ? "Add a rule" : "Open"} <ArrowRightIcon className="size-3" />
+                            {mine ? "Add a rule" : "View"} <ArrowRightIcon className="size-3" />
                           </span>
                         </Link>
                       ))}
@@ -810,7 +810,13 @@ export function AccountScreen({ address }: { address: string }) {
                               : `No open v4 positions on ${IS_TESTNET ? "Testnet" : "Mainnet"}`}
                       </EmptyTitle>
                     </EmptyHeader>
-                    {mine && !open.length && <EmptyDescription>Open one with its rules in a single step, centred on the price.</EmptyDescription>}
+                    {mine && !open.length && (
+                      <EmptyDescription>
+                        {IS_TESTNET
+                          ? "Open one with its rules in a single step, centred on the price."
+                          : "Add liquidity in a pool, with rules that keep it in range or close it at your price."}
+                      </EmptyDescription>
+                    )}
                     {!isDemo && !open.length && (
                       <EmptyContent className="flex-row flex-wrap justify-center">
                         {mine &&

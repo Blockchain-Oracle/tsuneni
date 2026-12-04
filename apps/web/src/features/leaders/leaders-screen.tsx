@@ -531,12 +531,26 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
         <WalletPicture address={r.wallet} size={30} />
         <span className="min-w-0">
           <span className="flex items-center gap-2">
-            <span className={cn("truncate leading-5 font-medium", r.label ? "text-[15px]" : "font-mono text-[13px]")}>{r.label ?? shortHash(r.wallet)}</span>
-            {r.label && <span className="hidden font-mono text-xs text-ink-3 sm:inline">{shortHash(r.wallet)}</span>}
+            <span className={cn("truncate leading-5 font-medium", r.label ? "text-[15px]" : "font-mono text-[13px]")}>
+              {/* a phone's row has about 78 px for it beside Copy trades: four and four, never cut a second time */}
+              {r.label ?? (
+                <>
+                  <span className="sm:hidden">{shortHash(r.wallet, 4, 4)}</span>
+                  <span className="max-sm:hidden">{shortHash(r.wallet)}</span>
+                </>
+              )}
+            </span>
             {you && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">You</span>}
           </span>
-          <span className="line-clamp-2 block text-xs text-ink-3 lg:hidden">{narrow.filter(Boolean).join("\u00a0· ")}</span>
-          <span className="hidden truncate text-xs text-ink-3 lg:block">{wide.filter(Boolean).join(" · ")}</span>
+          {/* a named wallet's address sits on this line, so the name keeps the first line whole beside Copy trades */}
+          <span className="line-clamp-2 block text-xs text-ink-3 lg:hidden">
+            {r.label && <span className="font-mono max-sm:hidden">{shortHash(r.wallet)}&nbsp;· </span>}
+            {narrow.filter(Boolean).join("\u00a0· ")}
+          </span>
+          <span className="hidden truncate text-xs text-ink-3 lg:block">
+            {r.label && <span className="font-mono">{shortHash(r.wallet)} · </span>}
+            {wide.filter(Boolean).join(" · ")}
+          </span>
         </span>
       </Link>
       <span className={cn("text-right text-sm font-medium num", tone)}>

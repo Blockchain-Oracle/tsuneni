@@ -26,7 +26,7 @@ import { NotificationBell } from "@/features/notifications/bell";
 export function TestnetStrip() {
   // the mode stays in view: Testnet's test funds, or Mainnet's real money on unaudited contracts
   return (
-    <div className="flex h-7 items-center justify-center gap-2 border-b border-testnet/25 bg-testnet-soft px-3 text-xs text-testnet-ink max-sm:justify-between">
+    <div className="flex h-7 items-center justify-center gap-2 border-b border-testnet/25 bg-testnet-soft px-3 text-xs text-testnet-ink max-lg:justify-between">
       <span className="flex min-w-0 items-center gap-2">
         <span className="size-1.5 shrink-0 rounded-full bg-testnet" aria-hidden />
         <span className="font-mono text-[11px] uppercase tracking-[0.08em] whitespace-nowrap">{MODE_NAME}</span>
@@ -41,7 +41,7 @@ export function TestnetStrip() {
           <span className="truncate">not deployed yet: prices and positions are live, rules open with the contracts</span>
         ) : (
           <>
-            <span className="truncate sm:hidden">real funds · small amounts</span>
+            <span className="truncate sm:hidden">real funds</span>
             <span className="hidden sm:inline">real funds on unaudited contracts: use small amounts</span>
           </>
         )}
@@ -67,7 +67,7 @@ function StripSwitch() {
       onClick={(e) => {
         e.currentTarget.href = otherModeHref(pathname, !!address, window.location.search) ?? href;
       }}
-      className="shrink-0 font-medium whitespace-nowrap underline decoration-testnet/40 underline-offset-2 sm:hidden"
+      className="shrink-0 font-medium whitespace-nowrap underline decoration-testnet/40 underline-offset-2 lg:hidden"
       title={`Open this page on ${other}`}
     >
       Switch to {other} ›
@@ -78,17 +78,29 @@ function StripSwitch() {
 /** The bar's search: opens the ⌘K palette (places, your positions, any address or position id). */
 function PaletteTrigger() {
   const palette = usePalette();
+  const label = "Search or paste an address, or a position id (⌘K)";
   return (
-    <button
-      type="button"
-      onClick={palette.open}
-      className="hidden h-8 w-60 items-center gap-2 rounded-md border bg-transparent px-2.5 text-left text-xs text-ink-3 transition-colors hover:bg-muted md:flex"
-      aria-label="Search or paste an address, or a position id (⌘K)"
-    >
-      <SearchIcon className="size-3.5" aria-hidden />
-      <span className="flex-1 truncate">Search or paste an address</span>
-      <kbd className="rounded border px-1 font-sans text-[10px]">⌘K</kbd>
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={palette.open}
+        className="hidden h-8 w-60 items-center gap-2 rounded-md border bg-transparent px-2.5 text-left text-xs text-ink-3 transition-colors hover:bg-muted xl:flex"
+        aria-label={label}
+      >
+        <SearchIcon className="size-3.5" aria-hidden />
+        <span className="flex-1 truncate">Search or paste an address</span>
+        <kbd className="rounded border px-1 font-sans text-[10px]">⌘K</kbd>
+      </button>
+      {/* 1024–1279: the bar holds the nav, the switch and the wallet, so the search is its icon */}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon" onClick={palette.open} aria-label={label} className="hidden lg:inline-flex xl:hidden">
+            <SearchIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Search or paste an address · ⌘K</TooltipContent>
+      </Tooltip>
+    </>
   );
 }
 
@@ -149,7 +161,7 @@ export function TopBar() {
           <Seal size={22} />
           <span className="text-[17px] font-semibold tracking-tight">Tsuneni</span>
         </Link>
-        <nav className="ml-4 hidden items-center gap-1 sm:flex" aria-label="Places">
+        <nav className="ml-4 hidden items-center gap-1 lg:flex" aria-label="Places">
           <Link
             href={home}
             className={cn("rounded-md px-2.5 py-1.5 text-sm font-medium", onHome ? "text-foreground" : "text-ink-2 hover:text-foreground")}
@@ -208,7 +220,7 @@ function ModeSwitch({ pathname, connected }: { pathname: string; connected: bool
     { name: "Testnet", on: IS_TESTNET },
   ];
   return (
-    <div role="group" aria-label="Mode" className="hidden h-7 items-center gap-0.5 rounded-md border bg-muted p-0.5 sm:inline-flex">
+    <div role="group" aria-label="Mode" className="hidden h-7 items-center gap-0.5 rounded-md border bg-muted p-0.5 lg:inline-flex">
       {modes.map((m) =>
         m.on ? (
           <span key={m.name} aria-current="true" className={cn(seg, "bg-background text-foreground shadow-sm")}>

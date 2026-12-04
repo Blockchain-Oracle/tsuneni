@@ -152,7 +152,7 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Try it, or use your wallet</DialogTitle>
+              <DialogTitle>{IS_TESTNET ? "Try it, or use your wallet" : "Connect your wallet"}</DialogTitle>
               <DialogDescription>
                 {IS_TESTNET
                   ? request.action

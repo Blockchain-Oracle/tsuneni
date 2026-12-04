@@ -9,7 +9,7 @@ import { useOnLeaders } from "@/hooks/use-on-leaders";
 import { cn } from "@/lib/utils";
 import { testnet } from "@/modes/testnet";
 
-/** Phone navigation at the thumb: Portfolio, Pools, Leaders, Status, and Find (the same palette as ⌘K on a desktop). */
+/** Phone and tablet navigation (under 1024 px) at the thumb: Portfolio, Pools, Leaders, Status, and Find (the same palette as ⌘K on a desktop). */
 export function BottomTabs() {
   const { address } = useConnectedWallet();
   const pathname = usePathname();
@@ -19,8 +19,8 @@ export function BottomTabs() {
   const onHome = pathname.startsWith("/account") && !onLeaders;
   if (pathname === "/pitch") return null;
   return (
-    <nav aria-label="Places" className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
-      <div className="grid grid-cols-5">
+    <nav aria-label="Places" className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <div className="mx-auto grid max-w-xl grid-cols-5">
         <Link href={home} aria-current={onHome ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", onHome ? "text-foreground" : "text-ink-3")}>
           <WalletIcon className="size-5" /> Portfolio
         </Link>

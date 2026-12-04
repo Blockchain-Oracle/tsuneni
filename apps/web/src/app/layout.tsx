@@ -40,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <TopBar />
               </Suspense>
             </div>
-            <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pt-6 pb-24 sm:pb-16 md:px-6 md:pt-8">{children}</main>
+            <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pt-6 pb-24 lg:pb-16 md:px-6 md:pt-8">{children}</main>
             <Suspense>
               <StatusBar />
             </Suspense>

@@ -28,7 +28,7 @@ export function StatusBar() {
   // the pitch is a deck: no footer under it
   if (deck) return null;
   return (
-    <footer className="mt-auto border-t pb-14 sm:pb-0">
+    <footer className="mt-auto border-t pb-14 lg:pb-0">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5 text-xs text-ink-3 md:px-6">
         <span className="inline-flex items-center gap-1.5" title={dataUpdatedAt && now ? `Read ${Math.max(0, Math.round((now - dataUpdatedAt) / 1000))} s ago` : undefined}>
           <LiveDot tone={isError ? "down" : behind ? "wait" : "up"} />
