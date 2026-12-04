@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { AmountText } from "@/components/marks/token-pair";
+import { AmountText, ChainBadge } from "@/components/marks/token-pair";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccountIndex, useBudgets } from "@/features/data/hooks";
@@ -69,14 +69,15 @@ export function actionLine(a: ActionRow, r: RuleRow | undefined): ActionLine {
   return { glyph, tone: "text-up", verb: "Acted", caption: a.tokenId && a.tokenId !== "0" ? `#${a.tokenId}` : "Order", rule };
 }
 
-/** "5m" within the hour, a time of day today, otherwise a short date. */
+/** How long ago, as the reference's activity writes it: "now", "5m", "3h", "2d", then a short date past a week. A
+ *  clock time ("2:59") would read as a duration in a product about seconds. */
 export function shortTime(ms: number, now: number) {
   const s = Math.max(0, (now - ms) / 1000);
   if (s < 60) return "now";
   if (s < 3600) return `${Math.floor(s / 60)}m`;
-  const d = new Date(ms);
-  if (d.toDateString() === new Date(now).toDateString()) return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)}d`;
+  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 const nowS = () => Math.floor(Date.now() / 1000);
@@ -93,6 +94,14 @@ export function actionHref(a: ActionRow, address: string): string | null {
  * A toast each time one of your rules acts while you're here: the verb and the rule, what moved, and View to open the
  * proof. What the index already held when the page loaded never toasts (that's the drawer's Recent activity).
  */
+/** One action as a toast: its verb and rule, the caption under it, and View, which opens it. */
+export function toastAction(a: Inbox["actions"][number], address: string, inbox: Pick<Inbox, "rules">, go: (href: string) => void) {
+  const href = actionHref(a, address);
+  const l = actionLine(a, a.ruleKey ? inbox.rules.get(a.ruleKey) : undefined);
+  const show = l.tone === "text-down" ? toast.error : l.tone === "text-wait" ? toast.warning : toast.success;
+  show(`${l.verb} · ${l.rule}`, { id: a.id, description: l.caption, action: href ? { label: "View", onClick: () => go(href) } : undefined });
+}
+
 export function useActionToasts(address: string, inbox: Inbox) {
   const router = useRouter();
   const known = useRef<{ address: string; ids: Set<string> } | null>(null);
@@ -106,10 +115,7 @@ export function useActionToasts(address: string, inbox: Inbox) {
     for (const a of inbox.actions) {
       if (known.current.ids.has(a.id)) continue;
       known.current.ids.add(a.id);
-      const href = actionHref(a, address);
-      const l = actionLine(a, a.ruleKey ? inbox.rules.get(a.ruleKey) : undefined);
-      const show = l.tone === "text-down" ? toast.error : l.tone === "text-wait" ? toast.warning : toast.success;
-      show(`${l.verb} · ${l.rule}`, { id: a.id, description: l.caption, action: href ? { label: "View", onClick: () => router.push(href) } : undefined });
+      toastAction(a, address, inbox, router.push);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the index answers again
   }, [data, address]);
@@ -225,8 +231,9 @@ export function ActivityRows({ address, inbox, limit, freshAfter, onGo }: { addr
           <li key={a.id}>
             <Link href={href} onClick={onGo} className="-mx-2 flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface1-hovered">
               <span className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-surface2">
-                <RuleGlyph kind={l.glyph} />
+                <RuleGlyph kind={l.glyph} size={24} weight={1.9} />
                 {fresh && <span className="absolute top-0 right-0 size-2.5 rounded-full border-2 border-surface1 bg-accent1" aria-label="new" />}
+                {chainById(a.chainId) && <ChainBadge chain={chainById(a.chainId)!} size={36} />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm text-neutral2">

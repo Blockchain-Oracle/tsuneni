@@ -9,7 +9,11 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { BUILD_MODE, MODE, MODE_COOKIE, type Mode, setMode } from "@/modes/testnet";
 
-const ModeContext = createContext<{ mode: Mode; switchTo: (m: Mode, o?: { stay?: boolean }) => void }>({ mode: BUILD_MODE, switchTo: () => {} });
+const ModeContext = createContext<{ mode: Mode; switchTo: (m: Mode, o?: { stay?: boolean }) => void; leaving: () => boolean }>({
+  mode: BUILD_MODE,
+  switchTo: () => {},
+  leaving: () => false,
+});
 
 /** The mode on screen and the switch, for the drawer's Settings and anything that offers the other mode. */
 export const useMode = () => useContext(ModeContext);
@@ -42,6 +46,10 @@ export function ModeRoot({ children, onLeaveTestnet }: { children: ReactNode; on
   const [mode, setModeState] = useState<Mode>(BUILD_MODE);
   const clients = useRef(new Map<Mode, QueryClient>());
   const router = useRouter();
+  // a switch the person made from an object page: that page re-renders in the new mode for a moment before the list
+  // loads, and must not switch back to show its object (a Testnet pool turned Testnet straight back on)
+  const left = useRef<{ path: string; at: number } | null>(null);
+  const leaving = useCallback(() => !!left.current && left.current.path === window.location.pathname && Date.now() - left.current.at < 5_000, []);
 
   // before the first paint: take the wanted mode, keep it, and drop `?mode=` from the address (the cookie holds it)
   useLayoutEffect(() => {
@@ -68,7 +76,10 @@ export function ModeRoot({ children, onLeaveTestnet }: { children: ReactNode; on
       setModeState(m);
       // the address is read when pressed: the root never reads URL data, which would block prerendering
       const to = o?.stay ? null : landingAfterSwitch(window.location.pathname);
-      if (to) router.push(to);
+      if (to) {
+        left.current = { path: window.location.pathname, at: Date.now() };
+        router.push(to);
+      }
     },
     [onLeaveTestnet, router],
   );
@@ -80,7 +91,7 @@ export function ModeRoot({ children, onLeaveTestnet }: { children: ReactNode; on
   }
 
   return (
-    <ModeContext.Provider value={{ mode, switchTo }}>
+    <ModeContext.Provider value={{ mode, switchTo, leaving }}>
       <QueryClientProvider client={client} key={mode}>
         {children}
       </QueryClientProvider>

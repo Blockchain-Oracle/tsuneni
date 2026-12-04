@@ -12,8 +12,10 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMounted } from "@/hooks/use-mounted";
+import { useNow } from "@/hooks/use-now";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIndexStart, useLeaders, useWalletPnl } from "@/features/data/hooks";
+import { fade } from "@/lib/chart-color";
 import { indexStart } from "@/lib/format";
 import type { LeaderKind, LeaderWindow, LpLeader, TraderLeader } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
@@ -43,6 +45,7 @@ export function WalletPnl({ address }: { address: string }) {
   const lp = useLeaders("lp", { me: address });
   const trader = useLeaders("trader", { window: "all", me: address });
   const onLp = !!lp.data?.me;
+  const clock = useNow();
   const onTrader = !!trader.data?.me;
   const [picked, setPicked] = useState<LeaderKind | null>(null);
   // opens on what the wallet does now: an LP with open positions, else its trades (a trader who once held a position)
@@ -60,7 +63,7 @@ export function WalletPnl({ address }: { address: string }) {
   const since = indexBegan ?? Infinity;
   const WINDOW_SECONDS: Record<LeaderWindow, number> = { "24h": 86_400, "7d": 7 * 86_400, "30d": 30 * 86_400, all: Infinity };
   // the window reaches back past the index's start: the chart says where it begins (All always does, in both modes)
-  const startsLate = indexBegan != null && (window === "all" || Date.now() / 1000 - WINDOW_SECONDS[window] < indexBegan);
+  const startsLate = indexBegan != null && (window === "all" || (clock > 0 && clock / 1000 - WINDOW_SECONDS[window] < indexBegan));
 
   const rows = (board.data?.rows ?? []) as (LpLeader | TraderLeader)[];
   const score = (r: LpLeader | TraderLeader) => ("pnl" in r ? r.pnl : r.result);
@@ -230,10 +233,10 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
       baseValue: { type: "price", price: 0 },
       topLineColor: up,
       bottomLineColor: down,
-      topFillColor1: `color-mix(in oklab, ${up} 22%, transparent)`,
-      topFillColor2: `color-mix(in oklab, ${up} 2%, transparent)`,
-      bottomFillColor1: `color-mix(in oklab, ${down} 2%, transparent)`,
-      bottomFillColor2: `color-mix(in oklab, ${down} 22%, transparent)`,
+      topFillColor1: fade(up, 0.22),
+      topFillColor2: fade(up, 0.02),
+      bottomFillColor1: fade(down, 0.02),
+      bottomFillColor2: fade(down, 0.22),
       lineWidth: 2,
       priceLineVisible: false,
       lastValueVisible: false,

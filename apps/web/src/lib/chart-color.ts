@@ -1,0 +1,17 @@
+// A colour at an opacity in a form the charts' canvas library parses. It reads hex, rgb() and rgba(), but not
+// color-mix(): a bar coloured with color-mix threw "Failed to parse color" on every paint (found 2026-12-04, the
+// volume chart's dimmed bars).
+
+/** "#ff5b2e" at 0.55 → "rgba(255, 91, 46, 0.55)"; any other form comes back as it is. */
+export function fade(color: string, alpha: number): string {
+  const c = color.trim();
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c);
+  const hex = short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : c;
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (m) {
+    const n = parseInt(m[1]!, 16);
+    return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
+  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c);
+  return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : c;
+}

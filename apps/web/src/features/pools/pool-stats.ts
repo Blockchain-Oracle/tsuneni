@@ -10,9 +10,12 @@ import type { ChainConfig, Pool } from "@/modes/testnet";
 export const WINDOW_S: Record<PoolWindowKey, number> = { "1d": 86_400, "1w": 7 * 86_400, "1m": 30 * 86_400 };
 export const WINDOW_LABEL: Record<PoolWindowKey, string> = { "1d": "24 h", "1w": "7 days", "1m": "30 days" };
 
-/** Every pool on a chain we can name (its key and label), the demo and trigger pools and Try's, once each. */
+/** Every pool on a chain we can name (its key and label), once each: the demo and trigger pools, Try's, the landing's
+ *  live loop and the evidence bench. The indexer follows all of them, so each has a page (Status and positions link
+ *  to the loop and bench pools; they 404'd until 2026-12-04). */
 export function knownPools(chain: ChainConfig): Pool[] {
-  return [...chain.pools, ...chain.tryPools].filter((p, i, all) => all.findIndex((q) => q.id.toLowerCase() === p.id.toLowerCase()) === i);
+  const extra = [chain.loopPool, chain.benchPool].filter((p): p is Pool => !!p);
+  return [...chain.pools, ...chain.tryPools, ...extra].filter((p, i, all) => all.findIndex((q) => q.id.toLowerCase() === p.id.toLowerCase()) === i);
 }
 
 export type PoolView = {
@@ -86,13 +89,9 @@ export function poolView(chain: ChainConfig, pool: Pool, stats: PoolStats | null
 /** A window's name as a figure can claim it: "7 days", or "since 08:42" / "last 3 days" while our history is shorter
  *  than the window (Mainnet's index starts at its deploy), so no figure claims a week it doesn't hold. */
 export function windowLabel(window: PoolWindowKey, covered: number) {
-  // non-breaking spaces: "since 08:42" never splits across two lines
+  // a span, never a clock time ("since 08:42" read as an unexplained number, E5); non-breaking spaces keep it on one
+  // line. When the index began is in historyNote and the tooltips.
   if (!(covered > 0 && covered < WINDOW_S[window])) return WINDOW_LABEL[window];
-  // under a day, when our history starts (local time) says it exactly and stays short in a column header
-  if (covered < 86_400) {
-    const t = new Date(Date.now() - covered * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-    return `since\u00a0${t}`;
-  }
   return `last\u00a0${span(covered).replaceAll(" ", "\u00a0")}`;
 }
 

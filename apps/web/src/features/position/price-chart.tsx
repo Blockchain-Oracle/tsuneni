@@ -1,8 +1,9 @@
 "use client";
 
-import { AreaSeries, type IChartApi, type ISeriesApi, LineStyle, type Time, TickMarkType, type UTCTimestamp, createChart } from "lightweight-charts";
+import { AreaSeries, type IChartApi, type ISeriesApi, LastPriceAnimationMode, LineStyle, type MouseEventParams, type Time, TickMarkType, type UTCTimestamp, createChart } from "lightweight-charts";
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { fade } from "@/lib/chart-color";
 import { indexStart, price as fmtPrice } from "@/lib/format";
 
 export type ChartLine = { price: number; tone: "signal" | "wait" | "up" | "down" | "muted"; title: string; dashed?: boolean };
@@ -15,10 +16,23 @@ type Props = {
   /** the window asked for (seconds): when the history starts well after it, the chart says so rather than stretching
    *  a few hours across a "1W" */
   windowStart?: number;
+  /** the line's colour (a CSS colour); the brand colour by default */
+  color?: string;
+  /** the point under the pointer, or null when it leaves: the page's header shows it */
+  onHover?: (p: { time: number; price: number } | null) => void;
+  /** px at the top kept clear of the line for a header laid over the chart (the dotted ground runs under it) */
+  headroom?: number;
+};
+
+/** The plot's dotted ground, as the reference draws its charts: a dot every 20 px, faded in from the left edge. */
+export const DOTTED: CSSProperties = {
+  backgroundImage: "radial-gradient(var(--surface3) 1.2px, transparent 1.2px)",
+  backgroundSize: "20px 20px",
+  maskImage: "linear-gradient(to right, transparent, black 48px)",
 };
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const TONE: Record<ChartLine["tone"], string> = { signal: "--signal", wait: "--wait", up: "--up", down: "--down", muted: "--ink-3" };
+const TONE: Record<ChartLine["tone"], string> = { signal: "--accent1", wait: "--warning", up: "--success", down: "--critical", muted: "--neutral3" };
 
 /** A line's tag, placed on it at the chart's left edge. */
 type Tag = { y: number; text: string; tone: ChartLine["tone"] };
@@ -46,7 +60,15 @@ export function evenly(points: { time: number; price: number }[], end: number) {
 }
 
 /** The pool's price over time with the range edges and every rule's trigger as price lines (lightweight-charts 5). */
-export function PriceChart({ points, live, lines, height = 300, windowStart }: Props) {
+/** The time axis as the reference writes it: "Dec 4" on a day's mark, "7:00 PM" between, the year on a year's. */
+export const tickLabel = (t: Time, type: TickMarkType) => {
+  const d = new Date((t as number) * 1000);
+  if (type === TickMarkType.Year) return String(d.getFullYear());
+  if (type === TickMarkType.Month || type === TickMarkType.DayOfMonth) return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+};
+
+export function PriceChart({ points, live, lines, height = 300, windowStart, color, onHover, headroom }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Area"> | null>(null);
@@ -55,17 +77,23 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
   // axis and covered its numbers
   const [tags, setTags] = useState<Tag[]>([]);
   const place = useRef<() => void>(() => {});
+  const hover = useRef(onHover);
+  useLayoutEffect(() => {
+    hover.current = onHover;
+  });
 
   useEffect(() => {
     if (!box.current) return;
-    const signal = css("--signal");
+    // a CSS variable ("var(--accent1)") is read here: the chart draws on a canvas, which takes only real colours
+    const line = color?.startsWith("var(") ? css(color.slice(4, -1)) : (color ?? css("--accent1"));
     const c = createChart(box.current, {
       height,
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: css("--ink-3"), fontFamily: `${css("--font-inter") || "Inter"}, ui-sans-serif, system-ui, sans-serif`, attributionLogo: false },
-      grid: { vertLines: { visible: false }, horzLines: { color: css("--border") } },
+      layout: { background: { color: "transparent" }, textColor: css("--neutral2"), fontSize: 12, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", attributionLogo: false },
+      // no grid lines: the dotted ground behind the canvas is the grid
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       // entireTextOnly: an axis label that would be cut at the top or bottom edge isn't drawn
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.12 }, entireTextOnly: true },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: headroom ? Math.min(0.5, headroom / height + 0.04) : 0.15, bottom: 0.12 }, entireTextOnly: true },
       timeScale: {
         borderVisible: false,
         timeVisible: true,
@@ -74,23 +102,25 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
         // the range set from the data below holds while autoSize measures the box (a few hours of history drew in
         // the right 40 % of the frame when the width arrived after the range was fitted)
         lockVisibleTimeRangeOnResize: true,
-        // a day mark reads "2 Dec", not a bare "2"; times stay HH:MM
-        tickMarkFormatter: (t: Time, type: TickMarkType) => {
-          const d = new Date((t as number) * 1000);
-          if (type === TickMarkType.Year) return String(d.getFullYear());
-          if (type === TickMarkType.Month || type === TickMarkType.DayOfMonth) return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-          return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-        },
+        tickMarkFormatter: tickLabel,
       },
-      crosshair: { vertLine: { color: css("--line-strong"), labelBackgroundColor: css("--foreground") }, horzLine: { color: css("--line-strong"), labelBackgroundColor: css("--foreground") } },
+      crosshair: {
+        vertLine: { color: css("--neutral3"), width: 1, style: LineStyle.Solid, labelVisible: false },
+        horzLine: { color: css("--neutral3"), width: 1, style: LineStyle.Dashed, labelBackgroundColor: css("--surface3-solid") || css("--neutral2") },
+      },
       handleScroll: { vertTouchDrag: false },
       localization: { priceFormatter: (p: number) => fmtPrice(p) },
     });
     const s = c.addSeries(AreaSeries, {
-      lineColor: css("--foreground"),
+      lineColor: line,
       lineWidth: 2,
-      topColor: `color-mix(in oklab, ${signal} 14%, transparent)`,
+      topColor: fade(line, 0.22),
       bottomColor: "transparent",
+      // the live end pulses, as the reference marks today's price
+      lastPriceAnimation: LastPriceAnimationMode.Continuous,
+      crosshairMarkerRadius: 4,
+      crosshairMarkerBorderColor: line,
+      crosshairMarkerBackgroundColor: css("--surface1"),
       priceLineVisible: false,
       // no last-value tag: the live price is printed large above the chart on every page that draws it, and the tag
       // sat on top of the nearest axis label
@@ -103,7 +133,13 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
     const again = () => requestAnimationFrame(() => place.current());
     c.timeScale().subscribeVisibleLogicalRangeChange(again);
     c.timeScale().subscribeSizeChange(again);
+    const moved = (p: MouseEventParams) => {
+      const d = p.time != null ? (p.seriesData.get(s) as { value?: number } | undefined) : undefined;
+      hover.current?.(d?.value != null ? { time: p.time as number, price: d.value } : null);
+    };
+    c.subscribeCrosshairMove(moved);
     return () => {
+      c.unsubscribeCrosshairMove(moved);
       c.timeScale().unsubscribeVisibleLogicalRangeChange(again);
       c.timeScale().unsubscribeSizeChange(again);
       chart.current = null;
@@ -113,7 +149,7 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
       c.chartElement().style.display = "none";
       requestAnimationFrame(() => c.remove());
     };
-  }, [height, resolvedTheme]);
+  }, [height, resolvedTheme, color, headroom]);
 
   useEffect(() => {
     const s = series.current;
@@ -192,12 +228,13 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
   return (
     <div className="flex w-full flex-col gap-1">
       <div className="relative w-full">
-        <div ref={box} className="w-full" style={{ height }} role="img" aria-label="Price chart with the range and rule triggers" />
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 right-16 left-0" style={DOTTED} />
+        <div ref={box} className="relative w-full" style={{ height }} role="img" aria-label="Price chart with the range and rule triggers" />
         {tags.map((t, i) => (
           <span
             key={i}
             aria-hidden
-            className="pointer-events-none absolute left-1 z-[3] -translate-y-1/2 rounded-r-sm border-l-2 bg-card px-1 font-mono text-[10px] leading-[14px] whitespace-nowrap"
+            className="pointer-events-none absolute left-1 z-[3] -translate-y-1/2 rounded-r-sm border-l-2 bg-surface1 px-1 text-[11px] leading-[14px] whitespace-nowrap num"
             style={{ top: t.y, borderColor: `var(${TONE[t.tone]})`, color: `var(${TONE[t.tone]})` }}
           >
             {t.text}
@@ -205,7 +242,7 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
         ))}
       </div>
       {short && (
-        <p className="text-xs text-ink-3">
+        <p className="text-xs text-neutral2">
           This pool&apos;s history in our index starts {indexStart(first)}: nothing earlier to show.
         </p>
       )}

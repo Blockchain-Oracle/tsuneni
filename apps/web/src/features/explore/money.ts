@@ -19,6 +19,13 @@ export function money(x: number | null | undefined, o: { compact?: boolean } = {
   return `${sign}${IS_TESTNET ? "" : "$"}${body}`;
 }
 
+/** A figure in the stable token where no column header names the unit: "$1.2K" on Mainnet, "1.2K USDC" on Testnet
+ *  (test tokens are no money). */
+export function stable(x: number | null | undefined, o: { compact?: boolean } = {}): string {
+  const v = money(x, o);
+  return IS_TESTNET && v !== "—" ? `${v} USDC` : v;
+}
+
 /** A move as the reference writes it: the size, with the direction carried by a triangle and colour beside it. */
 export function moveOf(now: number | null | undefined, then: number | null | undefined): number | null {
   if (now == null || then == null || !Number.isFinite(now) || !Number.isFinite(then) || then === 0) return null;

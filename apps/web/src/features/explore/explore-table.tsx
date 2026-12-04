@@ -2,11 +2,11 @@
 // Explore's tables, as the reference draws them: a header band on surface2 with rounded ends, 64 px rows, figures
 // right-aligned, an arrow on the sorted column only (a new column sorts high to low; clicking it again flips it).
 // States: skeleton rows while loading; when nothing has loaded and the index fails, the skeleton dims under a card
-// with Retry; "No data found" when the filters leave nothing. On a phone the table scrolls sideways with its first
-// column pinned.
+// with Retry; "No data found" when the filters leave nothing. Narrower than the table, it scrolls sideways with its
+// first column pinned and an arrow to the rest.
 
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -58,23 +58,54 @@ export function HeadCell<K extends string>({
   );
 }
 
-/** The table's frame: a sideways scroller holding the header band and the rows, all on one grid template. */
+/** The table's frame: a sideways scroller holding the header band and the rows, all on one grid template. Whenever
+ *  the table is wider than its column (a phone, a tablet, the pool page's column), an arrow on the header band's
+ *  right end says there's more and scrolls to it, as the reference's does. */
 export function TableFrame({ grid, minWidth, head, children }: { grid: string; minWidth: number; head: ReactNode; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro.disconnect();
+    };
+  }, []);
+  // relative: the rows' screen-reader words (absolute) are then clipped here, not left to widen the page
   return (
-    <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-      <div style={{ minWidth }} role="table">
-        <div role="row" className={cn("grid h-12 items-center gap-x-4 rounded-xl bg-surface2 px-4 text-sm text-neutral2", grid)}>
-          {head}
+    <div className="relative">
+      <div ref={box} className="relative -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+        <div style={{ minWidth }} role="table">
+          <div role="row" className={cn("grid h-12 items-center gap-x-4 rounded-xl bg-surface2 px-4 text-sm text-neutral2", grid)}>
+            {head}
+          </div>
+          <div role="rowgroup">{children}</div>
         </div>
-        <div role="rowgroup">{children}</div>
       </div>
+      {more && (
+        <button
+          type="button"
+          aria-label="Scroll the table right"
+          onClick={() => box.current?.scrollBy({ left: box.current.clientWidth * 0.6, behavior: "smooth" })}
+          className="absolute top-2 right-2 z-[2] flex size-8 items-center justify-center rounded-full border border-surface3 bg-surface1 text-neutral2 shadow-sm hover:text-neutral1 focus-visible:outline-1 focus-visible:outline-neutral2 max-md:right-0"
+        >
+          <ArrowRightIcon className="size-4" />
+        </button>
+      )}
     </div>
   );
 }
 
 /** A 64 px row; `pinned` keeps its first cell in place while the table scrolls sideways on a phone. */
 export const rowClass = (grid: string) => cn("group grid h-16 items-center gap-x-4 rounded-xl px-4 text-base hover:bg-surface1-hovered", grid);
-export const pinnedCell = "sticky left-0 z-[1] -ml-4 bg-surface1 pl-4 group-hover:bg-surface1-hovered md:static md:ml-0 md:bg-transparent md:pl-0 md:group-hover:bg-transparent";
+// pinned at every width: the table scrolls wherever its column is narrower than it (768 px, the pool page's column)
+export const pinnedCell = "sticky left-0 z-[1] -ml-4 rounded-l-xl bg-surface1 pl-4 group-hover:bg-surface1-hovered";
 
 /** Loading rows, the error card over them, or nothing found: what a table shows when it has no rows to draw. */
 export function TableState({ grid, cols, state, onRetry, empty }: { grid: string; cols: number; state: "loading" | "error" | "empty"; onRetry?: () => void; empty?: ReactNode }) {

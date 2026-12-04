@@ -1,0 +1,315 @@
+"use client";
+// The pool page's chart, as the reference lays it out: the Price · Volume · Liquidity · Depth text tabs (Volume first
+// on arrival, kept in `?chart=`), the chart 356 px tall with its figure written over its top-left corner, and under
+// it the period pill (Price and Volume) or the zoom pill (Liquidity and Depth). What the pointer is on replaces the
+// figure. Ours on top: live rules are drawn on Price and Liquidity, and a key under the chart counts them.
+
+import { ChartNoAxesColumnIcon, InfoIcon } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { stable } from "@/features/explore/money";
+import { useNow } from "@/hooks/use-now";
+import { type ChartLine, DOTTED, PriceChart } from "@/features/position/price-chart";
+import { amount as fmtAmount, price as fmtPrice } from "@/lib/format";
+import type { PoolData } from "@/lib/indexer";
+import { type PriceFrame, priceAt } from "@/lib/price";
+import { cn } from "@/lib/utils";
+import type { ChainConfig, Pool } from "@/modes/testnet";
+import { depthOf, type DepthLevel } from "./depth";
+import { DepthChart, hoverTime, type LiquidityBar, LiquidityChart, liquidityHalf, tokenColor, VolumeChart, ZoomControls } from "./pool-charts";
+import { type Period, PERIOD_WORDS, PERIODS, pointsOf, type SeriesPoint, usePoolSeries } from "./pool-series";
+
+export type ChartTab = "price" | "volume" | "liquidity" | "depth";
+export const CHART_TABS: { key: ChartTab; label: string }[] = [
+  { key: "price", label: "Price" },
+  { key: "volume", label: "Volume" },
+  { key: "liquidity", label: "Liquidity" },
+  { key: "depth", label: "Depth" },
+];
+export const HEIGHT = 356;
+/** How old this chain's index may be before a period's chart says its data may be outdated (the reference's limits). */
+const STALE_S: Record<Period, number> = { "1h": 15 * 60, "1d": 4 * 3600, "1w": 86_400, "1m": 4 * 86_400, "1y": 30 * 86_400, all: 30 * 86_400 };
+const DEPTH_LEVELS = 40;
+
+export { stable };
+
+/** A move with its arrow coloured and its size in neutral2, as the reference's chart and stats headers write it. */
+export function Delta({ value, amount, className }: { value: number | null; /** the move's size, written before the percentage ("12.30 (0.28%)") */ amount?: string; className?: string }) {
+  if (value == null || !Number.isFinite(value)) return null;
+  const flat = Math.abs(value) < 0.005;
+  return (
+    <span className={cn("inline-flex items-center gap-1 text-base text-neutral2 num", className)}>
+      <svg viewBox="0 0 10 10" className={cn("size-3", flat ? "text-neutral3" : value > 0 ? "text-success" : "rotate-180 text-critical")} aria-hidden>
+        <path d="M5 1.5 9 8.5H1z" fill="currentColor" />
+      </svg>
+      {amount ? `${amount} (${Math.abs(value).toFixed(2)}%)` : `${Math.abs(value).toFixed(2)}%`}<span className="sr-only">{flat ? " unchanged" : value > 0 ? " up" : " down"}</span>
+    </span>
+  );
+}
+
+/** Missing or broken data, as the reference's centred card says it. */
+export function ChartError({ title = "Missing chart data", line }: { title?: string; line: string }) {
+  return (
+    <div className="relative flex items-center justify-center" style={{ height: HEIGHT }}>
+      <div className="flex max-w-80 items-start gap-3 rounded-[20px] border border-surface3 bg-surface1 p-3 pr-5">
+        <ChartNoAxesColumnIcon className="mt-0.5 size-5 shrink-0 text-neutral2" aria-hidden />
+        <div className="flex flex-col gap-0.5">
+          <p className="text-base">{title}</p>
+          <p className="text-sm text-neutral2">{line}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export type RuleMark = { price: number; mine: boolean; title: string };
+
+export function PoolChartSection({
+  chain,
+  pool,
+  frame,
+  shown,
+  detail,
+  live,
+  tab,
+  onTab,
+  marks,
+  indexedAt,
+  onRules,
+}: {
+  chain: ChainConfig;
+  pool: Pool;
+  /** the value frame (figures in the stable token) and the frame the page reads prices in (flipped or not) */
+  frame: PriceFrame;
+  shown: PriceFrame;
+  detail: PoolData | undefined;
+  live: { tick: number; sqrtPriceX96: bigint } | undefined;
+  tab: ChartTab;
+  onTab: (t: ChartTab) => void;
+  marks: RuleMark[];
+  /** this chain's last indexed block time (unix s), for the outdated warning */
+  indexedAt: number | null;
+  onRules: () => void;
+}) {
+  const clock = useNow();
+  const [chosen, setPeriod] = useState<Period>("1d");
+  // Price has no 1H: it falls back to a day
+  const period: Period = tab === "price" && chosen === "1h" ? "1d" : chosen;
+  const historySince = detail?.pool.historySince ? Number(detail.pool.historySince) : null;
+  const priceQ = usePoolSeries(chain, pool, period, "price", historySince, tab === "price" && !!detail);
+  const volumeQ = usePoolSeries(chain, pool, period, "volume", historySince, tab === "volume" && !!detail);
+  const tick = live?.tick ?? detail?.pool.tick;
+  const sqrt = live ? live.sqrtPriceX96.toString() : detail?.pool.sqrtPriceX96;
+  const today = tick != null ? priceAt(frame, tick) : null;
+  const now = tick != null ? priceAt(shown, tick) : null;
+  const dayAgo = detail?.pool.dayAgo ? priceAt(shown, detail.pool.dayAgo.tick) : null;
+  const spacing = pool.key.tickSpacing;
+
+  const [priceHover, setPriceHover] = useState<{ time: number; price: number } | null>(null);
+  const [volHover, setVolHover] = useState<SeriesPoint | null>(null);
+  const [barHover, setBarHover] = useState<LiquidityBar | null>(null);
+  const [levelHover, setLevelHover] = useState<(DepthLevel & { side: "ask" | "bid" }) | null>(null);
+  const [half, setHalf] = useState<number | null>(null);
+  const [levels, setLevels] = useState(DEPTH_LEVELS);
+
+  const pricePoints = useMemo(() => (priceQ.data ? priceQ.data.buckets.map((b) => ({ time: b.t, price: priceAt(shown, b.c) })) : []), [priceQ.data, shown]);
+  const volumePoints = useMemo(() => (volumeQ.data && today != null ? pointsOf(volumeQ.data.buckets, frame, today) : []), [volumeQ.data, frame, today]);
+  const defaultHalf = useMemo(() => (detail && tick != null ? liquidityHalf(detail.ranges, tick, spacing) : 0), [detail, tick, spacing]);
+  const depth = useMemo(() => (detail && tick != null && sqrt ? depthOf(detail.ranges, shown, tick, sqrt, spacing, levels) : null), [detail, shown, tick, sqrt, spacing, levels]);
+
+  // only the rules near what's drawn: a trigger far off would squash the price into a line
+  const lines: ChartLine[] = useMemo(() => {
+    const ps = pricePoints.map((p) => p.price);
+    if (!ps.length) return [];
+    const lo = Math.min(...ps);
+    const hi = Math.max(...ps);
+    const pad = (hi - lo || hi * 0.02) * 0.6;
+    return marks.filter((m) => m.price >= lo - pad && m.price <= hi + pad).map((m) => ({ price: m.price, tone: m.mine ? "signal" : "muted", title: m.title, dashed: true }));
+  }, [marks, pricePoints]);
+
+  const series = tab === "price" ? priceQ : tab === "volume" ? volumeQ : null;
+  const clamped = series?.data?.clamped ?? false;
+  const since = series?.data?.since;
+  const stale = indexedAt != null && clock > 0 && clock / 1000 - indexedAt > STALE_S[period];
+  const symbols = `${shown.base.symbol} = `;
+
+  // the figure written over the chart
+  let figure: ReactNode = null;
+  let caption: ReactNode = null;
+  const periodNote = clamped && since ? (
+    <span className="inline-flex items-center gap-1">
+      Since {new Date(since * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+      <Tooltip>
+        <TooltipTrigger aria-label="Why it starts there" className="text-neutral3 hover:text-neutral2">
+          <InfoIcon className="size-3.5" />
+        </TooltipTrigger>
+        <TooltipContent className="max-w-64">Our index of this pool starts here, so there&apos;s nothing earlier to draw for {PERIOD_WORDS[period].toLowerCase()}.</TooltipContent>
+      </Tooltip>
+    </span>
+  ) : null;
+  if (tab === "price" || tab === "depth") {
+    const at = tab === "price" ? (priceHover?.price ?? now) : (levelHover?.price ?? now);
+    const from = tab === "price" ? (pricePoints[0]?.price ?? null) : dayAgo;
+    figure = (
+      <div className="flex flex-wrap items-center gap-x-2">
+        <span className="truncate text-2xl leading-7 num">
+          1 {symbols}
+          {at != null ? fmtPrice(at) : "—"} {shown.quote.symbol}
+        </span>
+        <Delta value={at != null && from ? ((at - from) / from) * 100 : null} />
+      </div>
+    );
+    if (tab === "price") caption = priceHover ? hoverTime(priceHover.time) : periodNote;
+    else if (levelHover)
+      caption = `${levelHover.side === "ask" ? "Buying" : "Selling"} ${fmtAmount(levelHover.cumulative, 4)} ${shown.base.symbol} takes the price to ${fmtPrice(levelHover.price)}`;
+  } else if (tab === "volume") {
+    const total = volumePoints.reduce((s, p) => s + p.volume, 0);
+    figure = <span className="text-2xl leading-7 num">{stable(volHover ? volHover.volume : volumeQ.data ? total : null)}</span>;
+    caption = volHover ? (
+      <span>
+        {hoverTime(volHover.t)} · Fees: {stable(volHover.fees)}
+      </span>
+    ) : (
+      (periodNote ?? PERIOD_WORDS[period])
+    );
+  } else {
+    const p = barHover ? (barHover.pLo + barHover.pHi) / 2 : now;
+    figure = (
+      <div className="flex flex-col gap-2 max-md:gap-1">
+        <span className="text-2xl leading-7 num">
+          1 {symbols}
+          {p ? fmtPrice(p) : "—"} {shown.quote.symbol}
+        </span>
+        <span className="text-2xl leading-7 num">
+          1 {shown.quote.symbol} = {p ? fmtPrice(1 / p) : "—"} {shown.base.symbol}
+        </span>
+      </div>
+    );
+    caption =
+      !barHover || barHover.active ? (
+        "Active tick range"
+      ) : (
+        <span>
+          {fmtPrice(barHover.pLo)} – {fmtPrice(barHover.pHi)} · holds {fmtAmount(barHover.base, 4)} {shown.base.symbol} and {fmtAmount(barHover.quote, 4)} {shown.quote.symbol}
+        </span>
+      );
+  }
+
+  const loading = !detail || (series ? series.isPending : tick == null);
+  const failed = series?.isError && !series.data;
+  let body: ReactNode;
+  if (failed) body = <ChartError line="Unable to display historical data for the current pool." />;
+  else if (loading)
+    body = (
+      <div className="flex flex-col justify-end gap-3" style={{ height: HEIGHT }}>
+        <Skeleton className="h-[240px] w-full rounded-xl" />
+      </div>
+    );
+  else if (tab === "price")
+    body =
+      pricePoints.length < 3 ? (
+        <ChartError line="Unable to display historical data for the current pool." />
+      ) : (
+        <PriceChart height={HEIGHT} headroom={84} points={pricePoints} live={now} lines={lines} color={tokenColor(shown.base.symbol)} onHover={setPriceHover} />
+      );
+  else if (tab === "volume")
+    body = (
+      <VolumeChart points={volumePoints} height={HEIGHT} headroom={75} onHover={setVolHover} />
+    );
+  else if (tab === "liquidity")
+    body =
+      detail && tick != null && sqrt ? (
+        <LiquidityChart
+          ranges={detail.ranges}
+          frame={shown}
+          tick={tick}
+          sqrtPriceX96={sqrt}
+          spacing={spacing}
+          half={half ?? defaultHalf}
+          rules={marks}
+          height={HEIGHT}
+          onHover={setBarHover}
+        />
+      ) : (
+        <ChartError line="Liquidity data is unavailable for this pool" />
+      );
+  else
+    body =
+      depth && (depth.asks.filter((l) => l.amount > 0).length >= 4 || depth.bids.filter((l) => l.amount > 0).length >= 4) ? (
+        // the curves climb to the left edge, where the header sits: they start under it, on dots that run up behind it
+        <div className="relative pt-[60px]">
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[60px]" style={DOTTED} />
+          <DepthChart depth={depth} frame={shown} height={HEIGHT - 60} onHover={setLevelHover} />
+        </div>
+      ) : (
+        <ChartError line="Unable to display historical data for the current pool." />
+      );
+
+  const zoomable = tab === "liquidity" || tab === "depth";
+  const live_ = marks.length;
+  return (
+    <section className="flex flex-col" aria-label="Charts">
+      <div role="tablist" aria-label="Chart" className="mb-6 flex h-12 items-center gap-6">
+        {CHART_TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={t.key === tab}
+            onClick={() => onTab(t.key)}
+            className={cn("text-lg leading-6 outline-none hover:text-neutral1 focus-visible:underline", t.key === tab ? "text-neutral1" : "text-neutral2")}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="relative">
+        <div className="pointer-events-none absolute top-0 left-0 z-[4] flex max-w-full flex-col gap-1 pr-2 pb-2">
+          {loading && !failed ? <Skeleton className="h-8 w-56" /> : figure}
+          {caption && <span className="text-base text-neutral2 max-[451px]:text-sm [&_button]:pointer-events-auto">{caption}</span>}
+        </div>
+        {body}
+        {stale && !loading && !failed && (
+          <div className="absolute inset-x-0 bottom-10 mx-auto flex w-fit items-center gap-2 rounded-2xl border border-surface3 bg-surface4 p-3 text-sm dark:border-transparent">
+            <ChartNoAxesColumnIcon className="size-4 text-neutral2" aria-hidden /> Data may be outdated
+          </div>
+        )}
+      </div>
+      <div className="mt-3 flex w-full flex-row-reverse items-center justify-between gap-4 max-[641px]:flex-col max-[641px]:items-stretch">
+        {zoomable ? (
+          <ZoomControls
+            onOut={() => (tab === "liquidity" ? setHalf(Math.min((half ?? defaultHalf) * 2, 60_000)) : setLevels(Math.min(levels * 2, 200)))}
+            onIn={() => (tab === "liquidity" ? setHalf(Math.max((half ?? defaultHalf) / 2, 10 * spacing)) : setLevels(Math.max(Math.round(levels / 2), 8)))}
+            onReset={() => (tab === "liquidity" ? setHalf(null) : setLevels(DEPTH_LEVELS))}
+            canOut={tab === "liquidity" ? (half ?? defaultHalf) < 60_000 : levels < 200}
+            canIn={tab === "liquidity" ? (half ?? defaultHalf) > 10 * spacing : levels > 8}
+          />
+        ) : (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={period}
+            onValueChange={(v) => v && setPeriod(v as Period)}
+            aria-label="Period"
+            className="max-[641px]:w-full max-[641px]:[&>*]:flex-1"
+          >
+            {PERIODS.filter((p) => !(tab === "price" && p.key === "1h")).map((p) => (
+              <ToggleGroupItem key={p.key} value={p.key} className="min-w-10 px-2">
+                {p.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
+        {(tab === "price" || tab === "liquidity") && live_ > 0 && (
+          <button type="button" onClick={onRules} className="flex items-center gap-2 self-start text-sm text-neutral2 hover:text-neutral1 max-[641px]:self-start">
+            <span aria-hidden className="w-4 border-t-2 border-dashed border-accent1" />
+            {live_} live {live_ === 1 ? "rule" : "rules"} on this pool
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

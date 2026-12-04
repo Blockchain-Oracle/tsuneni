@@ -384,7 +384,7 @@ export function LeadersScreen() {
                         !canFollow || (me && r.wallet === me.toLowerCase())
                           ? null
                           : followed.has(r.wallet)
-                            ? { state: "following", href: `/portfolio/${me}?tab=following` }
+                            ? { state: "following", href: `/portfolio/${me}?tab=copying` }
                             : { state: opening === r.wallet ? "opening" : "follow", onClick: () => openFollow(r.wallet) }
                       }
                     />

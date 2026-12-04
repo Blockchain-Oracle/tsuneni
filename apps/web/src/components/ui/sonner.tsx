@@ -53,8 +53,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
           icon: "size-6! m-0!",
           title: "font-normal! leading-5!",
           description: "text-neutral2! leading-5!",
+          // View: our small secondary button, centred on the toast like the close beside it
+          actionButton:
+            "self-center! h-8! rounded-[12px]! bg-surface3! px-3! text-sm! font-normal! text-neutral1! hover:bg-surface3-hovered! focus-visible:outline-1! focus-visible:outline-neutral2!",
           // the close: 16 px, centred on the toast's right, 8 px from the text
-          closeButton: "left-auto! right-3! top-1/2! -translate-y-1/2! translate-x-0! size-6! border-0! bg-transparent! text-neutral2! hover:text-neutral1! hover:bg-surface2! [&_svg]:size-4!",
+          closeButton: "transform-none! left-auto! right-3! top-[calc(50%-12px)]! size-6! border-0! bg-transparent! text-neutral2! hover:text-neutral1! hover:bg-surface2! [&_svg]:size-4!",
         },
       }}
       {...props}

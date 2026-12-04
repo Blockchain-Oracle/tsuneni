@@ -21,7 +21,7 @@ import { AccountDrawerProvider, useAccountDrawer, WalletButton } from "./account
 import { CompanyMenu } from "./company-menu";
 import { NavTabs } from "./nav-tabs";
 import { SettingsList } from "./settings-panel";
-import { TestnetPill } from "./testnet-mode";
+import { TestnetModeConfirmHost, TestnetPill } from "./testnet-mode";
 
 // the tabs fold, and the logo's chevron becomes a hamburger, at the same width (CSS, so the server's render is right too)
 const FOLD = {
@@ -39,7 +39,7 @@ function SearchTrigger() {
         className="col-start-2 hidden h-10 w-80 items-center gap-2 rounded-[20px] border border-surface3 bg-surface2 px-3 text-left text-base text-neutral2 outline-none hover:bg-surface1-hovered focus-visible:outline-1 focus-visible:outline-neutral2 min-[1560px]:flex"
       >
         <SearchIcon className="size-5 shrink-0" aria-hidden />
-        <span className="flex-1 truncate">Search tokens, pools and wallets</span>
+        <span className="flex-1 truncate">Search Tsuneni</span>
         <kbd className="flex size-5 items-center justify-center rounded-[6px] bg-surface3 text-xs text-neutral2">/</kbd>
       </button>
     </>
@@ -72,7 +72,7 @@ function PreferencesMenu({ open, onOpenChange }: { open: boolean; onOpenChange: 
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={14} collisionPadding={12} className="w-[342px] max-w-[calc(100vw-24px)] gap-3 rounded-xl p-4" onFocusOutside={(e) => e.preventDefault()}>
-        <SettingsList connected={false} onGo={() => onOpenChange(false)} />
+        <SettingsList connected={false} onGo={() => onOpenChange(false)} onAsk={() => onOpenChange(false)} />
       </PopoverContent>
     </Popover>
   );
@@ -100,7 +100,7 @@ function Bar() {
         </div>
         <SearchTrigger />
         {/* pinned to the third column: the search field above is display:none under 1560 px and leaves the grid */}
-        <div className="col-start-3 flex items-center justify-end gap-1.5">
+        <div className="col-start-3 flex items-center justify-end gap-3 max-[640px]:gap-0.5">
           <SearchIconButton />
           {!address && <PreferencesMenu open={prefs} onOpenChange={setPrefs} />}
           <TestnetPill onOpen={() => (address ? drawer.show("settings") : setPrefs(true))} />
@@ -134,6 +134,7 @@ export function Header() {
   return (
     <AccountDrawerProvider>
       <Bar />
+      <TestnetModeConfirmHost />
       <Suspense fallback={null}>
         <TourHost />
       </Suspense>

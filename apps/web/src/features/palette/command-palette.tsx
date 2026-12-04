@@ -7,12 +7,17 @@ import { Command as CommandPrimitive } from "cmdk";
 import { ActivityIcon, BookOpenIcon, ChevronDownIcon, CompassIcon, LayersIcon, PlayCircleIcon, SearchIcon, SettingsIcon, SparklesIcon, TrophyIcon, WalletIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { ChainLogo, TokenLogo, TokenPair } from "@/components/marks/token-pair";
+import { ChainLogo, PairLogo, TokenMark } from "@/components/marks/token-pair";
 import { WalletPicture } from "@/components/marks/wallet-picture";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useAccountIndex } from "@/features/data/hooks";
-import { knownPools } from "@/features/pools/pool-stats";
+import { useAccountIndex, useLivePositions } from "@/features/data/hooks";
+import { usePoolEntries } from "@/features/explore/explore-data";
+import { Move } from "@/features/explore/explore-table";
+import { pct } from "@/lib/format";
+import { stable } from "@/features/explore/money";
+import { useTokenRows } from "@/features/explore/tokens-table";
+import { feeTier, knownPools } from "@/features/pools/pool-stats";
 import { tokenHref, tokensOf } from "@/features/tokens/tokens";
 import { TOUR_EVENT } from "@/features/tour/tour";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
@@ -65,7 +70,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "positions", label: "Positions" },
 ];
 
-type Hit = { id: string; kind: Exclude<Tab, "all"> | "page"; label: string; detail?: string; href: string; chainId?: number; words: string };
+type Hit = { id: string; kind: Exclude<Tab, "all"> | "page"; label: string; detail?: string; href: string; chainId?: number; poolId?: string; inRange?: boolean | null; words: string };
 type Recent = Omit<Hit, "words">;
 
 const RECENT_MAX = 30;
@@ -86,7 +91,7 @@ const PAGES: { label: string; href: string; words: string; icon: typeof Activity
   { label: "Status", href: "/status", words: "status latency watcher contracts health", icon: ActivityIcon },
   { label: "Settings", href: "/settings", words: "settings permissions budgets telegram leave key", icon: SettingsIcon },
   { label: "Demo", href: "/demo", words: "demo video walkthrough", icon: PlayCircleIcon },
-  { label: "Use it in your AI app", href: "/ai", words: "ai claude chatgpt mcp connector", icon: SparklesIcon },
+  { label: "AI connector", href: "/ai", words: "ai claude chatgpt mcp connector use it in your ai app", icon: SparklesIcon },
   { label: "Docs", href: DOCS_URL, words: "docs documentation guide help", icon: BookOpenIcon },
   { label: "Take the tour", href: "#tour", words: "tour help how it works guide", icon: CompassIcon },
 ];
@@ -94,9 +99,9 @@ const PAGES: { label: string; href: string; words: string; icon: typeof Activity
 /** "All networks": the mode's chains side by side. */
 function AllNetworks() {
   return (
-    <span className="flex -space-x-1.5" aria-hidden>
+    <span className="flex gap-0.5" aria-hidden>
       {chainList.map((c) => (
-        <ChainLogo key={c.id} chain={c} size={18} className="ring-2 ring-surface2" />
+        <ChainLogo key={c.id} chain={c} size={16} />
       ))}
     </span>
   );
@@ -136,18 +141,18 @@ function HitIcon({ hit }: { hit: Recent }) {
     const t = tokensOf(chain).find((x) => tokenHref(x) === hit.href);
     if (t)
       return (
-        <span className="relative">
-          <TokenLogo token={t.token} size={36} />
-          <span className="absolute -right-1 -bottom-1 rounded-[6px] bg-surface1 p-px">
-            <ChainLogo chain={chain} size={14} />
-          </span>
-        </span>
+        <TokenMark token={t.token} chain={chain} size={36} />
       );
   }
   if (hit.kind === "pools" && chain) {
     const p = knownPools(chain).find((x) => hit.href.endsWith(x.id));
     const f = p ? frameFor(chain, p.key.currency0, p.key.currency1) : undefined;
-    if (f) return <TokenPair base={f.base} quote={f.quote} chain={chain} size={24} />;
+    if (f) return <PairLogo base={f.base} quote={f.quote} chain={chain} size={36} />;
+  }
+  if (hit.kind === "positions" && chain && hit.poolId) {
+    const p = poolOn(chain, hit.poolId);
+    const f = p ? frameFor(chain, p.key.currency0, p.key.currency1) : undefined;
+    if (f) return <PairLogo base={f.base} quote={f.quote} chain={chain} size={36} />;
   }
   if (hit.kind === "wallets") return <WalletPicture address={hit.href.split("/").pop() ?? ""} size={36} />;
   const Icon = hit.kind === "positions" ? LayersIcon : (PAGES.find((p) => p.href === hit.href)?.icon ?? SearchIcon);
@@ -171,27 +176,55 @@ function SearchModal({ onClose }: { onClose: () => void }) {
   const typedAddress = asAddress(q.trim());
   const typedId = /^#?\d{1,9}$/.test(q.trim()) ? q.trim().replace("#", "") : null;
   const chains = chain ? [chain] : chainList;
+  // a typed id is looked up on each chain (owner, pool, range) once typing pauses: an id that isn't there isn't offered
+  const [lookId, setLookId] = useState<string | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setLookId(typedId), 300);
+    return () => clearTimeout(t);
+  }, [typedId]);
+  const looked = useLivePositions(lookId ? chains.map((c) => ({ chainId: c.id, tokenId: lookId })) : []);
+  const lookedKey = looked.map((r) => `${r.status}${r.data?.missing ? "m" : ""}${r.data?.tick ?? ""}`).join();
 
   const hits = useMemo(() => {
     const out: Hit[] = [];
     for (const c of chains) {
-      for (const t of tokensOf(c)) out.push({ id: `t-${c.id}-${t.key}`, kind: "tokens", label: t.token.symbol, detail: `${t.token.name} · ${c.name}`, href: tokenHref(t), chainId: c.id, words: `${t.token.symbol} ${t.token.name} ${t.token.address} ${c.name}`.toLowerCase() });
-      for (const p of knownPools(c)) out.push({ id: `p-${c.id}-${p.id}`, kind: "pools", label: p.label, detail: c.name, href: `/explore/pools/${c.key}/${p.id}`, chainId: c.id, words: `${p.label} ${p.id} ${c.name}`.toLowerCase() });
+      for (const t of tokensOf(c)) out.push({ id: `t-${c.id}-${t.key}`, kind: "tokens", label: t.native ? "Ether" : t.token.name, detail: `${t.token.symbol} · ${c.name}`, href: tokenHref(t), chainId: c.id, words: `${t.token.symbol} ${t.token.name} ${t.token.address} ${c.name}`.toLowerCase() });
+      for (const p of knownPools(c)) out.push({ id: `p-${c.id}-${p.id}`, kind: "pools", label: p.label.split(" ")[0]!, detail: `v4 · ${feeTier(p.key.fee)} · ${c.name}`, href: `/explore/pools/${c.key}/${p.id}`, chainId: c.id, words: `${p.label} ${p.id} ${c.name}`.toLowerCase() });
     }
     // wallets: the one typed, yours and the demo wallet
     const wallets = [typedAddress, address, testnet.demoWallet].filter((a, i, all): a is `0x${string}` => !!a && all.findIndex((b) => b?.toLowerCase() === a.toLowerCase()) === i);
     for (const w of wallets)
       out.push({ id: `w-${w}`, kind: "wallets", label: shortHash(w), detail: w.toLowerCase() === address?.toLowerCase() ? "Your wallet" : w.toLowerCase() === testnet.demoWallet.toLowerCase() ? "Demo wallet" : "Wallet", href: `/portfolio/${w}`, words: `${w} ${w === address ? "your wallet me" : "demo wallet"}`.toLowerCase() });
     // positions: the id typed on each chain, then your open ones
-    if (typedId) for (const c of chains) out.push({ id: `x-${c.id}-${typedId}`, kind: "positions", label: `Position #${typedId}`, detail: c.name, href: `/positions/v4/${c.key}/${typedId}`, chainId: c.id, words: typedId });
+    if (typedId && lookId === typedId)
+      chains.forEach((c, i) => {
+        const r = looked[i];
+        const live = r?.data;
+        if (!r || r.isError || live?.missing) return;
+        const pool = live ? poolOn(c, live.poolId) : undefined;
+        const pair = pool ? pool.label.split(" ")[0]! : live ? `${live.symbols[0]}/${live.symbols[1]}` : null;
+        const state = !live ? "Looking it up…" : live.liquidity === 0n ? "Closed" : live.tick >= live.tickLower && live.tick < live.tickUpper ? "In range" : "Out of range";
+        out.push({
+          id: `x-${c.id}-${typedId}`,
+          kind: "positions",
+          label: `Position #${typedId}${pair ? ` · ${pair}` : ""}`,
+          detail: `${state} · ${c.name}`,
+          href: `/positions/v4/${c.key}/${typedId}`,
+          chainId: c.id,
+          poolId: live?.poolId,
+          inRange: live && live.liquidity > 0n ? live.tick >= live.tickLower && live.tick < live.tickUpper : null,
+          words: typedId,
+        });
+      });
     for (const p of (idx.data?.positions ?? []).filter((x) => x.state === "open" && chains.some((c) => c.id === x.chainId))) {
       const c = chainById(p.chainId);
       const pool = c && p.pool ? poolOn(c, p.pool) : undefined;
-      out.push({ id: `o-${p.id}`, kind: "positions", label: `#${p.tokenId} · ${pool?.label ?? "position"}`, detail: c?.name, href: `/positions/v4/${c?.key}/${p.tokenId}`, chainId: p.chainId, words: `${p.tokenId} ${pool?.label ?? ""} ${c?.name ?? ""} your position`.toLowerCase() });
+      out.push({ id: `o-${p.id}`, kind: "positions", label: `#${p.tokenId} · ${pool?.label ?? "position"}`, detail: c?.name, href: `/positions/v4/${c?.key}/${p.tokenId}`, chainId: p.chainId, poolId: p.pool ?? undefined, words: `${p.tokenId} ${pool?.label ?? ""} ${c?.name ?? ""} your position`.toLowerCase() });
     }
     for (const p of PAGES) out.push({ id: `g-${p.href}`, kind: "page", label: p.label, href: p.href, words: p.words });
     return out;
-  }, [chains, typedAddress, typedId, address, idx.data]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `looked` is a new array each render; lookedKey tracks what matters
+  }, [chains, typedAddress, typedId, address, idx.data, lookId, lookedKey]);
 
   const match = (h: Hit) => {
     if (!query) return true;
@@ -199,11 +232,27 @@ function SearchModal({ onClose }: { onClose: () => void }) {
     if (h.kind === "positions" && typedId) return h.words.split(" ")[0] === typedId || h.words.startsWith(typedId);
     return query.split(/\s+/).every((w) => h.words.includes(w));
   };
-  const of = (kind: Hit["kind"]) => hits.filter((h) => h.kind === kind && match(h));
+  // each token's price and day, each pool's day's volume and APR: the figures the reference puts on its rows, labelled,
+  // in USDC on Testnet (no "$" on a test token)
+  const pools = usePoolEntries("all");
+  const tokens = useTokenRows(pools.entries, "all");
+  const figures = new Map<string, { top: string; bottom: ReactNode; rank: number }>();
+  for (const e of pools.entries)
+    figures.set(`/explore/pools/${e.chain.key}/${e.pool.id}`, {
+      top: `${stable(e.day.volume)} vol`,
+      // a pool too new for an APR shows its TVL instead
+      bottom: <span className="text-neutral2">{e.day.apr != null ? `${pct(e.day.apr)} APR` : `${stable(e.day.tvl)} TVL`}</span>,
+      rank: e.day.volume ?? -1,
+    });
+  for (const t of tokens.rows)
+    figures.set(tokenHref(t), { top: t.price == null ? "—" : stable(t.price, { compact: false }), bottom: <Move value={t.d1} />, rank: t.volume ?? -1 });
+  const of = (kind: Hit["kind"]) =>
+    hits.filter((h) => h.kind === kind && match(h)).sort((a, b) => (kind === "pools" || kind === "tokens" ? (figures.get(b.href)?.rank ?? -1) - (figures.get(a.href)?.rank ?? -1) : 0));
 
   const go = (h: Recent) => {
     // newest first, once each, kept per mode
-    const next = [h, ...readRecent(mode).filter((r) => r.id !== h.id)].slice(0, RECENT_MAX);
+    // a position's range state is read live, never kept
+    const next = [{ ...h, inRange: undefined }, ...readRecent(mode).filter((r) => r.id !== h.id)].slice(0, RECENT_MAX);
     localStorage.setItem(recentKey(mode), JSON.stringify(next));
     onClose();
     if (h.href === "#tour") window.dispatchEvent(new Event(TOUR_EVENT));
@@ -215,8 +264,8 @@ function SearchModal({ onClose }: { onClose: () => void }) {
   const sections: { title: string; items: Recent[]; clear?: boolean }[] = [];
   if (!query) {
     if (shownRecent.length) sections.push({ title: "Recent", items: shownRecent, clear: true });
-    if (tab === "all" || tab === "tokens") sections.push({ title: "Tokens", items: of("tokens") });
-    if (tab === "all" || tab === "pools") sections.push({ title: "Pools", items: of("pools") });
+    if (tab === "all" || tab === "tokens") sections.push({ title: "Tokens by 24H volume", items: of("tokens") });
+    if (tab === "all" || tab === "pools") sections.push({ title: "Pools by 24H volume", items: of("pools") });
     if (tab === "wallets") sections.push({ title: "Wallets", items: of("wallets") });
     if (tab === "positions") sections.push({ title: address ? "Your open positions" : "Positions", items: of("positions") });
   } else {
@@ -239,7 +288,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription className="sr-only">Tokens, pools, wallets and positions</DialogDescription>
         <CommandPrimitive shouldFilter={false} loop className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 border-b border-surface3 px-4 py-3">
+          <div className="flex shrink-0 items-center gap-2 border-b border-surface3 px-4 py-3">
             <SearchIcon className="size-5 shrink-0 text-neutral2" aria-hidden />
             <CommandPrimitive.Input
               value={q}
@@ -253,7 +302,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
               Cancel
             </button>
           </div>
-          <div className="flex gap-1 overflow-x-auto px-4 pt-3 pb-1" role="tablist" aria-label="What to search">
+          <div className="flex shrink-0 gap-4 overflow-x-auto px-4 pt-3 pb-1" role="tablist" aria-label="What to search">
             {TABS.map((t) => (
               <button
                 key={t.key}
@@ -261,7 +310,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
                 role="tab"
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
-                className={cn("h-8 shrink-0 rounded-[12px] px-3 text-sm outline-none", tab === t.key ? "bg-surface3 text-neutral1" : "text-neutral2 hover:text-neutral1")}
+                className={cn("h-8 shrink-0 text-base outline-none focus-visible:underline", tab === t.key ? "text-neutral1" : "text-neutral2 hover:text-neutral1")}
               >
                 {t.label}
               </button>
@@ -317,7 +366,16 @@ function SearchModal({ onClose }: { onClose: () => void }) {
                         <span className="block truncate text-base">{h.label}</span>
                         {h.detail && <span className="block truncate text-sm text-neutral2">{h.detail}</span>}
                       </span>
-                      {c && h.kind !== "tokens" && h.kind !== "pools" && <ChainLogo chain={c} size={16} />}
+                      {figures.has(h.href) && (
+                        <span className="flex shrink-0 flex-col items-end text-right text-sm num">
+                          <span className="text-base text-neutral1">{figures.get(h.href)!.top}</span>
+                          {figures.get(h.href)!.bottom}
+                        </span>
+                      )}
+                      {h.kind === "positions" && h.inRange != null && (
+                        <span className={cn("size-2 shrink-0 rounded-full", h.inRange ? "bg-success" : "bg-warning")} aria-hidden />
+                      )}
+                      {c && h.kind !== "tokens" && h.kind !== "pools" && h.kind !== "positions" && <ChainLogo chain={c} size={16} />}
                       {h.kind === "wallets" && <WalletIcon className="size-4 text-neutral3" aria-hidden />}
                     </CommandPrimitive.Item>
                   );

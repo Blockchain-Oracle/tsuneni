@@ -87,7 +87,7 @@ export function ChainLogo({ chain, size = 14, className }: { chain: Pick<ChainCo
 }
 
 /** The chain badge on a token or pair: 40 % of the logo, bottom right, edged with the page's colour. */
-function ChainBadge({ chain, size }: { chain: ChainConfig; size: number }) {
+export function ChainBadge({ chain, size }: { chain: Pick<ChainConfig, "logo" | "name">; size: number }) {
   const s = Math.max(10, Math.round(size * 0.4));
   return (
     <span className="absolute -right-1 -bottom-0.5 z-[2] inline-flex bg-surface1 p-[1.5px]" style={{ borderRadius: s * 0.3 + 1.5 }}>
@@ -137,6 +137,33 @@ export function TokenPair({
     <span className="relative inline-flex shrink-0" style={{ width: size * 1.66, height: size }}>
       <TokenLogo token={quote} size={size} className="absolute right-0 ring-2 ring-surface1" />
       <TokenLogo token={base} size={size} className="absolute left-0 z-[1] ring-2 ring-surface1" />
+      {chain && <ChainBadge chain={chain} size={size} />}
+    </span>
+  );
+}
+
+/** A pair as one disc, as Explore draws it: the base token's left half beside the quote token's right half with a
+ *  hairline between them, and the chain badge at the bottom right. */
+export function PairLogo({ base, quote, chain, size = 32 }: { base: Token; quote: Token; chain?: ChainConfig; size?: number }) {
+  const half = size / 2;
+  return (
+    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }} aria-hidden>
+      <span className="absolute top-0 left-0 overflow-hidden rounded-l-full" style={{ width: half - 1, height: size }}>
+        <TokenLogo token={base} size={size} />
+      </span>
+      <span className="absolute top-0 right-0 overflow-hidden rounded-r-full" style={{ width: half - 1, height: size }}>
+        <TokenLogo token={quote} size={size} className="-translate-x-1/2" />
+      </span>
+      {chain && <ChainBadge chain={chain} size={size} />}
+    </span>
+  );
+}
+
+/** One token's logo with its chain badge (Explore's token rows and transaction amounts). */
+export function TokenMark({ token, chain, size = 32, className }: { token: Pick<Token, "logo" | "symbol">; chain?: ChainConfig; size?: number; className?: string }) {
+  return (
+    <span className={cn("relative inline-flex shrink-0", className)} style={{ width: size, height: size }}>
+      <TokenLogo token={token} size={size} />
       {chain && <ChainBadge chain={chain} size={size} />}
     </span>
   );

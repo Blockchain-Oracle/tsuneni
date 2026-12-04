@@ -3,7 +3,10 @@
 // draw their labels 1.5x too large.
 // usage: node apps/docs/scripts/capture.mjs <url> <width> <height> <dark|light> <out.png> ["Button,Other button"] [scroll-to text]
 // A width under 500 shoots a phone (mobile viewport, 2x), e.g. 390 844. BLOCK="*indexer*" fails matching requests.
-// Clicks match a button, radio, tab, label or link by its whole text; a link that leaves the page is followed.
+// TYPE="weth" types into the focused field after the clicks (a search); KEY="/" presses a key first (opens search);
+// HOVER="Copy" rests the pointer on that link or button last (a tab's hover menu).
+// Clicks match a button, radio, tab, menu item, switch, label or link by its whole text or aria-label, and press it with
+// the mouse; a link that leaves the page is followed.
 import { spawn } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,14 +42,35 @@ await send("Page.navigate", { url });
 // WAIT=<ms>: longer for a state that comes after retries (a lookup's error shows after React Query's three)
 await wait(+(process.env.WAIT ?? 8000));
 const evalJs = async (expr) => (await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
+if (process.env.KEY) {
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: process.env.KEY, text: type === "keyDown" ? process.env.KEY : undefined });
+  await wait(1200);
+}
+// A click is a real press at the element's centre (menus open on pointer-down, which el.click() never sends); an element
+// covered by something else, or off screen, gets el.click() instead.
 for (const c of clicks.split(",").filter(Boolean)) {
-  const ok = await evalJs(`(async()=>{const f=()=>[...document.querySelectorAll('button,[role=radio],[role=tab],label,a[href]')].find(e=>e.textContent.trim()===${JSON.stringify(c)}||e.getAttribute('aria-label')===${JSON.stringify(c)});for(let i=0;i<60&&!f();i++)await new Promise(r=>setTimeout(r,250));const el=f();el?.click();return !!el})()`);
-  console.log("click", c, ok);
+  const at = await evalJs(`(async()=>{const f=()=>[...document.querySelectorAll('button,[role=radio],[role=tab],[role=menuitem],[role=switch],label,a[href]')].find(e=>e.textContent.trim()===${JSON.stringify(c)}||e.getAttribute('aria-label')===${JSON.stringify(c)});for(let i=0;i<60&&!f();i++)await new Promise(r=>setTimeout(r,250));const el=f();if(!el)return null;el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;const top=document.elementFromPoint(x,y);if(top&&(el===top||el.contains(top)))return {x,y};el.click();return {clicked:true}})()`);
+  if (at && !at.clicked) {
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  }
+  console.log("click", c, at ? (at.clicked ? "el.click()" : "pressed") : false);
   await wait(2500);
+}
+if (process.env.TYPE) {
+  await send("Input.insertText", { text: process.env.TYPE });
+  await wait(2500);
+}
+// HOVER="Copy": rest the pointer on the link or button with that text (a tab's menu)
+if (process.env.HOVER) {
+  const pt = await evalJs(`(()=>{const el=[...document.querySelectorAll('a,button')].find(e=>e.textContent.trim()===${JSON.stringify(process.env.HOVER ?? "")});if(!el)return null;const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  if (pt) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y });
+  console.log("hover", process.env.HOVER, !!pt);
+  await wait(1500);
 }
 if (scrollTo) console.log("scroll", await evalJs(`(()=>{const el=[...document.querySelectorAll('*')].find(e=>e.textContent.trim()===${JSON.stringify(scrollTo)}&&e.children.length===0);el?.scrollIntoView({block:'start'});window.scrollBy(0,-140);return !!el})()`));
 await wait(1200);
 const shot = await send("Page.captureScreenshot", { format: "png" });
 writeFileSync(out, Buffer.from(shot.result.data, "base64"));
-console.log("wrote", out);
+console.log("wrote", out, "at", await evalJs("location.href"));
 ws.close(); done();

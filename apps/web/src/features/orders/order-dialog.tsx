@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
-import { type Abi, type Address, type Hex, erc20Abi, formatUnits, parseEther, parseUnits } from "viem";
+import { type Abi, type Address, type Hex, erc20Abi, formatUnits, parseEther, parseUnits, zeroAddress } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { NetworkLogo, TokenLogo, AmountText } from "@/components/marks/token-pair";
@@ -61,7 +61,11 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
   const frame = frameFor(chain, pool.key.currency0, pool.key.currency1)!;
   const slot = usePoolPrice(chain.id, pool.id);
   const price = slot.data ? priceAt(frame, slot.data.tick) : null;
-  const [side, setSide] = useState<"sell" | "buy">(initial?.side ?? "sell");
+  const [picked, setSide] = useState<"sell" | "buy">(initial?.side ?? "sell");
+  // an order draws what it sells through Permit2, which moves ERC-20s only: in a native-ETH pool (Mainnet) it can buy
+  // ETH with USDC but can't sell ETH itself
+  const baseNative = frame.base.address.toLowerCase() === zeroAddress;
+  const side = baseNative ? "buy" : picked;
   const [when, setWhen] = useState<"falls" | "rises" | "either" | "trailing">("falls");
   const [level, setLevel] = useState("");
   // whichever first: `level` is the fall, `level2` the rise; trailing: how far from its best (or low)
@@ -302,13 +306,14 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
             <Field>
               <FieldLabel>Order</FieldLabel>
               <ToggleGroup type="single" variant="outline" size="sm" value={side} onValueChange={(v) => v && setSide(v as typeof side)} className="w-full">
-                <ToggleGroupItem value="sell" className="flex-1 text-xs">
+                <ToggleGroupItem value="sell" className="flex-1 text-xs" disabled={baseNative}>
                   Sell {frame.base.symbol}
                 </ToggleGroupItem>
                 <ToggleGroupItem value="buy" className="flex-1 text-xs">
                   Buy {frame.base.symbol}
                 </ToggleGroupItem>
               </ToggleGroup>
+              {baseNative && <FieldDescription>An order can buy native {frame.base.symbol} but not sell it: it draws what it sells through Permit2, which moves tokens like USDC only.</FieldDescription>}
             </Field>
             <Field>
               <FieldLabel>When {frame.base.symbol}</FieldLabel>

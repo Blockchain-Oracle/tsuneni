@@ -118,7 +118,8 @@ export function AccountScreen({ address }: { address: string }) {
   // opened from the Leaders board: a way back to it
   const fromLeaders = search.get("from") === "leaders";
   // no ?tab: the page's own default (Positions, or Trades for a leader's page, known once its data is in)
-  const tabFor = (p: string | null) => (p === "positions" || p === "rules" || p === "activity" || p === "tokens" || p === "following" || p === "trades" || p === "swaps" ? p : null);
+  // "following" is the Copying tab's old name, kept for links already shared
+  const tabFor = (p: string | null) => (p === "following" ? "copying" : p === "positions" || p === "rules" || p === "activity" || p === "tokens" || p === "copying" || p === "trades" || p === "swaps" ? p : null);
   const [tab, setTab] = useState(tabFor(tabParam));
   // a link to this page with another ?tab (the bell, ⌘K) switches it while the page stays open
   const [tabFrom, setTabFrom] = useState(tabParam);
@@ -384,7 +385,7 @@ export function AccountScreen({ address }: { address: string }) {
               !(me && myIdx.isPending) &&
               (followingThem && me ? (
                 <Button size="sm" variant="outline" className="font-sans" asChild>
-                  <Link href={`/portfolio/${me}?tab=following`} title="Edit, pause or stop it in your Copying tab">
+                  <Link href={`/portfolio/${me}?tab=copying`} title="Edit, pause or stop it in your Copying tab">
                     <CheckIcon data-icon="inline-start" /> Copying
                   </Link>
                 </Button>
@@ -703,7 +704,7 @@ export function AccountScreen({ address }: { address: string }) {
                 </TabsTrigger>
                 <TabsTrigger value="activity">Activity</TabsTrigger>
                 {(mine || liveLeaders > 0) && (
-                  <TabsTrigger value="following">
+                  <TabsTrigger value="copying">
                     Copying <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveLeaders}</span>
                   </TabsTrigger>
                 )}
@@ -892,7 +893,7 @@ export function AccountScreen({ address }: { address: string }) {
               {indexDown ? <IndexDown /> : <RulesList rules={listedRules} mine={mine} capSpent={capSpent} onPick={(call, r, name) => setRuleTx({ call, r, name })} />}
             </TabsContent>
 
-            <TabsContent value="following" className="mt-4">
+            <TabsContent value="copying" className="mt-4">
               <FollowingTab address={address as Address} mine={mine} data={indexDown ? undefined : idx.data} loading={idx.isLoading} />
             </TabsContent>
 

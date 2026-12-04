@@ -1038,7 +1038,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
           {saved ? (
             <>
               <Button variant="outline" asChild>
-                <Link href={`/portfolio/${me}?tab=following`} onClick={onClose}>
+                <Link href={`/portfolio/${me}?tab=copying`} onClick={onClose}>
                   See Copying
                 </Link>
               </Button>

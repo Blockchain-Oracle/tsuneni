@@ -68,7 +68,8 @@ export function WalletButton() {
   if (!mounted || !address)
     return (
       <Button variant="signal" size="lg" className="h-9 rounded-[20px] px-4 text-base" onClick={() => wayIn.open()} disabled={!mounted || status === "reconnecting"}>
-        {status === "connecting" || status === "reconnecting" ? <Loader2Icon className="animate-spin" /> : null}
+        {/* the server always sees "disconnected": the spinner waits for the browser, or hydration mismatches */}
+        {mounted && (status === "connecting" || status === "reconnecting") ? <Loader2Icon className="animate-spin" /> : null}
         Connect
       </Button>
     );
@@ -164,11 +165,16 @@ function MainView({ address, test, inbox, freshAfter, drawer }: { address: strin
   const up = (value.change ?? 0) >= 0;
   return (
     <div className="flex flex-col gap-4 duration-150 animate-in fade-in-0">
+      {/* a strip across the drawer's top: flush with the panel's edges (the phone sheet keeps its title above) */}
       {mode === "testnet" ? (
-        <TestnetBanner onOpen={() => drawer.setView("settings")} />
+        <TestnetBanner onOpen={() => drawer.setView("settings")} className="-mx-4 -mt-4 rounded-t-xl in-data-[slot=dialog-content]:mt-0 in-data-[slot=dialog-content]:rounded-none" />
       ) : (
-        <p className="rounded-md bg-warning-secondary px-3 py-2 text-sm text-warning">Mainnet beta: real funds on unaudited contracts. Use small amounts.</p>
+        <p className="-mx-4 -mt-4 flex min-h-11 items-center justify-center rounded-t-xl border-b border-dashed border-surface3 bg-warning-secondary px-3 py-2 text-center text-sm text-warning-hovered dark:text-warning in-data-[slot=dialog-content]:mt-0 in-data-[slot=dialog-content]:rounded-none">
+          Mainnet beta: real funds on unaudited contracts. Use small amounts.
+        </p>
       )}
+      {/* what's waiting on you first, under the banner */}
+      <NeedsYou inbox={inbox} onGo={drawer.close} />
       <div className="flex items-start justify-between">
         <WalletPicture address={address} size={48} />
         <span className="flex items-center gap-1">
@@ -221,11 +227,11 @@ function MainView({ address, test, inbox, freshAfter, drawer }: { address: strin
           </>
         )}
       </div>
+      {/* Send joins Receive here with Portfolio's send flow; Mainnet doesn't repeat the address's own copy button */}
       <div className="grid grid-cols-2 gap-2">
-        <Tile icon={<QrCodeIcon />} label="Receive" onClick={() => setReceiving(true)} />
-        {mode === "testnet" ? <Tile icon={<DropletIcon />} label="Get test funds" onClick={() => setFunding(true)} /> : <Tile icon={<CopyIcon />} label="Copy address" onClick={() => copy(address)} />}
+        <Tile icon={<QrCodeIcon />} label="Receive" onClick={() => setReceiving(true)} className={mode === "testnet" ? undefined : "col-span-2"} />
+        {mode === "testnet" && <Tile icon={<DropletIcon />} label="Get test funds" onClick={() => setFunding(true)} />}
       </div>
-      <NeedsYou inbox={inbox} onGo={drawer.close} />
       <Link href={`/portfolio/${address}`} onClick={drawer.close} className="-mx-2 flex items-center justify-between rounded-md px-2 py-2 text-base font-medium hover:bg-surface1-hovered">
         View portfolio <ChevronRightIcon className="size-5 text-neutral3" />
       </Link>
@@ -252,12 +258,12 @@ function MainView({ address, test, inbox, freshAfter, drawer }: { address: strin
   );
 }
 
-function Tile({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+function Tile({ icon, label, onClick, className }: { icon: ReactNode; label: string; onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col items-start gap-3 rounded-lg bg-accent2 p-3 text-base font-medium text-accent1-ink outline-none transition-transform hover:bg-accent2-hovered focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-neutral2 active:scale-[0.98] [&_svg]:size-6"
+      className={cn("flex flex-col items-start gap-3 rounded-lg bg-accent2 p-3 text-base font-medium text-accent1-ink outline-none transition-transform hover:bg-accent2-hovered focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-neutral2 active:scale-[0.98] [&_svg]:size-6", className)}
     >
       {icon}
       {label}

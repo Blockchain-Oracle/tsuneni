@@ -22,6 +22,9 @@ export function frameFor(chain: ChainConfig, currency0: string, currency1: strin
   return { base: inverted ? t1 : t0, quote: inverted ? t0 : t1, inverted, dec0: t0.decimals, dec1: t1.decimals };
 }
 
+/** The same pool read the other way round: the quote priced in the base (a page's flip, a token page for USDC). */
+export const flipFrame = (f: PriceFrame): PriceFrame => ({ base: f.quote, quote: f.base, inverted: !f.inverted, dec0: f.dec0, dec1: f.dec1 });
+
 /** The displayed price at a tick (quote per base). */
 export function priceAt(frame: PriceFrame, tick: number): number {
   const raw = 1.0001 ** tick * 10 ** (frame.dec0 - frame.dec1); // token1 per token0

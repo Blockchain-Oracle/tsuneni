@@ -525,7 +525,7 @@ export async function followingData(address: string, app: string): Promise<Follo
     follows,
     copies: (a?.copies ?? []).slice(0, 10).map((c) => copyV(c, app)),
     followedBy: a?.followedBy ?? 0,
-    accountUrl: `${app}/portfolio/${address}?tab=following`,
+    accountUrl: `${app}/portfolio/${address}?tab=copying`,
   };
 }
 

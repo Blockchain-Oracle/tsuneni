@@ -194,6 +194,13 @@ const mainnetDeployments: typeof testnetDeployments = {
 
 export const deployments = MAINNET ? mainnetDeployments : testnetDeployments;
 
+/** Today's Executor on each action chain (the newest generation): the only one the live Watcher calls back, so the
+ *  only one whose rules count as watching. The bot baseline's Executor is never in it. */
+export const currentExecutors: ByChain<Hex[]> = {
+  [BASE]: deployments.executors.v5[BASE] ?? [],
+  [UNI]: deployments.executors.v5[UNI] ?? [],
+};
+
 /** Wallets the leaderboard names (Tsuneni's own, real and public) or leaves out (machines that trade for a
  *  measurement, not for profit), per mode. */
 export const WALLETS: { labels: Record<string, string>; leftOut: Record<string, string> } = MAINNET

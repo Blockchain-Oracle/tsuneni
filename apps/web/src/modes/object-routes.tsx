@@ -16,8 +16,11 @@ const other = (m: Mode): Mode => (m === "testnet" ? "mainnet" : "testnet");
 
 /** Switch to the world that has the thing, staying on this page; a frame shows meanwhile. */
 function SwitchTo({ mode }: { mode: Mode }) {
-  const { switchTo } = useMode();
-  useEffect(() => switchTo(mode, { stay: true }), [mode, switchTo]);
+  const { switchTo, leaving } = useMode();
+  // not while the person is leaving this page for the other mode's list
+  useEffect(() => {
+    if (!leaving()) switchTo(mode, { stay: true });
+  }, [mode, switchTo, leaving]);
   return <Skeleton className="h-96 w-full rounded-lg" />;
 }
 

@@ -17,7 +17,7 @@ import { capsLine } from "./follow";
 
 /** Where a skipped copy's fix lives, by its reason. */
 function fixFor(reason: number | null, owner: string | null) {
-  const following = owner ? `/portfolio/${owner}?tab=following` : null;
+  const following = owner ? `/portfolio/${owner}?tab=copying` : null;
   if (!following) return null;
   if (reason === 5) return { href: following, text: "Top up your copy budget" };
   if (reason === 38 || reason === 41 || reason === 42) return { href: following, text: "Raise its limits (Edit on Copying)" };

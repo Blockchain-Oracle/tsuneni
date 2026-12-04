@@ -16,7 +16,17 @@ export type NavItem = { label: string; href: string; icon: LucideIcon };
 export type NavTab = { key: string; label: string; href: string; icon: LucideIcon; items: NavItem[] };
 
 export const NAV_TABS: NavTab[] = [
-  { key: "explore", label: "Explore", href: "/explore", icon: CompassIcon, items: [{ label: "Pools", href: "/explore/pools", icon: LayersIcon }] },
+  {
+    key: "explore",
+    label: "Explore",
+    href: "/explore",
+    icon: CompassIcon,
+    items: [
+      { label: "Tokens", href: "/explore/tokens", icon: CoinsIcon },
+      { label: "Pools", href: "/explore/pools", icon: LayersIcon },
+      { label: "Transactions", href: "/explore/transactions", icon: ActivityIcon },
+    ],
+  },
   {
     key: "copy",
     label: "Copy",
@@ -25,7 +35,7 @@ export const NAV_TABS: NavTab[] = [
     items: [
       { label: "Top traders", href: "/copy?kind=traders", icon: TrendingUpIcon },
       { label: "Top liquidity providers", href: "/copy", icon: UsersIcon },
-      { label: "Copying", href: "/portfolio?tab=following", icon: CopyIcon },
+      { label: "Copying", href: "/portfolio?tab=copying", icon: CopyIcon },
     ],
   },
   {
@@ -104,21 +114,20 @@ function Tab({ tab, active }: { tab: NavTab; active: boolean }) {
         </Link>
       </PopoverAnchor>
       <PopoverContent
-        align="start"
+        align="center"
         sideOffset={4}
         onOpenAutoFocus={(e) => e.preventDefault()}
         onPointerEnter={() => later(true, 0)}
         onPointerLeave={() => later(false, 150)}
-        className="w-auto min-w-[180px] gap-1 rounded-lg p-2"
+        className="w-auto min-w-[180px] gap-1 rounded-2xl border-surface2 p-2"
       >
         {tab.items.map((i) => (
           <Link
             key={i.href}
             href={i.href}
             onClick={() => setOpen(false)}
-            className="flex h-12 items-center gap-2 rounded-md bg-surface2 px-3 text-base whitespace-nowrap text-neutral1 hover:bg-surface2-hovered"
+            className="flex h-12 items-center rounded-md bg-surface2 px-3 text-base font-medium whitespace-nowrap text-neutral2 hover:bg-surface2-hovered hover:text-neutral1"
           >
-            <i.icon className="size-6 text-neutral2" aria-hidden />
             {i.label}
           </Link>
         ))}

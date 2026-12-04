@@ -4,7 +4,7 @@ import { db } from "ponder:api";
 import schema from "ponder:schema";
 import { Hono } from "hono";
 import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql, sum } from "ponder";
-import { LASNA, MAINNET, SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
+import { LASNA, MAINNET, SYSTEM_CONTRACT, currentExecutors, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
 import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard, walletSeries, walletTrades } from "./leaders";
 import { startStallWatchdog } from "./watchdog";
@@ -100,12 +100,18 @@ app.get("/summary", async (c) => {
   const moves = await db.select().from(schema.move);
   const positions = await db.select().from(schema.position);
   const rules = await db.select().from(schema.rule);
+  const now = Math.floor(Date.now() / 1000);
   return c.body(
     json({
       actions: { total: actions.length, byOutcome },
       moves,
       positions: { total: positions.length, replaced: positions.filter((p) => p.state === "replaced").length },
-      rules: { total: rules.length, mirroredByWatcher: rules.filter((r) => r.mirroredVersion === r.version).length },
+      rules: {
+        total: rules.length,
+        mirroredByWatcher: rules.filter((r) => r.mirroredVersion === r.version).length,
+        // what the live Watcher watches now, by the same filter as /pools
+        watching: rules.filter((r) => isWatching(r, now)).length,
+      },
     }),
     200,
     { "content-type": "application/json" },
@@ -704,7 +710,33 @@ function holdings(p: { tick: number; sqrtPriceX96: bigint }, ranges: { lower: nu
   return { tvl0, tvl1 };
 }
 
-const LIVE = [1, 3]; // active, or a next step waiting: what the Watcher is (or will be) watching
+/** The Watcher stops calling a rule after this many failed attempts in a row (Watcher.sol MAX_ATTEMPTS). */
+const MAX_ATTEMPTS = 3;
+const ACTIVE = 1;
+/** A rule the live Watcher is watching right now: on today's Executor, active (a next step still waiting doesn't
+ *  count until its turn), not expired, under the failed-attempts limit and listed in its pool. The app's `stateOf`
+ *  calls exactly these "Watching" (or "Mirroring" for the second it takes to copy). One filter for every count. */
+function isWatching(
+  r: { chainId: number; executor: string; status: number; expired: boolean | null; expiresAt: bigint | null; attempts: number | null; poolFull: boolean | null },
+  now: number,
+) {
+  if (r.status !== ACTIVE) return false;
+  if (!(currentExecutors[r.chainId] ?? []).includes(r.executor.toLowerCase() as `0x${string}`)) return false;
+  if (r.expired || (r.expiresAt != null && r.expiresAt > 0n && r.expiresAt <= BigInt(now))) return false;
+  if ((r.attempts ?? 0) >= MAX_ATTEMPTS || r.poolFull) return false;
+  return true;
+}
+const watchCols = {
+  chainId: schema.rule.chainId,
+  executor: schema.rule.executor,
+  triggerPool: schema.rule.triggerPool,
+  actionPool: schema.rule.actionPool,
+  status: schema.rule.status,
+  expired: schema.rule.expired,
+  expiresAt: schema.rule.expiresAt,
+  attempts: schema.rule.attempts,
+  poolFull: schema.rule.poolFull,
+};
 
 /** Every pool we index, both chains: price, active liquidity, TVL from its ranges (Mainnet's read off the chain, whose
  *  liquidity predates the index), volume and LPs' fees by window, how much history there is, and the live rules that
@@ -719,7 +751,7 @@ app.get("/pools", async (c) => {
       .from(schema.poolPrice)
       .where(gte(schema.poolPrice.time, BigInt(now - WINDOWS["1m"])))
       .limit(100_000),
-    db.select({ chainId: schema.rule.chainId, executor: schema.rule.executor, triggerPool: schema.rule.triggerPool, actionPool: schema.rule.actionPool, status: schema.rule.status }).from(schema.rule).where(inArray(schema.rule.status, LIVE)),
+    db.select(watchCols).from(schema.rule).where(eq(schema.rule.status, ACTIVE)),
   ]);
   const first = await db
     .select({ chainId: schema.poolPrice.chainId, poolId: schema.poolPrice.poolId, time: schema.poolPrice.time })
@@ -731,7 +763,6 @@ app.get("/pools", async (c) => {
     const k = `${f.chainId}-${f.poolId}`;
     if (!firstSeen.has(k)) firstSeen.set(k, f.time);
   }
-  const current = (chainId: number, executor: string) => (deployments.executors.v4[chainId] ?? []).includes(executor.toLowerCase() as `0x${string}`);
   const onChain = await Promise.all(pools.map((p) => chainPool(p.chainId, p.poolId)));
   const held = pools.map((p, i) => onChain[i]?.ranges ?? ranges.filter((r) => r.chainId === p.chainId && r.poolId === p.poolId));
   const dayAgo = await Promise.all(pools.map((p, i) => tvlAt(p.chainId, p.poolId, now - 86_400, held[i]!)));
@@ -739,7 +770,7 @@ app.get("/pools", async (c) => {
     const k = `${p.chainId}-${p.poolId}`;
     const mine = held[i]!;
     const watching = rules.filter(
-      (r) => r.chainId != null && current(r.chainId, r.executor) && (r.triggerPool?.toLowerCase() === p.poolId || r.actionPool?.toLowerCase() === p.poolId),
+      (r) => isWatching(r, now) && (r.triggerPool?.toLowerCase() === p.poolId || r.actionPool?.toLowerCase() === p.poolId),
     ).length;
     return {
       chainId: p.chainId,
@@ -777,7 +808,7 @@ app.get("/pool/:chainId/:poolId", async (c) => {
     db
       .select()
       .from(schema.rule)
-      .where(and(eq(schema.rule.chainId, chainId), inArray(schema.rule.status, LIVE), or(eq(schema.rule.triggerPool, poolId), eq(schema.rule.actionPool, poolId)))),
+      .where(and(eq(schema.rule.chainId, chainId), eq(schema.rule.status, ACTIVE), or(eq(schema.rule.triggerPool, poolId), eq(schema.rule.actionPool, poolId)))),
     db
       .select({ time: schema.poolPrice.time })
       .from(schema.poolPrice)
@@ -786,7 +817,6 @@ app.get("/pool/:chainId/:poolId", async (c) => {
       .limit(1),
   ]);
   if (!p) return c.json({ error: "not indexed" }, 404);
-  const current = deployments.executors.v4[chainId] ?? [];
   const onChain = await chainPool(chainId, poolId);
   const held = onChain?.ranges ?? ranges;
   return c.body(
@@ -806,7 +836,7 @@ app.get("/pool/:chainId/:poolId", async (c) => {
       ranges: held.filter((r) => r.liquidity > 0n).map((r) => ({ lower: r.lower, upper: r.upper, liquidity: r.liquidity })),
       swaps: swaps.slice(0, 25).map((x) => ({ time: x.time, tx: x.tx, tick: x.tick, amount0: x.amount0, amount1: x.amount1 })),
       positions: positions.map((x) => ({ tokenId: x.tokenId, owner: x.owner, lower: x.lower, upper: x.upper })),
-      rules: rules.filter((r) => current.includes(r.executor.toLowerCase() as `0x${string}`)),
+      rules: rules.filter((r) => isWatching(r, now)),
     }),
     200,
     { "content-type": "application/json", "cache-control": "max-age=5" },

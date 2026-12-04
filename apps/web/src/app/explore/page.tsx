@@ -1,6 +1,13 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { ExploreScreen } from "@/features/explore/explore-screen";
 
-/** Explore opens on its pools until its tokens table lands. */
+export const metadata: Metadata = { title: "Explore" };
+
 export default function Page() {
-  redirect("/explore/pools");
+  return (
+    <Suspense>
+      <ExploreScreen tab="tokens" />
+    </Suspense>
+  );
 }

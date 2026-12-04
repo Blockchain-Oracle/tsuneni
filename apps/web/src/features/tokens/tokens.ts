@@ -17,11 +17,14 @@ export type ChainToken = { chain: ChainConfig; key: string; token: Token; native
 
 /** Every token Tsuneni reads on a chain, native ETH first; `key` is "eth" or the token's address (lowercase). */
 export function tokensOf(chain: ChainConfig): ChainToken[] {
-  return [{ chain, key: "eth", token: ETH, native: true }, ...chain.tokens.map((t) => ({ chain, key: t.address.toLowerCase(), token: t, native: false }))];
+  // a chain whose pools trade native ETH (Mainnet) lists it among its tokens too: once is enough
+  const erc20 = chain.tokens.filter((t) => t.address.toLowerCase() !== zeroAddress);
+  return [{ chain, key: "eth", token: ETH, native: true }, ...erc20.map((t) => ({ chain, key: t.address.toLowerCase(), token: t, native: false }))];
 }
 
 export function findToken(chain: ChainConfig, key: string): ChainToken | undefined {
-  return tokensOf(chain).find((t) => t.key === key.toLowerCase());
+  const k = key.toLowerCase() === zeroAddress ? "eth" : key.toLowerCase();
+  return tokensOf(chain).find((t) => t.key === k);
 }
 
 export const tokenHref = (t: Pick<ChainToken, "chain" | "key">) => `/explore/tokens/${t.chain.key}/${t.key}`;

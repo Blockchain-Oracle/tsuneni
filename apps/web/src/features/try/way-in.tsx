@@ -1,9 +1,11 @@
 "use client";
-// Connect a wallet (B4): our own list over wagmi's connectors (the recent one first, then the wallets this browser
-// announces, then the rest), with each wallet's pending, error and retry states; on Testnet, Try with a test wallet
-// sits on top and funds it on both chains. One provider, so any button can ask for a wallet and continue where it was.
+// Connect a wallet (B4): a 368 px panel pinned under the header on the right (a bottom sheet on phones), as the
+// reference draws it. Our own list over wagmi's connectors (the recent one first, then the wallets this browser
+// announces, then the rest) as one rounded group of filled rows, each with its pending, error and retry states; under
+// "or", on Testnet, Try with a test wallet takes the brand button and funds it on both chains. One provider, so any
+// button can ask for a wallet and continue where it was.
 
-import { ArrowLeftIcon, ArrowRightIcon, FlaskConicalIcon, Loader2Icon, TriangleAlertIcon, WalletIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, ChevronRightIcon, FlaskConicalIcon, Loader2Icon, TriangleAlertIcon, WalletIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -21,6 +23,7 @@ import { ChainLogo, TokenLogo } from "@/components/marks/token-pair";
 import { chainList, testnet } from "@/modes/testnet";
 import { useMode } from "@/modes/mode-root";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { QrCode } from "./faucet-help";
 import { wagmiConfig } from "@/lib/wagmi";
 import { FundsChecklist } from "./funds-checklist";
@@ -49,23 +52,43 @@ export function useWayIn(): WayIn {
 
 export const isTestWallet = (connector?: { type?: string }) => connector?.type === testWallet.type;
 
-/** What Try funds, as marks: test ETH, WETH and USDC on both Testnet chains. */
+/** What Try funds, as marks with their names (on hover and to a screen reader): test ETH, WETH and USDC on both
+ *  Testnet chains. */
+const FUNDED = [
+  { symbol: "ETH", name: "Test ETH", logo: "/logos/eth.png" },
+  { symbol: "WETH", name: "Wrapped test ETH", logo: "/logos/weth.png" },
+  { symbol: "USDC", name: "Test USDC", logo: "/logos/usdc.png" },
+];
+
+function Named({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span role="img" aria-label={name} className="inline-flex">
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{name}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function FundedWith() {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
-      Funded for you
+      Funded for you with
       <span className="inline-flex items-center">
-        {[
-          { symbol: "ETH", logo: "/logos/eth.png" },
-          { symbol: "WETH", logo: "/logos/weth.png" },
-          { symbol: "USDC", logo: "/logos/usdc.png" },
-        ].map((t, i) => (
-          <TokenLogo key={t.symbol} token={t} size={16} className={cn("ring-2 ring-card", i > 0 && "-ml-1")} />
+        {FUNDED.map((t, i) => (
+          <Named key={t.symbol} name={t.name}>
+            <TokenLogo token={t} size={16} className={cn("rounded-full ring-2 ring-surface1 outline-1 outline-surface3 dark:outline-0", i > 0 && "-ml-1")} />
+          </Named>
         ))}
       </span>
       on
       {chainList.map((c) => (
-        <ChainLogo key={c.key} chain={c} size={14} />
+        <Named key={c.key} name={c.name}>
+          <ChainLogo chain={c} size={14} />
+        </Named>
       ))}
     </span>
   );
@@ -98,6 +121,8 @@ export function Choice({ icon, title, tag, body, onClick, busy, primary, hint }:
   );
 }
 
+const CONNECT_FAILED = "The connection didn't go through. Try again, and follow the steps in your wallet.";
+
 type Step = { at: "list" } | { at: "pending"; c: Connector } | { at: "error"; c: Connector; text: string } | { at: "qr"; c: Connector; uri: string | null } | { at: "funding" };
 
 const rejected = (e: unknown) => {
@@ -117,9 +142,9 @@ function WalletIcon40({ c, size = 40 }: { c: Connector; size?: number }) {
   }, [c, src]);
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- data URIs and package assets, sized here
-    <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-[10px]" style={{ background: rk(c)?.iconBackground }} />
+    <img src={src} alt="" width={size} height={size} className="shrink-0" style={{ background: rk(c)?.iconBackground, borderRadius: size / 4 }} />
   ) : (
-    <span className="flex shrink-0 items-center justify-center rounded-[10px] bg-surface3 text-neutral2" style={{ width: size, height: size }}>
+    <span className="flex shrink-0 items-center justify-center bg-surface3 text-neutral2" style={{ width: size, height: size, borderRadius: size / 4 }}>
       <WalletIcon className="size-5" />
     </span>
   );
@@ -157,24 +182,49 @@ function walletList(connectors: readonly Connector[], recent: string | null) {
   return r ? [{ ...r, tag: "Recent" as const }, ...rows.filter((x) => x !== r)] : rows;
 }
 
+/** One wallet: a filled row (64 px) in the list's rounded group; on its right a spinner while it connects, "Recent" in
+ *  the brand colour, "Detected" or "Install", or a chevron for a wallet that opens its own window. */
 function WalletRow({ c, tag, busy, onClick }: { c: Connector; tag?: string; busy?: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} disabled={busy} className="flex w-full items-center gap-3 rounded-md px-[18px] py-3 text-left outline-none hover:bg-surface2 focus-visible:bg-surface2 disabled:opacity-70">
-      <WalletIcon40 c={c} />
-      <span className="min-w-0 flex-1 truncate text-base font-medium">{nameOf(c)}</span>
-      {busy ? <Loader2Icon className="size-4 animate-spin text-neutral2" /> : tag && <span className="text-sm text-neutral2">{tag}</span>}
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      className="flex h-16 w-full items-center gap-3 bg-surface2 px-3 text-left outline-none hover:bg-surface2-hovered focus-visible:bg-surface2-hovered focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-neutral3 disabled:opacity-70"
+    >
+      <WalletIcon40 c={c} size={32} />
+      <span className="min-w-0 flex-1 truncate text-base">{nameOf(c)}</span>
+      {busy ? (
+        <Loader2Icon className="size-4 animate-spin text-accent1" />
+      ) : tag ? (
+        <span className={cn("text-xs", tag === "Recent" ? "text-accent1" : "text-neutral2")}>{tag}</span>
+      ) : (
+        <ChevronRightIcon className="size-6 text-neutral3" aria-hidden />
+      )}
     </button>
   );
 }
 
-function WayInDialog({ request, onClose, startOnList }: { request: WayInRequest; onClose: () => void; startOnList?: boolean }) {
+/** For /dev: the panel drawn in place at one step, on this browser's real connectors (`tags` marks the first two
+ *  Recent and Detected, which a browser without a wallet extension never shows). */
+export type WayInPreview = { step: "list" | "pending" | "error" | "qr"; tags?: boolean };
+
+function WayInDialog({ request, onClose, startOnList, preview }: { request: WayInRequest; onClose: () => void; startOnList?: boolean; preview?: WayInPreview }) {
   const router = useRouter();
   const mounted = useMounted();
   const { address, connector } = useAccount();
   const { connectAsync, connectors } = useConnect();
   const { mode } = useMode();
   // mounted fresh each time it opens: a connected test wallet goes straight to its funds
-  const [step, setStep] = useState<Step>(() => (address && isTestWallet(connector) && !startOnList ? { at: "funding" } : { at: "list" }));
+  const [step, setStep] = useState<Step>(() => {
+    const c = connectors.find((x) => x.type !== testWallet.type);
+    if (preview && c && preview.step !== "list") {
+      if (preview.step === "error") return { at: "error", c, text: CONNECT_FAILED };
+      if (preview.step === "qr") return { at: "qr", c, uri: null };
+      return { at: "pending", c };
+    }
+    return address && isTestWallet(connector) && !startOnList && !preview ? { at: "funding" } : { at: "list" };
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<string | null>(null);
@@ -184,7 +234,8 @@ function WayInDialog({ request, onClose, startOnList }: { request: WayInRequest;
       .then((v) => setRecent(typeof v === "string" ? v : null))
       .catch(() => {});
   }, []);
-  const wallets = walletList(connectors, recent);
+  const listed = walletList(connectors, recent);
+  const wallets = preview?.tags ? listed.map((w, i) => (i < 2 ? { ...w, tag: i === 0 ? ("Recent" as const) : ("Detected" as const) } : w)) : listed;
 
   const tryIt = async () => {
     const c = connectors.find((x) => x.type === testWallet.type);
@@ -226,9 +277,10 @@ function WayInDialog({ request, onClose, startOnList }: { request: WayInRequest;
       const r = await connectAsync({ connector: c });
       done(r.accounts[0]!);
     } catch (e) {
+      console.warn("connect failed", e);
       // your own "no" isn't an error: back to the list
       if (rejected(e)) setStep({ at: "list" });
-      else setStep({ at: "error", c, text: (e as Error)?.message?.split("\n")[0] ?? "The wallet didn't connect." });
+      else setStep({ at: "error", c, text: CONNECT_FAILED });
     } finally {
       off?.();
     }
@@ -246,14 +298,13 @@ function WayInDialog({ request, onClose, startOnList }: { request: WayInRequest;
 
   const funding = step.at === "funding" && address && isTestWallet(connector);
   const back = (
-    <Button variant="ghost" size="icon" onClick={() => setStep({ at: "list" })} aria-label="Back" className="absolute top-3 left-3 sm:left-5">
+    <Button variant="ghost" size="icon" onClick={() => setStep({ at: "list" })} aria-label="Back" className="absolute top-3 left-3">
       <ArrowLeftIcon className="size-5" />
     </Button>
   );
 
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[440px]">
+  const body = (
+      <>
         {funding ? (
           <>
             <DialogHeader>
@@ -301,62 +352,80 @@ function WayInDialog({ request, onClose, startOnList }: { request: WayInRequest;
               <DialogTitle className="pt-2">Connection error</DialogTitle>
               <DialogDescription>{step.text}</DialogDescription>
             </DialogHeader>
-            <Button variant="signal" size="xl" onClick={() => connectWith(step.c)}>
-              Try again
-            </Button>
+            <div className="flex flex-col gap-2">
+              <Button variant="signal" size="xl" onClick={() => connectWith(step.c)}>
+                Try again
+              </Button>
+              <Button variant="ghost" size="xl" onClick={() => setStep({ at: "list" })}>
+                Choose another wallet
+              </Button>
+            </div>
           </>
         ) : (
           <>
-            <DialogHeader>
-              <DialogTitle>Connect a wallet</DialogTitle>
-              {request.action && <DialogDescription>To {request.action}, connect a wallet{mode === "testnet" ? " or try it with a test wallet" : ""}.</DialogDescription>}
+            <DialogHeader className="items-center text-center">
+              <DialogTitle className="text-base font-medium">Connect a wallet</DialogTitle>
+              {request.action && <DialogDescription className="text-center">To {request.action}, connect a wallet{mode === "testnet" ? " or try it with a test wallet" : ""}.</DialogDescription>}
             </DialogHeader>
-            <div className="-mx-2 flex flex-col">
-              {/* test wallets are Testnet only: Mainnet is your own wallet */}
-              {mode === "testnet" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={tryIt}
-                    disabled={busy}
-                    title="Its key stays in this browser. Export it from Settings to use it in another one."
-                    className="flex w-full items-center gap-3 rounded-md bg-accent2 px-[18px] py-3 text-left outline-none hover:bg-accent2-hovered focus-visible:outline-1 focus-visible:outline-neutral2 disabled:opacity-70"
-                  >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-accent1 text-white">
-                      {busy ? <Loader2Icon className="size-5 animate-spin" /> : <FlaskConicalIcon className="size-5" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-base font-medium text-accent1-ink">{existing ? "Use my test wallet" : "Try with a test wallet"}</span>
-                      <span className="block text-sm text-neutral2">{existing ? <span className="num">{shortHash(existing)} · with its positions and rules</span> : <FundedWith />}</span>
-                    </span>
-                  </button>
-                  <div className="flex items-center gap-3 px-[18px] py-2 text-sm text-neutral3" aria-hidden>
-                    <span className="h-px flex-1 bg-surface3" /> or <span className="h-px flex-1 bg-surface3" />
-                  </div>
-                </>
-              )}
+            {/* one rounded group of filled rows, 2 px of the panel between them */}
+            <div className="flex flex-col gap-0.5 overflow-hidden rounded-2xl">
               {wallets.map(({ c, tag }) => (
                 <WalletRow key={c.uid} c={c} onClick={() => connectWith(c)} tag={tag} />
               ))}
-              {wallets.length === 0 && <p className="px-[18px] py-3 text-sm text-neutral2">No wallet in this browser. Install MetaMask or Rabby, then come back.</p>}
+              {wallets.length === 0 && <p className="bg-surface2 px-4 py-5 text-sm text-neutral2">No wallet in this browser. Install MetaMask or Rabby, then come back.</p>}
             </div>
-            {error && <p className="text-sm text-critical">{error}</p>}
-            <p className="text-center text-xs text-neutral2">
-              By connecting, you agree to Tsuneni&apos;s{" "}
-              <Link href="/terms" onClick={onClose} className="text-neutral1 hover:underline">
-                Terms
+            {/* test wallets are Testnet only: Mainnet is your own wallet */}
+            {mode === "testnet" && (
+              <div className="flex flex-col items-center gap-3">
+                <div className="flex w-full items-center gap-3 px-3 text-xs text-neutral3" aria-hidden>
+                  <span className="h-px flex-1 bg-surface3" /> or <span className="h-px flex-1 bg-surface3" />
+                </div>
+                <Button variant="signal" size="xl" onClick={tryIt} disabled={busy} className="w-full rounded-2xl" title="Its key stays in this browser. Export it from Settings to use it in another one.">
+                  {busy ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <FlaskConicalIcon data-icon="inline-start" />}
+                  {existing ? "Use my test wallet" : "Try with a test wallet"}
+                </Button>
+                <span className="text-xs text-neutral2">{existing ? <span className="num">{shortHash(existing)} · with its positions and rules</span> : <FundedWith />}</span>
+              </div>
+            )}
+            {error && <p className="text-center text-sm text-critical">{error}</p>}
+            <p className="px-2 text-center text-xs text-neutral2">
+              By connecting a wallet, you agree to Tsuneni&apos;s{" "}
+              <Link href="/terms" onClick={onClose} className="font-medium text-neutral1 hover:underline">
+                Terms of Service
               </Link>{" "}
-              and{" "}
-              <Link href="/privacy" onClick={onClose} className="text-neutral1 hover:underline">
-                Privacy
+              and consent to its{" "}
+              <Link href="/privacy" onClick={onClose} className="font-medium text-neutral1 hover:underline">
+                Privacy Policy
               </Link>
               .
             </p>
           </>
         )}
+      </>
+  );
+  if (preview)
+    return (
+      <Dialog open>
+        <div className="relative flex w-[368px] max-w-full flex-col gap-4 rounded-[20px] border border-surface3 bg-surface1 p-4 text-sm shadow-medium">{body}</div>
+      </Dialog>
+    );
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      {/* from 640 px the panel sits under the header's right end, where the account drawer opens, with no scrim */}
+      <DialogContent
+        showCloseButton={false}
+        overlayClassName="sm:bg-transparent"
+        className="max-h-[92vh] overflow-y-auto sm:top-[70px] sm:right-3 sm:left-auto sm:max-h-[calc(100dvh-82px)] sm:w-[368px] sm:max-w-[368px] sm:translate-x-0 sm:translate-y-0 sm:rounded-[20px] sm:px-4 sm:py-4 sm:shadow-medium"
+      >
+        {body}
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The connect panel in place, for /dev. */
+export function WayInPanelPreview({ preview, action }: { preview: WayInPreview; action?: string }) {
+  return <WayInDialog request={{ action }} onClose={() => {}} preview={preview} />;
 }
 
 export function WayInProvider({ children }: { children: ReactNode }) {

@@ -104,15 +104,16 @@ const paths: Record<GlyphKind, React.ReactNode> = {
   ),
 };
 
-export function RuleGlyph({ kind, className, title }: { kind: GlyphKind; className?: string; title?: string }) {
+/** `size` is the width (the height follows at 0.7); a larger glyph in a 40 px disc reads better a little heavier. */
+export function RuleGlyph({ kind, className, title, size = 20, weight = 1.4 }: { kind: GlyphKind; className?: string; title?: string; size?: number; weight?: number }) {
   return (
     <svg
       viewBox="0 0 20 14"
-      width={20}
-      height={14}
+      width={size}
+      height={size * 0.7}
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.4}
+      strokeWidth={weight}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={cn("shrink-0 text-signal-ink", className)}
