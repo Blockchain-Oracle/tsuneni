@@ -4,7 +4,7 @@ description: What isn't done, and what to know before you rely on it.
 icon: TriangleAlert
 ---
 
-- **Testnet only.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet contracts are not deployed.
+- **Mainnet is a beta.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. The [Mainnet](/docs/build/mainnet) contracts are the same code, unaudited; the app says so on every page and asks for small amounts, and its Watcher reacts only to three ETH/USDC pools. Try, Move the price and the demo trader are Testnet only.
 - **Rebalance** runs on a schedule, so while one exists it keeps the Watcher's slow cron (about every 3 hours) alive, and each check that's due is a callback paid from your gas budget.
 - **Move from the app hasn't fired live yet.** The Move dialog builds the same calls as the scripted cross-chain proof, checked against the current contracts by simulation; the proof itself is from the previous generation.
 - **Test pools are thin.** Your own position can be most of a test pool's liquidity, so a re-centre's or a one-token payout's price-limited swap can fill only part; the rest comes back to your wallet, and the app says so.

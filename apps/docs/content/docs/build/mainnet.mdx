@@ -1,0 +1,88 @@
+---
+title: Mainnet
+description: "The live beta on Base, Unichain and Reactive mainnet: its contracts, how they're wired, and every transaction that put them there."
+icon: Rocket
+---
+
+Tsuneni runs on **Base** and **Unichain** with its Watcher and Copier on **Reactive mainnet**, deployed on 4 December 2026. The contracts are Testnet's generation 5, byte for byte, each verified on Sourcify. Mainnet is a live beta: unaudited, so the app asks for small amounts on every page. The judged loop stays on [Testnet](/docs/build/contracts) (Reactive keeps mainnet and testnet chains apart).
+
+| | |
+|---|---|
+| **App** | [mainnet.tsuneni…](https://mainnet.tsuneni.84.46.247.92.sslip.io): its own build; **Testnet / Mainnet** in the top bar switches between the two apps |
+| **Indexer** | [indexer-mainnet.tsuneni…](https://indexer-mainnet.tsuneni.84.46.247.92.sslip.io/status), the same [API](/docs/build/indexer-api) over its own database |
+| **Pools** | Rules watch three ETH/USDC pools: Base 0.05%, Base 0.30% and Unichain 0.30% |
+| **On Testnet only** | Try's test wallet and funds, Move the price, the live loop on the landing, and the demo trader |
+
+## Contracts
+
+| Contract | Chain | Address |
+|---|---|---|
+| **Watcher** (rules' reactive contract) | Reactive mainnet (1597) | [`0x4d42871Fa0b3b300E0712e9701249375E1FE95C8`](https://reactscan.net/address/0x4d42871Fa0b3b300E0712e9701249375E1FE95C8) |
+| **Copier** (copy trading's reactive contract) | Reactive mainnet | [`0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b`](https://reactscan.net/address/0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b) |
+| **Executor** | Base (8453) · Unichain (130) | [`0x8c2816781B883aDdF46399fca45A9B2A2e3848d5`](https://base.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) · [Unichain](https://unichain.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) |
+| **CopyExecutor** | Base · Unichain | [`0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8`](https://base.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) · [Unichain](https://unichain.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) |
+| RuleBook · ActionBook · MoveBook · CopyBook | Base · Unichain | `0x56f2…593d` · `0xFBBa…0Dc7` · `0xaBcA…d20f` · `0xB3d0…21b5` |
+
+One deployer sent both chains' deploys in the same order, so each contract has one address on both. Every one is verified on Sourcify (`repo.sourcify.dev/<chain>/<address>`) with its creation and runtime bytecode matching.
+
+## How it's wired
+
+| Setting | Value |
+|---|---|
+| Each Executor's Watcher, each CopyExecutor's Copier | The two reactive contracts above (the only callers a callback accepts, through Reactive's callback proxy) |
+| Peers | Base's and Unichain's Executors, each other's, for cross-chain [Move](/docs/guide/move) |
+| Across routes | WETH 0.0005–0.5 and USDC 1–1,000, both ways |
+| The Watcher's pools | Base ETH/USDC 0.05% (`0x96d4…0c0a`), Base ETH/USDC 0.30% (`0xe070…7eb9`), Unichain ETH/USDC 0.30% (`0x2593…b37c`) |
+| A gas budget's minimum | 0.000015 ETH a chain for rules, 0.00002 ETH for follows |
+
+On Testnet the Watcher subscribes to any pool a rule names. On Mainnet it subscribes only to pools on its list, so nobody can make it spend REACT on reactions to a pool no one here uses.
+
+## Every transaction
+
+33 transactions, all successful, on 4 December 2026 (UTC). Each fee is read from its receipt, with Base's and Unichain's L1 data fee.
+
+| # | Time | Chain | What | Transaction | Block | Fee |
+|---|---|---|---|---|---|---|
+| 1 | 07:41:08 | Base | CopyBook library | [`0x512e…4957`](https://base.blockscout.com/tx/0x512ea44393e0077e33c4d7cc8d2978a6cd00dea75f0f6bc80f6c5f29a9254957) | 65,898,465 | 0.00002227 ETH |
+| 2 | 07:41:10 | Base | RuleBook library | [`0x563e…4b45`](https://base.blockscout.com/tx/0x563ed76ea2b75e5e64d06cf17aea5a5d6b9ef3615e665fd624052c2e5e264b45) | 65,898,474 | 0.00002739 ETH |
+| 3 | 07:41:11 | Base | ActionBook library | [`0x4c80…eaef`](https://base.blockscout.com/tx/0x4c80265d33a9739408352bee93f95cbba8218fcab94989bbf89fcac0888feaef) | 65,898,480 | 0.00002663 ETH |
+| 4 | 07:41:13 | Base | MoveBook library | [`0x8788…b11b`](https://base.blockscout.com/tx/0x8788117cbf109955a2902c5782ce06f8b31af97cf7b6e4508568ab038c99b11b) | 65,898,487 | 0.00002994 ETH |
+| 5 | 07:41:14 | Base | Executor | [`0xcd66…6d6e`](https://base.blockscout.com/tx/0xcd66955f33773fbb56427881a59cb1af888692236b278b33b949591ad6a16d6e) | 65,898,493 | 0.00003019 ETH |
+| 6 | 07:41:15 | Base | CopyExecutor | [`0x2e5d…41f5`](https://base.blockscout.com/tx/0x2e5d95b764e46fd34787c0b7ea6e4f31b5f3c1c17ed1fab72c03674792a341f5) | 65,898,500 | 0.00002537 ETH |
+| 7 | 07:41:17 | Base | Executor.setCopyExecutor | [`0x3b62…f705`](https://base.blockscout.com/tx/0x3b62cfc7b72e37f66f2a382e077e38d62f107d6e73026bd188cd480070b7f705) | 65,898,507 | 0.00000029 ETH |
+| 8 | 07:47:49 | Unichain | CopyBook library | [`0xea8f…c30b`](https://unichain.blockscout.com/tx/0xea8f02da4ab63da05fd62ce9f15df3cd72cb7d36c721d072495db9e94e12c30b) | 65,622,110 | 0.00000219 ETH |
+| 9 | 07:47:51 | Unichain | RuleBook library | [`0x60cf…2dfd`](https://unichain.blockscout.com/tx/0x60cf24ba7ee43f64095c8907fb29cd5f1fbe41ddbcfd5bad29b0e608a1ea2dfd) | 65,622,112 | 0.00000268 ETH |
+| 10 | 07:47:53 | Unichain | ActionBook library | [`0xdb38…287e`](https://unichain.blockscout.com/tx/0xdb387f72d539b331f438e9cb3ffda52e0dc3f61fc093bf0da6e5989fb3da287e) | 65,622,114 | 0.00000262 ETH |
+| 11 | 07:47:56 | Unichain | MoveBook library | [`0x63ae…1afa`](https://unichain.blockscout.com/tx/0x63aeaa31f4a25d817bbfe7ba7d29cf86a840877f7167c518ae61d08a79b11afa) | 65,622,117 | 0.00000296 ETH |
+| 12 | 07:47:59 | Unichain | Executor | [`0x92a7…fcf0`](https://unichain.blockscout.com/tx/0x92a700ca5b459dbeaeeca2ad948100127e30f8ca83167146485dd30aaac1fcf0) | 65,622,120 | 0.00000292 ETH |
+| 13 | 07:48:02 | Unichain | CopyExecutor | [`0xe604…361f`](https://unichain.blockscout.com/tx/0xe604db56d6b8a49c89b6a672cbeee03a080ff2420d57f6dce12fa0087fc5361f) | 65,622,123 | 0.00000247 ETH |
+| 14 | 07:48:04 | Unichain | Executor.setCopyExecutor | [`0x556b…28ca`](https://unichain.blockscout.com/tx/0x556b4e698129f51b06a701c41bef7f763ae469999ec23c8c228a1dc79ae928ca) | 65,622,125 | 0.00000003 ETH |
+| 15 | 07:48:35 | Reactive | Watcher (the reactive contract for rules) | [`0x096f…05ae`](https://reactscan.net/tx/0x096f211d01f6c6e9786727ca7329ef1a1c3522887bf32ba503053513616305ae) | 11,352,283 | 0.5130 REACT |
+| 16 | 07:49:19 | Reactive | Copier (the reactive contract for follows) | [`0x1971…af2e`](https://reactscan.net/tx/0x19714342b8fa2ab3110aa2cdc60442a30f0cfe60708a136500dc24bdfdcbaf2e) | 11,352,339 | 0.4008 REACT |
+| 17 | 07:50:29 | Reactive | Watcher.allowPool (Base ETH/USDC 0.05%) | [`0x3778…40cb`](https://reactscan.net/tx/0x37783f2468587b03846a499b0dfc923cf5ac6ab9e4872044d72a0f33ec5b40cb) | 11,352,426 | 0.0048 REACT |
+| 18 | 07:50:32 | Reactive | Watcher.allowPool (Base ETH/USDC 0.30%) | [`0x2905…8dcd`](https://reactscan.net/tx/0x2905e8d5a2328e5be85ebfe008766b2d9da69569ccc37cc7c3ba0657b1a78dcd) | 11,352,429 | 0.0048 REACT |
+| 19 | 07:50:34 | Reactive | Watcher.allowPool (Unichain ETH/USDC 0.30%) | [`0xab8a…7a3e`](https://reactscan.net/tx/0xab8a11763749394a658fc55d0b43e9c424cf2ab6c7ed4335eaa3b91288927a3e) | 11,352,432 | 0.0048 REACT |
+| 20 | 07:50:38 | Reactive | Watcher.setMinBudget (Base) | [`0x2f37…82ac`](https://reactscan.net/tx/0x2f37a7fb2801eebf8a29e59d41b4c0732f7858749e321cf0e182b545db8e82ac) | 11,352,436 | 0.0046 REACT |
+| 21 | 07:50:41 | Reactive | Watcher.setMinBudget (Unichain) | [`0xa935…a449`](https://reactscan.net/tx/0xa935803129c0d584d60dbe3f325a257ddbcbbb864ba907e11a83c13a28f4a449) | 11,352,440 | 0.0046 REACT |
+| 22 | 07:50:43 | Reactive | Copier.setMinBudget (Base) | [`0x8bb5…c91d`](https://reactscan.net/tx/0x8bb5ee0aa0fb010db17e7022a00c25760ca620e43017c3d98d922b42c1d0c91d) | 11,352,443 | 0.0046 REACT |
+| 23 | 07:50:46 | Reactive | Copier.setMinBudget (Unichain) | [`0x73c3…7212`](https://reactscan.net/tx/0x73c39275bd9e3bf55a6949800e481fc37ded55bcc1da75ef20089375bf4a7212) | 11,352,446 | 0.0046 REACT |
+| 24 | 07:50:51 | Base | Executor.setWatcher (the Watcher on Reactive) | [`0x1b94…10b3`](https://base.blockscout.com/tx/0x1b9490bf6621a4ff9ff7f7330cada4494ad1a9f238e0f1d98e4deee4d49110b3) | 65,901,377 | 0.00000031 ETH |
+| 25 | 07:50:54 | Base | Executor.setPeer (Unichain's Executor) | [`0x9b34…63ae`](https://base.blockscout.com/tx/0x9b348b06860a32e39f1ef2f14811e7d73ced05d8c565a97fbf7f174d50db63ae) | 65,901,393 | 0.00000035 ETH |
+| 26 | 07:50:59 | Base | Executor.setRoute (WETH to Unichain, Across) | [`0xf55b…c1a8`](https://base.blockscout.com/tx/0xf55b33ae4e1fc9b91cb921b5f33802c2951bbeec438ea9670cf2f89293ddc1a8) | 65,901,420 | 0.00000051 ETH |
+| 27 | 07:50:59 | Unichain | Executor.setWatcher (the Watcher on Reactive) | [`0x958a…fb47`](https://unichain.blockscout.com/tx/0x958a5f1c52e7df368eccc966a715aad8d7d7eb3a856bc7ea768655cf9596fb47) | 65,622,300 | 0.00000004 ETH |
+| 28 | 07:51:04 | Unichain | Executor.setPeer (Base's Executor) | [`0x2ff9…4585`](https://unichain.blockscout.com/tx/0x2ff928af5e329d3dab3cbd08a9744863b25d929bd8798f8c7088ed03f3d84585) | 65,622,305 | 0.00000004 ETH |
+| 29 | 07:51:08 | Unichain | Executor.setRoute (USDC to Base, Across) | [`0x13ff…ba1e`](https://unichain.blockscout.com/tx/0x13ff0ea71c20caa925b900449061276ead973ef0268d1aba8d3b230c14e5ba1e) | 65,622,309 | 0.00000004 ETH |
+| 30 | 07:52:00 | Base | CopyExecutor.setCopier (the Copier on Reactive) | [`0x7aea…2b3c`](https://base.blockscout.com/tx/0x7aeaebfc1e78a9e70854ed4acd8f2f1cc57589cb711ef03c806d6f8d964d2b3c) | 65,901,724 | 0.00000044 ETH |
+| 31 | 07:52:04 | Base | Executor.setRoute (USDC to Unichain, Across) | [`0xce40…259d`](https://base.blockscout.com/tx/0xce40379d0d53a5e3cf70dc836c8b5ea52a791c72a5b46bf6facf29898b25259d) | 65,901,743 | 0.00000063 ETH |
+| 32 | 07:52:07 | Unichain | CopyExecutor.setCopier (the Copier on Reactive) | [`0x9f3a…6673`](https://unichain.blockscout.com/tx/0x9f3a43af2b83e7fadd06bc14fef8e9d4892f031974ad8a4ac453d83b27366673) | 65,622,368 | 0.00000003 ETH |
+| 33 | 07:52:35 | Unichain | Executor.setRoute (WETH to Base, Across) | [`0xf23b…352a`](https://unichain.blockscout.com/tx/0xf23b02319fd2f979693a8e29696b731371b37a8b48d89736fde3c19fe6b9352a) | 65,622,396 | 0.00000004 ETH |
+
+**In all:** 0.000164 ETH on Base, 0.000016 ETH on Unichain and 0.947 REACT on Reactive, about **$0.28** at the day's prices.
+
+## Fuel
+
+Each reactive contract pays for its own reactions in REACT, and Reactive stops it if it falls into debt; each Executor keeps a small ETH float for a callback no budget covers. Your own callbacks are paid from your rule's gas budget on Base or Unichain, as on Testnet ([Costs](/docs/reactive/costs)). **Status** in the Mainnet app shows the Watcher's and Copier's fuel.
+
+## Live loops
+
+A loop on Mainnet is the same three transactions as on Testnet (a swap in an allowlisted pool, the Watcher's reaction on Reactive, the Executor's callback), and its [proof](/docs/guide/proof) opens from Activity the same way.

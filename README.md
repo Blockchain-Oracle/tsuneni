@@ -33,7 +33,7 @@ Built for the **Reactive Omni Buildathon** · track **Every Second Counts** ([ho
 | **Rules on-chain** | Keep in range · exit below, above, whichever first, or trailing · collect or compound fees · token orders · rebalance a wallet's two tokens · price triggers on another pool, even on the other chain · chained steps · Move to another pool or chain (through Across) ([`Types.sol`](contracts/src/Types.sol#L14-L29)) |
 | **In the app today** | Try with nothing installed · open a position with rules in one step · Add rule (Keep in range, Exit, Trailing exit, Fees, an exit that watches another pool's price on either chain, and an exit's next step that trades the payout back) · Move (to another pool or the other chain) · New order (sell or buy a token at a price, whichever first, or trailing) · Pools (TVL, volume, fees and fee APR from our indexer) and Open a position with rules in any of them · the bell (what your rules did, and what needs you) and ⌘K · Move the price · Manage (add, remove part, collect, re-centre, close) and Collect all · every rule's Edit, Renew, Retry now, Duplicate, Add a next step, pause, resume, act now, delete · Move a Uniswap v3 position to v4 · token homes with Wrap / Unwrap · Keep it (a test wallet into your own) · permissions, Permit2 allowances, gas budgets and Leave cleanly · the proof sheet · Status · a tour, `/pitch` and `/demo` |
 | **Away from the app** | **In your AI app:** add `<app>/mcp` to Claude, ChatGPT, VS Code, Cursor or Goose (text in Claude Code, Codex, Gemini CLI) to see positions, rules and their proof as Tsuneni cards, draft a rule in a sentence (signed in your own wallet, in Tsuneni) and press the live loop ([`src/mcp`](apps/web/src/mcp)) · **Telegram:** [@TsuneniBot](https://t.me/TsuneniBot) keeps one panel of picture cards (positions, a position's week against its range, rules with their gas left, activity) and alerts when a rule acts, skips or needs you, with its three transactions ([`apps/bot`](apps/bot)) |
-| **Where it runs** | Testnet: Reactive Lasna + Base Sepolia + Unichain Sepolia ([addresses](#contracts), all verified on Sourcify). Mainnet is not deployed |
+| **Where it runs** | Testnet (the judged loop): Reactive Lasna + Base Sepolia + Unichain Sepolia. **Mainnet (live beta, 4 Dec):** Reactive mainnet + Base + Unichain, [its own app](https://mainnet.tsuneni.84.46.247.92.sslip.io) and indexer, every deploy and wiring transaction in [MAINNET.md](MAINNET.md). All contracts verified on Sourcify ([addresses](#contracts)) |
 | **Custody** | None. Positions stay in your wallet (approve-for-all on the PositionManager); the Executor holds your gas budget and any payout your wallet couldn't take (yours to claim), and a cross-chain Move's tokens pass through it within the action |
 | **Safety** | The callback re-checks owner, permission, rule version, price drift, the trigger, expiry, gas price, daily cap and budget, and never reverts on a rule check ([`Executor.sol`](contracts/src/Executor.sol#L383-L506)) |
 | **Speed** | Swap to callback: median **1.2 s**, p90 1.8 s over 66 loops on Base Sepolia; ≈ 2 s on Unichain Sepolia (whole-second blocks); a trigger on one chain acting on the other in 1.2–1.4 s ([measured](#latency)) |
@@ -427,7 +427,22 @@ On $10,000, one fast-drop stop in ten sold $31 lower at seven seconds against $1
 
 ## Contracts
 
-All on Testnet, verified on Sourcify. One Watcher serves both action chains.
+### Mainnet (live beta)
+
+Deployed 4 Dec 2026, verified on Sourcify (exact match). The same contracts as Testnet's generation 5; the Watcher watches only an allowlist of three ETH/USDC pools. All 33 deploy and wiring transactions, with their fees ($0.28 in all), are in [MAINNET.md](MAINNET.md).
+
+| Contract | Chain | Address |
+|---|---|---|
+| **Watcher** | Reactive mainnet (1597) | [`0x4d42871Fa0b3b300E0712e9701249375E1FE95C8`](https://reactscan.net/address/0x4d42871Fa0b3b300E0712e9701249375E1FE95C8) |
+| **Copier** | Reactive mainnet (1597) | [`0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b`](https://reactscan.net/address/0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b) |
+| **Executor** | Base (8453) · Unichain (130) | [`0x8c2816781B883aDdF46399fca45A9B2A2e3848d5`](https://base.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) (the same address on [Unichain](https://unichain.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5)) |
+| **CopyExecutor** | Base · Unichain | [`0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8`](https://base.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) (the same on [Unichain](https://unichain.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8)) |
+
+The full book is [`mainnet.json`](packages/shared/addresses/mainnet.json).
+
+### Testnet
+
+All verified on Sourcify. One Watcher serves both action chains.
 
 | Contract | Chain | Address |
 |---|---|---|
@@ -492,7 +507,7 @@ Without the Try settings below, Try says its faucet is down and offers public fa
 
 ## Honest limits
 
-- **Testnet only.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet contracts are not deployed.
+- **Mainnet is a beta.** The judged loop is Reactive Lasna with Base Sepolia and Unichain Sepolia. The Mainnet contracts are the same code, unaudited; the app says so on every page and asks for small amounts, and its Watcher reacts only to three ETH/USDC pools. Try, Move the price and the demo trader are Testnet only.
 - **Rebalance runs on a schedule:** while one exists it keeps the Watcher's slow cron (about every 3 hours, plus every swap in its pool) alive, and each due check is a callback paid from the owner's gas budget, traded or not.
 - **A next step is linked when its exit is saved:** the contract chains a step only to the exit saved in the same call, so **Add a next step** on an existing exit saves it again with the step, then deletes the old one (two signatures).
 - **A registered cross-chain arrival can't be cancelled:** if the Move's save on the first chain never happens, its registration on the other chain lapses when it expires (30 days).
