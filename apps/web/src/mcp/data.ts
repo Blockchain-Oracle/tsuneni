@@ -5,8 +5,9 @@ import replay from "@tsuneni/shared/latency/price-replay.json";
 import type { Address, Hex } from "viem";
 import { actionTitle, backLine, swapLine } from "@/lib/actions";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
+import { boardFigure, tiedRanks } from "@tsuneni/shared";
 import { type LivePosition, clientFor, ownedPositionIds, readPosition, readSlot0 } from "@/lib/chain";
-import { price as fmtPrice, quoteValue, signedQuote } from "@/lib/format";
+import { price as fmtPrice, quoteValue } from "@/lib/format";
 import { pnlOf } from "@/features/position/pnl";
 import { type ActionRow, type CashFlowRow, IndexerError, type LeaderWindow, type LpLeader, type PoolStats, type RuleRow, type TraderLeader, indexer } from "@/lib/indexer";
 import { type PriceFrame, frameFor, priceAt } from "@/lib/price";
@@ -553,16 +554,15 @@ export async function leaderData(address: string | undefined, app: string): Prom
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** A signed USDC amount that never reads "−0.00": under a cent it keeps four decimals, and a true zero has no sign. */
-const signedUsdc = (x: number) => (Math.abs(x) < 0.00005 ? "0.00" : Math.abs(x) < 0.005 ? `${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(4)}` : signedQuote(x));
 
-/** A board's figures as every surface shows them: under a cent anywhere on the board, every row keeps four decimals
- *  (so a near-tie reads as one), and rows whose figure reads the same share a rank (1, 2, 2, 4), since an order between
- *  equal figures means nothing. The bot draws these as given. */
+/** A board's figures and ranks as every surface shows them (`@tsuneni/shared` board.ts): four decimals when any row is
+ *  under a cent, and rows that read the same share a rank. The bot draws these as given; the web board uses the same rule. */
 type Fig = (x: number) => string;
-const boardFig = (scores: number[]): Fig => (scores.some((x) => Math.abs(x) < 0.01) ? (x) => `${x >= 0.00005 ? "+" : x <= -0.00005 ? "−" : ""}${Math.abs(x).toFixed(4)}` : signedUsdc);
-const tied = (rows: LeaderRowV[]) => rows.map((r) => ({ ...r, rank: rows.findIndex((x) => x.figure === r.figure) + 1 }));
-// your own row: as shown when it is on the board; past it, still tied with the last row when its figure reads the same
+const tied = (rows: LeaderRowV[]) => {
+  const ranks = tiedRanks(rows.map((r) => r.figure));
+  return rows.map((r, i) => ({ ...r, rank: ranks[i]! }));
+};
+// your own row: as shown when it is on the board; past it, still tied with a shown row whose figure reads the same
 const mine = (rows: LeaderRowV[], me: LeaderRowV | null) => (me ? (rows.find((r) => r.wallet === me.wallet) ?? { ...me, rank: rows.find((r) => r.figure === me.figure)?.rank ?? me.rank }) : null);
 
 function lpRowV(r: LpLeader, app: string, fig: Fig): LeaderRowV {
@@ -595,20 +595,23 @@ export async function leadersData(kind: "lp" | "trader", window: LeaderWindow, c
   const o = { window, chain: chainId ?? undefined, me };
   if (kind === "lp") {
     const d = await indexer.leaders("lp", o);
-    const fig = boardFig(d.rows.slice(0, 10).map((r) => r.pnl));
-    const rows = tied(d.rows.slice(0, 10).map((r) => lpRowV(r, app, fig)));
+    // figures and ties over the whole board the indexer sent (as the web board reads it), then the top ten shown
+    const fig = boardFigure(d.rows.map((r) => r.pnl));
+    const all = tied(d.rows.map((r) => lpRowV(r, app, fig)));
+    const rows = all.slice(0, 10);
     return {
       view: "leaders", frame: frameOf(app), kind, window: null, chainName: chainId ? chainById(chainId)?.name ?? null : null,
       scoring: "PnL to date per wallet, in USDC: what its open positions are worth at today's price, plus fees not yet collected, plus everything it withdrew, minus everything it deposited (each deposit and withdrawal valued at the price of its own block). A re-range's withdraw and re-deposit in one transaction count as moving, not as profit.",
-      total: d.total, rows, me: mine(rows, d.me ? lpRowV(d.me, app, fig) : null),
+      total: d.total, rows, me: mine(all, d.me ? lpRowV(d.me, app, fig) : null),
     };
   }
   const d = await indexer.leaders("trader", o);
-  const fig = boardFig(d.rows.slice(0, 10).map((r) => r.result));
-  const rows = tied(d.rows.slice(0, 10).map((r) => traderRowV(r, app, fig)));
+  const fig = boardFigure(d.rows.map((r) => r.result));
+  const all = tied(d.rows.map((r) => traderRowV(r, app, fig)));
+  const rows = all.slice(0, 10);
   return {
     view: "leaders", frame: frameOf(app), kind, window, chainName: chainId ? chainById(chainId)?.name ?? null : null,
     scoring: `Each wallet's swaps in the window, marked at today's price: USDC received minus USDC paid, plus the ETH it bought minus the ETH it sold, valued at ETH's price now. A copy counts for its follower and a token order for its owner; price movers, Tsuneni's funders and the polling bot are left out${d.leftOut ? ` (${plural(d.leftOut, "swap")} in this window)` : ""}, and so are the swaps inside a re-range or an exit.`,
-    total: d.total, rows, me: mine(rows, d.me ? traderRowV(d.me, app, fig) : null),
+    total: d.total, rows, me: mine(all, d.me ? traderRowV(d.me, app, fig) : null),
   };
 }

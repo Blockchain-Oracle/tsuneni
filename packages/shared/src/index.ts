@@ -3,3 +3,4 @@
 export { chains, reactiveMainnet, type Mode } from "./chains";
 export { indexers } from "./indexers";
 export * from "./v4math";
+export { boardFigure, tiedRanks, walletPicture } from "./board";

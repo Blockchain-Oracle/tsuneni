@@ -7,6 +7,7 @@ import { HelpMenu } from "@/components/shell/help-menu";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
+import { useOnLeaders } from "@/hooks/use-on-leaders";
 import { Seal } from "@/components/brand/seal";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { Button } from "@/components/ui/button";
@@ -83,7 +84,8 @@ export function TopBar() {
   const pathname = usePathname();
   const home = address ? `/account/${address}` : "/";
   // the landing is no page of the nav: nothing is marked current there
-  const onHome = pathname.startsWith("/account");
+  const onLeaders = useOnLeaders();
+  const onHome = pathname.startsWith("/account") && !onLeaders;
   // the pitch reads as a deck: the mark, what it's built on, one way into the app
   if (pathname === "/pitch")
     return (
@@ -131,6 +133,13 @@ export function TopBar() {
             aria-current={pathname.startsWith("/pool") ? "page" : undefined}
           >
             Pools
+          </Link>
+          <Link
+            href="/leaders"
+            className={cn("rounded-md px-2.5 py-1.5 text-sm font-medium", onLeaders ? "text-foreground" : "text-ink-2 hover:text-foreground")}
+            aria-current={onLeaders ? "page" : undefined}
+          >
+            Leaders
           </Link>
           <Link
             href="/status"

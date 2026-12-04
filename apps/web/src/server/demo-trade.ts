@@ -222,12 +222,46 @@ async function eventKeys(tx: Hex, leader: Address): Promise<Hex[]> {
   return keys;
 }
 
-/** The Copier's reaction to a copy, as the indexer recorded it (null until indexed). */
-async function indexedReaction(copyId: string): Promise<Hex | null> {
+type IndexedCopy = {
+  id: string; state: string; status: number | null; reason: number | null; reactiveTx: Hex | null; callbackTx: Hex | null;
+  callbackTimeMs: string | null; latencyMs: string | null; spent: string | null; got: string | null;
+};
+
+/** A copy as the indexer recorded it (null until indexed). */
+async function indexedCopy(copyId: string): Promise<IndexedCopy | null> {
   const r = await fetch(`${testnet.indexer}/copy/${copyId}`, { signal: AbortSignal.timeout(4_000) }).catch(() => null);
   if (!r?.ok) return null;
-  const body = (await r.json().catch(() => null)) as { copy?: { reactiveTx?: Hex | null } } | null;
-  return body?.copy?.reactiveTx ?? null;
+  const body = (await r.json().catch(() => null)) as { copy?: IndexedCopy } | null;
+  return body?.copy ?? null;
+}
+
+/** An older trade, past what the RPCs answer in one range (Lasna ~10,000 blocks, Base Sepolia ~50,000): its copy for
+ *  `owner` as the indexer has it, through that wallet's follow of the trader. */
+async function indexedCopyOf(keys: Hex[], owner: Address, leader: Address, originMs: number | null): Promise<{ reactiveTx: Hex | null; copy: CopyOf }> {
+  const r = await fetch(`${testnet.indexer}/account/${owner}`, { signal: AbortSignal.timeout(4_000) }).catch(() => null);
+  const body = r?.ok ? ((await r.json().catch(() => null)) as { follows?: { followId: string; leader: string; chainId: number; action: number; copyExecutor: string }[] } | null) : null;
+  const f = body?.follows?.find((x) => x.chainId === base.id && x.action === 9 && x.leader.toLowerCase() === leader.toLowerCase());
+  if (!f) return { reactiveTx: null, copy: null };
+  for (const k of keys) {
+    const id = `${base.id}-${f.copyExecutor.toLowerCase()}-${f.followId}-${k.toLowerCase()}`;
+    const c = await indexedCopy(id);
+    if (!c) continue;
+    if (!c.callbackTx || c.status == null) return { reactiveTx: c.reactiveTx, copy: null };
+    return {
+      reactiveTx: c.reactiveTx,
+      copy: {
+        id,
+        callbackTx: c.callbackTx,
+        callbackMs: Number(c.callbackTimeMs ?? 0),
+        latencyMs: c.latencyMs != null ? Number(c.latencyMs) : c.callbackTimeMs && originMs != null ? Number(c.callbackTimeMs) - originMs : null,
+        status: c.status,
+        reason: c.reason ?? 0,
+        spent: c.spent ?? "0",
+        got: c.got ?? "0",
+      },
+    };
+  }
+  return { reactiveTx: null, copy: null };
 }
 
 /** A trade as it stands: the Copier's reaction on Lasna once there, and (with `owner`) that follower's copy, found by
@@ -252,11 +286,18 @@ export async function tradeOf(id: number, owner: Address | null): Promise<{ trad
   ]);
   let reactiveTx: Hex | null = sent[0]?.transactionHash ?? null;
   const l = done[0];
-  if (!l) return { trade, reactiveTx, copy: null };
+  if (!l) {
+    // nothing in range: an older trade is past what the RPCs answer, and the indexer has it
+    if (owner && (!reactiveTx || Date.now() - trade.at > 5 * 60_000)) {
+      const old = await indexedCopyOf(keys, owner, leader, trade.originMs).catch(() => null);
+      if (old && (old.copy || old.reactiveTx)) return { trade, reactiveTx: old.reactiveTx ?? reactiveTx, copy: old.copy };
+    }
+    return { trade, reactiveTx, copy: null };
+  }
   // the indexer's copy id (apps/indexer `copyKey`): the proof sheet opens it as ?action=copy:<id>
   const copyId = `${base.id}-${base.copyExecutor.toLowerCase()}-${l.args.followId}-${l.args.eventKey!.toLowerCase()}`;
   // an older trade's reaction is past that window: a landed copy was reacted to, and the indexer has the hash
-  if (!reactiveTx) reactiveTx = await indexedReaction(copyId);
+  if (!reactiveTx) reactiveTx = (await indexedCopy(copyId))?.reactiveTx ?? null;
   const ms = await blockMs(l.blockNumber);
   return {
     trade,

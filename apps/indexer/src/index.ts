@@ -792,26 +792,47 @@ async function noteLeaderEvent(
 ) {
   const id = lower(eventKey);
   const known = await context.db.find(leaderEvent, { id });
-  if (known) return known;
+  // a swap recorded before its leader was known (see below) takes it from a later reaction's follow
+  if (known && !(known.kind === "swap" && !known.leader && who)) return known;
   const o = originOf(event.transaction);
-  if (!o) return null;
-  const key = keccak256(
-    encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }], [BigInt(o.chainId), o.txHash, o.logIndex]),
-  );
-  if (key !== id) return null;
+  const key = o
+    ? keccak256(encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }], [BigInt(o.chainId), o.txHash, o.logIndex]))
+    : null;
+  if (!o || key !== id) {
+    // a later reaction (a queue drain) can't read the trigger log: it names the leader, not the side
+    if (!known) return null;
+    await context.db.update(leaderEvent, { id }).set({ leader: lower(who!) });
+    return { ...known, leader: lower(who!) };
+  }
   const isPosition = o.contract === deployments.positionManager[o.chainId];
   const closing = isPosition && o.topic1 !== 0n;
-  // a position's leader is in its Transfer (from when it leaves, to when minted); a swap's comes from its follow
-  const leaderOf = isPosition ? addressOf(closing ? o.topic1 : o.topic2) : who ? lower(who) : null;
+  // a position's leader is in its Transfer (from when it leaves, to when minted); a swap's comes from its follow. On a
+  // cold backfill Lasna runs ahead of the follow's chain (multichain ordering), so the follow may not be in yet: then
+  // it is whichever side of the trigger transfer the Copier watches (LeaderWatched is on Lasna, so always in by now)
+  let leaderOf: Hex | null = isPosition ? addressOf(closing ? o.topic1 : o.topic2) : who ? lower(who) : null;
+  if (!leaderOf && !isPosition) {
+    for (const a of [addressOf(o.topic1), addressOf(o.topic2)]) {
+      if (await context.db.find(leader, { id: `${o.chainId}-${a}` })) {
+        leaderOf = a;
+        break;
+      }
+    }
+  }
   // a swap's trigger is one of its token transfers: WETH leaving the leader (or USDC arriving) is a sale of WETH
   const weth = deployments.tokens[o.chainId]?.[1];
   const sends = !!leaderOf && addressOf(o.topic1) === leaderOf;
+  const side = isPosition || !leaderOf || !weth ? null : (o.contract === weth) === sends ? "sell" : "buy";
+  if (known) {
+    if (!leaderOf) return known;
+    await context.db.update(leaderEvent, { id }).set({ leader: leaderOf, side });
+    return { ...known, leader: leaderOf, side };
+  }
   const row = {
     id,
     chainId: o.chainId,
     leader: leaderOf,
     kind: isPosition ? (closing ? "close" : "position") : "swap",
-    side: isPosition || !leaderOf || !weth ? null : (o.contract === weth) === sends ? "sell" : "buy",
+    side,
     tx: o.tx,
     block: o.block,
     timeMs: await blockTimeMs(o.chainId, o.block),

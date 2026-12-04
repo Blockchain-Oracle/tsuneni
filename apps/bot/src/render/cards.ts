@@ -5,6 +5,8 @@ import type { ActionV, LeaderRowV, LoopData, PositionV, PositionsData, RuleRowV,
 import { ago, date, money, pct, price, seconds, short, shortHash, signed } from "../format.ts";
 import { C, type El, MONO, SANS, type Style, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
 import { glyphUri } from "./glyph.ts";
+// one picture per wallet on every surface (the app's board draws the same disc); the image copies this one file
+import { walletPicture } from "../../../../packages/shared/src/board.ts";
 
 const TESTNET = (process.env.MODE ?? "testnet") !== "mainnet";
 
@@ -332,12 +334,12 @@ export function pnlCard(p: PositionV, actions: number, medianMs: number | null):
 }
 
 /** A list row (Rules, Activity): a mark, a title over a line, an optional middle pair, and chips at the right. */
-function listRow(o: { mark?: El | null; title: string; tail?: string; badge?: El | null; sub: string; mid?: [string, string] | null; right: (El | null)[] }, width: number): El {
+function listRow(o: { mark?: El | null; title: string; tail?: string; badge?: El | null; sub: string; mid?: [string, string] | null; right: (El | null)[]; titleWidth?: number }, width: number): El {
   return box(
     { alignItems: "center", gap: 18, width, paddingBottom: 10, borderBottom: `2px solid ${C.line}` },
     o.mark ?? null,
     box(
-      { flexDirection: "column", width: o.mid ? 470 : 720, gap: 2 },
+      { flexDirection: "column", width: o.titleWidth ?? (o.mid ? 470 : 720), gap: 2 },
       o.tail || o.badge
         ? // a name first, its address quieter after it, then a chip (You)
           box(
@@ -411,9 +413,10 @@ export function activityCard(
   );
 }
 
-/** The top five: rank (#1 in the signal colour), the wallet's label or short address, a few facts, its figure in USDC.
- *  Figures and ranks come from the connector as every surface shows them (four decimals under a cent, equal figures
- *  sharing a rank). The chat's own wallet carries a chip: You when linked from Tsuneni, Watched when only watched. */
+/** The top five: rank (#1 in the signal colour), the wallet's picture, its label or short address, a few facts, its
+ *  figure in USDC. Figures and ranks come from the connector as every surface shows them (four decimals under a cent,
+ *  equal figures sharing a rank). The chat's own wallet carries a chip: You when linked from Tsuneni, Watched when only
+ *  watched. */
 export function leadersCard(rows: LeaderRowV[], title: string, me?: { wallet: string; chip: string }): El {
   return stage(
     { title, testnet: TESTNET },
@@ -421,11 +424,16 @@ export function leadersCard(rows: LeaderRowV[], title: string, me?: { wallet: st
       ...rows.map((r) =>
         listRow(
           {
-            mark: box({ width: 52, justifyContent: "center", fontSize: 34, fontWeight: 500, fontFamily: MONO, color: r.rank === 1 ? C.signal : C.ink3 }, String(r.rank)),
+            mark: box(
+              { alignItems: "center", gap: 14 },
+              box({ width: 44, justifyContent: "center", fontSize: 34, fontWeight: 500, fontFamily: MONO, color: r.rank === 1 ? C.signal : C.ink3 }, String(r.rank)),
+              walletDisc(r.wallet, 46),
+            ),
             title: r.label ?? short(r.wallet),
             tail: r.label ? short(r.wallet) : undefined,
             badge: me && r.wallet === me.wallet ? chip(me.chip, me.chip === "You" ? "signal" : "muted", 22) : null,
             sub: r.short,
+            titleWidth: 640,
             right: [
               box({ alignItems: "center", gap: 8, fontSize: 32, fontWeight: 600, color: pnlColor(r.score) }, r.figure, unit("USDC", 26, { color: C.ink2, fontSize: 26, fontWeight: 500 })),
             ],
@@ -435,6 +443,12 @@ export function leadersCard(rows: LeaderRowV[], title: string, me?: { wallet: st
       ),
     ),
   );
+}
+
+/** A wallet's picture: the gradient disc made from its address, with a hairline ring so a pale one holds its edge. */
+function walletDisc(address: string, size: number): El {
+  const p = walletPicture(address);
+  return box({ width: size, height: size, borderRadius: size, border: `2px solid ${C.line}`, backgroundImage: `linear-gradient(${p.angle}deg, ${p.from}, ${p.to})` });
 }
 
 /** A board with nobody on it, at a full board's size: its one line large, and where to look instead under it. */

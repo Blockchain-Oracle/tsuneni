@@ -6,7 +6,7 @@ import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, CopyPlusIcon, Ext
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { isNotable, useSeen } from "@/features/notifications/seen";
 import { toast } from "sonner";
 import { type Address, formatEther } from "viem";
@@ -36,13 +36,15 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ActivityList } from "@/features/activity/activity-list";
-import { chainKeyOf, useAccountIndex, useBudgets, useLivePositions, useOwnedIds, useWallet, valued } from "@/features/data/hooks";
+import { chainKeyOf, useAccountIndex, useBudgets, useLeaders, useLivePositions, useOwnedIds, useWallet, valued } from "@/features/data/hooks";
+import { WalletPicture } from "@/components/marks/wallet-picture";
 import { MoneyPanel } from "@/features/home/money-panel";
 import { TokensTab } from "@/features/tokens/tokens-tab";
 import { DemoTrade } from "@/features/follow/demo-trade";
 import { FollowDialog } from "@/features/follow/follow-dialog";
 import { FollowingTab } from "@/features/follow/following-tab";
 import { LeaderFigures, LeaderTrades, isLeaderView, useLeader } from "@/features/follow/leader-view";
+import { BackToLeaders, WalletPnl } from "@/features/leaders/wallet-pnl";
 import { V3List } from "@/features/v3/move-from-v3";
 import { readV3Positions } from "@/features/v3/v3";
 import { BudgetDialog } from "@/features/money/budget-dialog";
@@ -54,6 +56,7 @@ import { type ActionRow, indexer, type RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
 import { describe, glyphOf, groupLadders, NEEDS_YOU, outcome, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
 import { cn } from "@/lib/utils";
+import { useMoreRight } from "@/hooks/use-more-right";
 import { chainById, chainList, explorerAddress, POOL_TAG, poolOn, testnet } from "@/modes/testnet";
 
 /** "Not seeing a position?": open any position by its id on either chain. */
@@ -104,7 +107,10 @@ export function AccountScreen({ address }: { address: string }) {
   // "?open=1" opens the preset on arrival (Try's Continue)
   const [opening, setOpening] = useQueryFlag("open");
   // ?tab=rules|activity opens that tab (the bell's "All activity" lands here); the "away" line switches it too
-  const tabParam = useSearchParams().get("tab");
+  const search = useSearchParams();
+  const tabParam = search.get("tab");
+  // opened from the Leaders board: a way back to it
+  const fromLeaders = search.get("from") === "leaders";
   // no ?tab: the page's own default (Positions, or Trades for a leader's page, known once its data is in)
   const tabFor = (p: string | null) => (p === "positions" || p === "rules" || p === "activity" || p === "tokens" || p === "following" || p === "trades" ? p : null);
   const [tab, setTab] = useState(tabFor(tabParam));
@@ -278,10 +284,14 @@ export function AccountScreen({ address }: { address: string }) {
   const isDemoTrader = !!testnet.demoLeader && address.toLowerCase() === testnet.demoLeader.toLowerCase();
   // a wallet others follow and that holds no position reads as a leader: its figures, and its trades first
   const lead = useLeader(address, !mine);
+  const onLpBoard = !!useLeaders("lp", { me: address }).data?.me;
   const leaderView = isLeaderView({ mine, openPositions: open.length, positionsLoading, followedBy, lead: lead.data });
   const showTrades = !mine && (leaderView || (lead.data?.events.length ?? 0) > 0);
   const defaultTab = leaderView ? "trades" : "positions";
   const shownTab = tab ?? defaultTab;
+  // a phone scrolls the tab row sideways: its right edge fades while more tabs sit past it
+  const tabRow = useRef<HTMLDivElement>(null);
+  const tabsMore = useMoreRight(tabRow);
   const tradesChain = chainFilter === "all" ? undefined : chainList.find((c) => c.key === chainFilter)?.id;
   // picking a tab writes it to the URL (History API, synced into useSearchParams): a reload or a shared link keeps it,
   // and the first-visit tour, which waits for a visit that came for nothing in particular, steps aside
@@ -299,6 +309,7 @@ export function AccountScreen({ address }: { address: string }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {fromLeaders && <BackToLeaders />}
       {/* header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
@@ -319,6 +330,7 @@ export function AccountScreen({ address }: { address: string }) {
           {/* the address and its tools stay on one line; Follow wraps under them on a phone */}
           <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-2 md:gap-x-2">
           <h1 className="flex items-center gap-1 font-mono text-lg font-medium whitespace-nowrap md:gap-2 md:text-2xl">
+            <WalletPicture address={address} size={32} className="mr-1.5 md:size-10" />
             {shortHash(address)}
             <Button variant="ghost" size="icon-sm" aria-label="Copy address" onClick={() => navigator.clipboard.writeText(address).then(() => toast.success("Address copied"))}>
               <CopyIcon />
@@ -383,32 +395,35 @@ export function AccountScreen({ address }: { address: string }) {
               <Unit symbol="USDC" size={13} className={KPI_UNIT} />
             </dd>
           </div>
-          <div>
-            <dt className="label-micro">PnL</dt>
-            <dd className={cn("num-display text-xl font-medium md:text-2xl", totalPnl != null && totalPnl > 0.005 ? "text-up" : totalPnl != null && totalPnl < -0.005 ? "text-down" : "")}>
-              {totalPnl == null ? (
-                <span
-                  className="text-ink-3"
-                  title={!positionsLoading && !flowsLoading && open.length > 0 ? "None of these positions has a deposit on record yet" : undefined}
-                >
-                  —
-                </span>
-              ) : Math.abs(totalPnl) < 0.005 ? (
-                "0.00"
-              ) : (
-                signedQuote(totalPnl)
-              )}
-              <Unit symbol="USDC" size={13} className={KPI_UNIT} />
-              {pnlPartial && (
-                <TapTip
-                  className="mt-0.5 block w-fit cursor-help text-left font-sans text-[11px] font-normal tracking-normal text-ink-3 underline decoration-dotted underline-offset-2"
-                  tip={`${open.length - pnlKnown.length} position${open.length - pnlKnown.length > 1 ? "s have" : " has"} no deposit on record, so ${open.length - pnlKnown.length > 1 ? "they're" : "it's"} left out`}
-                >
-                  {pnlKnown.length} of {open.length} positions
-                </TapTip>
-              )}
-            </dd>
-          </div>
+          {/* on the LP board the PnL card below carries this wallet's PnL to date (closed positions too): one PnL a page */}
+          {!onLpBoard && (
+            <div>
+              <dt className="label-micro">PnL</dt>
+              <dd className={cn("num-display text-xl font-medium md:text-2xl", totalPnl != null && totalPnl > 0.005 ? "text-up" : totalPnl != null && totalPnl < -0.005 ? "text-down" : "")}>
+                {totalPnl == null ? (
+                  <span
+                    className="text-ink-3"
+                    title={!positionsLoading && !flowsLoading && open.length > 0 ? "None of these positions has a deposit on record yet" : undefined}
+                  >
+                    —
+                  </span>
+                ) : Math.abs(totalPnl) < 0.005 ? (
+                  "0.00"
+                ) : (
+                  signedQuote(totalPnl)
+                )}
+                <Unit symbol="USDC" size={13} className={KPI_UNIT} />
+                {pnlPartial && (
+                  <TapTip
+                    className="mt-0.5 block w-fit cursor-help text-left font-sans text-[11px] font-normal tracking-normal text-ink-3 underline decoration-dotted underline-offset-2"
+                    tip={`${open.length - pnlKnown.length} position${open.length - pnlKnown.length > 1 ? "s have" : " has"} no deposit on record, so ${open.length - pnlKnown.length > 1 ? "they're" : "it's"} left out`}
+                  >
+                    {pnlKnown.length} of {open.length} positions
+                  </TapTip>
+                )}
+              </dd>
+            </div>
+          )}
           <div>
             <dt className="label-micro">Gas spent</dt>
             <dd className="num-display text-xl font-medium md:text-2xl" title="What your rules' actions have cost, from your gas budgets">
@@ -427,6 +442,8 @@ export function AccountScreen({ address }: { address: string }) {
         )}
       </div>
 
+      {/* its PnL over time and its place on the Leaders board (only for a wallet on a board) */}
+      <WalletPnl address={address} />
       {mine && <FundsCard address={me} testWallet={testWallet} />}
       {/* the demo trader's page: follow it, then make it trade and watch your copy land */}
       {isDemoTrader && <DemoTrade me={me || undefined} />}
@@ -627,10 +644,10 @@ export function AccountScreen({ address }: { address: string }) {
           <Tabs value={shownTab} onValueChange={pickTab}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* a phone scrolls the tabs in their own row rather than the page sideways */}
-              <TabsList className="max-w-full overflow-x-auto">
+              <TabsList ref={tabRow} className={cn("max-w-full overflow-x-auto", tabsMore && "[mask-image:linear-gradient(to_right,black_85%,transparent)]")}>
                 {showTrades && (
                   <TabsTrigger value="trades">
-                    Trades <span className="ml-1 text-ink-3 num">{lead.data?.stats?.trades ?? lead.data?.events.length ?? "—"}</span>
+                    History <span className="ml-1 text-ink-3 num">{lead.data?.stats?.trades ?? lead.data?.events.length ?? "—"}</span>
                   </TabsTrigger>
                 )}
                 <TabsTrigger value="positions">

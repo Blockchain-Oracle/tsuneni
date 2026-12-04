@@ -62,16 +62,16 @@ A copy that doesn't land says why, in the same words as a rule's skip:
 
 ## A trader's page
 
-A wallet that others follow, and that holds no position of its own, opens as a trader: its **followers**, **trades today**, **copies landed** and the **median time** from its trade to a copy, then a **Trades** tab with each move (**Bought WETH**, **Sold WETH**, **Opened a position**, **Closed a position**), how its copies went ("2 copied · 1 skipped", the skip's reason on hover), and its two transactions: the trade on its chain and the Copier's reaction on Lasna. **Follow** sits by the address.
+A wallet that others follow, and that holds no position of its own, opens as a trader: its **followers**, **trades in the last 24 h** (its swaps, as [Leaders](/docs/guide/leaders) counts them), **copies landed** and the **median time** from its trade to a copy, then a **History** tab with each move (**Bought WETH**, **Sold WETH**, **Opened a position**, **Closed a position**), how its copies went ("2 copied · 1 skipped", the skip's reason on hover), and its two transactions: the trade on its chain and the Copier's reaction on Lasna. **Follow** sits by the address.
 
 <Phones>
   <Phone src="/shots/phone/trader-top.webp" alt="The demo trader's page on a phone: Follow by the address, then followers 2, trades today 7, copies landed 9, median copy 1.4 s, and the Make it trade card with its three legs" caption="A trader's page: its figures and Follow." />
-  <Phone src="/shots/phone/trader-trades.webp" alt="The Trades tab on a phone: Bought WETH, Sold WETH, Closed a position, Opened a position, each with how its copies went (2 copied, 1 copied · 1 skipped) and its two transactions" caption="Its Trades tab: each move, its copies, its two transactions." />
+  <Phone src="/shots/phone/trader-trades.webp" alt="The History tab on a phone: Bought WETH, Sold WETH, Closed a position, Opened a position, each with how its copies went (2 copied, 1 copied · 1 skipped) and its two transactions" caption="Its History tab: each move, its copies, its two transactions." />
 </Phones>
 
 ## Make it trade (Testnet)
 
-<Shot src="/shots/wide/make-it-trade.webp" alt="The demo trader's page with Make it trade on Base Sepolia: the last trade, an hour ago: they bought WETH, the Copier reacted on Lasna, the demo wallet's copy landed, 2.2 s from their swap to the copy, with Make it trade and Proof; below, the Trades tab" caption="The demo trader's page, before you follow it: the demo wallet's copy is the one it times." />
+<Shot src="/shots/wide/make-it-trade.webp" alt="The demo trader's page with Make it trade on Base Sepolia: the last trade, an hour ago: they bought WETH, the Copier reacted on Lasna, the demo wallet's copy landed, 2.2 s from their swap to the copy, with Make it trade and Proof; below, the History tab" caption="The demo trader's page, before you follow it: the demo wallet's copy is the one it times." />
 
 Tsuneni's **demo trader** is a real wallet on Base Sepolia. Follow its swaps, and **Make it trade** on its page (Following links there) makes it buy or sell a little WETH in the demo pool; your copy lands in your wallet and the card lights each leg as it lands, then the measured time. Before you follow it, the card follows the demo wallet's copy instead (the demo wallet follows the demo trader), so a press always ends in a real copy. Until you press, it shows the last trade anyone made, with its copy and proof. One press is one real swap: a trade a minute at most, 16 a day (4 from one network), paused while the Copier's fuel is under 0.35 lREACT. The copy itself runs on-chain with no server.
 

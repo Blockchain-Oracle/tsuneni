@@ -3,7 +3,7 @@
 // you type: an address opens its Portfolio, a number opens that position on either chain. The top bar's field and
 // the phone's Find tab open the same palette.
 
-import { ActivityIcon, BookOpenIcon, CompassIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlayCircleIcon, PlusIcon, SettingsIcon, SparklesIcon, WalletIcon } from "lucide-react";
+import { ActivityIcon, BookOpenIcon, CompassIcon, FlaskConicalIcon, HomeIcon, LayersIcon, PlayCircleIcon, PlusIcon, SettingsIcon, SparklesIcon, TrophyIcon, WalletIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { ChainLogo, TokenLogo, TokenPair } from "@/components/marks/token-pair";
@@ -107,6 +107,9 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
           </CommandItem>
           <CommandItem value="pools liquidity tvl volume open position" onSelect={() => go("/pools")}>
             <LayersIcon /> Pools
+          </CommandItem>
+          <CommandItem value="leaders leaderboard top lps traders follow copy best wallets" onSelect={() => go("/leaders")}>
+            <TrophyIcon /> Leaders
           </CommandItem>
           <CommandItem value="status latency watcher contracts" onSelect={() => go("/status")}>
             <ActivityIcon /> Status

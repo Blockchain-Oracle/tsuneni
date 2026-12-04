@@ -647,6 +647,8 @@ export async function leadersPanel(chatId: number, kind: "l" | "t", w: string, f
     kb.url(`${r.rank} · ${mine && r.wallet === me ? mine : (r.label ?? short(r.wallet))} ↗`, r.accountUrl);
     if (i % 2 === 1 || i === rows.length - 1) kb.row();
   });
+  // past the top five: the app's board, on the same tab and window (search, sort, Follow on every row)
+  kb.url("🏆 Whole board ↗", `${APP_URL}/leaders${kind === "t" ? `?kind=traders${window === "7d" ? "" : `&window=${window}`}` : ""}`).row();
   kb.text("🔄 Refresh", `v1:lead:${kind}:${window}:r`).text("🏠 Home", "v1:home");
   const who = mine ? "you" : v.label;
   const place = !me ? "" : d.me ? (d.me.rank > rows.length ? ` · ${who} #${d.me.rank}, ${d.me.figure} USDC` : "") : ` · ${mine ? "you're" : `${v.label} is`} not on it yet`;

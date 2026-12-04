@@ -1,6 +1,6 @@
 "use client";
 // A wallet seen as a leader (others follow it, and it holds no position of its own): its page leads with a leader's
-// figures (followers, trades today, copies landed, the median time to a copy) instead of an LP's zeros, and its Trades
+// figures (followers, trades in the last 24 h, copies landed, the median time to a copy) instead of an LP's zeros, and its History
 // tab lists each trade with the Copier's reaction and how the copies went, all from the indexer's `/leader`.
 
 import { TapTip } from "@/components/marks/info-tip";
@@ -50,9 +50,11 @@ export function LeaderFigures({ followedBy, lead, down }: { followedBy: number; 
         </dd>
       </div>
       <div>
-        <dt className="label-micro">Trades today</dt>
-        <dd className={FIG}>{s ? s.tradesToday : dash}</dd>
-        {s && s.trades > s.tradesToday && <dd className={SUB}>{s.trades} in all</dd>}
+        {/* swaps in the last 24 h, as the Leaders board's 24 h window counts them (an index without the split falls
+            back to every move today) */}
+        <dt className="label-micro">{s?.swaps24h != null ? "Trades · 24 h" : "Trades today"}</dt>
+        <dd className={FIG}>{s ? (s.swaps24h ?? s.tradesToday) : dash}</dd>
+        {s && (s.swaps ?? s.trades) > (s.swaps24h ?? s.tradesToday) && <dd className={SUB}>{s.swaps ?? s.trades} in all</dd>}
       </div>
       <div>
         <dt className="label-micro">Copies landed</dt>
@@ -125,7 +127,7 @@ function CopiesWords({ e }: { e: LeaderData["events"][number] }) {
   );
 }
 
-/** The Trades tab: the leader's latest trades, each with its transaction, the Copier's reaction and its copies. */
+/** The History tab: the leader's latest moves (swaps, and positions opened or closed), each with its transaction, the Copier's reaction and its copies. */
 export function LeaderTrades({ lead, loading, chainId }: { lead: LeaderData | undefined; loading: boolean; chainId?: number }) {
   const events = (lead?.events ?? []).filter((e) => chainId == null || e.chainId === chainId);
   if (loading && !lead)

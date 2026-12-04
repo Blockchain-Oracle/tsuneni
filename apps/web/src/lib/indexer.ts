@@ -323,7 +323,8 @@ export type LeaderData = {
   /** each event's copies by state, and the ones that didn't land by reason code ("-1" for none) */
   events: (LeaderEventRow & { copies: Partial<Record<CopyRow["state"], number>>; skips?: Record<string, number> })[];
   /** its trades in all and since 00:00 UTC, copies landed, and the median trade-to-copy time over `sample` copies */
-  stats?: { trades: number; tradesToday: number; copies: number; medianCopyMs: number | null; sample: number };
+  /** trades = every move (swaps and positions); swaps alone are what the Leaders board counts as trades */
+  stats?: { trades: number; tradesToday: number; swaps?: number; swaps24h?: number; copies: number; medianCopyMs: number | null; sample: number };
 };
 
 export type PositionData = {

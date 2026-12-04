@@ -14,6 +14,8 @@ COPY --from=deps /repo/node_modules /repo/node_modules
 COPY --from=deps /repo/apps/bot/node_modules ./node_modules
 COPY apps/bot/package.json ./
 COPY apps/bot/src ./src
+# the one shared file the pictures import (a wallet's picture, as the app draws it)
+COPY packages/shared/src/board.ts /repo/packages/shared/src/board.ts
 COPY apps/bot/assets ./assets
 USER node
 EXPOSE 3000

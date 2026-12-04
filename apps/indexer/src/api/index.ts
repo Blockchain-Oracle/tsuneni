@@ -560,6 +560,16 @@ app.get("/leader/:address", async (c) => {
     .select({ n: count() })
     .from(schema.leaderEvent)
     .where(and(eq(schema.leaderEvent.leader, address), gte(schema.leaderEvent.timeMs, dayStart)));
+  // swaps alone, as the Leaders board counts a trader's trades (the page's "Trades today"); positions are moves too
+  const [swapsAll] = await db
+    .select({ n: count() })
+    .from(schema.leaderEvent)
+    .where(and(eq(schema.leaderEvent.leader, address), eq(schema.leaderEvent.kind, "swap")));
+  // the last 24 h, rolling, as the Leaders board's 24 h window counts a trader's trades
+  const [swaps24h] = await db
+    .select({ n: count() })
+    .from(schema.leaderEvent)
+    .where(and(eq(schema.leaderEvent.leader, address), eq(schema.leaderEvent.kind, "swap"), gte(schema.leaderEvent.timeMs, BigInt(Date.now() - 86_400_000))));
   const [landed] = await db
     .select({ n: count() })
     .from(schema.copy)
@@ -581,7 +591,7 @@ app.get("/leader/:address", async (c) => {
       watched,
       followers: followers.map((f) => ({ ...f, count: Number(f.n), n: undefined })),
       events: events.map((e) => ({ ...e, copies: byEvent.get(e.id) ?? {}, skips: skipsOf.get(e.id) ?? {} })),
-      stats: { trades: Number(all?.n ?? 0), tradesToday: Number(today?.n ?? 0), copies: Number(landed?.n ?? 0), medianCopyMs: mid, sample: times.length },
+      stats: { trades: Number(all?.n ?? 0), tradesToday: Number(today?.n ?? 0), swaps: Number(swapsAll?.n ?? 0), swaps24h: Number(swaps24h?.n ?? 0), copies: Number(landed?.n ?? 0), medianCopyMs: mid, sample: times.length },
     }),
     200,
     { "content-type": "application/json", "cache-control": "max-age=10" },
