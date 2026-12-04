@@ -1,0 +1,74 @@
+{
+  "note": "Live copy loops on Base Sepolia: the demo trader's transaction, the Copier's reaction on Lasna, the copy's callback into the demo wallet (apps/baseline/src/copy-loop.ts).",
+  "rows": [
+    {
+      "kind": "swap:buy",
+      "ok": true,
+      "followId": "1",
+      "origin": {
+        "tx": "0xb6eb446ff3710b9bc82afc5c2467f2fb13c17c763aa52b7bbd9a1f46532f2412",
+        "block": "67117837",
+        "timeMs": 1796345436200
+      },
+      "reactive": "0xb181ef2ee74aa2b1ad15fa35f5dd39c20d28e4aa1ef5a07c5425bcb25feaf6a7",
+      "callback": {
+        "tx": "0xd428337f41cb1207ee2b304e9fcc6926de884e51a288556aa168d43ed4b27ddf",
+        "block": "67117846",
+        "timeMs": 1796345438000,
+        "status": 0,
+        "reason": 0,
+        "tokenId": "0",
+        "spent": "250000",
+        "got": "58200393579276"
+      },
+      "latencyMs": 1800,
+      "at": "2026-12-04T00:50:40.345Z"
+    },
+    {
+      "kind": "lp:open",
+      "ok": true,
+      "followId": "2",
+      "origin": {
+        "tx": "0xe490bed59b3c65e4d1e0308d2bbcf53ebd0c58d2bea4257905e2f8fe60a5ec77",
+        "block": "67117959",
+        "timeMs": 1796345460600
+      },
+      "reactive": "0x46542443a16b322a90ff13875dd023337454b9b0017ca54eb4140ddbfb704307",
+      "callback": {
+        "tx": "0xcebd77c2632dd941f790cee00c93ce2259f7194059ef5a9d633700ada7591761",
+        "block": "67117964",
+        "timeMs": 1796345461600,
+        "status": 0,
+        "reason": 0,
+        "tokenId": "34641",
+        "spent": "0",
+        "got": "0"
+      },
+      "latencyMs": 1000,
+      "at": "2026-12-04T00:51:04.909Z"
+    },
+    {
+      "kind": "lp:close",
+      "ok": true,
+      "followId": "2",
+      "origin": {
+        "tx": "0x95fd5790406ac5c04c112ff00f9835140d01aed15f2a1f32b1dd3498622c1577",
+        "block": "67118030",
+        "timeMs": 1796345474800
+      },
+      "reactive": "0xd276a9db15e034ca9b3816465e3dd458f8a77c654e6183ece609c18e21753b64",
+      "callback": {
+        "tx": "0xfffe0cb628853e875299bbaadfa0d6e4e925d133cad122353bd7fadaec124a1d",
+        "block": "67118037",
+        "timeMs": 1796345476200,
+        "status": 0,
+        "reason": 0,
+        "tokenId": "34641",
+        "spent": "0",
+        "got": "0"
+      },
+      "latencyMs": 1400,
+      "at": "2026-12-04T00:51:17.466Z"
+    }
+  ]
+}

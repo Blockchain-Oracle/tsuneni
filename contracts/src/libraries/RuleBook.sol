@@ -13,6 +13,7 @@ import {
     RuleView,
     RuleInput,
     ExecState,
+    FeeCheck,
     Ctx,
     RuleSaved,
     Lineage,
@@ -61,7 +62,8 @@ library RuleBook {
         Ctx memory c,
         RuleInput[] calldata inputs,
         uint256 newTokenId,
-        bytes32 arrivalPool
+        bytes32 arrivalPool,
+        address owner
     ) public returns (uint256[] memory ids) {
         uint256 n = inputs.length;
         if (n == 0 || n > MAX_BATCH) revert TooMany();
@@ -80,13 +82,13 @@ library RuleBook {
             uint256 id = first + i;
             ids[i] = id;
             Rule storage r = s.rules[id];
-            r.owner = msg.sender;
+            r.owner = owner;
             r.v.status = (targeted >> i) & 1 == 1
                 ? Kinds.WAITING
                 : (arrivalPool != bytes32(0) ? Kinds.ARRIVAL : Kinds.ACTIVE);
             r.v.next = inputs[i].nextIndex == 0 ? 0 : first + inputs[i].nextIndex - 1;
             _write(s, c, id, inputs[i], newTokenId, true, arrivalPool);
-            s.byOwner[msg.sender].push(id);
+            s.byOwner[owner].push(id);
         }
     }
 
@@ -110,9 +112,18 @@ library RuleBook {
     ) private {
         Rule storage r = s.rules[id];
         RuleView storage v = r.v;
-        if (x.trigger == 0 || x.trigger > Kinds.LAST_TRIGGER || x.action == 0 || x.action > Kinds.LAST_ACTION) {
-            revert BadRule(1);
+        {
+            bool fees = x.trigger == Kinds.FEES;
+            if (
+                x.trigger == 0 || (x.trigger > Kinds.LAST_TRIGGER && !fees) || x.action == 0
+                    || x.action > Kinds.LAST_ACTION
+            ) revert BadRule(1);
+            // a fees check compares two pools of this chain; a ladder rung is an exit's share of what's left
+            if (fees && (x.action != Kinds.MOVE || (x.destChainId != 0 && x.destChainId != block.chainid))) {
+                revert BadRule(39);
+            }
         }
+        if (x.shareBps > 10_000 || (x.shareBps != 0 && x.action != Kinds.EXIT)) revert BadRule(40);
         if (x.slippageBps == 0 || x.slippageBps > MAX_SLIPPAGE_BPS) revert BadRule(2);
         if (x.maxDrift <= 0 || x.maxDrift > Kinds.MAX_TICK || x.buffer < 0 || x.buffer > Kinds.MAX_TICK) {
             revert BadRule(3);
@@ -174,9 +185,48 @@ library RuleBook {
         v.triggerPool = triggerPool;
         v.actionPool = actionPool;
         v.minFees = x.minFees;
+        v.shareBps = x.shareBps;
+        v.feeEdgeBps = x.feeEdgeBps;
+        v.checkPool = _checkPool(s, c, x, key, triggerChain, triggerPool, actionPool);
+        v.agreeTicks = x.agreeTicks;
         // a schedule's first run is one interval after it starts; lastAt is never reset by an edit
-        if (isNew && x.trigger == Kinds.SCHEDULE && v.status == Kinds.ACTIVE) v.lastAt = uint48(block.timestamp);
+        if (isNew && Kinds.isTimed(x.trigger) && v.status == Kinds.ACTIVE) v.lastAt = uint48(block.timestamp);
+        if (isNew && x.trigger == Kinds.FEES) _snapFees(s, c, id);
         emitRule(s, c, id);
+    }
+
+    /// @dev A fees Move's first check compares what both pools earned since it was saved.
+    function _snapFees(ExecState storage s, Ctx memory c, uint256 id) private {
+        RuleView storage v = s.rules[id].v;
+        FeeCheck storage f = s.feeChecks[id];
+        (f.here0, f.here1) = c.pm.getFeeGrowthGlobals(PoolId.wrap(v.actionPool));
+        (f.there0, f.there1) = c.pm.getFeeGrowthGlobals(PoolId.wrap(v.targetPool));
+        f.at = uint48(block.timestamp);
+    }
+
+    /// @dev A second pool that must agree before acting: the same two tokens on this chain (so the same currency
+    ///      order: its ticks mean the same price at any spacing), confirming the position's or order's own pool,
+    ///      read live by the Executor. Another chain's pool can't be read live, so it can't be a second opinion.
+    function _checkPool(
+        ExecState storage s,
+        Ctx memory c,
+        RuleInput calldata x,
+        PoolKey memory key,
+        uint256 triggerChain,
+        bytes32 triggerPool,
+        bytes32 actionPool
+    ) private returns (bytes32 id) {
+        if (x.checkKey.tickSpacing == 0) return bytes32(0);
+        id = PoolId.unwrap(x.checkKey.toId());
+        if (
+            triggerChain != block.chainid || triggerPool != actionPool || id == actionPool
+                || Currency.unwrap(x.checkKey.currency0) != Currency.unwrap(key.currency0)
+                || Currency.unwrap(x.checkKey.currency1) != Currency.unwrap(key.currency1) || x.agreeTicks <= 0
+                || x.agreeTicks > Kinds.MAX_TICK
+        ) revert BadRule(41);
+        (uint160 sp,,,) = c.pm.getSlot0(PoolId.wrap(id));
+        if (sp == 0) revert BadRule(16);
+        if (s.poolKeys[id].tickSpacing == 0) s.poolKeys[id] = x.checkKey;
     }
 
     /// @dev What the rule acts on: a position (its owner checked, or still to arrive from another chain), or the
@@ -226,6 +276,7 @@ library RuleBook {
             v.driftBps = x.driftBps;
             v.amount = x.amount == 0 ? type(uint128).max : x.amount; // currency0's cap
             v.limit = x.limit == 0 ? type(uint128).max : x.limit; // currency1's cap
+            if (v.spent > v.amount || v.spent1 > v.limit) revert BadRule(14); // an edit can't cap below what it sold
             return key;
         }
         if (x.tokenIn == address(0) || (x.tokenIn != t0 && x.tokenIn != Currency.unwrap(key.currency1))) {
@@ -297,7 +348,7 @@ library RuleBook {
                 s.byPosition[newTokenId].push(ids[i]);
             }
             if (v.triggerChainId == block.chainid) (, v.ref,,) = c.pm.getSlot0(PoolId.wrap(v.triggerPool));
-            if (v.trigger == Kinds.SCHEDULE) v.lastAt = uint48(block.timestamp);
+            if (Kinds.isTimed(v.trigger)) v.lastAt = uint48(block.timestamp);
             emitRule(s, c, ids[i]);
         }
     }
@@ -320,12 +371,27 @@ library RuleBook {
             uint256 id = ids[i];
             Rule storage r = s.rules[id];
             if (r.owner != msg.sender) revert NotOwner();
+            uint256 tokenId = Kinds.isPositionAction(r.v.action) ? r.v.tokenId : 0;
             while (id != 0 && !_terminal(s.rules[id].v.status)) {
                 _delete(s, c, id);
                 uint256 next = s.rules[id].v.next;
                 id = next != 0 && s.rules[next].v.status == Kinds.WAITING ? next : 0;
             }
+            if (tokenId != 0) _release(s, c, tokenId);
         }
+    }
+
+    /// @dev Lets go of a position's notifications once none of its rules is live, so the owner's own changes to it
+    ///      stop calling into this contract for nothing. Only our own subscription; never reverts.
+    function _release(ExecState storage s, Ctx memory c, uint256 tokenId) private {
+        uint256[] storage list = s.byPosition[tokenId];
+        for (uint256 i; i < list.length; ++i) {
+            if (!_terminal(s.rules[list[i]].v.status)) return;
+        }
+        IPositionNft nft = IPositionNft(address(c.posm));
+        try nft.subscriber(tokenId) returns (address sub) {
+            if (sub == address(this)) try nft.unsubscribe(tokenId) {} catch {}
+        } catch {}
     }
 
     /// @notice Starts stopped, auto-paused or expiring rules again (version + 1 also clears the Watcher's
@@ -337,7 +403,7 @@ library RuleBook {
             if (r.owner != msg.sender) revert NotOwner();
             uint8 st = r.v.status;
             if (st != Kinds.ACTIVE && st != Kinds.PAUSED && st != Kinds.STOPPED) revert BadRule(23);
-            if (r.v.action != Kinds.SWAP) {
+            if (Kinds.isPositionAction(r.v.action)) {
                 IPositionNft nft = IPositionNft(address(c.posm));
                 uint256 tokenId = r.v.tokenId;
                 if (nft.ownerOf(tokenId) != msg.sender) revert NotPositionOwner();
@@ -369,19 +435,13 @@ library RuleBook {
     ///         the position notifications this contract holds on their positions.
     function removeAll(ExecState storage s, Ctx memory c) external {
         uint256[] storage list = s.byOwner[msg.sender];
-        IPositionNft nft = IPositionNft(address(c.posm));
         for (uint256 i; i < list.length; ++i) {
             RuleView storage v = s.rules[list[i]].v;
             if (_terminal(v.status)) continue;
             uint256 tokenId = v.tokenId;
             bool position = Kinds.isPositionAction(v.action) && tokenId != 0;
             _delete(s, c, list[i]);
-            if (position) {
-                // only our own subscription, and only once per position (a second call finds none)
-                try nft.subscriber(tokenId) returns (address sub) {
-                    if (sub == address(this)) try nft.unsubscribe(tokenId) {} catch {}
-                } catch {}
-            }
+            if (position) _release(s, c, tokenId); // once its last rule goes
         }
         delete s.byOwner[msg.sender];
     }
@@ -424,7 +484,7 @@ library RuleBook {
         if (n.status != Kinds.WAITING) return;
         n.status = Kinds.ACTIVE;
         ++n.version;
-        if (n.trigger == Kinds.SCHEDULE) n.lastAt = uint48(block.timestamp);
+        if (Kinds.isTimed(n.trigger)) n.lastAt = uint48(block.timestamp);
         emitRule(s, c, next);
         emit NextActivated(ruleId, next);
     }
@@ -455,6 +515,8 @@ library RuleBook {
                     v.triggerPool = newPool;
                     (, v.ref,,) = c.pm.getSlot0(PoolId.wrap(newPool));
                 }
+                // a second opinion from the pool it moved to would be its own: the pool it left gives it instead
+                if (v.checkPool == newPool) v.checkPool = v.actionPool;
                 v.actionPool = newPool;
                 ++v.version;
             }

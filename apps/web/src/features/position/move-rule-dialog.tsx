@@ -14,7 +14,7 @@ import { useState } from "react";
 import { type Address, type Hex, parseEther, toHex, zeroAddress } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { NetworkLogo } from "@/components/marks/token-pair";
+import { NetworkLogo, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,12 +25,12 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useBudgets } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
-import { draftFrom, emptyPermits, encode, parsePrice, pctToTicks, type RuleInputArg, seedPrice } from "@/features/position/add-rule/encode";
+import { draftFrom, emptyPermits, encode, GEN5_OFF, parsePrice, pctToTicks, type RuleInputArg, seedPrice } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { amount as fmtAmount, pct, price as fmtPrice, shortHash, toNumber, units } from "@/lib/format";
 import { type PriceFrame, frameFor, priceAt, tickCondition } from "@/lib/price";
-import { ACTION, describe, OPT, stateOf, TRIGGER, watchesElsewhere } from "@/lib/rules";
+import { ACTION, describe, OPT, refusal, stateOf, TRIGGER, watchesElsewhere } from "@/lib/rules";
 import type { RuleRow } from "@/lib/indexer";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { chainList, explorerTx } from "@/modes/testnet";
@@ -52,7 +52,8 @@ type Phase = { at: "idle" } | { at: "running"; step: Step; hash?: Hex } | { at: 
 function words(e: unknown) {
   const m = e instanceof Error ? e.message : String(e);
   if (/reject|denied|declined/i.test(m)) return "You declined in your wallet.";
-  if (/BadRule\(29\)/.test(m)) return "There's no Across route between these chains for this token yet.";
+  const bad = /BadRule\((\d+)\)/.exec(m);
+  if (bad) return refusal(bad[1]);
   return m.split("\n")[0]!.slice(0, 200);
 }
 
@@ -63,6 +64,7 @@ function blank(): RuleInputArg {
     maxDrift: pctToTicks(1), tokenId: 0n, triggerChainId: 0n, triggerPool: ZERO32,
     orderPool: { currency0: zeroAddress, currency1: zeroAddress, fee: 0, tickSpacing: 0, hooks: zeroAddress },
     tokenIn: zeroAddress, amount: 0n, limit: 0n, minFees: 0n, nextIndex: 0, destChainId: 0n, moveId: ZERO32, maxFeeBps: 0, targetBps: 0, driftBps: 0, wait: 0, maxGasPrice: 0n,
+    ...GEN5_OFF,
   };
 }
 
@@ -82,10 +84,23 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
       .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i && p.id.toLowerCase() !== live.poolId.toLowerCase())
       .map((p) => ({ value: `${c.id}:${p.id}`, chain: c, pool: p })),
   );
-  const [dest, setDest] = useState(targets.find((t) => t.chain.id === other.id)?.value ?? targets[0]!.value);
+  const [dest, setDestRaw] = useState(targets.find((t) => t.chain.id === other.id)?.value ?? targets[0]!.value);
   const target = targets.find((t) => t.value === dest)!;
   const cross = target.chain.id !== chain.id;
-  const [when, setWhen] = useState<"falls" | "rises">("falls");
+  // a fees Move compares this pool with another of the same pair on this chain (the contract's BadRule 39)
+  const samePair = (t: (typeof targets)[number]) =>
+    t.chain.id === chain.id && t.pool.key.currency0.toLowerCase() === live.poolKey.currency0.toLowerCase() && t.pool.key.currency1.toLowerCase() === live.poolKey.currency1.toLowerCase();
+  const [when, setWhen] = useState<"falls" | "rises" | "fees">("falls");
+  const setDest = (x: string) => {
+    setDestRaw(x);
+    const t = targets.find((o) => o.value === x);
+    if (when === "fees" && t && !samePair(t)) setWhen("falls");
+  };
+  // fees: how much more the target must earn per unit of liquidity, how often it's checked, and how many checks in a row
+  const [edge, setEdge] = useState(2500);
+  const [checkEvery, setCheckEvery] = useState(6 * 3600);
+  const [inRow, setInRow] = useState(2);
+  const fees = when === "fees";
   const px = priceAt(frame, live.tick);
   const [level, setLevel] = useState(() => seedPrice(px * 0.97));
   const [fee, setFee] = useState(FEES[1]!);
@@ -125,14 +140,14 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
   const budgetsKnown = !!srcBudget && (!cross || !!destBudget);
 
   const lvl = parsePrice(level);
-  const levelError = !(lvl > 0) ? "Enter a price" : when === "falls" && lvl >= px ? "Below the price now, or it acts at once" : when === "rises" && lvl <= px ? "Above the price now, or it acts at once" : null;
+  const levelError = fees ? null : !(lvl > 0) ? "Enter a price" : when === "falls" && lvl >= px ? "Below the price now, or it acts at once" : when === "rises" && lvl <= px ? "Above the price now, or it acts at once" : null;
   const routeError = cross && !route ? "No Across route from this chain yet" : cross && worthInRoute > routeMax ? `Across's test route carries at most ${fmtAmount(routeMax)} ${routeSym}; this position is worth ≈ ${fmtAmount(worthInRoute)}` : cross && worthInRoute < routeMin ? `Across's test route needs at least ${fmtAmount(routeMin)} ${routeSym}` : null;
-  const fires = lvl > 0 ? tickCondition(frame, when, lvl, live.poolKey.tickSpacing) : null;
+  const fires = !fees && lvl > 0 ? tickCondition(frame, when as "falls" | "rises", lvl, live.poolKey.tickSpacing) : null;
   const busy = phase.at === "running";
   const targetFrame = frameFor(target.chain, target.pool.key.currency0, target.pool.key.currency1);
 
   const run = async () => {
-    if (!fires || !address || levelError || routeError || !budgetsKnown) return;
+    if ((!fires && !fees) || !address || levelError || routeError || !budgetsKnown) return;
     const done: Step[] = [];
     const now = nowS();
     const until = now + MOVE_LIFETIME_S;
@@ -188,9 +203,14 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
       setPhase({ at: "running", step: "save" });
       const input: RuleInputArg = {
         ...blank(),
-        trigger: fires.trigger === "BELOW" ? TRIGGER.BELOW : TRIGGER.ABOVE,
-        below: fires.trigger === "BELOW" ? fires.tick : 0,
-        above: fires.trigger === "ABOVE" ? fires.tick : 0,
+        ...(fees || !fires
+          ? // checked on the Watcher's clock: moves once the target out-earned this pool by `edge` on `inRow` checks running
+            { trigger: TRIGGER.FEES, interval: checkEvery, feeEdgeBps: edge, wait: inRow > 1 ? inRow * checkEvery : 0 }
+          : {
+              trigger: fires.trigger === "BELOW" ? TRIGGER.BELOW : TRIGGER.ABOVE,
+              below: fires.trigger === "BELOW" ? fires.tick : 0,
+              above: fires.trigger === "ABOVE" ? fires.tick : 0,
+            }),
         action: ACTION.MOVE,
         options: cross ? 0 : OPT.SWAP,
         tokenId: live.tokenId,
@@ -214,11 +234,13 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
     }
   };
 
-  const sentence = `When ${frame.base.symbol} ${when === "falls" ? "falls to" : "rises to"} ${fires ? fmtPrice(priceAt(frame, fires.tick)) : "…"} ${frame.quote.symbol}, move #${live.tokenId} to ${target.chain.name}'s ${target.pool.label} pool`;
+  const sentence = fees
+    ? `When the ${target.pool.label} pool earns ${edge / 100}% more in fees than this one${inRow > 1 ? ` on ${inRow} checks in a row` : ""}, move #${live.tokenId} there`
+    : `When ${frame.base.symbol} ${when === "falls" ? "falls to" : "rises to"} ${fires ? fmtPrice(priceAt(frame, fires.tick)) : "…"} ${frame.quote.symbol}, move #${live.tokenId} to ${target.chain.name}'s ${target.pool.label} pool`;
   const signing = isTestWallet(connector) ? "Signing with your test wallet…" : "Confirm in your wallet";
   const steps: { step: Step; label: string }[] = [
     ...(cross ? [{ step: "register" as const, label: `Register the arrival on ${target.chain.name}${keepThere ? ", with Keep in range" : ""}` }] : []),
-    ...(!live.executorApproved ? [{ step: "allow" as const, label: `Allow Tsuneni to act on your positions on ${chain.name} (once; revoke it any time in Settings)` }] : []),
+    ...(!live.executorApproved ? [{ step: "allow" as const, label: `Allow Tsuneni on ${chain.name} (once; revoke it in Settings)` }] : []),
     { step: "save", label: `Save the Move rule on ${chain.name} (active 30 days, with its arrival)` },
   ];
   const stepState = (s: Step) =>
@@ -274,16 +296,59 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
               </FieldDescription>
             </Field>
             <Field>
-              <FieldLabel>When {frame.base.symbol}</FieldLabel>
-              <ToggleGroup type="single" variant="outline" size="sm" value={when} onValueChange={(v) => { if (!v) return; setWhen(v as typeof when); setLevel(seedPrice(px * (v === "falls" ? 0.97 : 1.03))); }} className="w-full">
+              <FieldLabel>When</FieldLabel>
+              <ToggleGroup type="single" variant="outline" size="sm" value={when} onValueChange={(v) => { if (!v) return; setWhen(v as typeof when); if (v !== "fees") setLevel(seedPrice(px * (v === "falls" ? 0.97 : 1.03))); }} className="w-full">
                 <ToggleGroupItem value="falls" className="flex-1 text-xs">
-                  falls to
+                  {frame.base.symbol} falls to
                 </ToggleGroupItem>
                 <ToggleGroupItem value="rises" className="flex-1 text-xs">
                   rises to
                 </ToggleGroupItem>
+                <ToggleGroupItem value="fees" disabled={!samePair(target)} className="flex-1 text-xs" title={samePair(target) ? undefined : "Pick a pool of this pair on this chain"}>
+                  it earns more
+                </ToggleGroupItem>
               </ToggleGroup>
+              {!samePair(target) && <FieldDescription>&ldquo;It earns more&rdquo; compares two pools of this pair on {chain.name}: pick one above.</FieldDescription>}
             </Field>
+            {fees ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field>
+                    <FieldLabel>By at least</FieldLabel>
+                    <ToggleGroup type="single" variant="outline" size="sm" value={String(edge)} onValueChange={(v) => v && setEdge(Number(v))} className="w-full">
+                      {[1000, 2500, 5000].map((b) => (
+                        <ToggleGroupItem key={b} value={String(b)} className="flex-1 text-xs">
+                          {b / 100}%
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </Field>
+                  <Field>
+                    <FieldLabel>Check every</FieldLabel>
+                    <ToggleGroup type="single" variant="outline" size="sm" value={String(checkEvery)} onValueChange={(v) => v && setCheckEvery(Number(v))} className="w-full">
+                      {[3600, 3 * 3600, 6 * 3600].map((t) => (
+                        <ToggleGroupItem key={t} value={String(t)} className="flex-1 text-xs">
+                          {t / 3600} h
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </Field>
+                  <Field>
+                    <FieldLabel>Checks in a row</FieldLabel>
+                    <ToggleGroup type="single" variant="outline" size="sm" value={String(inRow)} onValueChange={(v) => v && setInRow(Number(v))} className="w-full">
+                      {[1, 2, 3].map((n) => (
+                        <ToggleGroupItem key={n} value={String(n)} className="flex-1 text-xs">
+                          {n}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </Field>
+                </div>
+                <p className="text-xs text-ink-2">
+                  Each check compares what one unit of liquidity earned in each pool since the last, from the pools&apos; own fee growth. It moves once the {target.pool.label} pool earned {edge / 100}% more{inRow > 1 ? ` on ${inRow} checks running (${(inRow * checkEvery) / 3600} h)` : ""}. Each check is one callback, paid from your gas budget.
+                </p>
+              </>
+            ) : (
             <Field data-invalid={!!levelError || undefined}>
               <FieldLabel htmlFor="move-level">Price ({frame.quote.symbol})</FieldLabel>
               <Input id="move-level" inputMode="decimal" value={level} onChange={(e) => setLevel(e.target.value)} className="num" aria-invalid={!!levelError || undefined} />
@@ -293,6 +358,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
                 <FieldDescription className="num">{`${pct(((lvl - px) / px) * 100, true)} from ${fmtPrice(px)} now${fires ? ` · fires at ${fmtPrice(priceAt(frame, fires.tick))}, the nearest level the pool can trigger on` : ""}`}</FieldDescription>
               )}
             </Field>
+            )}
             {cross && (
               <>
                 <Field>
@@ -305,7 +371,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
                     ))}
                   </ToggleGroup>
                   <FieldDescription className="num">
-                    At most ≈ {fmtAmount((worthQuote * fee) / 10_000, 4)} {frame.quote.symbol} on this position. If Across can&apos;t fill it, it refunds you on {chain.name}.
+                    At most ≈ {fmtAmount((worthQuote * fee) / 10_000, 4)} <Unit symbol={frame.quote.symbol} logo={frame.quote.logo} size={12} /> on this position. If Across can&apos;t fill it, it refunds you on {chain.name}.
                   </FieldDescription>
                 </Field>
                 <div className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
@@ -341,19 +407,19 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
               <dd>{sentence}</dd>
               <dt className="text-ink-3">Moves</dt>
               <dd className="num">
-                ≈ {fmtAmount(worthQuote, 4)} {frame.quote.symbol}
+                ≈ {fmtAmount(worthQuote, 4)} <Unit symbol={frame.quote.symbol} logo={frame.quote.logo} size={13} />
                 {targetFrame && cross ? ` · as ${routeSym}` : ""}
               </dd>
               {srcTopUp > 0n && (
                 <>
                   <dt className="text-ink-3">Gas here</dt>
-                  <dd>Tops up your gas budget on {chain.name} with {units(srcTopUp, 18, 3)} ETH</dd>
+                  <dd>Tops up your gas budget on {chain.name} with {units(srcTopUp, 18, 3)} <Unit symbol="ETH" size={13} /></dd>
                 </>
               )}
               {cross && destTopUp > 0n && (
                 <>
                   <dt className="text-ink-3">Gas there</dt>
-                  <dd>Tops up your gas budget on {target.chain.name} with {units(destTopUp, 18, 3)} ETH</dd>
+                  <dd>Tops up your gas budget on {target.chain.name} with {units(destTopUp, 18, 3)} <Unit symbol="ETH" size={13} /></dd>
                 </>
               )}
             </dl>
@@ -394,7 +460,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
               <Button variant="outline" onClick={onClose} disabled={busy}>
                 Back
               </Button>
-              <Button onClick={run} disabled={busy || !!levelError || !!routeError || !fires || (cross && !route) || !budgetsKnown}>
+              <Button onClick={run} disabled={busy || !!levelError || !!routeError || (!fires && !fees) || (cross && !route) || !budgetsKnown}>
                 {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
                 {busy ? signing : phase.at === "error" ? "Try again" : cross ? "Register and save · 2 steps" : "Save rule"}
               </Button>

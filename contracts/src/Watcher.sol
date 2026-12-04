@@ -277,7 +277,7 @@ contract Watcher is AbstractReactive {
 
         // a rule saved while the price is already past its trigger (or a schedule already due) acts at once
         if (!m.listed || paused) return;
-        if (m.trigger == Kinds.SCHEDULE) {
+        if (Kinds.isTimed(m.trigger)) {
             if (block.timestamp >= uint256(m.lastAt) + m.interval) _maybeSend(rk, m, pools[apk].lastTick);
         } else if (pools[tpk].known) {
             int24 tick = pools[tpk].lastTick;
@@ -327,7 +327,7 @@ contract Watcher is AbstractReactive {
                 }
                 bool hit;
                 uint8 trigger = m.trigger;
-                if (trigger == Kinds.SCHEDULE) {
+                if (Kinds.isTimed(trigger)) {
                     uint48 at = m.lastAt + m.interval;
                     if (at < due) due = at;
                     hit = block.timestamp >= at;
@@ -413,10 +413,11 @@ contract Watcher is AbstractReactive {
             if (m.failures < MAX_BACKOFF_SHIFT) ++m.failures;
             ++m.attempts; // auto-paused here at maxAttempts; an edit or renewal on the Executor clears it
         } else if (
-            reason == Reasons.UNDER_THRESHOLD
+            reason == Reasons.UNDER_THRESHOLD || reason == Reasons.FEES_NOT_HIGHER
                 || (reason == Reasons.ORDER_NO_FILL && Kinds.needsInterval(m.trigger, m.action))
         ) {
-            // checked (or no fill on a schedule): wait a full interval, as the Executor does
+            // checked (or no fill on a schedule, or a fees check that doesn't move): wait a full interval, as the
+            // Executor does
             m.lastAt = uint48(block.timestamp);
         } else if (reason != Reasons.RULE_CHANGED && reason != Reasons.DUPLICATE) {
             // the Executor saw it differently (price back, drift, not yet, no funds): wait longer next time
@@ -547,7 +548,7 @@ contract Watcher is AbstractReactive {
             if (positionLock[lock] != 0) return false; // one action per position at a time
         }
         uint48 crossedAt;
-        if (m.wait != 0 && m.trigger != Kinds.SCHEDULE) {
+        if (m.wait != 0 && !Kinds.isTimed(m.trigger)) {
             if (m.crossedAt == 0) {
                 // the trigger holds for the first time: wait it out, then confirm on a swap or a Cron10 tick
                 m.crossedAt = uint48(block.timestamp);
@@ -646,7 +647,7 @@ contract Watcher is AbstractReactive {
             }
             m.listed = wantList;
         }
-        bool wantSchedule = wantList && m.trigger == Kinds.SCHEDULE;
+        bool wantSchedule = wantList && Kinds.isTimed(m.trigger);
         if (wantSchedule != m.scheduled) {
             if (wantSchedule) {
                 _scheduled.push(rk);

@@ -1,5 +1,6 @@
-// The bot's pictures: drawn with satori (layout to SVG) and resvg (SVG to PNG), in Tsuneni's light (washi) look: paper,
-// the vermilion seal, Instrument Sans for words and numbers, JetBrains Mono for hashes, the real chain and token logos,
+// The bot's pictures: drawn with satori (layout to SVG) and resvg (SVG to PNG), in Tsuneni's light look ("Sumi & shu"):
+// a near-white page with cards a step darker, the vermilion seal, IBM Plex Sans for words, IBM Plex Mono for big figures
+// and hashes, the real chain and token logos,
 // and the app's marks (the watch line, the three-leg stopwatch). 1200×630 with large type, so they survive Telegram's
 // compression; every picture's numbers are also in its caption.
 import { readFileSync } from "node:fs";
@@ -12,29 +13,36 @@ import { sealSvg } from "./seal.ts";
 
 export const SIZE = { width: 1200, height: 630 } as const;
 
-/** Tsuneni's light (washi) tokens (apps/web/src/app/theme.css, `:root`): a paper card reads like the receipt it is, and
- *  stands apart from neon-on-black trading bots in a dark chat. */
+/** Tsuneni's light tokens (apps/web/src/app/theme.css, `:root`): a light card reads like the receipt it is, and stands
+ *  apart from neon-on-black trading bots in a dark chat. */
 export const C = {
-  bg: "#f5f3ee",
-  card: "#ffffff",
+  bg: "#fcfcfb",
+  card: "#efefeb",
   raised: "#ffffff",
-  muted: "#eeebe4",
-  line: "#e3ded3",
-  lineStrong: "#cfc8ba",
-  ink: "#16140f",
-  ink2: "#5b574d",
-  ink3: "#6c675b",
-  signal: "#2d4bd6",
-  signalSoft: "#e6eafc",
-  up: "#1a7447",
-  upSoft: "#e3f1e8",
-  down: "#b23526",
-  downSoft: "#f8e5e1",
-  wait: "#8c5a00",
-  waitSoft: "#f7ecd5",
-  testnet: "#f0b21f",
-  seal: "#d9412a",
+  muted: "#e3e3de",
+  line: "#e0e0db",
+  lineStrong: "#cfcfc9",
+  ink: "#0c0c0e",
+  ink2: "#52525b",
+  ink3: "#5f5f67",
+  signal: "#b8330e",
+  signalSoft: "#fef3ee",
+  up: "#0a6e43",
+  upSoft: "#e2f3ea",
+  down: "#b8155f",
+  downSoft: "#fbe5ef",
+  wait: "#865500",
+  waitSoft: "#f8eed9",
+  testnet: "#f5b53d",
+  testnetSoft: "#fbf1da",
+  testnetInk: "#7a4e00",
+  testnetLine: "#f5b53d40",
+  seal: "#c93a12",
 } as const;
+
+/** The two faces: words, and figures (big numbers, hashes). */
+export const SANS = "IBM Plex Sans";
+export const MONO = "IBM Plex Mono";
 
 export interface El {
   type: string;
@@ -107,7 +115,7 @@ export function watchLine(o: { low: number; high: number; price: number | null; 
   const lo = min - pad;
   const hi = max + pad;
   const x = (v: number) => Math.round(((v - lo) / (hi - lo)) * o.width);
-  const band = o.inRange ? [C.up, C.upSoft] : [C.down, C.downSoft];
+  const band = o.inRange ? [C.up, C.upSoft] : [C.wait, C.waitSoft];
   const notch = o.notchColor ?? C.signal;
   return box(
     { position: "relative", width: o.width, height: 92, flexDirection: "column" },
@@ -115,7 +123,7 @@ export function watchLine(o: { low: number; high: number; price: number | null; 
     box({ position: "absolute", left: x(o.low), width: Math.max(4, x(o.high) - x(o.low)), top: 36, height: 18, borderRadius: 6, background: band[1], border: `2px solid ${band[0]}` }),
     ...(o.notches ?? []).map((n) => box({ position: "absolute", left: x(n) - 2, top: 26, width: 4, height: 38, borderRadius: 2, background: notch })),
     o.price != null ? box({ position: "absolute", left: x(o.price) - 2, top: 18, width: 4, height: 52, background: C.ink }) : null,
-    o.price != null ? box({ position: "absolute", left: x(o.price) - 8, top: 8, width: 16, height: 16, borderRadius: 999, border: `3px solid ${C.bg}`, background: o.inRange ? C.ink : C.down }) : null,
+    o.price != null ? box({ position: "absolute", left: x(o.price) - 8, top: 8, width: 16, height: 16, borderRadius: 999, border: `3px solid ${C.bg}`, background: o.inRange ? C.ink : C.wait }) : null,
     box({ position: "absolute", left: Math.max(0, x(o.low) - 140), width: 136, top: 64, justifyContent: "flex-end", fontSize: 26, color: C.ink3 }, o.fmt(o.low)),
     box({ position: "absolute", left: Math.min(o.width - 136, x(o.high) + 4), width: 136, top: 64, fontSize: 26, color: C.ink3 }, o.fmt(o.high)),
   );
@@ -137,16 +145,30 @@ export function rangeChart(o: { prices: number[]; low: number; high: number; inR
   const hi = max + pad;
   const W = o.width - 120; // room for the price labels on the right
   const H = o.height;
-  const y = (v: number) => Math.min(H - 2, Math.max(2, H - ((v - lo) / (hi - lo)) * H));
+  // a clipped edge gets a strip of headroom for its label ("↑ 8,227.6"), so the label never sits on a trigger line
+  const ROOM = 34;
+  const top = o.prices.some((p) => p > hi) ? ROOM : 2;
+  const bottom = o.prices.some((p) => p < lo) ? ROOM : 2;
+  const y = (v: number) => Math.min(H - bottom, Math.max(top, H - bottom - ((v - lo) / (hi - lo)) * (H - top - bottom)));
   const n = o.prices.length;
-  const pts = o.prices.map((p, i) => `${((i / Math.max(1, n - 1)) * W).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
-  const band = o.inRange ? [C.up, C.upSoft] : [C.down, C.downSoft];
+  // where the week leaves the scale, the trace runs dashed along the edge (not a flat line that reads as a real price),
+  // and the edge is labelled with how far it went ("↑ 8,227.6")
+  const P = o.prices.map((p, i) => ({ x: ((i / Math.max(1, n - 1)) * W).toFixed(1), y: y(p).toFixed(1), off: p > hi ? 1 : p < lo ? -1 : 0 }));
+  const runs: { dashed: boolean; pts: string[] }[] = [];
+  for (let i = 1; i < n; i++) {
+    const a = P[i - 1]!;
+    const b = P[i]!;
+    const dashed = a.off !== 0 && a.off === b.off;
+    if (runs.at(-1)?.dashed !== dashed) runs.push({ dashed, pts: [`${a.x},${a.y}`] });
+    runs.at(-1)!.pts.push(`${b.x},${b.y}`);
+  }
+  const band = o.inRange ? [C.up, C.upSoft] : [C.wait, C.waitSoft];
   const last = o.prices.at(-1);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${o.width}" height="${H}" viewBox="0 0 ${o.width} ${H}">
 <rect x="0" y="${y(o.high).toFixed(1)}" width="${W}" height="${(y(o.low) - y(o.high)).toFixed(1)}" fill="${band[1]}" stroke="${band[0]}" stroke-opacity="0.5" stroke-width="2" rx="4"/>
 ${(o.triggers ?? []).map((t) => `<line x1="0" x2="${W}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" stroke="${C.signal}" stroke-width="2.5" stroke-dasharray="8 7"/>`).join("")}
-${n > 1 ? `<polyline points="${pts}" fill="none" stroke="${C.ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
-${last != null ? `<circle cx="${W}" cy="${y(last).toFixed(1)}" r="7" fill="${o.inRange ? C.ink : C.down}" stroke="${C.bg}" stroke-width="3"/>` : ""}
+${runs.map((r) => `<polyline points="${r.pts.join(" ")}" fill="none" stroke="${r.dashed ? C.ink3 : C.ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"${r.dashed ? ` stroke-dasharray="3 9"` : ""}/>`).join("")}
+${last != null ? `<circle cx="${W}" cy="${y(last).toFixed(1)}" r="7" fill="${o.inRange ? C.ink : C.wait}" stroke="${C.bg}" stroke-width="3"/>` : ""}
 </svg>`;
   // labels are drawn by satori (text inside an SVG image wouldn't get the font); a trigger's label wins over a range
   // edge's when they'd touch, and labels never stack on each other
@@ -161,6 +183,14 @@ ${last != null ? `<circle cx="${W}" cy="${y(last).toFixed(1)}" r="7" fill="${o.i
   for (const t of o.triggers ?? []) put(t, C.signal, 500);
   put(o.high, C.ink3, 400);
   put(o.low, C.ink3, 400);
+  // the week's extreme past each clipped edge, above (or below) where it left the scale
+  for (const side of [1, -1] as const) {
+    const out = o.prices.map((p, i) => [p, i] as const).filter(([p]) => (side === 1 ? p > hi : p < lo));
+    if (!out.length) continue;
+    const [peak, at] = out.reduce((m, c) => ((side === 1 ? c[0] > m[0] : c[0] < m[0]) ? c : m));
+    const left = Math.max(0, Math.min(W - 170, (at / Math.max(1, n - 1)) * W - 60));
+    tags.push(box({ position: "absolute", left, top: side === 1 ? 0 : H - 30, fontSize: 24, color: C.ink3 }, `${side === 1 ? "↑" : "↓"} ${o.fmt(peak)}`));
+  }
   return box(
     { position: "relative", width: o.width, height: H },
     { type: "img", props: { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, width: o.width, height: H, style: { position: "absolute", left: 0, top: 0 } } },
@@ -174,7 +204,7 @@ export function stopwatch(ms: number | null, legs: [boolean, boolean, boolean], 
   const names = ["swap", "Reactive", "callback"] as const;
   return box(
     { flexDirection: "column", gap: 12 },
-    box({ fontSize: size, fontWeight: 600, letterSpacing: -3, lineHeight: 1 }, t),
+    box({ fontFamily: MONO, fontSize: size, fontWeight: 500, letterSpacing: -4, lineHeight: 1 }, t),
     box(
       { gap: 10, fontSize: Math.max(26, Math.round(size * 0.24)), color: C.ink3, alignItems: "center" },
       ...names.flatMap((n, i) => [
@@ -185,13 +215,21 @@ export function stopwatch(ms: number | null, legs: [boolean, boolean, boolean], 
   );
 }
 
-/** The page every picture sits on: the amber Testnet strip across the top (the app's mode rule), the seal and
+/** The page every picture sits on: the slim Testnet strip across the top (the app's mode rule), the seal and
  *  "Tsuneni" with what this is, and what sits top right (a chain, a time). */
 export function stage(o: { title?: string; testnet: boolean; right?: Child }, ...body: Child[]): El {
   return box(
-    { width: "100%", height: "100%", flexDirection: "column", color: C.ink, fontFamily: "Instrument Sans", background: C.bg },
+    { width: "100%", height: "100%", flexDirection: "column", color: C.ink, fontFamily: SANS, background: C.bg },
     o.testnet
-      ? box({ height: 40, background: C.testnet, alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 600, letterSpacing: 3, color: C.ink }, "TESTNET · TEST FUNDS ONLY")
+      ? // the app's strip: a pale band, an amber dot, the mode in mono, quiet amber words (not a saturated bar)
+        box(
+          { height: 40, background: C.testnetSoft, borderBottom: `2px solid ${C.testnetLine}`, alignItems: "center", justifyContent: "center", gap: 12, fontSize: 20, color: C.testnetInk },
+          box({ width: 9, height: 9, borderRadius: 9, background: C.testnet }),
+          box({ fontFamily: MONO, letterSpacing: 2 }, "TESTNET"),
+          // separate boxes: bare strings side by side merge into one text run ("·test")
+          box({}, "·"),
+          box({}, "test funds only"),
+        )
       : null,
     box(
       { flex: 1, flexDirection: "column", justifyContent: "space-between", padding: "34px 56px 40px" },
@@ -215,10 +253,12 @@ function engine() {
     const f = (file: string) => readFile(asset(`fonts/${file}`));
     return {
       fonts: [
-        { name: "Instrument Sans", data: await f("InstrumentSans-Regular.ttf"), weight: 400 as const, style: "normal" as const },
-        { name: "Instrument Sans", data: await f("InstrumentSans-Medium.ttf"), weight: 500 as const, style: "normal" as const },
-        { name: "Instrument Sans", data: await f("InstrumentSans-SemiBold.ttf"), weight: 600 as const, style: "normal" as const },
-        { name: "JetBrains Mono", data: await f("JetBrainsMono-Regular.ttf"), weight: 400 as const, style: "normal" as const },
+        // no static Plex Sans Medium here: a 500 draws in SemiBold, so an emphasis still reads as one
+        { name: SANS, data: await f("IBMPlexSans-Regular.ttf"), weight: 400 as const, style: "normal" as const },
+        { name: SANS, data: await f("IBMPlexSans-SemiBold.ttf"), weight: 500 as const, style: "normal" as const },
+        { name: SANS, data: await f("IBMPlexSans-SemiBold.ttf"), weight: 600 as const, style: "normal" as const },
+        { name: MONO, data: await f("IBMPlexMono-Regular.ttf"), weight: 400 as const, style: "normal" as const },
+        { name: MONO, data: await f("IBMPlexMono-Medium.ttf"), weight: 500 as const, style: "normal" as const },
       ],
     };
   })();

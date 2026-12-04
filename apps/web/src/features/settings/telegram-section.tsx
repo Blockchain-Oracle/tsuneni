@@ -53,14 +53,14 @@ export function TelegramSection() {
   const left = phase.at === "ready" && now ? Math.max(0, Math.ceil((phase.link.expiresAt - now) / 1000)) : null;
 
   return (
-    <section id="telegram" aria-labelledby="telegram-h" className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+    <section id="telegram" aria-labelledby="telegram-h" className="flex flex-col gap-3 rounded-lg border bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="telegram-h" className="font-medium">
             Telegram
           </h2>
           <p className="mt-0.5 max-w-[60ch] text-sm text-ink-2">
-            Get a message when a rule acts, skips or fails, with its three transactions. The bot only reads public data: it can&apos;t act on your positions, and your rules run without it.
+            A message when a rule acts, skips or fails, with its three transactions. Read-only: the bot can&apos;t act on your positions.
           </p>
         </div>
         {!address ? (

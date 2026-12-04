@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Status" };
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="mx-auto h-96 w-full max-w-[900px] rounded-xl" />}>
+    <Suspense fallback={<Skeleton className="h-96 w-full rounded-lg" />}>
       <StatusScreen />
     </Suspense>
   );

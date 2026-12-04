@@ -112,7 +112,10 @@ function rule(over: Record<string, unknown>) {
     below: 0, above: 0, trail: 0, buffer: 0, maxDrift: 600, tokenId: 0n, triggerChainId: 0n, triggerPool: ZERO32,
     orderPool: { currency0: ZERO, currency1: ZERO, fee: 0, tickSpacing: 0, hooks: ZERO }, tokenIn: ZERO, amount: 0n,
     limit: 0n, minFees: 0n, nextIndex: 0, destChainId: 0n, moveId: ZERO32, maxFeeBps: 0, targetBps: 0, driftBps: 0,
-    wait: 0, maxGasPrice: 0n, ...over,
+    wait: 0, maxGasPrice: 0n,
+    // generation 5: no ladder share, fees edge or second pool
+    shareBps: 0, feeEdgeBps: 0, agreeTicks: 0, checkKey: { currency0: ZERO, currency1: ZERO, fee: 0, tickSpacing: 0, hooks: ZERO },
+    ...over,
   };
 }
 const noPermits = { nftDeadline: 0n, nftNonce: 0n, nftSig: "0x" as Hex, batch: { details: [], spender: account.address, sigDeadline: 0n }, batchSig: "0x" as Hex };

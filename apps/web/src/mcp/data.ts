@@ -10,12 +10,15 @@ import { price as fmtPrice } from "@/lib/format";
 import { pnlOf } from "@/features/position/pnl";
 import { type ActionRow, type CashFlowRow, IndexerError, type PoolStats, type RuleRow, indexer } from "@/lib/indexer";
 import { type PriceFrame, frameFor, priceAt } from "@/lib/price";
-import { NEEDS_YOU, glyphOf, nextTrigger, describe, ruleName, stateLabel, stateOf, stateTone, stateRank, stopWhy, triggerTicks, watchesElsewhere } from "@/lib/rules";
+import { ACTION, NEEDS_YOU, glyphOf, nextTrigger, describe, outcome, ruleFrame, ruleName, shortLabel, signedPct, stateLabel, stateOf, stateTone, stateRank, stopWhy, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { valued } from "@/lib/valued";
 import { mainnetLive } from "@/modes/mainnet";
 import { DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE, MODE_NAME, OTHER_MODE_URL, chainById, chainList, explorerTx, poolOn, testnet } from "@/modes/testnet";
 import { LOOP_LIMITS, type LoopRow, loopState } from "@/server/loop";
-import type { ActionV, ActivityData, Frame, Hash, LoopData, LoopRowV, PositionData, PositionV, PositionsData, RuleRowV, RuleV, RulesData, WhyData } from "./views";
+import type { ActionV, ActivityData, CopyV, FollowingData, Frame, Hash, LeaderData, LoopData, LoopRowV, PositionData, PositionV, PositionsData, RuleRowV, RuleV, RulesData, WhyData } from "./views";
+import { COPY_LP, copyTitle, copyWhy, followWhere, leaderWords, swapWords } from "@/features/follow/copy-words";
+import { followState, followStateLabel } from "@/features/follow/follow";
+import type { CopyRow } from "@/lib/indexer";
 
 /** Positions a list reads live (each is two multicall rounds on its chain). */
 export const LIST_MAX = 8;
@@ -87,8 +90,9 @@ export function ruleV(r: RuleRow, own: { frame: PriceFrame | undefined; price: n
     tone: stateTone[st],
     next:
       nt && lens.frame
-        ? `${fmtPrice(nt.price)} ${lens.frame.quote.symbol} · ${Math.abs(nt.pct) < 0.05 ? "at the price now" : `${nt.pct > 0 ? "+" : "−"}${Math.abs(nt.pct).toFixed(1)}%`}`
+        ? `${fmtPrice(nt.price)} ${lens.frame.quote.symbol} · ${signedPct(nt.pct)}`
         : null,
+    short: shortLabel(r, lens.frame, lens.price),
     needsYou: NEEDS_YOU.includes(st) ? stopWhy(r) : null,
   };
 }
@@ -169,13 +173,15 @@ export function actionV(a: ActionRow, rule: RuleRow | undefined, app: string): A
   const p = a.proof;
   const name = rule ? ruleName[glyphOf(rule)] : a.kind === "owner-run" ? "Your own action" : "Rule";
   const moved = a.newTokenId && a.newTokenId !== "0" && a.newTokenId !== a.tokenId ? ` → #${a.newTokenId}` : "";
-  const where = a.tokenId && a.tokenId !== "0" ? ` · #${a.tokenId}${moved}` : "";
+  // a token order has no position to name it: its own short line does ("Buy WETH ≥ 7,260.9")
+  const where = a.tokenId && a.tokenId !== "0" ? ` · #${a.tokenId}${moved}` : rule?.action === ACTION.SWAP ? ` · ${shortLabel(rule, ruleFrame(rule), null)}` : "";
   const extra = backLine(a, rule) ?? swapLine(a, rule);
-  const status = a.status === 0 ? "done" : a.status === 1 ? "skipped" : a.status === 2 ? "failed" : a.kind === "owner-run" || a.kind === "arrival" ? "done" : "unknown";
+  const status = outcome(a.status, a.kind, a.swappedIn);
   return {
     id: a.id,
     chainId: a.chainId,
     ruleKey: rule?.id ?? null,
+    glyph: rule ? glyphOf(rule) : null,
     at: Number(a.callbackTimeMs ?? 0),
     outcome: status,
     title: actionTitle(a, rule),
@@ -183,7 +189,7 @@ export function actionV(a: ActionRow, rule: RuleRow | undefined, app: string): A
     latencyMs: p?.latencyMs != null ? Number(p.latencyMs) : null,
     precision: p?.precision ?? null,
     swap: p?.originTx ? hashOf(app, "Swap", p.originChainId ?? a.chainId, p.originTx) : null,
-    reaction: p?.reactiveTx ? hashOf(app, "Reaction", testnet.reactive.id, p.reactiveTx) : null,
+    reaction: p?.reactiveTx ? hashOf(app, "Reactive", testnet.reactive.id, p.reactiveTx) : null,
     callback: hashOf(app, "Callback", a.chainId, a.callbackTx),
     proofUrl: a.owner ? `${app}/account/${a.owner}?action=${encodeURIComponent(a.id)}` : `${app}/status`,
   };
@@ -238,6 +244,16 @@ export async function positionsData(address: string | undefined, app: string, li
     .map((l) => positionV(l, rules, app, poolMap, flowsBy.get(`${l.chain.id}:${l.tokenId}`) ?? null))
     .sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || Number(!b.inRange) - Number(!a.inRange) || b.watching - a.watching || (b.value ?? 0) - (a.value ?? 0));
   const quote = all.find((p) => p.value != null)?.quoteSymbol ?? "USDC";
+  const known = all.filter((p) => p.pnl && p.quoteSymbol === quote);
+  // gas owed holds back a contract's next action: counted where a rule still runs (the app's "needs you" line)
+  const runsOn = new Set(
+    rules.filter((r) => ["watching", "mirroring", "waiting", "arrival"].includes(stateOf(r))).map((r) => `${r.chainId}:${r.executor.toLowerCase()}`),
+  );
+  const owing = (account?.budgets ?? []).filter(
+    (b) =>
+      BigInt(b.owed || "0") > 0n &&
+      (chainById(b.chainId)?.executor.toLowerCase() === b.executor.toLowerCase() || runsOn.has(`${b.chainId}:${b.executor.toLowerCase()}`)),
+  ).length;
   return {
     view: "positions",
     frame: frameOf(app),
@@ -255,7 +271,9 @@ export async function positionsData(address: string | undefined, app: string, li
       watching: all.reduce((n, p) => n + p.watching, 0),
       value: all.reduce((n, p) => n + (p.quoteSymbol === quote ? (p.value ?? 0) : 0), 0),
       quote,
-      pnl: all.some((p) => p.pnl) ? all.reduce((n, p) => n + (p.quoteSymbol === quote ? (p.pnl?.amount ?? 0) : 0), 0) : null,
+      pnl: known.length ? known.reduce((n, p) => n + p.pnl!.amount, 0) : null,
+      pnlCount: known.length,
+      owing,
     },
     accountUrl: `${app}/account/${who}`,
     tryUrl: app,
@@ -286,11 +304,12 @@ export async function positionData(chainId: number, tokenId: string, app: string
   const [live, poolMap] = await Promise.all([readPosition(chainId, BigInt(id)).catch(() => null), pools()]);
   if (!live || live.missing) throw new NotFound(notThere(tokenId, chain.id));
   const position = positionV(live, idx?.rules ?? [], app, poolMap, idx?.cashFlows ?? null);
-  const rulesById = new Map((idx?.rules ?? []).map((r) => [`${r.chainId}:${r.ruleId}`, r]));
+  // rule numbers restart with each Executor generation: join on the indexer's key (chain, executor, number)
+  const rulesById = new Map((idx?.rules ?? []).map((r) => [r.id, r]));
   const actions = (idx?.actions ?? [])
     .filter((a) => a.kind !== "baseline")
     .slice(0, 6)
-    .map((a) => actionV(a, a.ruleId ? rulesById.get(`${a.chainId}:${a.ruleId}`) : undefined, app));
+    .map((a) => actionV(a, a.ruleKey ? rulesById.get(a.ruleKey) : undefined, app));
   return {
     view: "position",
     frame: frameOf(app),
@@ -315,7 +334,7 @@ function loopRowV(r: LoopRow, app: string): LoopRowV {
     latencyMs: r.latencyMs,
     outcome: r.outcome,
     swap: r.tx ? hashOf(app, "Swap", chainId, r.tx) : null,
-    reaction: r.reactiveTx ? hashOf(app, "Reaction", testnet.reactive.id, r.reactiveTx) : null,
+    reaction: r.reactiveTx ? hashOf(app, "Reactive", testnet.reactive.id, r.reactiveTx) : null,
     callback: r.callbackTx ? hashOf(app, "Callback", chainId, r.callbackTx) : null,
     error: r.error,
   };
@@ -405,6 +424,11 @@ export async function rulesData(address: string, app: string): Promise<RulesData
       if (s) poolMap.set(k, { chainId: p.chainId, poolId: p.poolId, tick: s.tick } as PoolStats);
     }),
   );
+  // a stop needs its owner only while the position is still theirs (the app's rule): one closed on purpose, or a stopped
+  // token order, stays in the list for the record without asking for anything
+  const held = new Set(
+    (account?.positions ?? []).filter((p) => p.state === "open" && p.owner?.toLowerCase() === address.toLowerCase()).map((p) => `${p.chainId}:${p.tokenId}`),
+  );
   const rows: RuleRowV[] = [];
   for (const r of account?.rules ?? []) {
     if (!current(r)) continue;
@@ -415,7 +439,17 @@ export async function rulesData(address: string, app: string): Promise<RulesData
     const stats = r.actionPool ? poolMap.get(`${r.chainId}:${r.actionPool.toLowerCase()}`) : undefined;
     const v = ruleV(r, { frame, price: frame && stats ? priceAt(frame, stats.tick) : null }, poolMap);
     const tokenId = r.tokenId && r.tokenId !== "0" ? r.tokenId : null;
-    rows.push({ ...v, chainId: chain.id, chainKey: chain.key, chainName: chain.name, tokenId, positionUrl: tokenId ? `${app}/position/${chain.key}/${tokenId}` : null, pair: frame ? `${frame.base.symbol} / ${frame.quote.symbol}` : null });
+    const asks = tokenId ? held.has(`${r.chainId}:${tokenId}`) : stateOf(r) !== "stopped";
+    rows.push({
+      ...v,
+      needsYou: asks ? v.needsYou : null,
+      chainId: chain.id,
+      chainKey: chain.key,
+      chainName: chain.name,
+      tokenId,
+      positionUrl: tokenId ? `${app}/position/${chain.key}/${tokenId}` : null,
+      pair: frame ? `${frame.base.symbol} / ${frame.quote.symbol}` : null,
+    });
   }
   const rank = (x: RuleRowV) => (x.needsYou ? 0 : x.tone === "signal" ? 1 : x.tone === "wait" ? 2 : 3);
   rows.sort((a, b) => rank(a) - rank(b) || Number(b.ruleId) - Number(a.ruleId));
@@ -425,8 +459,8 @@ export async function rulesData(address: string, app: string): Promise<RulesData
 /** What a wallet's rules did, newest first, each with its three transactions. */
 export async function activityData(address: string, app: string): Promise<ActivityData> {
   const account = await indexer.account(address).catch(() => null);
-  const byKey = new Map((account?.rules ?? []).map((r) => [`${r.chainId}:${r.ruleId}`, r]));
-  const actions = (account?.actions ?? []).filter((a) => a.kind !== "baseline").map((a) => actionV(a, a.ruleId ? byKey.get(`${a.chainId}:${a.ruleId}`) : undefined, app));
+  const byKey = new Map((account?.rules ?? []).map((r) => [r.id, r]));
+  const actions = (account?.actions ?? []).filter((a) => a.kind !== "baseline").map((a) => actionV(a, a.ruleKey ? byKey.get(a.ruleKey) : undefined, app));
   const lat = actions.map((a) => a.latencyMs).filter((x): x is number => x != null).sort((a, b) => a - b);
   return {
     view: "activity",
@@ -436,5 +470,84 @@ export async function activityData(address: string, app: string): Promise<Activi
     total: (account?.totals ?? []).reduce((n, t) => n + t.count, 0) || actions.length,
     median: lat.length ? lat[Math.floor(lat.length / 2)]! : null,
     accountUrl: `${app}/account/${address}`,
+  };
+}
+
+// ---------------------------------------------------------------- copy trading
+
+const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const leaderName = (a: string | null) => (!a ? "a wallet" : a.toLowerCase() === testnet.demoLeader?.toLowerCase() ? "the demo trader" : shortAddr(a));
+
+function copyV(c: CopyRow, app: string): CopyV {
+  const chain = chainById(c.chainId);
+  const origin = c.originChainId ?? c.chainId;
+  return {
+    title: copyTitle(c),
+    leaderDid: `${leaderName(c.leader)} ${leaderWords(c)}`,
+    moved: c.action === COPY_LP ? (c.tokenId && c.tokenId !== "0" ? `position #${c.tokenId}` : null) : swapWords({ ...c, tokenIn: c.tokenIn ?? null, tokenOut: c.tokenOut ?? null }),
+    state: c.state,
+    why: copyWhy(c),
+    chainName: chain?.name ?? `chain ${c.chainId}`,
+    latencyMs: c.latencyMs != null ? Number(c.latencyMs) : null,
+    at: c.callbackTimeMs ? Number(c.callbackTimeMs) : c.originTimeMs ? Number(c.originTimeMs) : null,
+    links: {
+      leader: c.originTx ? explorerTx(origin, c.originTx) : null,
+      reactive: c.reactiveTx ? `${testnet.reactive.explorer}/tx/${c.reactiveTx}` : null,
+      copy: c.callbackTx ? explorerTx(c.chainId, c.callbackTx) : null,
+    },
+    proofUrl: `${app}/account/${c.owner}?action=${encodeURIComponent(`copy:${c.id}`)}`,
+  };
+}
+
+/** Whom a wallet follows, how each follow stands today, and its latest copies with their three transactions. */
+export async function followingData(address: string, app: string): Promise<FollowingData> {
+  const a = await indexer.account(address).catch(() => null);
+  const counts = a?.copyCounts ?? [];
+  const sum = (key: string, state: CopyRow["state"] | null, field: "count" | "today") => counts.filter((x) => x.followKey === key && (!state || x.state === state)).reduce((n, x) => n + Number(x[field]), 0);
+  const follows = (a?.follows ?? [])
+    .filter((f) => f.status !== 5)
+    .map((f) => ({
+      leader: f.leader,
+      leaderUrl: `${app}/account/${f.leader}`,
+      what: followWhere(f),
+      state: followStateLabel[followState(f, a?.leaders ?? [])],
+      copiesToday: sum(f.id, null, "today"),
+      done: sum(f.id, "done", "count"),
+      skipped: sum(f.id, "skipped", "count"),
+    }));
+  return {
+    view: "following",
+    frame: frameOf(app),
+    address,
+    follows,
+    copies: (a?.copies ?? []).slice(0, 10).map((c) => copyV(c, app)),
+    followedBy: a?.followedBy ?? 0,
+    accountUrl: `${app}/account/${address}?tab=following`,
+  };
+}
+
+/** A wallet as a leader: who follows it, whether the Copier watches it, what it did lately and how its copies went.
+ *  Without an address on Testnet: Tsuneni's demo trader. */
+export async function leaderData(address: string | undefined, app: string): Promise<LeaderData> {
+  const who = (address ?? testnet.demoLeader ?? "").toLowerCase();
+  if (!who) throw new NotFound("Pass the wallet to follow (0x…).");
+  const d = await indexer.leader(who).catch(() => null);
+  const active = (d?.followers ?? []).filter((f) => f.status === 1);
+  return {
+    view: "leader",
+    frame: frameOf(app),
+    address: who,
+    demo: who === testnet.demoLeader?.toLowerCase(),
+    followers: { positions: active.filter((f) => f.action === 8).reduce((n, f) => n + f.count, 0), swaps: active.filter((f) => f.action === 9).reduce((n, f) => n + f.count, 0) },
+    watchedOn: (d?.watched ?? []).filter((w) => w.positions || w.swaps).map((w) => chainById(w.chainId)?.name ?? `chain ${w.chainId}`),
+    events: (d?.events ?? []).slice(0, 8).map((e) => ({
+      kind: e.kind === "swap" ? "swapped" : e.kind === "close" ? "closed a position" : "opened a position",
+      chainName: chainById(e.chainId)?.name ?? `chain ${e.chainId}`,
+      tx: e.tx,
+      txUrl: explorerTx(e.chainId, e.tx),
+      at: e.timeMs ? Number(e.timeMs) : null,
+      copies: e.copies,
+    })),
+    followUrl: `${app}/account/${who}?follow=1`,
   };
 }

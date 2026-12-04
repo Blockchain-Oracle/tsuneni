@@ -32,7 +32,7 @@ export function DemoScreen() {
         <p className="mt-1 text-sm text-ink-2">A swap crosses your rule&apos;s line; about a second later Reactive has called the Executor back and your rule has acted.</p>
       </div>
       {id ? (
-        <div className="aspect-video overflow-hidden rounded-xl border bg-card">
+        <div className="aspect-video overflow-hidden rounded-lg border bg-card">
           <iframe
             className="size-full"
             src={`https://www.youtube-nocookie.com/embed/${id}`}
@@ -43,19 +43,19 @@ export function DemoScreen() {
         </div>
       ) : (
         <figure className="flex flex-col gap-2">
-          <video className="aspect-video w-full rounded-xl border bg-card" controls playsInline preload="metadata" poster="/demo/walkthrough-poster.jpg">
+          <video className="aspect-video w-full rounded-lg border bg-card" controls playsInline preload="metadata" poster="/demo/walkthrough-poster.jpg">
             <source src="/demo/walkthrough.mp4" type="video/mp4" />
           </video>
           <figcaption className="text-sm text-ink-2">
-            A captioned walk-through (2:09, no sound), built from real screens of this app and Reactive&apos;s explorer. Its proof is a recorded loop: a re-range on Base
-            Sepolia, 800 ms from the swap to the callback. The narrated demo is being recorded; meanwhile, run the same loop yourself below in about two minutes.
+            A captioned walk-through (2:09, no sound) from real screens of this app and Reactive&apos;s explorer. Its loop: a re-range on Base Sepolia, 800 ms from swap
+            to callback. Run the same loop yourself below, in about two minutes.
           </figcaption>
         </figure>
       )}
       <ol className="grid gap-3 sm:grid-cols-2">
         {STEPS.map(([title, text], i) => (
-          <li key={title} className="flex gap-3 rounded-xl border bg-card p-4">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-signal-soft text-sm font-semibold text-signal num">{i + 1}</span>
+          <li key={title} className="flex gap-3 rounded-lg border bg-card p-4">
+            <span className="w-4 shrink-0 pt-px font-mono text-sm text-ink-3 num">{i + 1}</span>
             <span>
               <span className="block font-medium">{title}</span>
               <span className="block text-sm text-ink-2">{text}</span>

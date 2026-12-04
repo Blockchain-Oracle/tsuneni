@@ -106,18 +106,26 @@ library ActionBook {
     }
 
     /// @notice Exit: the burn must succeed; the optional swap to one token is tried on its own, and if it fails
-    ///         the wallet gets both tokens and the exit still counts as done.
+    ///         the wallet gets both tokens and the exit still counts as done. A ladder rung (`shareBps` below 100%)
+    ///         takes that share of the position's liquidity as it is now, so a compound or re-range between rungs
+    ///         is fine; the position and its other rules stay, and the rung's next step starts.
     function _exit(ExecState storage s, Ctx memory c, uint256 ruleId, PoolKey memory key)
         private
         returns (uint8, uint8)
     {
         Rule storage r = s.rules[ruleId];
         RuleView storage v = r.v;
+        uint256 share = v.shareBps;
+        bool rung = share != 0 && share < 10_000;
         (uint256 s0, uint256 s1) = _bal(key);
-        (uint256 g0, uint256 g1) = PositionLib.takeOut(c, key, v.tokenId, true, v.slippageBps);
-        bool skipped = _toOne(c, key, ruleId, g0, g1, v.payout, v.slippageBps);
+        (uint256 g0, uint256 g1) = rung
+            ? PositionLib.takePart(
+                c, key, v.tokenId, uint128(uint256(c.posm.getPositionLiquidity(v.tokenId)) * share / 10_000), v.slippageBps
+            )
+            : PositionLib.takeOut(c, key, v.tokenId, true, v.slippageBps);
+        bool skipped = _toOne(key, ruleId, g0, g1, v.payout, v.slippageBps);
         _settleOut(s, c, ruleId, r.owner, key, s0, s1, v.payout);
-        RuleBook.complete(s, c, ruleId, true);
+        RuleBook.complete(s, c, ruleId, !rung);
         return (Kinds.DONE, skipped ? Reasons.SWAP_SKIPPED : Reasons.NONE);
     }
 
@@ -143,7 +151,7 @@ library ActionBook {
         (uint256 s0, uint256 s1) = _bal(key);
         (uint256 g0, uint256 g1) = PositionLib.takeOut(c, key, v.tokenId, false, 0);
         if (v.action == Kinds.COLLECT) {
-            if (_toOne(c, key, ruleId, g0, g1, v.payout, v.slippageBps)) reason = Reasons.SWAP_SKIPPED;
+            if (_toOne(key, ruleId, g0, g1, v.payout, v.slippageBps)) reason = Reasons.SWAP_SKIPPED;
         } else {
             if (v.options & Kinds.OPT_SWAP != 0) {
                 _tryRebalance(c, key, ruleId, v.lower, v.upper, g0, g1, v.slippageBps);
@@ -255,7 +263,7 @@ library ActionBook {
         _checkDrift(c, key, expectedTick, maxDrift);
         (uint256 s0, uint256 s1) = _bal(key);
         (uint256 g0, uint256 g1) = PositionLib.takeOut(c, key, tokenId, true, slippageBps);
-        _toOne(c, key, 0, g0, g1, payout, slippageBps);
+        _toOne(key, 0, g0, g1, payout, slippageBps);
         _settleOut(s, c, 0, msg.sender, key, s0, s1, payout);
         RuleBook.stopPosition(s, c, tokenId, Reasons.CLOSED_BY_YOU, false, 0);
     }
@@ -397,7 +405,6 @@ library ActionBook {
     /// @notice Swaps everything into the payout's one token, if it names one. Returns true if that swap failed or
     ///         filled nothing (undone, so the wallet gets both tokens and the price stays where it was).
     function _toOne(
-        Ctx memory c,
         PoolKey memory key,
         uint256 ruleId,
         uint256 g0,

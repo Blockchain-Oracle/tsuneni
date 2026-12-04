@@ -30,12 +30,55 @@ export function TokenLogo({
         {token?.symbol?.slice(0, 3) ?? "?"}
       </span>
     );
-  // logos with transparent backgrounds (ETH's diamond) sit on a solid disc so they read on paper and ink alike
+  // logos with transparent backgrounds (ETH's diamond) sit on a solid disc so they read on paper and ink alike; its
+  // inset hairline paints under the image, so it edges only a transparent logo (the white disc on a white sheet)
   return (
-    <span className={cn("inline-flex items-center justify-center overflow-hidden rounded-full bg-white", className)} style={{ width: size, height: size }}>
+    <span className={cn("inline-flex items-center justify-center overflow-hidden rounded-full bg-white shadow-[inset_0_0_0_1px_rgb(0_0_0/0.3)]", className)} style={{ width: size, height: size }}>
       <Image src={logo} alt={token!.symbol} width={size} height={size} />
     </span>
   );
+}
+
+/** A token's unit after an amount, with its logo, so nobody guesses which token a number is in: "1,234.50 ◉ USDC".
+ *  Sits in running text (the logo drops to the text's middle); `size` follows the text: 12 for xs, 14 for sm. */
+export function Unit({
+  symbol,
+  logo,
+  size = 14,
+  className,
+}: {
+  symbol: string;
+  logo?: string;
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <span className={cn("whitespace-nowrap", className)}>
+      <TokenLogo token={{ symbol, logo: logo ?? "" }} size={size} className="mr-[0.3em] align-[-0.2em]" />
+      {symbol}
+    </span>
+  );
+}
+
+/** An amount followed by a known token ("0.0012 WETH", "−4.10 USDC", "0.0₅16 ETH"); prices and words don't match. */
+const AMOUNT = /([+−-]?\d[\d,]*(?:\.[\d₀-₉]+)?) ?\s?(ETH|WETH|USDC)\b/g;
+
+/** A line built as text by the shared helpers (swapLine, backLine, the bell's lines): each amount gets its token's
+ *  logo, the rest stays as written. */
+export function AmountText({ text, size = 12 }: { text: string; size?: number }) {
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(AMOUNT)) {
+    out.push(text.slice(last, m.index));
+    out.push(
+      <span key={m.index} className="whitespace-nowrap">
+        {m[1]} <Unit symbol={m[2]!} size={size} />
+      </span>,
+    );
+    last = m.index! + m[0].length;
+  }
+  out.push(text.slice(last));
+  return <>{out}</>;
 }
 
 export function ChainLogo({ chain, size = 14, className }: { chain: Pick<ChainConfig, "logo" | "name">; size?: number; className?: string }) {

@@ -1,7 +1,7 @@
 // Each card's answer as plain lines: what the model reads, and all that text-only clients (Claude Code, Codex, Gemini
 // CLI) show. Same facts as the card, every link absolute.
 import { price as fmtPrice, quoteValue } from "@/lib/format";
-import type { ActionV, ActivityData, Hash, LoopData, PositionData, PositionV, PositionsData, RuleData, RulesData, WhyData } from "./views";
+import type { ActionV, ActivityData, CopyV, FollowingData, Hash, LeaderData, LoopData, PositionData, PositionV, PositionsData, RuleData, RulesData, WhyData } from "./views";
 
 const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 const hashLine = (h: Hash | null) => (h ? `${h.label} on ${h.chain}: ${h.url}` : null);
@@ -40,7 +40,7 @@ export function positionText(d: PositionData): string {
   if (d.from) lines.push(`#${d.from} was re-ranged by its rule into #${d.position.tokenId}; this is the position now.`);
   if (d.partial) lines.push(d.partial);
   if (!d.position.approved && d.position.rules.length) lines.push("Tsuneni isn't allowed on this position, so its rules skip until the owner allows it again.");
-  lines.push(d.actions.length ? "Latest actions (swap → Reactive reaction → callback):" : "No actions yet.");
+  lines.push(d.actions.length ? "Latest actions (swap → Reactive → callback):" : "No actions yet.");
   for (const a of d.actions) lines.push(...actionLines(a));
   lines.push(`Add a rule in the app: ${d.addRuleUrl}`);
   return lines.join("\n");
@@ -89,7 +89,7 @@ export function whyText(d: WhyData): string {
   const lines = [
     "Why a stop-loss needs Reactive Omni: the rule runs on-chain, about a second after the swap, with no bot or backend.",
   ];
-  if (d.median) lines.push(`Measured on ${d.frame.modeName}: swap → Reactive reaction → callback, median ${secs(d.median.ms)}, p90 ${secs(d.median.p90)} over ${d.median.samples} loops.`);
+  if (d.median) lines.push(`Measured on ${d.frame.modeName}: swap → Reactive → callback, median ${secs(d.median.ms)}, p90 ${secs(d.median.p90)} over ${d.median.samples} loops.`);
   if (d.bot) lines.push(`A polling bot (every ${secs(d.bot.pollMs)}) on the same swaps: median ${secs(d.bot.medianMs)}, p90 ${secs(d.bot.p90Ms)} over ${d.bot.samples}.`);
   if (d.replay) {
     lines.push(`What a wait costs, from ${d.replay.days} days of ETH's 1-second prices (fast drops, how much lower a stop sells per wait; p90 / p99 in basis points):`);
@@ -110,5 +110,39 @@ export function activityText(d: ActivityData): string {
   if (!d.actions.length) return `${d.frame.modeName} · ${d.address}: no actions yet.`;
   const lines = [`${d.frame.modeName} · ${d.address}: ${d.total} action${d.total === 1 ? "" : "s"}${d.median != null ? `, median ${secs(d.median)} from the swap to the callback` : ""}. Latest:`];
   for (const a of d.actions.slice(0, 10)) lines.push(...actionLines(a));
+  return lines.join("\n");
+}
+
+const copyLine = (c: CopyV) =>
+  `- ${c.title} · ${c.chainName}: ${c.leaderDid}${c.moved ? `; ${c.moved}` : ""}${c.why ? `; ${c.state}: ${c.why}` : ""}${c.latencyMs != null ? ` · ${secs(c.latencyMs)} from their transaction to the copy` : ""}` +
+  `${c.links.leader ? `\n  theirs ${c.links.leader}` : ""}${c.links.reactive ? `\n  reactive ${c.links.reactive}` : ""}${c.links.copy ? `\n  copy ${c.links.copy}` : ""}\n  proof ${c.proofUrl}`;
+
+export function followingText(d: FollowingData): string {
+  const lines = [
+    `${d.frame.modeName} · ${d.address} follows ${d.follows.length ? `${d.follows.length} wallet${d.follows.length === 1 ? "" : "s"}` : "nobody yet"}${d.followedBy ? `; ${d.followedBy} wallet${d.followedBy === 1 ? "" : "s"} follow it` : ""}.`,
+  ];
+  for (const f of d.follows) lines.push(`- ${f.leader}: ${f.what} (${f.state}) · ${f.copiesToday} today, ${f.done} copied, ${f.skipped} skipped in all · ${f.leaderUrl}`);
+  if (d.copies.length) {
+    lines.push("Latest copies:");
+    for (const c of d.copies) lines.push(copyLine(c));
+  }
+  lines.push(`Manage follows in Tsuneni: ${d.accountUrl}`);
+  return lines.join("\n");
+}
+
+export function leaderText(d: LeaderData): string {
+  const n = d.followers.positions + d.followers.swaps;
+  const lines = [
+    `${d.frame.modeName} · ${d.demo ? "Tsuneni's demo trader " : ""}${d.address}: ${n ? `${n} follow${n === 1 ? "" : "s"} (${d.followers.swaps} copy its swaps, ${d.followers.positions} its positions)` : "no followers yet"}${d.watchedOn.length ? `; the Copier on Reactive watches it on ${d.watchedOn.join(" and ")}` : ""}.`,
+  ];
+  if (d.events.length) {
+    lines.push("Lately:");
+    for (const e of d.events) {
+      const out = Object.entries(e.copies).map(([k, v]) => `${v} ${k}`).join(", ");
+      lines.push(`- ${e.kind} on ${e.chainName}${out ? ` · copies: ${out}` : ""} · ${e.txUrl}`);
+    }
+  }
+  lines.push(`To follow it: ${d.followUrl} opens Follow in Tsuneni (choose swaps or positions, the size and the daily caps; the follower signs there with their own wallet, and copies then run on-chain about a second after its transactions).`);
+  if (d.demo) lines.push(`On Testnet, a follower can press Make it trade on the demo trader's page to make it swap, and watch their copy land.`);
   return lines.join("\n");
 }

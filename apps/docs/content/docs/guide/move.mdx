@@ -11,6 +11,12 @@ icon: MoveRight
 | **Another pool here** | The Executor takes the position out, rebalances it for the target pool's price, and mints the same width there. Its rules follow it to the new position. |
 | **The other chain** | Before saving, the app registers the arrival there: where it opens and the rules that wait for it. **Rules it takes to the other chain** lists the position's live rules (Keep in range, exits, a trailing exit, fees), each on by default, at the same prices read in the destination pool's ticks and with its own end date. A paused rule stays behind, paused (a carried rule starts as soon as the position opens), and so does a rule that watches another pool's price. An exit's next step can't come (its token limit is on this chain): the dialog says it stays and won't start, so you set it again there. With no Keep in range of its own, **Keep it in range there** adds one. When the rule fires, the Executor takes the position out, swaps everything into the route's token, and deposits on Across **with you as the depositor**. The Executor on the other chain opens the position beside the price on arrival, and the waiting rules become active. |
 
+## When it earns more
+
+Between two pools of the same pair on the same chain, **When → it earns more** moves the position once the other pool pays more in fees. Every 1, 3 or 6 hours the Executor compares what one unit of liquidity earned in each pool since the last check, from the pools' own fee growth (nothing off-chain), and moves once the other earned at least 10, 25 or 50% more, on 1, 2 or 3 checks running. A check that finds it not ahead yet is quiet (it doesn't fill your Activity), and each check is one callback from your gas budget.
+
+<Shot src="/shots/wide/move-fees.webp" alt="Move #34642 to the WETH/USDC 0.30% pool on Base Sepolia when it earns more: by at least 25%, checked every 3 h, 2 checks in a row (6 h); it moves about 0.32 USDC of liquidity" caption="Add rule → Move → When it earns more." />
+
 **If something goes wrong:** an Across deposit nobody fills is refunded to you on the origin chain; an arrival that doesn't match (owner, token, minimum, expiry, or the price moved too far) sends the tokens to your wallet.
 
 Across's testnet routes carry WETH from Base to Unichain and USDC from Unichain to Base, within their limits (WETH 0.000004–0.0047, USDC 0.5–8); the dialog checks your position against them and lets you cap the bridge fee at 0.5, 1 or 2%.

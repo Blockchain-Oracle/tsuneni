@@ -30,6 +30,8 @@ export type ChainConfig = {
   executor: Address;
   /** older Executors: budgets and rules there still show (with their way out) */
   pastExecutors: Address[];
+  /** generation 5: follows and their copies land here (its own gas budget); absent before it is deployed */
+  copyExecutor?: Address;
   baselineExecutor?: Address;
   positionManager: Address;
   stateView: Address;
@@ -51,8 +53,11 @@ export type ChainConfig = {
 export type ModeConfig = {
   mode: "testnet" | "mainnet";
   indexer: string;
-  reactive: { id: number; name: string; explorer: string; watcher: Address };
+  /** the Watcher runs rules; the Copier (generation 5) watches followed wallets, on its own fuel */
+  reactive: { id: number; name: string; explorer: string; watcher: Address; copier?: Address };
   chains: Record<ChainKey, ChainConfig>;
   /** our own wallet with positions and live rules: "View demo wallet" */
   demoWallet: Address;
+  /** Try's demo trader (a server key, Testnet only): a visitor follows it and presses Make it trade */
+  demoLeader?: Address;
 };

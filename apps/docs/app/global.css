@@ -2,9 +2,10 @@
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
-/* The app's design (apps/web/src/app/globals.css): warm paper or near-black, ink text,
-   one signal blue for what acts, green for done, amber for waiting, red for down. Instrument Sans, JetBrains Mono
-   for hashes. The signature is the watch line (a range with the price on it) and the proof's three legs. */
+/* The app's design (apps/web/src/app/theme.css), "Sumi & shu": near-black or near-white pages with cards a step off
+   them, ink text, one vermilion signal for what Tsuneni does, green for done, amber for waiting, raspberry for down.
+   IBM Plex Sans for text, IBM Plex Mono for figures, hashes and headings. The signature is the watch line (a range
+   with the price on it) and the proof's three legs. */
 
 @source "../components/**/*.tsx";
 @source "../lib/**/*.tsx";
@@ -13,43 +14,43 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --paper: #f5f3ee;
-  --card: #ffffff;
-  --ink: #16140f;
-  --ink-2: #5b574d;
-  --ink-3: #6c675b;
-  --muted: #eeebe4;
-  --line: #e3ded3;
-  --line-strong: #cfc8ba;
-  --signal: #2d4bd6;
-  --signal-soft: #e6eafc;
-  --up: #1a7447;
-  --up-soft: #e3f1e8;
-  --down: #b23526;
-  --wait: #8c5a00;
-  --wait-soft: #f7ecd5;
+  --paper: #fcfcfb;
+  --card: #efefeb;
+  --ink: #0c0c0e;
+  --ink-2: #52525b;
+  --ink-3: #5f5f67;
+  --muted: #e3e3de;
+  --line: #e0e0db;
+  --line-strong: #cfcfc9;
+  --signal: #b8330e;
+  --signal-soft: #fef3ee;
+  --up: #0a6e43;
+  --up-soft: #e2f3ea;
+  --down: #b8155f;
+  --wait: #865500;
+  --wait-soft: #f8eed9;
 }
 .dark {
-  --paper: #11100e;
-  --card: #181715;
-  --ink: #f2efe8;
-  --ink-2: #aba698;
-  --ink-3: #8f8a7e;
-  --muted: #201e1b;
-  --line: #2a2824;
-  --line-strong: #3b3833;
-  --signal: #8197ff;
-  --signal-soft: #1c2142;
-  --up: #45c27f;
-  --up-soft: #13281c;
-  --down: #f2685c;
-  --wait: #e6ae3a;
-  --wait-soft: #2b2110;
+  --paper: #09090b;
+  --card: #18181c;
+  --ink: #f4f4f5;
+  --ink-2: #a1a1aa;
+  --ink-3: #9696a0;
+  --muted: #2a2a30;
+  --line: #27272c;
+  --line-strong: #35353c;
+  --signal: #ff5b2e;
+  --signal-soft: #2a130b;
+  --up: #3dd68c;
+  --up-soft: #0e2a1d;
+  --down: #f0569b;
+  --wait: #f5b53d;
+  --wait-soft: #2a2010;
 }
 
 @theme {
-  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, "SFMono-Regular", monospace;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
   --color-signal: var(--signal);
   --color-signal-soft: var(--signal-soft);
   --color-up: var(--up);
@@ -82,7 +83,7 @@
   --color-fd-ring: var(--signal);
 }
 .dark {
-  --color-fd-primary-foreground: #0c0b0a;
+  --color-fd-primary-foreground: #09090b;
 }
 
 body {
@@ -94,8 +95,9 @@ html {
 }
 
 #nd-page h1 {
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: -0.03em;
   font-size: clamp(2rem, 4vw, 2.6rem);
   line-height: 1.05;
 }

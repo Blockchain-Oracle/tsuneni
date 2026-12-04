@@ -33,7 +33,7 @@ export default function Home() {
         <span className="flex items-center gap-2 text-[13px] text-fd-muted-foreground">
           <Seal size={20} /> {SITE.name} · 常に · {SITE.motto}
         </span>
-        <h1 className="max-w-[20ch] text-[clamp(2.4rem,5.4vw,4.2rem)] leading-[1.02] font-semibold tracking-[-0.035em]">{SITE.tagline}</h1>
+        <h1 className="max-w-[20ch] font-mono text-[clamp(2.2rem,4.8vw,3.8rem)] leading-[1.05] font-medium tracking-[-0.04em]">{SITE.tagline}</h1>
         <p className="max-w-[58ch] text-[17px] leading-relaxed text-fd-muted-foreground">{SITE.description}</p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <a href={SITE.app} className="inline-flex h-11 items-center rounded-md bg-fd-primary px-5 text-[15px] font-semibold text-fd-primary-foreground hover:opacity-90">
@@ -47,7 +47,7 @@ export default function Home() {
           </Link>
         </div>
         <div className="w-full max-w-[1100px] text-left">
-          <Shot src="/shots/wide/position.webp" alt="A WETH/USDC position on Base Sepolia with Keep in range and Exit watching; each rule's level on the chart" caption="A real position on Base Sepolia, its two rules on watch." />
+          <Shot src="/shots/wide/position.webp" alt="A WETH/USDC position on Base Sepolia with Keep in range and two Exits watching; each rule's level on the chart" caption="A real position on Base Sepolia, its rules on watch." />
         </div>
       </section>
 

@@ -22,8 +22,9 @@ import { NotificationBell } from "@/features/notifications/bell";
 export function TestnetStrip() {
   // the mode stays in view: Testnet's test funds, or Mainnet's real money on unaudited contracts
   return (
-    <div className="bg-testnet text-[#16140f] h-7 flex items-center justify-center gap-2 text-xs font-medium">
-      <span className="uppercase tracking-wide">{MODE_NAME}</span>
+    <div className="flex h-7 items-center justify-center gap-2 border-b border-testnet/25 bg-testnet-soft text-xs text-testnet-ink">
+      <span className="size-1.5 rounded-full bg-testnet" aria-hidden />
+      <span className="font-mono text-[11px] uppercase tracking-[0.08em]">{MODE_NAME}</span>
       <span aria-hidden>·</span>
       {IS_TESTNET ? (
         <>
@@ -81,7 +82,8 @@ export function TopBar() {
   const { address } = useConnectedWallet();
   const pathname = usePathname();
   const home = address ? `/account/${address}` : "/";
-  const onHome = pathname === "/" || pathname.startsWith("/account");
+  // the landing is no page of the nav: nothing is marked current there
+  const onHome = pathname.startsWith("/account");
   // the pitch reads as a deck: the mark, what it's built on, one way into the app
   if (pathname === "/pitch")
     return (

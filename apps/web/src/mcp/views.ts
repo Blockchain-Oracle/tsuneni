@@ -34,6 +34,8 @@ export type RuleV = {
   tone: Tone;
   /** the nearest trigger and how far the price must move, e.g. "2,900 USDC · −4.2%" */
   next: string | null;
+  /** the app's one-line form for lists: "Keep 3,190.7 · +0.4%", "Exit 2,900 · −4.2%" */
+  short: string;
   /** why it stopped, when it needs its owner */
   needsYou: string | null;
 };
@@ -85,6 +87,8 @@ export type ActionV = {
   chainId: number;
   /** the rule that acted (its RuleV key), when the index knows it */
   ruleKey: string | null;
+  /** its mark, as on the app's Activity row (null when the rule isn't known) */
+  glyph: GlyphKind | null;
   at: number;
   outcome: "done" | "skipped" | "failed" | "unknown";
   title: string;
@@ -114,7 +118,19 @@ export type PositionsData = {
   /** position NFTs the wallet holds that weren't read (past the read cap), so the counts may be short */
   unread: number;
   /** across every open position read: what needs the person, at a glance */
-  summary: { open: number; outOfRange: number; unwatched: number; watching: number; value: number; quote: string; pnl: number | null };
+  summary: {
+    open: number;
+    outOfRange: number;
+    unwatched: number;
+    watching: number;
+    value: number;
+    quote: string;
+    /** the sum over the positions with a deposit on record (`pnlCount` of `open`), as the app's strip */
+    pnl: number | null;
+    pnlCount: number;
+    /** contracts where the wallet owes gas and a rule still runs there (it holds back the next action) */
+    owing: number;
+  };
   accountUrl: string;
   tryUrl: string;
   demoUrl: string;
@@ -240,4 +256,56 @@ export type ActivityData = {
   total: number;
   median: number | null;
   accountUrl: string;
+};
+
+/** A copy in words, with its three transactions (the leader's, the Copier's reaction, the copy). */
+export type CopyV = {
+  title: string;
+  /** "0xdAD4…b178 swapped 0.5 USDC for 0.000116 WETH" */
+  leaderDid: string;
+  /** a swap copy's amounts, "0.25 USDC → 0.0000582 WETH" */
+  moved: string | null;
+  state: "sent" | "held" | "done" | "skipped" | "failed";
+  why: string | null;
+  chainName: string;
+  latencyMs: number | null;
+  at: number | null;
+  links: { leader: string | null; reactive: string | null; copy: string | null };
+  proofUrl: string;
+};
+
+export type FollowV = {
+  leader: string;
+  leaderUrl: string;
+  /** "Swaps in 0.30% · Base Sepolia" */
+  what: string;
+  state: string;
+  copiesToday: number;
+  done: number;
+  skipped: number;
+};
+
+export type FollowingData = {
+  view: "following";
+  frame: Frame;
+  address: string;
+  follows: FollowV[];
+  copies: CopyV[];
+  /** distinct wallets following this one now */
+  followedBy: number;
+  accountUrl: string;
+};
+
+export type LeaderData = {
+  view: "leader";
+  frame: Frame;
+  address: string;
+  /** Tsuneni's demo trader on Testnet ("Make it trade") */
+  demo: boolean;
+  followers: { positions: number; swaps: number };
+  /** the Copier watches this wallet on these chains */
+  watchedOn: string[];
+  events: { kind: string; chainName: string; tx: string; txUrl: string; at: number | null; copies: Partial<Record<CopyV["state"], number>> }[];
+  /** opens Follow for this wallet inside Tsuneni, to review and sign there */
+  followUrl: string;
 };

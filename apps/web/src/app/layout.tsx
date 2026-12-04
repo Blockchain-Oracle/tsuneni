@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import { Suspense } from "react";
 import { BottomTabs } from "@/components/shell/bottom-tabs";
 import { OfflineBanner } from "@/components/shell/offline-banner";
@@ -9,10 +9,10 @@ import { ProofSheet } from "@/features/proof/proof-sheet";
 import { Providers } from "./providers";
 import "./globals.css";
 
-// Instrument Sans for UI and every number (tabular figures on request, a width axis for display numerals);
-// JetBrains Mono for hashes, addresses and ticks (slashed zero).
-const instrument = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument", axes: ["wdth"], display: "swap" });
-const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" });
+// IBM Plex Sans for the interface and its text (tabular figures on request); IBM Plex Mono, its sibling, for
+// headlines, big numbers, labels, hashes, addresses and ticks: the instrument's voice.
+const plexSans = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-plex-sans", axes: ["wdth"], display: "swap" });
+const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex-mono", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Tsuneni", template: "%s · Tsuneni" },
@@ -21,14 +21,14 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f3ee" },
-    { media: "(prefers-color-scheme: dark)", color: "#11100e" },
+    { media: "(prefers-color-scheme: light)", color: "#fcfcfb" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${instrument.variable} ${jetbrains.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${plexSans.variable} ${plexMono.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col">
         <Providers>
           <div className="flex min-h-dvh flex-col">

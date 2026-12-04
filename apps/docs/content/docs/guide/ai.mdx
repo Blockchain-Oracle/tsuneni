@@ -8,11 +8,11 @@ Tsuneni is also an MCP server. Add its address to an AI app, and you can ask abo
 
 ## Add it
 
-<Shot src="/shots/wide/ai-page.webp" alt="Use Tsuneni in your AI app: the connector address with a copy button, and a card for each AI app (Claude, ChatGPT, VS Code, Cursor, Goose with cards; Claude Code, Codex, Gemini CLI with text) with its one-click link or command" caption="The app's Use in your AI app page." />
+<Shot src="/shots/wide/ai-page.webp" alt="Use Tsuneni in your AI app: the connector address with a copy button beside the card it draws in a chat; below, each AI app (Claude, ChatGPT, VS Code, Cursor, Goose with cards; Claude Code, Codex, Gemini CLI with text) with its one-click link or command" caption="The app's Use in your AI app page." />
 
 The address is the app's own, with `/mcp`: on Testnet, `https://app.tsuneni.84.46.247.92.sslip.io/mcp`. The app's [**Use in your AI app**](https://app.tsuneni.84.46.247.92.sslip.io/ai) page (help menu, footer or ⌘K) has it with a copy button and one-click links.
 
-<Shot src="/shots/wide/ai-positions.webp" alt="The Tsuneni card listing the demo wallet: a summary of value, how many are out of range and how many have no rule watching, then each position with its watch line and rules, the ones needing attention first" caption="Positions in the card: what needs you first, each with its range and rules; tap one to open it." />
+<Shot src="/shots/wide/ai-positions.webp" alt="The Tsuneni card listing the demo wallet: 61.62 USDC in 20 positions, 9 out of range, 6 need a rule, 6 rules watching; then each position with its watch line and its rule as the app writes it (Keep · 3,190.7 · −0.4%), the ones with nothing watching them first" caption="Positions in the card: what needs you first, each with its range and rules; tap one to open it." />
 
 | App | Shows | How |
 |---|---|---|
@@ -37,9 +37,11 @@ No sign-in and no key: every tool reads public chain and index data, or builds t
 | `tsuneni_activity` | "What did my rules do today?" | The wallet's latest actions, newest first: what each did, on which position, how fast from the swap, with its proof; and the wallet's total and median |
 | `tsuneni_set_rule` | "Exit if WETH falls to 3,900" | The rule drafted and checked the way Add rule checks it (the price on the right side, levels snapped to the pool, no duplicate level), read back in words, with a link that opens Add rule filled in. With `owner`, the unsigned transactions for that wallet |
 | `tsuneni_live_loop` | "Show me a rule firing" | Testnet only: the live loop, with **Run it now** in the card |
+| `tsuneni_following` | "Whom do I follow, and how did the copies go?" | The wallets it follows (swaps or positions, which pool, its state, copies today), and its latest copies: what each did or why it skipped, the time from the leader's transaction to the copy, and the three transactions with the proof |
+| `tsuneni_leader` | "Should I follow 0x…?" | A wallet as a leader: how many follow it, whether the Copier watches it, what it did lately and how its copies went, and a link that opens **Follow** for it in Tsuneni (`/account/0x…?follow=1`), where you choose and sign. Without an address on Testnet: the demo trader |
 | `tsuneni_why_omni` | "Why does a stop-loss need Reactive Omni?" | The measured loop next to a polling bot, and what each second of waiting cost in 30 days of ETH's 1-second prices |
 
-The connector sets up **Keep in range** (with an optional stop-loss beside it), **Exit** (falls to, rises to, or whichever first), **Trailing exit** and **Fees** (collect or compound on a schedule, with a minimum). Token orders, Move and Rebalance are set up in the app.
+The connector sets up **Keep in range** (with an optional stop-loss beside it), **Exit** (falls to, rises to, or whichever first), **Trailing exit** and **Fees** (collect or compound on a schedule, with a minimum). Token orders, Move, Rebalance and Follow are set up in the app; the connector reads them all.
 
 ## The card
 
@@ -52,7 +54,7 @@ One card, four views, in Tsuneni's theme and following the chat app's light or d
 - **A rule**: what it will do, in words, with its prices editable in place and checked again on the server; **Review and sign in Tsuneni** opens Add rule filled in (`/position/base/34622?add=exit&falls=3900`).
 - **The live loop**: **Run it now** presses the loop from your own browser, so your network's daily presses count, not the chat app's servers. The swap, the reaction and the callback fill in as they land.
 
-<Shot src="/shots/wide/ai-rule.webp" alt="A rule drafted in the card: Exit whichever first on #34637, exits if WETH falls to 3,912.7 or rises to 4,393.9 USDC, both levels marked on the position's line, each field saying how far from now and where the pool fires, paid out in USDC, with Review and sign in Tsuneni" caption="A rule drafted from a sentence: each price as the pool will fire on it, checked on the server; Review and sign opens Add rule filled in." />
+<Shot src="/shots/wide/ai-rule.webp" alt="A rule drafted in the card: Exit whichever first on #34637, exits if WETH falls to 3,912.7 or rises to 4,393.9 USDC, both levels marked on the position's line, each field saying how far from now and where the pool fires (why that level, in its tooltip), paid out in USDC, with Review and sign in Tsuneni" caption="A rule drafted from a sentence: each price as the pool will fire on it, checked on the server; Review and sign opens Add rule filled in." />
 
 A **Testnet / Mainnet** switch sits in the card's corner. Each mode is its own deployment (Reactive keeps mainnet and testnet chains apart), so the switch asks the other mode's connector through this one. Until the Mainnet beta is deployed, it says so and stays on Testnet.
 

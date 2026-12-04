@@ -11,7 +11,7 @@ import { useState } from "react";
 import { type Abi, type Address, type Hex, erc20Abi, formatUnits, parseEther, parseUnits } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { NetworkLogo, TokenLogo } from "@/components/marks/token-pair";
+import { NetworkLogo, TokenLogo, AmountText } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,7 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useBudgets, usePoolPrice } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { useNetworkFee } from "@/features/data/use-network-fee";
-import { emptyPermits, pctToTicks, type RuleInputArg } from "@/features/position/add-rule/encode";
+import { emptyPermits, GEN5_OFF, pctToTicks, type RuleInputArg } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { amount as fmtAmount, shortHash, units } from "@/lib/format";
 import { approvePermit2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
@@ -162,6 +162,7 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
           driftBps: Math.round(drift * 100),
           wait: 0,
           maxGasPrice: 0n,
+          ...GEN5_OFF,
         }
       : null;
   const feeInput = input(0);
@@ -320,7 +321,7 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
               <dt className="text-ink-3">Rule</dt>
               <dd>{sentence}</dd>
               <dt className="text-ink-3">Today</dt>
-              <dd className="num">{plan}</dd>
+              <dd className="num"><AmountText text={plan} size={12} /></dd>
               <dt className="text-ink-3">Trades</dt>
               <dd>Only the excess, within 1% slippage, through Permit2 up to the amounts above</dd>
               <dt className="self-center text-ink-3">Active for</dt>
@@ -335,9 +336,9 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
                 <span className="mt-1 block text-xs text-ink-3">{isTestWallet(connector) ? "A test wallet's rule renews weekly while you visit." : `Its Permit2 limits and the rule end after ${days} days.`}</span>
               </dd>
               <dt className="text-ink-3">Gas</dt>
-              <dd>{topUp > 0n ? `Tops up your gas budget on ${chain.name} with ${units(topUp, 18, 3)} ETH` : `From your gas budget on ${chain.name}; each check that's due is a callback, acted or not`}</dd>
+              <dd><AmountText text={topUp > 0n ? `Tops up your gas budget on ${chain.name} with ${units(topUp, 18, 3)} ETH` : `From your gas budget on ${chain.name}; each check that's due is a callback, acted or not`} size={13} /></dd>
               <dt className="text-ink-3">Network fee</dt>
-              <dd className="num">{saveFee.data != null ? `≈ ${units(saveFee.data, 18, 2)} ETH, from your wallet · ${MODE_NAME}` : `estimated when you sign · ${MODE_NAME}`}</dd>
+              <dd className="num"><AmountText text={saveFee.data != null ? `≈ ${units(saveFee.data, 18, 2)} ETH, from your wallet · ${MODE_NAME}` : `estimated when you sign · ${MODE_NAME}`} size={13} /></dd>
             </dl>
           </div>
         )}

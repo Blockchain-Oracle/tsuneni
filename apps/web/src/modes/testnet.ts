@@ -47,6 +47,7 @@ const testnetConfig = {
     name: "Reactive Lasna",
     explorer: "https://lasna.reactscan.net",
     watcher: book.lasna.watcher as Address,
+    copier: (book.lasna as { copier?: string }).copier as Address | undefined,
   },
   chains: {
     base: {
@@ -62,7 +63,9 @@ const testnetConfig = {
         "0xc5ec758a6983ab8d1647013f149b108a795a43b6",
         "0xb31967a765b9675602187eaa5c60e1dfdd05840c",
         "0x87c4aa23e698da905d30dd1be768cdcf29390945",
+        "0x149f1d59df38d4e90abbfa7c3952233a0afb8258", // generation 4
       ],
+      copyExecutor: (book.baseSepolia as { copyExecutor?: string }).copyExecutor as Address | undefined,
       baselineExecutor: book.baseSepolia.baselineExecutor as Address,
       positionManager: book.baseSepolia.positionManager as Address,
       stateView: "0x571291b572ed32ce6751a2cb2486ebee8defb9b4",
@@ -91,7 +94,13 @@ const testnetConfig = {
       rpc: "https://unichain-sepolia-rpc.publicnode.com",
       explorer: "https://unichain-sepolia.blockscout.com",
       executor: book.unichainSepolia.executor as Address,
-      pastExecutors: ["0xa208543856f9c4b48324073ccb554cfefca069b8", "0x3aaec535f3a8f63ec0cb345c83720484203123a0", "0x681165ef2e04a969a4cb9640ca65bf4f26764672"],
+      pastExecutors: [
+        "0xa208543856f9c4b48324073ccb554cfefca069b8",
+        "0x3aaec535f3a8f63ec0cb345c83720484203123a0",
+        "0x681165ef2e04a969a4cb9640ca65bf4f26764672",
+        "0xa683b48fe94972467a5db215a77f1d7b49a8eff0", // generation 4
+      ],
+      copyExecutor: (book.unichainSepolia as { copyExecutor?: string }).copyExecutor as Address | undefined,
       positionManager: book.unichainSepolia.positionManager as Address,
       stateView: "0xc199f1072a74d4e905aba1a84d9a45e2546b6222",
       priceMover: book.unichainSepolia.priceMover as Address,
@@ -112,6 +121,7 @@ const testnetConfig = {
   } satisfies ModeConfig["chains"],
   /** Our own Testnet wallet with S01–S03 positions and live rules: "View demo wallet". */
   demoWallet: "0xeB56Cd93bBFe22bD410D638bF37bBee915cC3664" as Address,
+  demoLeader: (book as { demoLeader?: string }).demoLeader as Address | undefined,
 } satisfies ModeConfig;
 
 /** The active mode's config (the name stays `testnet`, as every import has it). */

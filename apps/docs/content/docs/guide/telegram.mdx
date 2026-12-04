@@ -6,7 +6,7 @@ icon: Send
 
 [@TsuneniBot](https://t.me/TsuneniBot) puts Tsuneni in Telegram: your positions and rules on one panel you tap through, and a message when a rule acts, skips or needs you, with the swap, Reactive's reaction and the callback. It is a messenger, not a keeper: your rules run on-chain without it, and it can't sign, move or change anything.
 
-<Shot src="/shots/telegram/home.webp" alt="The bot's Home picture for the demo wallet: 61.62 USDC across 20 positions on Base and Unichain, PnL in red, chips for 6 that need you, 9 out of range and 6 rules watching, and the first two positions with their value, PnL, watch line and a Needs you mark" caption="Home, the panel the bot keeps pinned: value, PnL, what's out of range and what needs you first." />
+<Shot src="/shots/telegram/home.webp" alt="The bot's Home picture for the demo wallet: 61.62 USDC across 20 positions on Base and Unichain, PnL −1.36 USDC over the 14 of 20 positions with a deposit on record, chips for 6 that need you, 9 out of range and 6 rules watching, and the first two positions with their value, PnL, watch line and a Needs you mark" caption="Home, the panel the bot keeps pinned: value, PnL, what's out of range and what needs you first." />
 
 ## Link a wallet
 
@@ -29,9 +29,9 @@ Home is one message, pinned and edited in place as you tap: nothing piles up in 
 | **A rule** | Its words, its state, how far to its trigger, its gas budget on that chain in actions left, when it last acted | **Edit**, **Pause** or **Resume**, **Delete** (each opens that step in Tsuneni, where you sign), **Last proof** |
 | **Activity** | What the rules did, five to a page, newest first: what, which rule and chain, when, how fast | All, Acted, Skipped, Failed, and a proof per row |
 
-<Shot src="/shots/telegram/activity.webp" alt="The bot's Activity picture for the demo wallet, page 1 of 6: Re-ranged #34623 to #34638 by Keep in range on Base in 1.0 s, two token orders sold in 1.2 and 0.8 s, and two skipped because the price moved past the order's limit, each marked Acted or Skipped" caption="Activity: five to a page, what happened, its rule, chain and time, and how fast. Each row's proof is a button under the picture." />
+<Shot src="/shots/telegram/activity.webp" alt="The bot's Activity picture for the demo wallet, page 1 of 6: Re-ranged #34623 to #34638 by Keep in range on Base in 1.0 s, two token orders not filled (no liquidity within their slippage, so the tokens went back) in 1.2 and 0.8 s, and two skipped because the price moved past the order's limit, each led by its rule's glyph and marked Done, Not filled or Skipped" caption="Activity: five to a page, what happened, its rule, chain and time, and how fast. Each row's proof is a button under the picture." />
 
-<Shot src="/shots/telegram/position.webp" alt="The bot's picture for position #34637: 0.91 USDC, PnL +0.02 (+2.3%) since 2 Dec, in range, the WETH price over 7 days against the shaded range with Keep in range's trigger levels dashed, and its last action timed at 1.0 s" caption="A position: the week's price against its range, where its rules act, and the last action's time from swap to callback." />
+<Shot src="/shots/telegram/position.webp" alt="The bot's picture for position #34637: 0.91 USDC, PnL +0.02 (+2.3%) since 2 Dec, in range, the WETH price over 7 days against the shaded range with Keep in range's trigger levels dashed (the week's spike past the chart runs dashed along its top edge, labelled ↑ 8,227.6), its rule as Keep · 4,518.7 · +7.0%, and its last action timed at 1.0 s" caption="A position: the week's price against its range, where its rules act, and the last action's time from swap to callback." />
 
 ## Alerts
 
@@ -46,9 +46,10 @@ An alert's caption is the notification you see: one line with what happened, how
 | **Out of range** · **Back in range** | A position with no rule keeping it in range left its range, or came back | On · Silent |
 | **Near the edge** · **Near a trigger** | The price is within 1, 2 or 5 % (your pick) of an edge or a rule's trigger | Off |
 | **Moves** | A cross-chain Move set off, and arrived on the other chain as its new position | On |
+| **Copies** | A wallet you follow traded and the copy landed in yours: what it bought or sold (or the position it opened or closed), whom it copied, and the time from their transaction to the copy, with their transaction, Reactive's reaction and the copy. A copy skipped for a reason worth knowing comes as **Skipped**; one that needs you (copy budget empty, allowance spent) as **Needs you**; one skipped by your own setup (a pool or direction you don't copy, a gift under your minimum) never comes | On |
 | **Daily summary** | Once a day at your hour: value, PnL, what the rules did in 24 hours, what needs you | Off |
 
-<Shot src="/shots/telegram/acted.webp" alt="An Acted alert's picture: MOVE, Moved #34619 to Unichain, arriving through Across, 1.2 s from the swap through Reactive to the callback, and the three short transaction hashes" caption="An acted alert: what the rule did, the time from swap to callback, and the three transactions, each a button to its explorer." />
+<Shot src="/shots/telegram/acted.webp" alt="An Acted alert's picture: MOVE, Moved #34619 to Unichain, arriving through Across, Base's logo with an arrow to Unichain's, 1.2 s from the swap through Reactive to the callback, and the three short transaction hashes" caption="An acted alert: what the rule did, the time from swap to callback, and the three transactions, each a button to its explorer." />
 
 A Keep in range set to re-range without a swap says **Beside the price**: the new range sits just past the price, all in one token, and earns again once the price comes back to it. An acted alert sent before Reactive's leg is indexed is edited in place once it is. Linking never floods the chat with history: only actions newer than the link, and than ten minutes, are sent.
 
@@ -67,7 +68,7 @@ A Keep in range set to re-range without a swap says **Beside the price**: the ne
 - **Live loop** (Testnet) presses the same loop as the app's landing: a real swap moves the demo pool out of range, Reactive's Watcher reacts and the callback re-ranges the position. Its caption follows the press to *Re-ranged in 1.0 s*, and **Swap**, **Reactive** and **Callback** open each transaction. Presses count per chat, within the app's daily limit.
 - **Status** shows the measured swap → Reactive → callback time (p90 and median), a polling bot on the same swaps beside it, the Watcher's state and fuel, and when the bot last read Tsuneni's index.
 
-<Shot src="/shots/telegram/share.webp" alt="The Share PnL card for WETH/USDC #34595 on Base Sepolia: +0.5% since 2 Dec, +0.06 USDC worth 12.38 USDC, its Exit rule watching, the range line with the price marker, and a QR code labelled Open in Tsuneni" caption="Share PnL: a receipt, not an ad. The QR opens the position in Tsuneni." />
+<Shot src="/shots/telegram/share.webp" alt="The Share PnL card for WETH/USDC #34545 on Base Sepolia: +1.1% since 2 Dec, +0.02 USDC worth 1.80 USDC, 6 actions by earlier rules with a median of 1.2 s, the range line with the price marker, and a QR code labelled Open in Tsuneni" caption="Share PnL: a receipt, not an ad. The QR opens the position in Tsuneni." />
 
 ## Commands
 

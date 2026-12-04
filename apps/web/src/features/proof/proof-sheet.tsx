@@ -1,15 +1,15 @@
 "use client";
 
 import { acrossWords, useAcrossStatus } from "@/features/data/across";
-import { ArrowRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LinkIcon, MinusIcon, Undo2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useMedia } from "@/hooks/use-media";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { StatusChip } from "@/components/marks/status-chip";
-import { Stopwatch } from "@/components/marks/stopwatch";
-import { ChainLogo, NetworkLogo } from "@/components/marks/token-pair";
+import { legNames, Stopwatch } from "@/components/marks/stopwatch";
+import { AmountText, ChainLogo, NetworkLogo, Unit } from "@/components/marks/token-pair";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -17,11 +17,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Timeline, TimelineContent, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from "@/components/ui/cubby-ui/timeline";
 import baselineBook from "@tsuneni/shared/latency/testnet-baseline.json";
 import { actionTitle, useProofHref } from "@/features/activity/activity-list";
-import { useAction } from "@/features/data/hooks";
+import { outcomeChip, whyNot } from "@/lib/actions";
+import { useAction, useCopy } from "@/features/data/hooks";
+import { CopyBody } from "@/features/follow/copy-proof";
 import { dateTime, latency, price as fmtPrice, shortHash, units } from "@/lib/format";
 import type { ActionData } from "@/lib/indexer";
 import { frameFor, priceAt, rangeAt } from "@/lib/price";
-import { describe, glyphOf, outcome, reasonText } from "@/lib/rules";
+import { describe, glyphOf, outcome, reasonText, ruleName, stateLabel, stateOf } from "@/lib/rules";
 import { chainById, explorerTx, testnet, tokenOn, poolOn } from "@/modes/testnet";
 
 function Hash({ chainId, hash }: { chainId: number; hash: string }) {
@@ -40,11 +42,18 @@ function Hash({ chainId, hash }: { chainId: number; hash: string }) {
   );
 }
 
-export function Leg({ step, title, chainId, hash, at, children }: { step: number; title: string; chainId: number | null; hash: string | null; at?: string | null; children?: React.ReactNode }) {
+/** A leg's mark: a check when it acted, else the outcome's own (amber minus for a skip, amber return for a no-fill,
+ *  raspberry cross for a failure), so a step that didn't act never wears the success check. */
+type Mark = "skipped" | "unfilled" | "failed";
+const markClass: Record<Mark, string> = { skipped: "bg-wait text-background", unfilled: "bg-wait text-background", failed: "bg-down text-background" };
+const MarkIcon = ({ mark }: { mark?: Mark }) =>
+  mark === "failed" ? <XIcon className="size-3.5" /> : mark === "unfilled" ? <Undo2Icon className="size-3.5" /> : mark === "skipped" ? <MinusIcon className="size-3.5" /> : <CheckIcon className="size-3.5" />;
+
+export function Leg({ step, title, chainId, hash, at, mark, children }: { step: number; title: string; chainId: number | null; hash: string | null; at?: string | null; mark?: Mark; children?: React.ReactNode }) {
   const chain = chainId ? chainById(chainId) : undefined;
   const reactive = chainId === testnet.reactive.id;
   return (
-    <TimelineItem step={step}>
+    <TimelineItem step={step} className="not-last:pb-7">
       <TimelineHeader>
         <TimelineSeparator />
         <TimelineTitle className="flex flex-col gap-0.5">
@@ -54,7 +63,7 @@ export function Leg({ step, title, chainId, hash, at, children }: { step: number
             {chain?.name ?? (reactive ? testnet.reactive.name : "—")}
           </span>
         </TimelineTitle>
-        <TimelineIndicator>{hash ? <CheckIcon className="size-3.5" /> : null}</TimelineIndicator>
+        <TimelineIndicator className={mark && hash ? markClass[mark] : undefined}>{hash ? <MarkIcon mark={mark} /> : null}</TimelineIndicator>
       </TimelineHeader>
       <TimelineContent className="flex flex-col gap-1">
         {hash && chainId ? <Hash chainId={chainId} hash={hash} /> : <span className="text-xs text-ink-3">Not indexed yet</span>}
@@ -84,7 +93,7 @@ function Body({ data }: { data: ActionData }) {
   const samePair = chain.pools.every((x) => x.key.currency0 === chain.pools[0]!.key.currency0 && x.key.currency1 === chain.pools[0]!.key.currency1);
   const pool = poolOn(chain, rule?.actionPool ?? before?.pool ?? after?.pool ?? "") ?? (samePair ? chain.pools[0] : undefined);
   const frame = pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
-  const o = outcome(a.status, a.kind);
+  const o = outcome(a.status, a.kind, a.swappedIn);
   const tok0 = pool ? tokenOn(chain, pool.key.currency0) : undefined;
   const tok1 = pool ? tokenOn(chain, pool.key.currency1) : undefined;
   const reactiveLoop = a.kind === "reactive";
@@ -105,18 +114,54 @@ function Body({ data }: { data: ActionData }) {
   const moved = arrival?.token ? tokenOn(chain, arrival.token) ?? (from ? tokenOn(from, arrival.token) : undefined) : undefined;
   const owner = a.owner ?? before?.owner ?? after?.owner ?? null;
 
-  const title = arrival ? `Arrived from ${from?.name ?? "the other chain"}` : o === "skipped" ? "Skipped" : o === "failed" ? "Failed" : actionTitle(a, rule ?? undefined);
-  const why = o !== "done" && a.reason != null ? (reasonText[a.reason] ?? `reason ${a.reason}`) : null;
+  // a token order that met no liquidity within its slippage: the Executor swapped nothing and sent the tokens back
+  const unfilled = a.status === 0 && a.swappedIn === "0";
+  const chip = outcomeChip(a);
+  const name = rule ? ruleName[glyphOf(rule, frame)] : null;
+  // the title says what acted (the verb) or which rule checked; the chip beside it says how it ended
+  const title = arrival ? `Arrived from ${from?.name ?? "the other chain"}` : o === "done" ? actionTitle(a, rule ?? undefined) : (name ?? "Action");
+  const why = o !== "done" ? whyNot(a, rule ?? undefined) : null;
+  const mark: Mark | undefined = unfilled ? "unfilled" : o === "skipped" ? "skipped" : o === "failed" ? "failed" : undefined;
+  // after a skip or a no-fill: where its rule lives now, and the way there (a position's page, or the token's for an order)
+  const ruleHome = rule ? (rule.tokenId && rule.tokenId !== "0" ? `/position/${chain.key}/${rule.tokenId}` : rule.tokenIn ? `/token/${chain.key}/${rule.tokenIn.toLowerCase()}` : null) : null;
+  // one phrase from the rule alone, so every action of the same rule says the same thing
+  const ruleState = rule ? stateOf(rule) : null;
+  const ruleNow = !rule || !ruleState
+    ? null
+    : ruleState === "completed"
+      ? rule.tokenId && rule.tokenId !== "0" ? "This rule has ended" : "This order has ended"
+      : ruleState === "watching"
+        ? "Still watching"
+        : `Now ${stateLabel[ruleState].toLowerCase()}`;
 
   return (
     <div className="flex flex-col gap-6 px-5 pb-8">
-      <div className="flex items-start justify-between gap-4">
+      {/* the sheet is at most 460 px wide: the title, then the clock, then what changed, one above the other */}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {rule && <RuleGlyph kind={glyphOf(rule, frame)} />}
+          <span className="text-lg font-semibold"><AmountText text={title} size={16} /></span>
+          {o === "done" && <StatusChip tone="up">Done</StatusChip>}
+          {chip && <StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
+          {a.kind === "baseline" && <StatusChip tone="muted">Bot baseline · its own contract</StatusChip>}
+          {a.kind === "owner-run" && <StatusChip tone="muted">Owner-run</StatusChip>}
+          {arrival && <StatusChip tone="muted">Across</StatusChip>}
+        </div>
+        {reactiveLoop ? (
+          <span title={p?.precision === "s" ? "Block to block, to the second: an end is on a whole-second chain" : "Block to block on Base's millisecond clock"}>
+            <Stopwatch ms={p?.latencyMs ? Number(p.latencyMs) : null} precision={p?.precision} legs={[!!p?.originTx, !!p?.reactiveTx, !!p?.callbackTx]} names={legNames(p?.originKind)} size="lg" />
+          </span>
+        ) : bot ? (
+          <span title="Block to block on Base's millisecond clock: the swap's block to the bot's">
+            <Stopwatch ms={bot.bot.latencyMs} precision="ms" legs={[true, true]} names={["swap", "bot"]} size="lg" />
+          </span>
+        ) : arrival && moveMs(arrival) != null ? (
+          <span title="Sent to arrived, to the second: Unichain's blocks carry whole seconds">
+            <Stopwatch ms={moveMs(arrival)} precision="s" legs={[true, true]} names={["sent", "arrived"]} size="lg" />
+          </span>
+        ) : null}
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            {rule && <RuleGlyph kind={glyphOf(rule, frame)} />}
-            <span className="text-lg font-semibold">{title}</span>
-          </div>
-          <p className="mt-1 text-sm text-ink-2">
+          <p className="text-sm text-ink-2">
             {after && before ? (
               <>
                 <Link href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal hover:underline">#{before.tokenId}</Link>
@@ -133,7 +178,7 @@ function Body({ data }: { data: ActionData }) {
               </>
             ) : arrival ? (
               <>
-                {arrival.arrivedAmount && moved ? `${units(arrival.arrivedAmount, moved.decimals)} ${moved.symbol} through Across · ` : "Through Across · "}
+                {arrival.arrivedAmount && moved ? <><span className="whitespace-nowrap">{units(arrival.arrivedAmount, moved.decimals)} <Unit symbol={moved.symbol} logo={moved.logo} size={12} /></span> through Across · </> : "Through Across · "}
                 {arrival.opened && arrival.newTokenId ? (
                   <>
                     opened{"\u00a0"}
@@ -160,29 +205,20 @@ function Body({ data }: { data: ActionData }) {
                 .map((x, i) => (i ? [<span key={`s${i}`}> · </span>, x] : x))
             )}
           </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {o === "done" && <StatusChip tone="up">Done</StatusChip>}
-            {a.kind === "baseline" && <StatusChip tone="muted">Bot baseline · its own contract</StatusChip>}
-            {a.kind === "owner-run" && <StatusChip tone="muted">Owner-run</StatusChip>}
-            {arrival && <StatusChip tone="muted">Across</StatusChip>}
-          </div>
         </div>
-        {reactiveLoop ? (
-          <span title={p?.precision === "s" ? "Block to block, to the second: an end is on a whole-second chain" : "Block to block on Base's millisecond clock"}>
-            <Stopwatch ms={p?.latencyMs ? Number(p.latencyMs) : null} precision={p?.precision} legs={[!!p?.originTx, !!p?.reactiveTx, !!p?.callbackTx]} size="lg" className="items-end" />
-          </span>
-        ) : bot ? (
-          <span title="Block to block on Base's millisecond clock: the swap's block to the bot's">
-            <Stopwatch ms={bot.bot.latencyMs} precision="ms" legs={[true, true]} names={["swap", "bot"]} size="lg" className="items-end" />
-          </span>
-        ) : arrival && moveMs(arrival) != null ? (
-          <span title="Sent to arrived, to the second: Unichain's blocks carry whole seconds">
-            <Stopwatch ms={moveMs(arrival)} precision="s" legs={[true, true]} names={["sent", "arrived"]} size="lg" className="items-end" />
-          </span>
-        ) : null}
       </div>
+      {!after && o !== "done" && rule && ruleHome && (
+        <div className="-mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button variant="outline" size="sm" className="w-fit" asChild>
+            <Link href={ruleHome}>
+              {rule.tokenId && rule.tokenId !== "0" ? `Open #${rule.tokenId}` : "Open the order"} <ArrowRightIcon data-icon="inline-end" />
+            </Link>
+          </Button>
+          {ruleNow && <span className="text-xs text-ink-3">{ruleNow}</span>}
+        </div>
+      )}
       {after && (
-        <Button variant="outline" size="sm" className="-mt-2 w-fit" asChild>
+        <Button variant="outline" size="sm" className="-mt-3 w-fit" asChild>
           <Link href={`/position/${chain.key}/${after.tokenId}`}>
             Open #{after.tokenId} <ArrowRightIcon data-icon="inline-end" />
           </Link>
@@ -201,7 +237,8 @@ function Body({ data }: { data: ActionData }) {
           <Leg step={2} title="Watcher reacted" chainId={testnet.reactive.id} hash={p?.reactiveTx ?? null} />
           <Leg
             step={3}
-            title={o === "done" ? "Executor acted" : "Executor checked and skipped"}
+            title={o === "done" ? "Executor acted" : unfilled ? "Executor found no fill" : o === "failed" ? "Executor's action failed" : "Executor checked and skipped"}
+            mark={mark}
             chainId={a.chainId}
             hash={a.callbackTx}
             at={
@@ -256,12 +293,14 @@ function Body({ data }: { data: ActionData }) {
       )}
 
       <Separator />
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+      {/* a phone puts each label above its value: beside it, the label column squeezed values into three lines */}
+      <dl className="grid grid-cols-1 gap-y-0.5 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-6 sm:gap-y-3 [&>dt:not(:first-child)]:mt-2.5 sm:[&>dt:not(:first-child)]:mt-0">
         {why && (
           <>
             <dt className="text-ink-3">Why</dt>
             <dd>
-              {why} · nothing moved
+              {why && why[0]!.toUpperCase() + why.slice(1)}
+              {!unfilled && !why?.includes("nothing moved") && " · nothing moved"}
               {a.reason === 5 && owner && (
                 <>
                   {" · "}
@@ -297,7 +336,26 @@ function Body({ data }: { data: ActionData }) {
           <>
             <dt className="text-ink-3">Returned to wallet</dt>
             <dd className="num">
-              {units(a.returned0 ?? "0", tok0.decimals)} {tok0.symbol} + {units(a.returned1 ?? "0", tok1.decimals)} {tok1.symbol}
+              {/* only the tokens that came back: an order's refund is one token, never "+ 0 WETH" */}
+              {[
+                [a.returned0, tok0],
+                [a.returned1, tok1],
+              ]
+                .filter(([v]) => v && v !== "0")
+                .map(([v, t], i) => (
+                  <span key={i} className="whitespace-nowrap">
+                    {i > 0 && " + "}
+                    {units(v as string, (t as typeof tok0).decimals)} <Unit symbol={(t as typeof tok0).symbol} logo={(t as typeof tok0).logo} size={12} />
+                  </span>
+                ))}
+              {owner && (
+                <>
+                  {" · "}
+                  <Link href={`/account/${owner}?tab=tokens`} className="text-signal hover:underline">
+                    See the wallet
+                  </Link>
+                </>
+              )}
             </dd>
           </>
         )}
@@ -305,10 +363,10 @@ function Body({ data }: { data: ActionData }) {
           <>
             <dt className="text-ink-3">Charged</dt>
             <dd className="num">
-              {units(a.charged, 18)} ETH
+              {units(a.charged, 18)} <Unit symbol="ETH" size={12} />
               {a.fromFloat && a.fromFloat !== "0" ? (
                 <>
-                  {" · "}the budget was empty, so the house float paid {units(a.fromFloat, 18)} ETH, now owed
+                  {" · "}the budget was empty, so the house float paid {units(a.fromFloat, 18)} <Unit symbol="ETH" size={12} />, now owed
                   {owner && (
                     <>
                       {" · "}
@@ -340,7 +398,10 @@ export function ProofSheet() {
   const router = useRouter();
   const pathname = usePathname();
   const id = params.get("action");
-  const q = useAction(id);
+  // a copy of a followed wallet's move opens here too, as "copy:<id>"
+  const copyId = id?.startsWith("copy:") ? id.slice(5) : null;
+  const q = useAction(copyId ? null : id);
+  const cq = useCopy(copyId);
   const wide = useMedia("(min-width: 640px)");
   const close = () => {
     const next = new URLSearchParams(params.toString());
@@ -372,7 +433,18 @@ export function ProofSheet() {
           </SheetTitle>
           <SheetDescription className="sr-only">The swap, Reactive&apos;s reaction and the callback, from the chain itself.</SheetDescription>
         </SheetHeader>
-        {q.isLoading ? (
+        {copyId ? (
+          cq.isLoading ? (
+            <div className="flex flex-col gap-4 px-5">
+              <Skeleton className="h-7 w-48" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          ) : cq.data ? (
+            <CopyBody data={cq.data} />
+          ) : (
+            <p className="px-5 text-sm text-ink-2">This copy isn&apos;t indexed yet. It shows here a few seconds after its transaction.</p>
+          )
+        ) : q.isLoading ? (
           <div className="flex flex-col gap-4 px-5">
             <Skeleton className="h-7 w-48" />
             <Skeleton className="h-4 w-64" />

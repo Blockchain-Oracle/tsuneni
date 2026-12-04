@@ -29,7 +29,7 @@ export function StatusBar() {
   return (
     <footer className="mt-auto border-t pb-14 sm:pb-0">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2.5 text-xs text-ink-3 md:px-6">
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5" title={dataUpdatedAt && now ? `Read ${Math.max(0, Math.round((now - dataUpdatedAt) / 1000))} s ago` : undefined}>
           <LiveDot tone={isError ? "down" : behind ? "wait" : "up"} />
           {isError ? "Index unreachable · showing what's cached" : behind ? "Index catching up" : "Index live"}
         </span>
@@ -53,17 +53,18 @@ export function StatusBar() {
         {rows.map((r) => {
           const chain = chainById(r.id);
           return (
-            <span key={r.id} className="inline-flex items-center gap-1.5 num" title={`${r.lagS} s behind the chain head`}>
+            // each chain's latest block: the logo and the number (its name in the tooltip); from 768 px only
+            <span key={r.id} className="hidden items-center gap-1.5 num md:inline-flex" title={`${chain?.name ?? testnet.reactive.name} · ${r.lagS} s behind the chain head`}>
               {chain ? (
                 <ChainLogo chain={chain} size={12} />
               ) : (
                 <Image src="/logos/reactive-mark.svg" alt="Reactive" width={12} height={12}/>
               )}
-              {chain?.name ?? testnet.reactive.name} {r.block.toLocaleString("en-US")}
+              {r.block.toLocaleString("en-US")}
             </span>
           );
         })}
-        <span className="ml-auto">{dataUpdatedAt && now ? `Read ${Math.max(0, Math.round((now - dataUpdatedAt) / 1000))} s ago` : ""}</span>
+        <span className="ml-auto" aria-hidden />
         <Link href="/demo" className="hover:text-foreground">
           Demo
         </Link>

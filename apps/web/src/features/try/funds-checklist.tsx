@@ -239,7 +239,7 @@ export function FundsCard({ address, testWallet }: { address: Address; testWalle
   if (seen === "before" && !stuck && !f.pending) return null;
   if (seen === "now" && f.done && !f.requestedAt) return null; // funded before we ever asked: nothing to show
   return (
-    <section aria-label="Test funds" className="rounded-xl border bg-card p-5">
+    <section aria-label="Test funds" className="rounded-lg border bg-card p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-medium">
           <span className="size-1.5 rounded-full bg-testnet" aria-hidden /> Test funds

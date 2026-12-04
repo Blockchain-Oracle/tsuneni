@@ -57,6 +57,13 @@ export type RuleRow = {
   attempts?: number | null;
   /** why the Executor stopped it (Reasons) */
   stopReason?: number | null;
+  /** generation 5: an exit rung's share of the position's liquidity in bps (0 = all of it) */
+  shareBps?: number | null;
+  /** generation 5: a fees Move's edge over the current pool, in bps */
+  feeEdgeBps?: number | null;
+  /** generation 5: the second pool that must agree (0x00… = none) and how close, in ticks */
+  checkPool?: string | null;
+  agreeTicks?: number | null;
   savedTx: string;
   updatedAt: string;
 };
@@ -159,9 +166,14 @@ export type LedgerRow = {
   chainId: number;
   executor: string;
   owner: string;
-  kind: "created" | "edited" | "paused" | "resumed" | "renewed" | "started" | "deleted" | "topped-up" | "funded" | "withdrew";
+  kind:
+    | "created" | "edited" | "paused" | "resumed" | "renewed" | "started" | "deleted" | "topped-up" | "funded" | "withdrew"
+    // generation 5: a copy armed its protection rule; a follow's own changes
+    | "copy-armed" | "followed" | "follow-edited" | "follow-paused" | "follow-resumed" | "unfollowed";
   ruleId: string | null;
   ruleKey: string | null;
+  /** follow rows: the follow's id (chainId-copyExecutor-followId) */
+  followKey?: string | null;
   version: number | null;
   amount: string | null;
   balance: string | null;
@@ -184,6 +196,129 @@ export type AccountData = {
   waits?: { id: string; chainId: number; ruleId: string; tick: number; dueAt: string | null }[];
   /** rule changes and budget moves, newest first */
   ledger?: LedgerRow[];
+  /** generation 5: the wallets this address follows, the Copier's state for each, its latest copies */
+  follows?: FollowRow[];
+  leaders?: LeaderRow[];
+  copies?: CopyRow[];
+  /** who follows this address, by kind and state */
+  followers?: { action: number; status: number; count: number }[];
+  copyTotals?: { chainId: number; count: number; charged: string }[];
+  /** distinct wallets following this one now */
+  followedBy?: number;
+  /** each follow's copies by outcome: in all, and since 00:00 UTC */
+  copyCounts?: { followKey: string; state: CopyRow["state"]; count: number; today: number }[];
+};
+
+/** A follow (generation 5's CopyExecutor): copy a wallet's positions (action 8) or swaps (action 9). */
+export type FollowRow = {
+  id: string;
+  chainId: number;
+  copyExecutor: string;
+  followId: string;
+  owner: string;
+  leader: string;
+  version: number;
+  action: 8 | 9;
+  /** 1 active · 2 paused · 5 ended */
+  status: number;
+  /** swaps: 0 both · 1 buys only · 2 sells only */
+  side: number | null;
+  payout: number | null;
+  slippageBps: number | null;
+  /** swaps: the share of the leader's size; positions: at most this share of the leader's liquidity (0 = 100 %) */
+  shareBps: number | null;
+  maxPerDay: number | null;
+  interval: number | null;
+  expiresAt: string | null;
+  maxDrift: number | null;
+  sourceChainId: number | null;
+  pool: string | null;
+  cap0: string | null;
+  cap1: string | null;
+  dayCap0: string | null;
+  dayCap1: string | null;
+  /** 0 none · 1 Keep in range · 2 an exit */
+  protect: number | null;
+  belowTicks: number | null;
+  aboveTicks: number | null;
+  /** positions: a copy worth less than this (in currency0) is skipped */
+  minValue0: string | null;
+  seq: string | null;
+  savedTx: string;
+  createdAt: string;
+  updatedAt: string;
+  mirroredVersion: number | null;
+  /** on its leader's list on the Copier (false while its budget is short, or the leader is full) */
+  listed: boolean | null;
+};
+
+/** The Copier's state for a followed wallet on one chain. */
+export type LeaderRow = { id: string; chainId: number; address: string; positions: boolean | null; swaps: boolean | null; cappedDay: number | null; updatedAt: string };
+
+/** One copy of a leader's event for one follow: its three legs and outcome. */
+export type CopyRow = {
+  id: string;
+  chainId: number;
+  copyExecutor: string;
+  followId: string;
+  followKey: string;
+  eventKey: string;
+  owner: string | null;
+  leader: string | null;
+  action: number | null;
+  closing: boolean | null;
+  state: "sent" | "held" | "done" | "skipped" | "failed";
+  status: number | null;
+  reason: number | null;
+  tokenId: string | null;
+  leaderTokenId: string | null;
+  spent: string | null;
+  got: string | null;
+  /** swaps: the token the copy sold and the one it bought, and what the leader sold and bought */
+  tokenIn?: string | null;
+  tokenOut?: string | null;
+  leaderIn?: string | null;
+  leaderOut?: string | null;
+  charged: string | null;
+  fromFloat: string | null;
+  reactiveTx: string | null;
+  reactiveBlock: string | null;
+  originChainId: number | null;
+  originTx: string | null;
+  originBlock: string | null;
+  originTimeMs: string | null;
+  callbackTx: string | null;
+  callbackBlock: string | null;
+  callbackTimeMs: string | null;
+  gasUsed: string | null;
+  latencyMs: string | null;
+  precision: string | null;
+  queued: boolean | null;
+};
+
+export type LeaderEventRow = {
+  id: string;
+  chainId: number;
+  leader: string | null;
+  kind: "position" | "close" | "swap";
+  tx: string;
+  block: string;
+  timeMs: string | null;
+  reactiveTx: string;
+  left: string | null;
+  dropped: boolean | null;
+};
+export type CopyData = {
+  copy: CopyRow & { links: { origin: string | null; reactive: string | null; callback: string | null } };
+  follow: FollowRow | null;
+  leaderEvent: LeaderEventRow | null;
+  armed: LedgerRow[];
+};
+export type LeaderData = {
+  address: string;
+  watched: LeaderRow[];
+  followers: { chainId: number | null; action: number; status: number; listed: boolean | null; count: number }[];
+  events: (LeaderEventRow & { copies: Partial<Record<CopyRow["state"], number>> })[];
 };
 
 export type PositionData = {
@@ -264,7 +399,16 @@ export const indexer = {
   action: (id: string) => get<ActionData>(`/action/${id}`),
   prices: (chainId: number, poolId: string, since = 0) => get<PricePoint[]>(`/pool/${chainId}/${poolId}/prices?since=${since}`),
   flows: (chainId: number, ids: string[]) => get<Record<string, CashFlowRow[]>>(`/flows/${chainId}?ids=${ids.join(",")}`),
-  watcher: () => get<{ watcher: string; state: "active" | "in-debt" | "paused" | "unknown"; balance?: string; debt?: string; lastMirrorBlock?: string | null }>(`/watcher`),
+  watcher: () =>
+    get<{
+      watcher: string; state: "active" | "in-debt" | "paused" | "unknown"; balance?: string; debt?: string; lastMirrorBlock?: string | null;
+      /** generation 5: copy trading's own reactive contract (its fuel apart from the Watcher's) */
+      copier?: { address: string; balance: string; debt: string; fuelFloor: string; state: "active" | "in-debt" | "paused" | "fuel-low" } | null;
+    }>(`/watcher`),
+  /** older copies, before a cursor "ms:id" (Following's history) */
+  copiesBefore: (address: string, cursor: string) => get<CopyRow[]>(`/account/${address}/copies?before=${encodeURIComponent(cursor)}`),
+  copy: (id: string) => get<CopyData>(`/copy/${id}`),
+  leader: (address: string) => get<LeaderData>(`/leader/${address}`),
   status: () => get<Record<string, { id: number; block: { number: number; timestamp: number } }>>(`/status`),
   latency: () => get<LatencyData>(`/latency`),
   /** the latest reactions anyone's rules got, with proof and rule */

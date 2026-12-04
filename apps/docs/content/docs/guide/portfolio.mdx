@@ -4,10 +4,11 @@ description: "Every position you hold with its value, PnL and rules, where your 
 icon: Wallet
 ---
 
-<Shot src="/shots/wide/portfolio.webp" alt="Your portfolio: a WETH/USDC position on Base Sepolia with its value, PnL, fees and the rules watching it (Keep in range at 4,015.8, Exit at 3,850.6, and one more); the Where the money is panel with wallet balances on both chains, a gas budget per chain with Top up and Withdraw, permissions and in transit" caption="Your portfolio, from a test wallet." />
+<Shot src="/shots/wide/portfolio.webp" alt="A test wallet's portfolio: three WETH/USDC positions on Base Sepolia, each with its range line, value, PnL, fees and the rules watching it (Keep at 4,015.8, Exit at 3,850.6, and one more on the first); the Where the money is panel with wallet balances on both chains, a gas budget per chain with Top up and Withdraw, permissions and in transit" caption="A test wallet's portfolio, as anyone sees it." />
 
 | Part | What it shows |
 |---|---|
+| **The strip** | Positions value, uncollected fees, PnL, gas spent and rules watching. PnL adds up every open position with a deposit on record; when some have none (a pool the index doesn't follow), it says how many it counts ("14 of 20 positions"), as the bot and the AI card do. Under it, what needs you: a position out of range with no rule, a rule that stopped on a position you still hold, and gas owed on a contract where a rule still runs. A debt left on a retired contract waits in **Where the money is**. |
 | **Positions** | Each v4 position the wallet holds on both chains: its pool, its range with each rule's level on it, value, PnL and uncollected fees. PnL counts every deposit and withdrawal across the position's history, re-ranges included, so it stays one number when a rule mints a new position. **Only out of range** narrows the list to the ones earning nothing now; **Show closed** brings back the ones you closed or that were replaced. |
 | **On Uniswap v3** | Any Uniswap v3 position the wallet holds in WETH and USDC, with what it holds at its pool's price and **Move to v4** ([how](/docs/guide/manage#move-a-v3-position-to-v4)). |
 | **Tokens** | ETH, WETH and USDC on each chain: balance, worth in USDC at the pool's price, and how many orders sell it. Each opens its [token home](/docs/guide/tokens); its menu adds an order or wraps / unwraps. |
@@ -37,6 +38,6 @@ At the top, in red: a rule that **no longer acts** — stopped on a position you
 | **The bell** | What your rules did since you last looked: acted, skipped and why, or failed, newest first, each opening its proof. Above them, what needs you: a rule that no longer acts (with Renew where it can start again), a gas budget running low, a token allowance your orders need ending within three days. |
 | **Any address** | Paste it in ⌘K to see that wallet's portfolio, read only. The landing's **Watch it live** opens the demo wallet, whose rules are running. |
 
-<Shot src="/shots/wide/palette.webp" alt="The ⌘K palette: Go to your portfolio, Status, Settings, Docs; Open a position with rules; your positions" caption="⌘K: places, actions and your positions; type an address or a position id to open it." />
+<Shot src="/shots/wide/palette.webp" alt="The ⌘K palette over a portfolio: go to the demo wallet's portfolio, Pools, Status, Settings, Demo, Use in your AI app or Docs, then actions" caption="⌘K: places, actions and your positions; type an address or a position id to open it." />
 
 <Shot src="/shots/wide/bell.webp" alt="The bell open: Price trigger acted on #34604 in about a second; Keep in range acted with Act now, now #8178; Keep in range failed: the action reverted, nothing moved" caption="The bell: each line opens its proof." />

@@ -4,9 +4,12 @@
 // Chains index independently ("multichain"), so either leg may come first; whichever completes the pair computes the
 // latency. Charges, payouts, swaps and lineage attach to their action by transaction hash.
 import { ponder } from "ponder:registry";
-import { action, budget, cashFlow, grant, ledger, mirror, move, pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait, watcherFlag } from "ponder:schema";
+import {
+  action, budget, cashFlow, copierFuel, copy, copyTx, follow, followMirror, grant, leader, leaderEvent, ledger, mirror, move,
+  pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait, watcherFlag,
+} from "ponder:schema";
 import { amountsForDelta } from "@tsuneni/shared";
-import { type Hex, decodeAbiParameters, decodeFunctionData, toFunctionSelector } from "viem";
+import { type Hex, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, keccak256, toFunctionSelector } from "viem";
 import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
 import { blockTimeMs } from "./blocks";
 import {
@@ -14,6 +17,7 @@ import {
   MAINNET,
   CRON_EMITTER,
   SYSTEM_CONTRACT,
+  copyServedBy,
   deployments,
   servedBy,
   v1WatcherChain,
@@ -126,27 +130,32 @@ async function onAck(
   await complete(context, pk);
 }
 
-/** The trigger and action ticks the Watcher passed to execute(…), read from the callback transaction's input. */
-function executeTicks(input: Hex) {
+/** The call Reactive delivered in a callback transaction (`deliverCallback(version, config)`, config's payload). */
+function delivered(input: Hex | undefined) {
+  if (!input) return undefined;
   try {
     const outer = decodeFunctionData({ abi: CallbackDeliveryAbi, data: input });
-    if (outer.functionName !== "deliverCallback") return {};
+    if (outer.functionName !== "deliverCallback") return undefined;
     const [config] = decodeAbiParameters(
       [{ type: "tuple", components: [{ type: "uint256" }, { type: "address" }, { type: "uint64" }, { type: "bytes" }] }],
       outer.args[1],
     );
-    const inner = decodeFunctionData({ abi: CallbackDeliveryAbi, data: config[3] });
-    if (inner.functionName !== "execute") return {};
-    return { triggerTick: inner.args[5], actionTick: inner.args[6] };
+    return decodeFunctionData({ abi: CallbackDeliveryAbi, data: config[3] });
   } catch {
-    return {}; // S01's execute had other arguments; those proofs keep the Watcher's request tick
+    return undefined; // S01's execute had other arguments
   }
 }
 
-ponder.on("ExecutorV1:Ack", ({ event, context }) => onAck(event, context));
-ponder.on("ExecutorV2:Ack", ({ event, context }) => onAck(event, context));
-ponder.on("ExecutorV3:Ack", ({ event, context }) => onAck(event, context));
-ponder.on("ExecutorV4:Ack", ({ event, context }) => onAck(event, context));
+/** The trigger and action ticks the Watcher passed to execute(…), read from the callback transaction's input. */
+function executeTicks(input: Hex) {
+  const inner = delivered(input);
+  // S01's proofs keep the Watcher's request tick
+  return inner?.functionName === "execute" ? { triggerTick: inner.args[5], actionTick: inner.args[6] } : {};
+}
+
+for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3", "ExecutorV4", "ExecutorV5"] as const) {
+  ponder.on(`${c}:Ack`, ({ event, context }) => onAck(event, context));
+}
 
 // ---------------------------------------------------------------- the Watcher's request on Lasna (every build)
 
@@ -161,6 +170,11 @@ function originOf(tx: { to: Hex | null; input: Hex }) {
       contract: lower(log.contractAddress),
       tx: `0x${log.txHash.toString(16).padStart(64, "0")}` as Hex,
       block: log.blockNumber,
+      // the Copier names a leader's event by these (its eventKey)
+      txHash: log.txHash,
+      logIndex: log.logIndex,
+      topic1: log.topic1,
+      topic2: log.topic2,
     };
   } catch {
     return undefined;
@@ -283,6 +297,8 @@ type View = {
   triggerPool: Hex; actionPool: Hex; next: bigint; tokenIn: Hex; amount: bigint; limit: bigint; spent: bigint;
   minFees: bigint; destChainId?: bigint; targetPool?: Hex; moveId?: Hex; maxFeeBps?: number; targetBps?: number;
   driftBps?: number; spent1?: bigint; wait?: number; maxGasPrice?: bigint;
+  // generation 5
+  shareBps?: number; feeEdgeBps?: number; agreeTicks?: number; checkPool?: Hex;
 };
 
 /** The owner calls that look alike in their events: told apart by the function the transaction called. */
@@ -296,7 +312,7 @@ const called = (input: Hex | undefined, sel: Hex) => !!input && input.slice(0, 1
 /** What a RuleSaved means to its owner, against the row before it (status codes: rule table). */
 type Shape = { status: number; version: number; tokenId?: bigint | null; triggerPool?: string | null } & Partial<Record<(typeof EDITABLE)[number], unknown>>;
 /** Everything updateRule can change (RuleInput's settings); the same values on a new version mean a renewal. */
-const EDITABLE = ["below", "above", "trail", "buffer", "slippageBps", "maxPerDay", "interval", "payout", "wait", "options", "maxDrift", "maxGasPrice", "amount", "limit", "minFees", "targetBps", "driftBps", "maxFeeBps"] as const;
+const EDITABLE = ["below", "above", "trail", "buffer", "slippageBps", "maxPerDay", "interval", "payout", "wait", "options", "maxDrift", "maxGasPrice", "amount", "limit", "minFees", "targetBps", "driftBps", "maxFeeBps", "shareBps", "feeEdgeBps", "agreeTicks", "checkPool"] as const;
 const sameSettings = (a: Shape, b: Shape) => EDITABLE.every((k) => String(a[k] ?? 0) === String(b[k] ?? 0));
 
 function ruleChange(before: Shape | undefined, v: Shape, input?: Hex): string | null {
@@ -352,6 +368,7 @@ async function onRuleSaved(
     destChainId: v.destChainId == null ? undefined : Number(v.destChainId), targetPool: v.targetPool,
     moveId: v.moveId, maxFeeBps: v.maxFeeBps, targetBps: v.targetBps, driftBps: v.driftBps, spent1: v.spent1,
     wait: v.wait, maxGasPrice: v.maxGasPrice,
+    shareBps: v.shareBps, feeEdgeBps: v.feeEdgeBps, agreeTicks: v.agreeTicks, checkPool: v.checkPool,
     seq, savedTx: event.transaction.hash, updatedAt: event.block.timestamp,
     mirroredVersion: seen?.version ?? null,
     ...(relisted ? { expired: since(flag?.expiredAt), poolFull: since(flag?.poolFullAt) } : {}),
@@ -362,7 +379,10 @@ async function onRuleSaved(
   await context.db.insert(rule).values({ id, chainId, executor, build, ruleId, ...values }).onConflictDoUpdate(values);
   // the owner's side of it, for Activity: what changed, if anything they did (an action's own bookkeeping, a
   // completion or an expiry-only renewal adds no row)
-  const kind = ruleChange(existing ?? undefined, v, event.transaction.input);
+  const change = ruleChange(existing ?? undefined, v, event.transaction.input);
+  // a protection rule a copy armed for its follower (inside the Copier's callback), not one the owner made
+  const call = change === "created" ? delivered(event.transaction.input)?.functionName : undefined;
+  const kind = call === "copyLp" || call === "copySwap" ? "copy-armed" : change;
   if (kind) {
     await context.db
       .insert(ledger)
@@ -381,6 +401,7 @@ async function onRuleSaved(
 ponder.on("ExecutorV2:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 2));
 ponder.on("ExecutorV3:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 3));
 ponder.on("ExecutorV4:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 4));
+ponder.on("ExecutorV5:RuleSaved", ({ event, context }) => onRuleSaved(event, context, 5));
 
 async function openPosition(
   context: Ctx, chainId: number, tokenId: bigint, owner: Hex, poolId: Hex, lowerTick: number, upperTick: number, at: bigint,
@@ -541,7 +562,7 @@ ponder.on("TestnetFunder:Funded", async ({ event, context }) => {
 
 // ---------------------------------------------------------------- what an action did (same transaction as its Ack)
 
-for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3", "ExecutorV4"] as const) {
+for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3", "ExecutorV4", "ExecutorV5"] as const) {
   ponder.on(`${c}:Lineage`, async ({ event, context }) => {
     const chainId = context.chain.id;
     await upsertAction(context, event, { fromTokenId: event.args.oldTokenId, newTokenId: event.args.newTokenId });
@@ -561,34 +582,45 @@ for (const c of ["ExecutorV1", "ExecutorV2", "ExecutorV3", "ExecutorV4"] as cons
       await setBudget(context, event, event.args.user, event.args.balance, undefined);
     }
   });
-  ponder.on(`${c}:BudgetChanged`, async ({ event, context }) => {
-    // a top-up, Try's grant (someone else paid), or a withdrawal / leaving: one Activity row each
-    const executor = lower(event.log.address);
-    const user = lower(event.args.user);
-    const prev = await context.db.find(budget, { id: `${context.chain.id}-${executor}-${user}` });
-    const before = prev?.balance ?? 0n;
-    const after = event.args.balance;
-    // a payment repays what's owed first, then adds the rest: both are what was paid, whether the owner sent it or
-    // Try's funder did (an internal topUpFor). Leaving also zeroes what's owed, but forgives it.
-    const repaid = !called(event.transaction.input, CALLS.leave) && prev && prev.owed > event.args.owed ? prev.owed - event.args.owed : 0n;
-    if (after !== before || repaid > 0n) {
-      const up = after > before || repaid > 0n;
-      await context.db
-        .insert(ledger)
-        .values({
-          id: `${event.transaction.hash}-${event.log.logIndex}`,
-          chainId: context.chain.id, executor, owner: user,
-          kind: up ? (lower(event.transaction.from) === user ? "topped-up" : "funded") : "withdrew",
-          amount: up ? (after > before ? after - before : 0n) + repaid : before - after, balance: after,
-          tx: event.transaction.hash, block: event.block.number, time: event.block.timestamp,
-        })
-        .onConflictDoNothing();
-    }
-    await setBudget(context, event, event.args.user, event.args.balance, event.args.owed);
-  });
+  ponder.on(`${c}:BudgetChanged`, ({ event, context }) => onBudgetChanged(event, context));
 }
 
-for (const c of ["ExecutorV2", "ExecutorV3", "ExecutorV4"] as const) {
+/** A gas budget changed (an Executor's for rules, a CopyExecutor's for copies): a top-up, Try's grant (someone else
+ *  paid), or a withdrawal or leaving, one Activity row each. */
+async function onBudgetChanged(
+  event: {
+    args: { user: Hex; balance: bigint; owed: bigint };
+    transaction: { hash: Hex; from: Hex; input: Hex };
+    block: { number: bigint; timestamp: bigint };
+    log: { address: Hex; logIndex: number };
+  },
+  context: Ctx,
+) {
+  const executor = lower(event.log.address);
+  const user = lower(event.args.user);
+  const prev = await context.db.find(budget, { id: `${context.chain.id}-${executor}-${user}` });
+  const before = prev?.balance ?? 0n;
+  const after = event.args.balance;
+  // a payment repays what's owed first, then adds the rest: both are what was paid, whether the owner sent it or
+  // Try's funder did (an internal topUpFor). Leaving also zeroes what's owed, but forgives it.
+  const repaid = !called(event.transaction.input, CALLS.leave) && prev && prev.owed > event.args.owed ? prev.owed - event.args.owed : 0n;
+  if (after !== before || repaid > 0n) {
+    const up = after > before || repaid > 0n;
+    await context.db
+      .insert(ledger)
+      .values({
+        id: `${event.transaction.hash}-${event.log.logIndex}`,
+        chainId: context.chain.id, executor, owner: user,
+        kind: up ? (lower(event.transaction.from) === user ? "topped-up" : "funded") : "withdrew",
+        amount: up ? (after > before ? after - before : 0n) + repaid : before - after, balance: after,
+        tx: event.transaction.hash, block: event.block.number, time: event.block.timestamp,
+      })
+      .onConflictDoNothing();
+  }
+  await setBudget(context, event, event.args.user, event.args.balance, event.args.owed);
+}
+
+for (const c of ["ExecutorV2", "ExecutorV3", "ExecutorV4", "ExecutorV5"] as const) {
   ponder.on(`${c}:Swapped`, ({ event, context }) =>
     upsertAction(context, event, {
       zeroForOne: event.args.zeroForOne,
@@ -618,12 +650,12 @@ async function setBudget(
 // ---------------------------------------------------------------- cross-chain Moves
 
 // why a rule stopped (its position closed, changed hands, or lost Tsuneni's permission): the card says so
-for (const c of ["ExecutorV2", "ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:Stopped`, async ({ event, context }) => {
+for (const c of ["ExecutorV2", "ExecutorV3", "ExecutorV4", "ExecutorV5"] as const) ponder.on(`${c}:Stopped`, async ({ event, context }) => {
   const id = ruleKey(context.chain.id, lower(event.log.address), event.args.ruleId);
   if (await context.db.find(rule, { id })) await context.db.update(rule, { id }).set({ stopReason: event.args.reason });
 });
 
-for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:MoveRegistered`, async ({ event, context }) => {
+for (const c of ["ExecutorV3", "ExecutorV4", "ExecutorV5"] as const) ponder.on(`${c}:MoveRegistered`, async ({ event, context }) => {
   const values = {
     owner: lower(event.args.owner),
     toChainId: context.chain.id,
@@ -633,7 +665,7 @@ for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:MoveRegis
   await context.db.insert(move).values({ id: event.args.moveId, state: "registered", ...values }).onConflictDoUpdate(values);
 });
 
-for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:BridgeSent`, async ({ event, context }) => {
+for (const c of ["ExecutorV3", "ExecutorV4", "ExecutorV5"] as const) ponder.on(`${c}:BridgeSent`, async ({ event, context }) => {
   const values = {
     fromChainId: context.chain.id,
     ruleId: event.args.ruleId,
@@ -651,7 +683,7 @@ for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:BridgeSen
   await context.db.insert(move).values({ id: event.args.moveId, state, ...values }).onConflictDoUpdate({ ...values, state });
 });
 
-for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:Arrived`, async ({ event, context }) => {
+for (const c of ["ExecutorV3", "ExecutorV4", "ExecutorV5"] as const) ponder.on(`${c}:Arrived`, async ({ event, context }) => {
   await upsertAction(context, event, { kind: "arrival", owner: lower(event.args.owner), newTokenId: event.args.tokenId });
   if (event.args.moveId === `0x${"0".repeat(64)}`) return; // an unreadable message: nothing to join
   const values = {
@@ -667,6 +699,252 @@ for (const c of ["ExecutorV3", "ExecutorV4"] as const) ponder.on(`${c}:Arrived`,
   };
   await context.db.insert(move).values({ id: event.args.moveId, ...values }).onConflictDoUpdate(values);
 });
+
+// ---------------------------------------------------------------- generation 5: copy trading
+// A copy's proof joins three legs like a rule's: the leader's own transaction (read from the Copier's first reaction to
+// it), the Copier's reaction on Reactive (CopySent, or CopyHeld when the follower's budget was short) and the
+// CopyExecutor's callback (CopyDone). Each copy is keyed by its follow and the leader's event (the Copier's eventKey).
+
+const followKey = (chainId: number, copyExecutor: string, followId: bigint) => `${chainId}-${lower(copyExecutor)}-${followId}`;
+const copyKey = (fk: string, eventKey: Hex) => `${fk}-${lower(eventKey)}`;
+const addressOf = (word: bigint) => `0x${word.toString(16).padStart(40, "0").slice(-40)}` as Hex;
+const DUPLICATE = 12; // Reasons.DUPLICATE: a second delivery of a copy already made
+const BUDGET_EMPTY = 5; // Reasons.BUDGET_EMPTY
+const COPY_SWAP = 9;
+const copyState = (status: number) => (status === 0 ? "done" : status === 1 ? "skipped" : "failed");
+
+/** What a FollowSaved means to its owner, against the row before it. */
+function followChange(before: { status: number; version: number } | undefined, v: { status: number; version: number }) {
+  if (!before) return "followed";
+  if (before.status !== v.status) {
+    if (v.status === 2) return "follow-paused";
+    if (v.status === 1) return "follow-resumed";
+    if (v.status === 5) return "unfollowed";
+    return null;
+  }
+  return before.version !== v.version ? "follow-edited" : null;
+}
+
+ponder.on("CopyExecutor:FollowSaved", async ({ event, context }) => {
+  const chainId = context.chain.id;
+  const copyExecutor = lower(event.log.address);
+  const { followId, owner, leader: who, seq } = event.args;
+  const v = event.args.follow;
+  const id = followKey(chainId, copyExecutor, followId);
+  const existing = await context.db.find(follow, { id });
+  if (existing?.seq != null && existing.seq >= seq) return; // an older event: a newer state is already here
+  const seen = await context.db.find(followMirror, { id }); // the Copier's copy, if Lasna got here first
+  const values = {
+    owner: lower(owner), leader: lower(who), version: v.version, action: v.action, status: v.status, side: v.side,
+    payout: v.payout, slippageBps: v.slippageBps, shareBps: v.shareBps, maxPerDay: v.maxPerDay, interval: v.interval,
+    expiresAt: BigInt(v.expiresAt), maxDrift: v.maxDrift, sourceChainId: Number(v.sourceChainId), pool: v.pool,
+    cap0: v.cap0, cap1: v.cap1, dayCap0: v.dayCap0, dayCap1: v.dayCap1, protect: v.protect, belowTicks: v.belowTicks,
+    aboveTicks: v.aboveTicks, minValue0: v.minValue0, seq, savedTx: event.transaction.hash, updatedAt: event.block.timestamp,
+    ...(seen ? { mirroredVersion: seen.version, listed: seen.listed } : {}),
+  };
+  await context.db
+    .insert(follow)
+    .values({ id, chainId, copyExecutor, followId, createdAt: event.block.timestamp, ...values })
+    .onConflictDoUpdate(values);
+  const kind = followChange(existing ?? undefined, v);
+  if (kind) {
+    await context.db
+      .insert(ledger)
+      .values({
+        id: `${event.transaction.hash}-${event.log.logIndex}`,
+        chainId, executor: copyExecutor, owner: lower(owner), kind, followKey: id, version: v.version,
+        tx: event.transaction.hash, block: event.block.number, time: event.block.timestamp,
+      })
+      .onConflictDoNothing();
+  }
+});
+
+/** The Copier's view of a follow: kept on its own (Lasna may be ahead), then copied onto the follow if it's here. */
+async function mirrorFollow(context: Ctx, id: string, set: { version?: number; status?: number; listed: boolean; block: bigint }) {
+  const before = await context.db.find(followMirror, { id });
+  if (!before && (set.version == null || set.status == null)) return; // a hold before any mirror: nothing to amend
+  const values = { version: set.version ?? before!.version, status: set.status ?? before!.status, listed: set.listed, block: set.block };
+  await context.db.insert(followMirror).values({ id, ...values }).onConflictDoUpdate(values);
+  if (await context.db.find(follow, { id })) {
+    await context.db.update(follow, { id }).set({ mirroredVersion: values.version, listed: values.listed });
+  }
+}
+
+ponder.on("Copier:FollowMirrored", async ({ event, context }) => {
+  const chainId = Number(event.args.chainId);
+  const ce = copyServedBy[lower(event.log.address)]?.[chainId];
+  if (!ce) return;
+  await mirrorFollow(context, followKey(chainId, ce, event.args.followId), {
+    version: event.args.version, status: event.args.status, listed: event.args.listed, block: event.block.number,
+  });
+});
+
+/**
+ * The leader's event a Copier reaction names, recorded once: the first reaction to it was triggered by the leader's
+ * own log (its input is `trigger(contract, LogRecord)`), so the log there hashes to the event key. Later reactions that
+ * drain a queue were triggered by something else (a CopyDone, the cron) and read the row the first one left.
+ */
+async function noteLeaderEvent(
+  context: Ctx,
+  event: { transaction: { hash: Hex; to: Hex | null; input: Hex } },
+  eventKey: Hex,
+  who: Hex | undefined,
+) {
+  const id = lower(eventKey);
+  const known = await context.db.find(leaderEvent, { id });
+  if (known) return known;
+  const o = originOf(event.transaction);
+  if (!o) return null;
+  const key = keccak256(
+    encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }], [BigInt(o.chainId), o.txHash, o.logIndex]),
+  );
+  if (key !== id) return null;
+  const isPosition = o.contract === deployments.positionManager[o.chainId];
+  const closing = isPosition && o.topic1 !== 0n;
+  const row = {
+    id,
+    chainId: o.chainId,
+    // a position's leader is in its Transfer (from when it leaves, to when minted); a swap's comes from its follow
+    leader: isPosition ? addressOf(closing ? o.topic1 : o.topic2) : who ? lower(who) : null,
+    kind: isPosition ? (closing ? "close" : "position") : "swap",
+    tx: o.tx,
+    block: o.block,
+    timeMs: await blockTimeMs(o.chainId, o.block),
+    reactiveTx: event.transaction.hash,
+  };
+  await context.db.insert(leaderEvent).values(row).onConflictDoNothing();
+  return row;
+}
+
+/** Fills in a copy's latency once its leader's time and its callback's time are both known. */
+async function completeCopy(context: Ctx, id: string) {
+  const c = await context.db.find(copy, { id });
+  if (!c || c.callbackTimeMs == null || c.originTimeMs == null) return;
+  await context.db.update(copy, { id }).set({
+    latencyMs: c.callbackTimeMs - c.originTimeMs,
+    precision: !MAINNET && c.chainId === BASE && c.originChainId === BASE ? "ms" : "s",
+  });
+}
+
+/** The Copier's side of one copy (sent, or held for budget): joined to the callback if that indexed first. */
+async function onCopyReaction(
+  context: Ctx,
+  event: { transaction: { hash: Hex; to: Hex | null; input: Hex }; block: { number: bigint }; log: { address: Hex } },
+  args: { chainId: bigint; followId: bigint; eventKey: Hex },
+  held: { reason: number } | null,
+  action?: number,
+) {
+  const chainId = Number(args.chainId);
+  const ce = copyServedBy[lower(event.log.address)]?.[chainId];
+  if (!ce) return;
+  const fk = followKey(chainId, ce, args.followId);
+  const f = await context.db.find(follow, { id: fk });
+  const le = await noteLeaderEvent(context, event, args.eventKey, f?.leader ?? undefined);
+  const id = copyKey(fk, args.eventKey);
+  const reactive = {
+    owner: f?.owner, leader: le?.leader ?? f?.leader, action: action ?? f?.action,
+    reactiveTx: event.transaction.hash, reactiveBlock: event.block.number,
+    queued: le ? le.reactiveTx !== event.transaction.hash : undefined,
+    originChainId: le?.chainId, originTx: le?.tx, originBlock: le?.block, originTimeMs: le?.timeMs ?? undefined,
+  };
+  const prior = await context.db.find(copy, { id });
+  if (prior) {
+    // the callback indexed first: its outcome stands
+    await context.db.update(copy, { id }).set(reactive);
+  } else {
+    await context.db.insert(copy).values({
+      id, chainId, copyExecutor: ce, followId: args.followId, followKey: fk, eventKey: lower(args.eventKey),
+      state: held ? "held" : "sent", ...(held ? { reason: held.reason } : {}), ...reactive,
+    });
+  }
+  await completeCopy(context, id);
+  // a swap follow short of budget leaves its leader's list until a top-up (the Copier emits no FollowMirrored then)
+  if (held?.reason === BUDGET_EMPTY && (f?.action ?? action) === COPY_SWAP) {
+    await mirrorFollow(context, fk, { listed: false, block: event.block.number });
+  }
+}
+
+ponder.on("Copier:CopySent", ({ event, context }) => onCopyReaction(context, event, event.args, null, event.args.action));
+ponder.on("Copier:CopyHeld", ({ event, context }) => onCopyReaction(context, event, event.args, { reason: event.args.reason }));
+
+ponder.on("Copier:CopyQueued", async ({ event, context }) => {
+  const le = await noteLeaderEvent(context, event, event.args.eventKey, lower(event.args.leader));
+  if (le) await context.db.update(leaderEvent, { id: le.id }).set({ left: event.args.left });
+});
+
+ponder.on("Copier:QueueDropped", async ({ event, context }) => {
+  const id = lower(event.args.eventKey);
+  if (await context.db.find(leaderEvent, { id })) {
+    await context.db.update(leaderEvent, { id }).set({ dropped: true, left: event.args.left });
+  }
+});
+
+async function setLeader(context: Ctx, chainId: number, who: Hex, set: { positions?: boolean; swaps?: boolean; cappedDay?: number }, at: bigint) {
+  const address = lower(who);
+  const values = { ...set, updatedAt: at };
+  await context.db.insert(leader).values({ id: `${chainId}-${address}`, chainId, address, ...values }).onConflictDoUpdate(values);
+}
+
+ponder.on("Copier:LeaderWatched", ({ event, context }) =>
+  setLeader(context, Number(event.args.chainId), event.args.leader, { positions: event.args.positions, swaps: event.args.swaps }, event.block.timestamp),
+);
+ponder.on("Copier:LeaderCapped", ({ event, context }) =>
+  setLeader(context, Number(event.args.chainId), event.args.leader, { cappedDay: event.args.day }, event.block.timestamp),
+);
+
+ponder.on("Copier:FuelLow", async ({ event, context }) => {
+  await context.db
+    .insert(copierFuel)
+    .values({ id: `${event.transaction.hash}-${event.log.logIndex}`, balance: event.args.balance, time: event.block.timestamp })
+    .onConflictDoNothing();
+});
+
+ponder.on("CopyExecutor:CopyDone", async ({ event, context }) => {
+  const chainId = context.chain.id;
+  const ce = lower(event.log.address);
+  const { followId, eventKey, owner, status, reason, tokenId, spent, got } = event.args;
+  const fk = followKey(chainId, ce, followId);
+  const id = copyKey(fk, eventKey);
+  const prior = await context.db.find(copy, { id });
+  if (reason === DUPLICATE && prior?.status != null) return; // a second delivery: the first one's outcome stands
+  const call = delivered(event.transaction.input);
+  const txId = `${chainId}-${event.transaction.hash}`;
+  const charge = await context.db.find(copyTx, { id: txId });
+  const callbackTimeMs = await blockTimeMs(chainId, event.block.number);
+  const values = {
+    owner: lower(owner), state: copyState(status), status, reason, tokenId, spent, got,
+    callbackTx: event.transaction.hash, callbackBlock: event.block.number,
+    callbackTimeMs: callbackTimeMs ?? event.block.timestamp * 1000n, gasUsed: event.transactionReceipt?.gasUsed,
+    ...(call?.functionName === "copyLp" ? { action: 8, leaderTokenId: call.args[3], closing: call.args[4] } : {}),
+    ...(call?.functionName === "copySwap"
+      ? { action: COPY_SWAP, closing: false, tokenIn: lower(call.args[3]), leaderIn: call.args[4], tokenOut: lower(call.args[5]), leaderOut: call.args[6] }
+      : {}),
+    ...(charge?.charged != null ? { charged: charge.charged, fromFloat: charge.fromFloat } : {}),
+  };
+  if (prior) await context.db.update(copy, { id }).set(values);
+  else {
+    const f = await context.db.find(follow, { id: fk });
+    await context.db.insert(copy).values({
+      id, chainId, copyExecutor: ce, followId, followKey: fk, eventKey: lower(eventKey), leader: f?.leader, ...values,
+    });
+  }
+  await context.db.insert(copyTx).values({ id: txId, copyId: id }).onConflictDoUpdate({ copyId: id });
+  await completeCopy(context, id);
+});
+
+// a copy's charge comes in its callback's transaction, before or after its CopyDone
+ponder.on("CopyExecutor:Charged", async ({ event, context }) => {
+  const txId = `${context.chain.id}-${event.transaction.hash}`;
+  const values = { charged: event.args.amount, fromFloat: event.args.fromFloat };
+  await context.db.insert(copyTx).values({ id: txId, ...values }).onConflictDoUpdate(values);
+  const t = await context.db.find(copyTx, { id: txId });
+  if (t?.copyId) await context.db.update(copy, { id: t.copyId }).set(values);
+  if (lower(event.args.user) !== "0x0000000000000000000000000000000000000000") {
+    await setBudget(context, event, event.args.user, event.args.balance, undefined);
+  }
+});
+
+ponder.on("CopyExecutor:BudgetChanged", ({ event, context }) => onBudgetChanged(event, context));
 
 // ---------------------------------------------------------------- our pools' prices
 

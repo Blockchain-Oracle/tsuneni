@@ -3,8 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { copyExecutorAbi } from "@tsuneni/shared/abis/copyExecutor";
 import { type Address, formatEther } from "viem";
-import { ChainLogo, TokenLogo } from "@/components/marks/token-pair";
+import { useReadContracts } from "wagmi";
+import { AmountText, ChainLogo, TokenLogo, Unit } from "@/components/marks/token-pair";
+import { ChevronDownIcon, LockIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -17,6 +20,8 @@ import { type ChainConfig, chainById, chainList, explorerAddress, explorerTx, PO
 
 type Props = {
   mine: boolean;
+  /** the wallet: its copy budgets on each chain's CopyExecutor are read here */
+  address?: Address;
   positionsValue: number | null;
   positionsCount: number;
   unpriced: number;
@@ -29,6 +34,8 @@ type Props = {
   loading: boolean;
   /** false with the index down: the actions left are unknown, not "none yet" */
   actionsKnown: boolean;
+  /** "chainId:executor" where a live rule runs: a debt there holds back its next action (elsewhere it waits, harmless) */
+  runsOn: Set<string>;
   /** Collect all: shown when you own the wallet and there are fees */
   onCollectAll?: () => void;
 };
@@ -55,7 +62,7 @@ function TransitLine({ m }: { m: MoveRow }) {
     <div className="flex flex-col gap-0.5 pb-2.5 pl-3 text-xs">
       <span className="flex flex-wrap items-center gap-x-1.5">
         {from && <ChainLogo chain={from} size={11} />}
-        <span className="num">{tok && m.amount ? `${units(m.amount, tok.decimals, 4)} ${tok.symbol}` : "A Move"}</span>
+        <span className="num">{tok && m.amount ? <>{units(m.amount, tok.decimals, 4)} <Unit symbol={tok.symbol} logo={tok.logo} size={11} /></> : "A Move"}</span>
         <span className="text-ink-3">
           {from?.name.replace(" Sepolia", "") ?? "?"} → {to?.name.replace(" Sepolia", "") ?? "?"}
           {m.sentTimeMs ? ` · sent ${ago(Number(m.sentTimeMs))}` : ""}
@@ -78,7 +85,7 @@ function Locked({ children }: { children: React.ReactNode }) {
       <TooltipTrigger asChild>
         <span tabIndex={0}>{children}</span>
       </TooltipTrigger>
-      <TooltipContent>Connect this wallet to use it</TooltipContent>
+      <TooltipContent>Only this wallet&apos;s owner can top up or withdraw</TooltipContent>
     </Tooltip>
   );
 }
@@ -151,9 +158,78 @@ function WalletTable({ wallets, failed }: { wallets: WalletLine[]; failed: Chain
 }
 
 export function MoneyPanel(p: Props) {
-  const [dialog, setDialog] = useState<null | { kind: "top-up" | "withdraw"; chain: ChainConfig; executor: Address; balance: bigint }>(null);
+  const [dialog, setDialog] = useState<null | { kind: "top-up" | "withdraw"; chain: ChainConfig; executor: Address; balance: bigint; copy?: boolean; owed?: bigint }>(null);
+  // follows pay for their copies from their own budget on each chain's CopyExecutor (generation 5)
+  const copyChains = chainList.filter((c) => c.copyExecutor);
+  const copyReads = useReadContracts({
+    contracts: p.address
+      ? copyChains.flatMap((c) => [
+          { address: c.copyExecutor!, abi: copyExecutorAbi, functionName: "budget", args: [p.address!], chainId: c.id } as const,
+          { address: c.copyExecutor!, abi: copyExecutorAbi, functionName: "owed", args: [p.address!], chainId: c.id } as const,
+        ])
+      : [],
+    query: { enabled: !!p.address && copyChains.length > 0, refetchInterval: 30_000 },
+  });
+  const copyLines = copyChains
+    .map((c, i) => ({ chain: c, executor: c.copyExecutor!, balance: (copyReads.data?.[i * 2]?.result as bigint | undefined) ?? 0n, owed: (copyReads.data?.[i * 2 + 1]?.result as bigint | undefined) ?? 0n }))
+    .filter((l) => l.balance > 0n || l.owed > 0n);
   const lines = p.budgets.flatMap((b) => b ?? []);
   const approved = lines.filter((b) => b.approved);
+  const older = p.budgets.flatMap((ls) => ls ?? []).filter((b) => !b.current && (b.balance > 0n || b.owed > 0n));
+  /** one gas budget: its balance and what it buys, with Top up (current contracts only) and Withdraw */
+  const budgetRow = (b: BudgetLine) => {
+    const per = p.perAction[b.chain.id];
+    const left = per && per > 0n ? Number(b.balance / per) : null;
+    // a debt matters where a rule still runs; on a retired contract with none it holds nothing back
+    const blocking = b.owed > 0n && (b.current || p.runsOn.has(`${b.chain.id}:${b.executor.toLowerCase()}`));
+    const note = b.owed > 0n ? `${p.mine ? "you owe" : "owes"} ${fmt(Number(formatEther(b.owed)), 3)} ETH` : left != null ? `≈\u00a0${left.toLocaleString("en-US")}\u00a0actions` : b.current && p.actionsKnown ? "no actions yet" : "";
+    const top = (
+      <Button size="xs" variant="outline" disabled={!p.mine} onClick={() => setDialog({ kind: "top-up", chain: b.chain, executor: b.executor, balance: b.balance })}>
+        Top up
+      </Button>
+    );
+    const out = (
+      <Button size="xs" variant="ghost" disabled={!p.mine || b.balance === 0n} onClick={() => setDialog({ kind: "withdraw", chain: b.chain, executor: b.executor, balance: b.balance })}>
+        Withdraw
+      </Button>
+    );
+    return (
+      <div key={b.executor} className="flex items-center justify-between gap-2 rounded-md bg-sunken px-3 py-2">
+        <span className="flex min-w-0 flex-col">
+          <span className="flex items-center gap-1.5 text-sm font-medium num">
+            <ChainLogo chain={b.chain} size={12} />
+            {fmt(Number(formatEther(b.balance)), 4)} <Unit symbol="ETH" size={13} className="font-normal text-ink-3" />
+          </span>
+          <span
+            className={`text-[11px] num ${blocking ? "text-wait" : "text-ink-3"} ${b.owed > 0n && !blocking ? "cursor-help underline decoration-dotted underline-offset-2" : ""}`}
+            title={b.owed > 0n && !blocking ? "An older contract with no rule left on it: this debt holds nothing back" : undefined}
+          >
+            {!b.current && (
+              <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="text-ink-2 hover:text-signal hover:underline">
+                {shortHash(b.executor)}
+              </a>
+            )}
+            {!b.current && note && " · "}
+            <AmountText text={note} size={11} />
+          </span>
+        </span>
+        {!b.current && b.balance === 0n ? null : p.mine ? (
+          <span className="flex shrink-0 gap-1">
+            {b.current && top}
+            {b.balance > 0n && out}
+          </span>
+        ) : (
+          // someone else's wallet: the actions are named but plainly locked, not buttons that only look pressable
+          <Locked>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-3">
+              <LockIcon className="size-3" aria-hidden />
+              {b.current && b.balance > 0n ? "Top up · Withdraw" : b.current ? "Top up" : "Withdraw"}
+            </span>
+          </Locked>
+        )}
+      </div>
+    );
+  };
   const inTransit = p.moves.filter((m) => m.state === "bridging");
   return (
     <section aria-labelledby="money" className="rounded-lg border bg-card">
@@ -161,13 +237,13 @@ export function MoneyPanel(p: Props) {
         <h2 id="money" className="text-base font-semibold">
           Where the money is
         </h2>
-        <p className="text-xs text-ink-3">USDC at the {POOL_TAG} price</p>
+        <p className="text-xs text-ink-3">Valued in <Unit symbol="USDC" size={11} /> at the {POOL_TAG} price</p>
       </header>
       <div className="divide-y px-5">
         <Line
           label="In positions"
           sub={p.unpriced ? `${p.positionsCount} priced · ${p.unpriced} unpriced` : `${p.positionsCount}`}
-          value={p.loading ? <Skeleton className="h-4 w-16" /> : p.positionsValue != null ? quoteValue(p.positionsValue) : "—"}
+          value={p.loading ? <Skeleton className="h-4 w-16" /> : p.positionsValue != null ? <>{quoteValue(p.positionsValue)} <Unit symbol="USDC" size={13} className="font-normal text-ink-3" /></> : "—"}
         />
         <Line
           label={
@@ -180,7 +256,7 @@ export function MoneyPanel(p: Props) {
               )}
             </span>
           }
-          value={p.loading ? <Skeleton className="h-4 w-12" /> : p.fees != null ? quoteValue(p.fees) : "—"}
+          value={p.loading ? <Skeleton className="h-4 w-12" /> : p.fees != null ? <>{quoteValue(p.fees)} <Unit symbol="USDC" size={13} className="font-normal text-ink-3" /></> : "—"}
         />
         <div className="flex flex-col gap-1.5 py-2.5">
           <span className="text-sm text-ink-2">Wallet</span>
@@ -200,55 +276,62 @@ export function MoneyPanel(p: Props) {
             ) : !ls ? (
               <Skeleton key={i} className="h-9 w-full" />
             ) : (
-              ls
-                .filter((b) => b.current || b.balance > 0n || b.owed > 0n)
-                .map((b) => {
-                  const per = p.perAction[b.chain.id];
-                  const left = per && per > 0n ? Number(b.balance / per) : null;
-                  const top = (
-                    <Button size="xs" variant="outline" disabled={!p.mine} onClick={() => setDialog({ kind: "top-up", chain: b.chain, executor: b.executor, balance: b.balance })}>
-                      Top up
-                    </Button>
-                  );
-                  const out = (
-                    <Button size="xs" variant="ghost" disabled={!p.mine || b.balance === 0n} onClick={() => setDialog({ kind: "withdraw", chain: b.chain, executor: b.executor, balance: b.balance })}>
-                      Withdraw
-                    </Button>
-                  );
-                  return (
-                    <div key={b.executor} className="flex items-center justify-between gap-2 rounded-md bg-sunken px-3 py-2">
-                      <span className="flex min-w-0 flex-col">
-                        <span className="flex items-center gap-1.5 text-sm font-medium num">
-                          <ChainLogo chain={b.chain} size={12} />
-                          {fmt(Number(formatEther(b.balance)), 4)} ETH
-                        </span>
-                        <span className="text-[11px] text-ink-3 num">
-                          {(() => {
-                            const note = b.owed > 0n ? `${p.mine ? "you owe" : "owes"} ${fmt(Number(formatEther(b.owed)), 3)}` : left != null ? `≈\u00a0${left.toLocaleString("en-US")}\u00a0actions` : b.current && p.actionsKnown ? "no actions yet" : "";
-                            return (
-                              <>
-                                {!b.current && (
-                                  <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="text-signal hover:underline">
-                                    older contract {shortHash(b.executor)}
-                                  </a>
-                                )}
-                                {!b.current && note && " · "}
-                                {note}
-                              </>
-                            );
-                          })()}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 gap-1">
-                        {b.current && (p.mine ? top : <Locked>{top}</Locked>)}
-                        {p.mine ? out : <Locked>{out}</Locked>}
-                      </span>
-                    </div>
-                  );
-                })
+              ls.filter((b) => b.current).map(budgetRow)
             ),
           )}
+          {/* older contracts this wallet used: folded into one line, opened when one owes */}
+          {older.length > 0 && (
+            <details className="group" open={older.some((b) => b.owed > 0n)}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md px-1 py-1 text-xs text-ink-2 hover:text-foreground [&::-webkit-details-marker]:hidden">
+                <span>
+                  {older.length} older contract{older.length > 1 ? "s" : ""} hold{older.length > 1 ? "" : "s"}{" "}
+                  <span className="num">{fmt(Number(formatEther(older.reduce((t, b) => t + b.balance, 0n))), 4)} <Unit symbol="ETH" size={12} /></span>
+                </span>
+                <ChevronDownIcon className="size-3.5 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-1.5 flex flex-col gap-1.5">
+                {older.map(budgetRow)}
+              </div>
+            </details>
+          )}
         </div>
+        {copyLines.length > 0 && (
+          <div className="flex flex-col gap-2 py-2.5">
+            <span className="text-sm text-ink-2">Copy budgets</span>
+            {copyLines.map((l) => (
+              <div key={l.executor} className="flex items-center justify-between gap-2 rounded-md bg-sunken px-3 py-2">
+                <span className="flex min-w-0 flex-col">
+                  <span className="flex items-center gap-1.5 text-sm font-medium num">
+                    <ChainLogo chain={l.chain} size={12} />
+                    {fmt(Number(formatEther(l.balance)), 5)} <Unit symbol="ETH" size={13} className="font-normal text-ink-3" />
+                  </span>
+                  <span className={`text-[11px] num ${l.owed > 0n ? "text-wait" : "text-ink-3"}`}>
+                    {l.owed > 0n ? `${p.mine ? "you owe" : "owes"} ${fmt(Number(formatEther(l.owed)), 5)} ETH` : "pays each copy of a wallet you follow"}
+                  </span>
+                </span>
+                {p.mine ? (
+                  <span className="flex shrink-0 gap-1">
+                    <Button size="xs" variant="outline" onClick={() => setDialog({ kind: "top-up", chain: l.chain, executor: l.executor, balance: l.balance, copy: true, owed: l.owed })}>
+                      Top up
+                    </Button>
+                    {l.balance > 0n && (
+                      <Button size="xs" variant="ghost" onClick={() => setDialog({ kind: "withdraw", chain: l.chain, executor: l.executor, balance: l.balance, copy: true })}>
+                        Withdraw
+                      </Button>
+                    )}
+                  </span>
+                ) : (
+                  <Locked>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-3">
+                      <LockIcon className="size-3" aria-hidden />
+                      Top up · Withdraw
+                    </span>
+                  </Locked>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
         <Line
           label="Permissions"
           sub={
@@ -276,7 +359,7 @@ export function MoneyPanel(p: Props) {
             {" · withdraw any time"}
           </>
         ) : (
-          "Tsuneni holds only your gas budget · withdraw any time"
+          `Tsuneni holds only your gas budget${copyLines.length ? " and copy budget" : ""} · withdraw any time`
         )}
       </p>
       {dialog && (
@@ -287,7 +370,9 @@ export function MoneyPanel(p: Props) {
           chain={dialog.chain}
           executor={dialog.executor}
           balance={dialog.balance}
-          perAction={p.perAction[dialog.chain.id] ?? null}
+          perAction={dialog.copy ? null : (p.perAction[dialog.chain.id] ?? null)}
+          copy={dialog.copy}
+          owed={dialog.owed}
         />
       )}
     </section>

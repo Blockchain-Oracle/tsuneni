@@ -15,7 +15,7 @@ function Appearance() {
   const { theme, setTheme } = useTheme();
   const mounted = useMounted();
   return (
-    <section aria-labelledby="appearance" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
+    <section aria-labelledby="appearance" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-5">
       <div>
         <h2 id="appearance" className="font-medium">
           Appearance
@@ -39,7 +39,7 @@ function Appearance() {
 
 function Mode() {
   return (
-    <section aria-labelledby="mode" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
+    <section aria-labelledby="mode" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-5">
       <div>
         <h2 id="mode" className="font-medium">
           Mode
@@ -70,7 +70,7 @@ function Mode() {
 /** What's kept where (the app spec Settings "About data"), and where every contract is listed. */
 function AboutData() {
   return (
-    <section aria-labelledby="data" className="flex flex-col gap-3 rounded-xl border bg-card p-5 text-sm">
+    <section aria-labelledby="data" className="flex flex-col gap-3 rounded-lg border bg-card p-5 text-sm">
       <div>
         <h2 id="data" className="font-medium">
           About your data

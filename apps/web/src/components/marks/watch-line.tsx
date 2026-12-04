@@ -46,7 +46,7 @@ export function WatchLine({ low, high, price, notches = [], size = "row", inRang
         className={cn(
           "absolute rounded-[3px] border",
           tall ? "bottom-[7px] h-[9px]" : "top-2.5 h-[7px] -translate-y-1/2",
-          inRange ? "border-up/50 bg-up-soft" : "border-down/60 bg-down-soft",
+          inRange ? "border-up/50 bg-up-soft" : "border-wait/60 bg-wait-soft",
         )}
         style={{ left: x(low), width: `calc(${x(high)} - ${x(low)})` }}
       />
@@ -61,7 +61,7 @@ export function WatchLine({ low, high, price, notches = [], size = "row", inRang
       {price != null && (
         <div className="absolute top-0 bottom-0 -translate-x-1/2 transition-[left] duration-400 ease-out" style={{ left: x(price) }}>
           <div className={cn("absolute left-1/2 w-[2px] -translate-x-1/2 bg-foreground", tall ? "bottom-[3px] h-[17px]" : "top-0 h-5")} />
-          <div className={cn("absolute left-1/2 size-[7px] -translate-x-1/2 rounded-full border-2 border-background", inRange ? "bg-foreground" : "bg-down", tall ? "bottom-[18px]" : "-top-0.5")} />
+          <div className={cn("absolute left-1/2 size-[7px] -translate-x-1/2 rounded-full border-2 border-card", inRange ? "bg-foreground" : "bg-wait", tall ? "bottom-[18px]" : "-top-0.5")} />
         </div>
       )}
       {size !== "kpi" && (

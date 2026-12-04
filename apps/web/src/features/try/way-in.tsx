@@ -66,28 +66,29 @@ export function FundedWith() {
   );
 }
 
-export function Choice({ icon, title, tag, body, onClick, busy, primary }: { icon: ReactNode; title: string; tag?: string; body: ReactNode; onClick: () => void; busy?: boolean; primary?: boolean }) {
+export function Choice({ icon, title, tag, body, onClick, busy, primary, hint }: { icon: ReactNode; title: string; tag?: string; body: ReactNode; onClick: () => void; busy?: boolean; primary?: boolean; hint?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={busy}
+      title={hint}
       className={cn(
         "group flex w-full items-start gap-3 rounded-lg border p-4 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70",
         primary ? "border-signal/40 bg-signal-soft/40 hover:bg-signal-soft" : "bg-card hover:bg-muted/60",
       )}
     >
-      <span className={cn("mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-md", primary ? "bg-signal text-signal-foreground" : "bg-muted text-ink-2")}>
+      <span className={cn("mt-0.5 inline-flex w-5 shrink-0 justify-center", primary ? "text-signal" : "text-ink-2")}>
         {busy ? <Loader2Icon className="size-4 animate-spin" /> : icon}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2 font-medium">
           {title}
-          {tag && <span className="rounded-sm bg-background px-1.5 py-0.5 text-[11px] font-medium text-ink-2">{tag}</span>}
+          {tag && <span className="font-mono text-xs font-normal text-ink-3">{tag}</span>}
         </span>
         <span className="mt-1 block text-sm text-ink-2">{body}</span>
       </span>
-      <ArrowRightIcon className="mt-2.5 size-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+      <ArrowRightIcon className="mt-0.5 size-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
     </button>
   );
 }
@@ -138,7 +139,7 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
             <DialogHeader>
               <DialogTitle>Your test wallet</DialogTitle>
               <DialogDescription>
-                <span className="font-mono text-foreground">{shortHash(address)}</span> lives only in this browser. Our faucet only sends test funds; it never acts on your rules.
+                <span className="font-mono text-foreground">{shortHash(address)}</span> lives in this browser only. The faucet sends it test funds and never touches your rules.
               </DialogDescription>
             </DialogHeader>
             <FundsChecklist address={address} testWallet />
@@ -156,7 +157,7 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
                 {IS_TESTNET
                   ? request.action
                     ? `To ${request.action}, use a wallet on Testnet.`
-                    : "Everything here runs on Testnet, with test funds."
+                    : "Test funds on Testnet. Nothing to install."
                   : `${request.action ? `To ${request.action}, connect your wallet. ` : ""}Mainnet beta: real funds, unaudited contracts, so use small amounts.`}
               </DialogDescription>
             </DialogHeader>
@@ -167,16 +168,16 @@ function WayInDialog({ request, onClose, onConnectOwn }: { request: WayInRequest
                 primary
                 icon={<FlaskConicalIcon className="size-4" />}
                 title={existing ? "Use my test wallet" : "Try with a test wallet"}
-                tag={existing ? shortHash(existing) : "Nothing to install"}
+                tag={existing ? shortHash(existing) : undefined}
+                hint="Its key stays in this browser. Export it from Settings to use it in another one."
                 body={existing ? "With its positions and rules." : <FundedWith />}
                 onClick={tryIt}
                 busy={busy}
               />
               )}
-              <Choice primary={!IS_TESTNET} icon={<WalletIcon className="size-4" />} title="Connect your wallet" body="MetaMask, Rabby, Coinbase Wallet or any browser wallet." onClick={onConnectOwn} />
+              <Choice primary={!IS_TESTNET} icon={<WalletIcon className="size-4" />} title="Connect your wallet" body="MetaMask, Rabby or any browser wallet." onClick={onConnectOwn} />
             </div>
             {error && <p className="text-sm text-down">{error}</p>}
-            {IS_TESTNET && <p className="text-xs text-ink-3">Testnet only. Export its key from Settings to use it in another browser.</p>}
           </>
         )}
       </DialogContent>

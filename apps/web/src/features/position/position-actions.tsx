@@ -6,7 +6,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { ArrowRightIcon, ChevronDownIcon, CrosshairIcon, HandCoinsIcon, Loader2Icon, XCircleIcon, PlusCircleIcon, MinusCircleIcon, MoveHorizontalIcon, RefreshCcwIcon } from "lucide-react";
+import { ArrowDownUpIcon, ArrowRightIcon, ChevronDownIcon, CrosshairIcon, HandCoinsIcon, Loader2Icon, XCircleIcon, PlusCircleIcon, MinusCircleIcon, MoveHorizontalIcon, RefreshCcwIcon } from "lucide-react";
 import { liquidityForAmounts } from "@tsuneni/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,12 +14,12 @@ import { useState } from "react";
 import { type Hex, encodeAbiParameters, parseAbi, parseEventLogs } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { TokenLogo } from "@/components/marks/token-pair";
+import { TokenLogo, Unit } from "@/components/marks/token-pair";
 import { WatchLine } from "@/components/marks/watch-line";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccountIndex } from "@/features/data/hooks";
 import { useNetworkFee } from "@/features/data/use-network-fee";
@@ -446,7 +446,7 @@ export function ManageDialog({
                 <>
                   <dt className="text-ink-3">{feesOnly ? "Worth" : "Value"}</dt>
                   <dd className="num">
-                    ≈ {worthText} {frame.quote.symbol}
+                    ≈ {worthText} <Unit symbol={frame.quote.symbol} logo={frame.quote.logo} size={13} />
                     {!feesOnly && <span className="text-ink-3"> · fees included</span>}
                   </dd>
                 </>
@@ -475,8 +475,8 @@ export function ManageDialog({
                 <>
                   <dt className="text-ink-3">Network fee</dt>
                   <dd className="num">
-                    {needsAllow ? "shown after the approval" : fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH` : fee.isError ? "can't estimate right now" : "…"}
-                    {feeQuote != null && <span className="text-ink-3"> · ≈ {feeQuote < 0.01 ? amount(feeQuote, 2) : quoteValue(feeQuote)} {frame.quote.symbol}</span>}
+                    {needsAllow ? "shown after the approval" : fee.data != null ? <>≈ {units(fee.data, 18, 2)} <Unit symbol="ETH" size={13} /></> : fee.isError ? "can't estimate right now" : "…"}
+                    {feeQuote != null && <span className="text-ink-3"> · ≈ {feeQuote < 0.01 ? amount(feeQuote, 2) : quoteValue(feeQuote)} <Unit symbol={frame.quote.symbol} logo={frame.quote.logo} size={13} /></span>}
                   </dd>
                 </>
               )}
@@ -570,7 +570,9 @@ export function ManageDialog({
 }
 
 /** The owner's Manage menu on a position. */
-export function PositionActions({ onPick, onLiquidity }: { onPick: (k: ManageKind) => void; onLiquidity: (k: "add" | "remove") => void }) {
+/** The owner's menu on a position. `onMovePrice` (Testnet) adds the test tool that moves the pool's price, in its own
+ *  group so it stays out of the real actions. */
+export function PositionActions({ onPick, onLiquidity, onMovePrice }: { onPick: (k: ManageKind) => void; onLiquidity: (k: "add" | "remove") => void; onMovePrice?: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -603,6 +605,17 @@ export function PositionActions({ onPick, onLiquidity }: { onPick: (k: ManageKin
         <DropdownMenuItem onSelect={() => onPick("close")} className="text-down">
           <XCircleIcon /> Close the position
         </DropdownMenuItem>
+        {onMovePrice && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="label-micro">Testnet</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={onMovePrice}>
+                <ArrowDownUpIcon /> Move the price
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,7 +1,7 @@
 {
-  "exportedAt": "2026-12-03T16:55:28.928Z",
+  "exportedAt": "2026-12-04T01:15:51.631Z",
   "indexer": "https://indexer-testnet.tsuneni.84.46.247.92.sslip.io",
-  "loops": 108,
+  "loops": 109,
   "rows": [
     {
       "chainId": 84532,
@@ -229,7 +229,8 @@
       "callbackTx": "0xa523e1074e9dfd0eeb15742183be9e725dedbae0c8091613f7eb1a31c90f3613",
       "callbackTimeMs": "1796175659200",
       "latencyMs": "1000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -324,7 +325,8 @@
       "callbackTx": "0x89e883c3cb072bced79a945b13680aea0c3956e0767e97cf21bea6e81707e32e",
       "callbackTimeMs": "1796175990800",
       "latencyMs": "1600",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -514,7 +516,8 @@
       "callbackTx": "0x40da930285b95cfe8763bebe0440276084380ddf8b199be395d95ca646ae25e0",
       "callbackTimeMs": "1796203174800",
       "latencyMs": "1000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -533,7 +536,8 @@
       "callbackTx": "0xb439db73d18450016f2994d4350846464934a845ab618948542782772f4884db",
       "callbackTimeMs": "1796203181400",
       "latencyMs": "1600",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -552,7 +556,8 @@
       "callbackTx": "0xaef5bec67d696937b51e80339db49b8e9c793524a1633a1e95a964420e70b7fa",
       "callbackTimeMs": "1796203188000",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -571,7 +576,8 @@
       "callbackTx": "0x8599b0a754105850a210cc31e4341e1861add8691638a835d2864eb38c64ecbd",
       "callbackTimeMs": "1796203194800",
       "latencyMs": "1800",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -590,7 +596,8 @@
       "callbackTx": "0xed4941993dacce7b36a25a5ff6d0560d7cbc05a5475bfa183b8f57e14caf7419",
       "callbackTimeMs": "1796203201200",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -685,7 +692,8 @@
       "callbackTx": "0xcccba741658fb064af02773c5c2200455045e852988933d71529fc11f8267eb1",
       "callbackTimeMs": "1796265989000",
       "latencyMs": "2000",
-      "precision": "s"
+      "precision": "s",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -970,7 +978,8 @@
       "callbackTx": "0x6a21bbfc262aaba7ecd7cd9537fcc578266c329b444b2305e8806163b6839770",
       "callbackTimeMs": "1796309619800",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -989,7 +998,8 @@
       "callbackTx": "0xee3b43ce9301d28262afd201b8ba52f45dc171fcfe219454c4db84d3db259988",
       "callbackTimeMs": "1796309629400",
       "latencyMs": "1000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 1301,
@@ -1236,7 +1246,8 @@
       "callbackTx": "0xe852b25832ea8a31627ffbd2045285c99322bbbee551cc24218874fbbfbce288",
       "callbackTimeMs": "1796309810200",
       "latencyMs": "1800",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -1274,7 +1285,8 @@
       "callbackTx": "0xd177b94e6d839761ea28306cae1320f664f7e41dcd9a6ca5bcd849040eeea4c4",
       "callbackTimeMs": "1796309816600",
       "latencyMs": "1400",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -1312,7 +1324,8 @@
       "callbackTx": "0x360fd5d68846304cce9079be75dbe80df404b638cc58f188533d97a16df614ae",
       "callbackTimeMs": "1796309821800",
       "latencyMs": "1400",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -1350,7 +1363,8 @@
       "callbackTx": "0x416e9fec11454045c8d79eb3b34db632057d7f1aa3307c2600d5edec7b4bbfc8",
       "callbackTimeMs": "1796309827400",
       "latencyMs": "1600",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -1388,7 +1402,8 @@
       "callbackTx": "0x425d2409de0021b60b06fc5c873415fa8da6c91c9a60fede3c0366742db30f00",
       "callbackTimeMs": "1796309844000",
       "latencyMs": "1600",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": true
     },
     {
       "chainId": 84532,
@@ -1426,7 +1441,8 @@
       "callbackTx": "0x046a8fce58b025b1fc56c4bfaf6e100751770da65a1d62cb829005e329543f45",
       "callbackTimeMs": "1796309850200",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1445,7 +1461,8 @@
       "callbackTx": "0xc51992ccef8ad2e4325e1d0278a11db9a0f762bbd97625b7432aa72f1f387371",
       "callbackTimeMs": "1796309851000",
       "latencyMs": "800",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1464,7 +1481,8 @@
       "callbackTx": "0x82366ae8fd2ccb6cac4e5740a9ab633668fa48db7e89abed0f1ea7c4f6e1dadc",
       "callbackTimeMs": "1796309851200",
       "latencyMs": "1000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1483,7 +1501,8 @@
       "callbackTx": "0x4c073f82c557f5a5a2ca60064dcd61adf353323369a9b20866accb5874f573d9",
       "callbackTimeMs": "1796310024600",
       "latencyMs": "1400",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1502,7 +1521,8 @@
       "callbackTx": "0x35bc7002433f433de321f4f4d2a3f2e92c77f6d68e6987fe5ce2ace5c39dbfa5",
       "callbackTimeMs": "1796310024800",
       "latencyMs": "1600",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1540,7 +1560,8 @@
       "callbackTx": "0xa7d6152e675f2c94fc70781aedbfab40618f75e501afcf14e8a2a0a3e26ee715",
       "callbackTimeMs": "1796310026400",
       "latencyMs": "2600",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1559,7 +1580,8 @@
       "callbackTx": "0x139b76e39cfc28f931f62fab88d716b3d6c0b197a1b5745147e4557a3b7c952a",
       "callbackTimeMs": "1796310028600",
       "latencyMs": "1400",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1578,7 +1600,8 @@
       "callbackTx": "0x49e63e2c8ad574ce5c831fa01d20ce71467c531d7f0a0bee87a4ad21f2724d55",
       "callbackTimeMs": "1796310028800",
       "latencyMs": "1600",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1597,7 +1620,8 @@
       "callbackTx": "0xaec00bf665ff956edb51bad7a35f571d68bc36ccc67712a59f299d82a241db86",
       "callbackTimeMs": "1796310029200",
       "latencyMs": "2000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1616,7 +1640,8 @@
       "callbackTx": "0xe1d5c3e56e65d37bd1fe7fb9259d0313c8f912a4b6f50338bdf7931619b894ad",
       "callbackTimeMs": "1796310029600",
       "latencyMs": "1000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1673,7 +1698,8 @@
       "callbackTx": "0xb6bad48feacd97d96a6fffd29b70ec026dfc4344e60dbd890ef53d20411d122a",
       "callbackTimeMs": "1796310115400",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1692,7 +1718,8 @@
       "callbackTx": "0x6d84d80c8a1fc7786535ad1d10964ef84e7e99b265f7d1cbe31ea9bd420d67fc",
       "callbackTimeMs": "1796310115600",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1768,7 +1795,8 @@
       "callbackTx": "0x5e550a24a51094074eb27bf37ed11aa28f9edbc81776a3b9061c9e2c400e7abb",
       "callbackTimeMs": "1796310123200",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1787,7 +1815,8 @@
       "callbackTx": "0x61ac834f4632428653efc4a9cc7b7d07a0b4936b40dfb8cceebce3c831425a4c",
       "callbackTimeMs": "1796310123400",
       "latencyMs": "1400",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1806,7 +1835,8 @@
       "callbackTx": "0x8a50af54113972f057165b9865408365aa216bce8a32a364cbe90d0b8ee4993b",
       "callbackTimeMs": "1796310123800",
       "latencyMs": "1800",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1844,7 +1874,8 @@
       "callbackTx": "0x792815dd1371225ffc170380f63e20552e3f919b39377ba6292fcf631502192e",
       "callbackTimeMs": "1796310125200",
       "latencyMs": "2000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1882,7 +1913,8 @@
       "callbackTx": "0xf5fa59ffa1d973e4d39b586f7fd37e02e46cc34eabf01e7646047a4b92bf90ec",
       "callbackTimeMs": "1796310128600",
       "latencyMs": "1000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1901,7 +1933,8 @@
       "callbackTx": "0x34f514d9872d9b155a41d0c98ce7f67b6de46c8d6880a78ea1d6201fb357dc38",
       "callbackTimeMs": "1796310129800",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1920,7 +1953,8 @@
       "callbackTx": "0x82cdcada793b821040b550bc2f97964a645b45c3f1c584feadfc068bafa56cb5",
       "callbackTimeMs": "1796310182000",
       "latencyMs": "800",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1939,7 +1973,8 @@
       "callbackTx": "0x9f46ffe6bf7558890fb2f4e6baa91037f2715daea403ab02cb31ba40115589c2",
       "callbackTimeMs": "1796310245000",
       "latencyMs": "1800",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -1958,7 +1993,8 @@
       "callbackTx": "0x55197929153c0f84fdf035c3ae589761e7cd698b5e620b5efc6ce82402b27a8a",
       "callbackTimeMs": "1796310246000",
       "latencyMs": "1000",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -2015,7 +2051,8 @@
       "callbackTx": "0x2d50e3198191f22a7c967090c1b4f3aa25bc059a58fb37bbc80ff937458f3dbc",
       "callbackTimeMs": "1796310313400",
       "latencyMs": "800",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -2034,7 +2071,8 @@
       "callbackTx": "0x3b4f4f43a62c1a4ea0ce98f86806a116fb22a4e14c707a12bd2148fd70a36491",
       "callbackTimeMs": "1796310314600",
       "latencyMs": "1200",
-      "precision": "ms"
+      "precision": "ms",
+      "filled": false
     },
     {
       "chainId": 84532,
@@ -2053,6 +2091,84 @@
       "callbackTx": "0xc06f858abc415de364d1a7dd0c9b640fc250d8a063747a3e5a04333392bbcef4",
       "callbackTimeMs": "1796311266800",
       "latencyMs": "1200",
+      "precision": "ms"
+    },
+    {
+      "chainId": 84532,
+      "executor": "0x149f1d59df38d4e90abbfa7c3952233a0afb8258",
+      "ruleId": "20",
+      "owner": "0xeb56cd93bbfe22bd410d638bf37bbee915cc3664",
+      "trigger": 1,
+      "action": 1,
+      "triggerChainId": 84532,
+      "status": 0,
+      "reason": 0,
+      "originChainId": 84532,
+      "originKind": "swap",
+      "originTx": "0x164895862e65d4801c194f9af302ae74718f953a84af4fb4b3587ec26fb2f3f3",
+      "reactiveTx": "0xe9e6bb00d6e94ad437dd4bbc61dde102f1b641c08ceee6935719629f8e0a3947",
+      "callbackTx": "0xb8497f3b09efde447f4cc9631e7d168296bfa2dd9cfd7d44d3ad9f131c0ea911",
+      "callbackTimeMs": "1796320473000",
+      "latencyMs": "1000",
+      "precision": "ms"
+    }
+  ],
+  "copies": [
+    {
+      "id": "84532-0xd12782c17fdcbc1720ebcf5b8e745936814697f0-1-0x15aaec885fbc78ddde64f79e8cb3d14f72420b02b06c7d0f53b119c5a196dfdf",
+      "chainId": 84532,
+      "followId": "1",
+      "owner": "0xeb56cd93bbfe22bd410d638bf37bbee915cc3664",
+      "leader": "0xdad48fac1faf10815b48a6d460d279c929b9b178",
+      "action": 9,
+      "closing": false,
+      "status": 0,
+      "reason": 0,
+      "queued": false,
+      "originChainId": 84532,
+      "originTx": "0xb6eb446ff3710b9bc82afc5c2467f2fb13c17c763aa52b7bbd9a1f46532f2412",
+      "reactiveTx": "0xb181ef2ee74aa2b1ad15fa35f5dd39c20d28e4aa1ef5a07c5425bcb25feaf6a7",
+      "callbackTx": "0xd428337f41cb1207ee2b304e9fcc6926de884e51a288556aa168d43ed4b27ddf",
+      "callbackTimeMs": "1796345438000",
+      "latencyMs": "1800",
+      "precision": "ms"
+    },
+    {
+      "id": "84532-0xd12782c17fdcbc1720ebcf5b8e745936814697f0-2-0x922609ffc3e61929c87330fed6c6d05ccc206bfc6c25d10413b313d6e8b060b2",
+      "chainId": 84532,
+      "followId": "2",
+      "owner": "0xeb56cd93bbfe22bd410d638bf37bbee915cc3664",
+      "leader": "0xdad48fac1faf10815b48a6d460d279c929b9b178",
+      "action": 8,
+      "closing": false,
+      "status": 0,
+      "reason": 0,
+      "queued": false,
+      "originChainId": 84532,
+      "originTx": "0xe490bed59b3c65e4d1e0308d2bbcf53ebd0c58d2bea4257905e2f8fe60a5ec77",
+      "reactiveTx": "0x46542443a16b322a90ff13875dd023337454b9b0017ca54eb4140ddbfb704307",
+      "callbackTx": "0xcebd77c2632dd941f790cee00c93ce2259f7194059ef5a9d633700ada7591761",
+      "callbackTimeMs": "1796345461600",
+      "latencyMs": "1000",
+      "precision": "ms"
+    },
+    {
+      "id": "84532-0xd12782c17fdcbc1720ebcf5b8e745936814697f0-2-0xaa37a3cc1a0a4421de3d2cab50b25482446f90d432437d4685daa60a52a66e0c",
+      "chainId": 84532,
+      "followId": "2",
+      "owner": "0xeb56cd93bbfe22bd410d638bf37bbee915cc3664",
+      "leader": "0xdad48fac1faf10815b48a6d460d279c929b9b178",
+      "action": 8,
+      "closing": true,
+      "status": 0,
+      "reason": 0,
+      "queued": false,
+      "originChainId": 84532,
+      "originTx": "0x95fd5790406ac5c04c112ff00f9835140d01aed15f2a1f32b1dd3498622c1577",
+      "reactiveTx": "0xd276a9db15e034ca9b3816465e3dd458f8a77c654e6183ece609c18e21753b64",
+      "callbackTx": "0xfffe0cb628853e875299bbaadfa0d6e4e925d133cad122353bd7fadaec124a1d",
+      "callbackTimeMs": "1796345476200",
+      "latencyMs": "1400",
       "precision": "ms"
     }
   ]

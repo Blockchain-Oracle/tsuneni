@@ -1,13 +1,14 @@
 {
   "lasna": {
     "chainId": 5318007,
-    "watcher": "0xfF2Cf14B3837F4F7639480115e71Ab746b1C343A",
-    "demoMover": "0x41733F33f00527Ffcb45F8C79185aDECF8d3FcF1"
+    "watcher": "0x4B6f791d3CC1EAe892e590DE09A568562FF4966e",
+    "demoMover": "0x41733F33f00527Ffcb45F8C79185aDECF8d3FcF1",
+    "copier": "0x134d8E9d822A527b07427cb3fFE86951628bA5d3"
   },
   "baseSepolia": {
     "callbackProxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
     "chainId": 84532,
-    "executor": "0x149F1d59DF38D4E90aBBfA7C3952233a0afb8258",
+    "executor": "0x44C58e6C289012a319fDF1679bc02fD2B1270791",
     "poolManager": "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
     "positionManager": "0x4B2C77d209D3405F41a037Ec6c77F7F5b8e2ca80",
     "priceMover": "0x9D69777eeFb0156E2Cc7FA989a3E22436A879777",
@@ -30,9 +31,10 @@
       "hooks": "0x0000000000000000000000000000000000000000"
     },
     "libraries": {
-      "RuleBook": "0xb0994ede3e95a0a6aea9d49d300cd9598af2d33e",
-      "ActionBook": "0x8eb9ab22102f2f661234a39cb528a3321f9b369f",
-      "MoveBook": "0x193b94936f815de59e59d9df919572f49acf5585"
+      "RuleBook": "0x56f2FD9DA342014776130EB5B976EeD4f1f7593d",
+      "ActionBook": "0xFBBaE9348374e00149eb8aE904CcF45Bf30C0dc7",
+      "MoveBook": "0xaBcAf919d3BB1Ef2fe75f49084F76573f248d20f",
+      "CopyBook": "0xB3d02D877659169555CA0cfb028DAbCC5D7A21b5"
     },
     "spokePool": "0x82B564983aE7274c86695917BBf8C99ECb6F0F8F",
     "v3PositionManager": "0x27F971cb582BF9E50F397e4d29a5C7A34f11faA2",
@@ -76,12 +78,18 @@
       "hooks": "0x0000000000000000000000000000000000000000",
       "lower": 191664,
       "upper": 194064
-    }
+    },
+    "copyExecutor": "0xD12782c17fdcBc1720EBCf5b8E745936814697F0",
+    "universalRouter": "0x8702463e73f74d0b6765aBceb314Ef07aCb92650",
+    "demoFollows": [
+      "1",
+      "2"
+    ]
   },
   "unichainSepolia": {
     "callbackProxy": "0x775c9B990ADe401060B78D0e98684eEf8d2466C1",
     "chainId": 1301,
-    "executor": "0xA683B48Fe94972467a5DB215A77f1d7b49a8eFF0",
+    "executor": "0x81748de9FAecEb981DC37611a649924787dD3D62",
     "poolManager": "0x00B036B58a818B1BC34d502D3fE730Db729e62AC",
     "positionManager": "0xf969Aee60879C54bAAed9F3eD26147Db216Fd664",
     "priceMover": "0x7F6F3B0fB8A0F49bC33d2064f185036d1b89Fe36",
@@ -96,9 +104,10 @@
     "weth": "0x4200000000000000000000000000000000000006",
     "usdc": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
     "libraries": {
-      "RuleBook": "0xb0994ede3e95a0a6aea9d49d300cd9598af2d33e",
-      "ActionBook": "0x8eb9ab22102f2f661234a39cb528a3321f9b369f",
-      "MoveBook": "0x193b94936f815de59e59d9df919572f49acf5585"
+      "RuleBook": "0x56f2FD9DA342014776130EB5B976EeD4f1f7593d",
+      "ActionBook": "0xFBBaE9348374e00149eb8aE904CcF45Bf30C0dc7",
+      "MoveBook": "0xaBcAf919d3BB1Ef2fe75f49084F76573f248d20f",
+      "CopyBook": "0xB3d02D877659169555CA0cfb028DAbCC5D7A21b5"
     },
     "spokePool": "0x6999526e507Cc3b03b180BbE05E1Ff938259A874",
     "v3PositionManager": "0xB7F724d6dDDFd008eFf5cc2834edDE5F9eF0d075",
@@ -130,6 +139,9 @@
       "hooks": "0x0000000000000000000000000000000000000000",
       "lower": 194400,
       "upper": 196800
-    }
-  }
+    },
+    "copyExecutor": "0x2e7FbC0EbA3e47235eC4DA3BCf9884FCEB96838E",
+    "universalRouter": "0xDf38F24fE153761634Be942F9d859f3DBA857E95"
+  },
+  "demoLeader": "0xdAD48Fac1fAF10815b48a6D460D279c929b9b178"
 }

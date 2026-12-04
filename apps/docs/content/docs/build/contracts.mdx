@@ -4,20 +4,34 @@ description: Every deployed contract on Testnet, verified on Sourcify, with the 
 icon: FileCode
 ---
 
-All on Testnet: Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet is not deployed. One Watcher serves both action chains.
+All on Testnet: Reactive Lasna with Base Sepolia and Unichain Sepolia. Mainnet is not deployed. Generation 5: one Watcher runs every rule on both action chains, and one Copier runs copy trading beside it, each with its own fuel.
 
 | Contract | Chain | Address |
 |---|---|---|
-| **Watcher** (the reactive contract) | Reactive Lasna (5318007) | [`0xfF2Cf14B3837F4F7639480115e71Ab746b1C343A`](https://lasna.reactscan.net/address/0xfF2Cf14B3837F4F7639480115e71Ab746b1C343A) |
-| **Executor** | Base Sepolia (84532) | [`0x149F1d59DF38D4E90aBBfA7C3952233a0afb8258`](https://base-sepolia.blockscout.com/address/0x149F1d59DF38D4E90aBBfA7C3952233a0afb8258) |
-| **Executor** | Unichain Sepolia (1301) | [`0xA683B48Fe94972467a5DB215A77f1d7b49a8eFF0`](https://unichain-sepolia.blockscout.com/address/0xA683B48Fe94972467a5DB215A77f1d7b49a8eFF0) |
-| RuleBook (linked library, same on both chains) | Base · Unichain Sepolia | `0xb0994ede3e95a0a6aea9d49d300cd9598af2d33e` |
-| ActionBook | Base · Unichain Sepolia | `0x8eb9ab22102f2f661234a39cb528a3321f9b369f` |
-| MoveBook | Base · Unichain Sepolia | `0x193b94936f815de59e59d9df919572f49acf5585` |
+| **Watcher** (rules' reactive contract) | Reactive Lasna (5318007) | [`0x4B6f791d3CC1EAe892e590DE09A568562FF4966e`](https://lasna.reactscan.net/address/0x4B6f791d3CC1EAe892e590DE09A568562FF4966e) |
+| **Copier** (copy trading's reactive contract) | Reactive Lasna | [`0x134d8E9d822A527b07427cb3fFE86951628bA5d3`](https://lasna.reactscan.net/address/0x134d8E9d822A527b07427cb3fFE86951628bA5d3) |
+| **Executor** | Base Sepolia (84532) | [`0x44C58e6C289012a319fDF1679bc02fD2B1270791`](https://base-sepolia.blockscout.com/address/0x44C58e6C289012a319fDF1679bc02fD2B1270791) |
+| **Executor** | Unichain Sepolia (1301) | [`0x81748de9FAecEb981DC37611a649924787dD3D62`](https://unichain-sepolia.blockscout.com/address/0x81748de9FAecEb981DC37611a649924787dD3D62) |
+| **CopyExecutor** | Base Sepolia | [`0xD12782c17fdcBc1720EBCf5b8E745936814697F0`](https://base-sepolia.blockscout.com/address/0xD12782c17fdcBc1720EBCf5b8E745936814697F0) |
+| **CopyExecutor** | Unichain Sepolia | [`0x2e7FbC0EbA3e47235eC4DA3BCf9884FCEB96838E`](https://unichain-sepolia.blockscout.com/address/0x2e7FbC0EbA3e47235eC4DA3BCf9884FCEB96838E) |
+| RuleBook (linked library, same on both chains) | Base · Unichain Sepolia | `0x56f2FD9DA342014776130EB5B976EeD4f1f7593d` |
+| ActionBook | Base · Unichain Sepolia | `0xFBBaE9348374e00149eb8aE904CcF45Bf30C0dc7` |
+| MoveBook | Base · Unichain Sepolia | `0xaBcAf919d3BB1Ef2fe75f49084F76573f248d20f` |
+| CopyBook (the CopyExecutor's library) | Base · Unichain Sepolia | `0xB3d02D877659169555CA0cfb028DAbCC5D7A21b5` |
 | PriceMover ("Move the price") | Base · Unichain Sepolia | [`0x9D69…9777`](https://base-sepolia.blockscout.com/address/0x9D69777eeFb0156E2Cc7FA989a3E22436A879777) · [`0x7F6F…Fe36`](https://unichain-sepolia.blockscout.com/address/0x7F6F3B0fB8A0F49bC33d2064f185036d1b89Fe36) |
 | TestnetFunder (Try) | Base · Unichain Sepolia | [`0x04c8…719e`](https://base-sepolia.blockscout.com/address/0x04c89888F628174fBA6eFa8cF8F95ABC4998719e) · [`0x61eC…05fA`](https://unichain-sepolia.blockscout.com/address/0x61eC4263De7A7bFED39b48f795f80322D3E205fA) |
 | DemoMover (can move the demo pool on a cron; off) | Reactive Lasna | [`0x4173…FcF1`](https://lasna.reactscan.net/address/0x41733F33f00527Ffcb45F8C79185aDECF8d3FcF1) |
 
-**Uniswap v4** (theirs): PoolManager `0x05E7…3408` and PositionManager `0x4B2C…ca80` on Base Sepolia; `0x00B0…62AC` and `0xf969…d664` on Unichain Sepolia. **Across** SpokePools: `0x82B5…0F8F` (Base Sepolia), `0x6999…A874` (Unichain Sepolia).
+**Uniswap v4** (theirs): PoolManager `0x05E7…3408` and PositionManager `0x4B2C…ca80` on Base Sepolia; `0x00B0…62AC` and `0xf969…d664` on Unichain Sepolia. Swap copies trade through the **Universal Router** (2.1.2): `0x8702…2650` (Base Sepolia), `0xDf38…7E95` (Unichain Sepolia). **Across** SpokePools: `0x82B5…0F8F` (Base Sepolia), `0x6999…A874` (Unichain Sepolia).
 
-**Earlier generations,** which fired the older proofs: Executors `0x221a99AA…4c91` (Base) and `0xa2085438…69B8` (Unichain) with Watcher `0x7350d6a5…0cb3`; Executors `0x87C4aA23…0945` and `0x681165Ef…4672` with Watcher `0x562997F3…3ec4`. Their budgets, permissions and any payout held for you still show in Settings, with their way out (Withdraw, Revoke, Claim).
+## What generation 5 added
+
+| | |
+|---|---|
+| **Copy trading** | The Copier subscribes to followed wallets' token transfers and position NFTs on both chains; a leader's swap is read from its first two token legs (one out to the pool or router, one in), a position from its mint or its leaving. It calls the CopyExecutor on the chain each copy lands on, which sizes it by the follow's share, caps and daily limits, checks the pool's price against the leader's fill, and swaps through the Universal Router or mints through the PositionManager. [Follow a wallet](/docs/guide/follow) |
+| **Exit in steps** | An exit rule takes a share of what's left (`shareBps`); the last step takes the rest |
+| **A second pool's agreement** | Any price rule can name a second pool of the same pair (`checkKey`, `agreeTicks`); outside the band it skips and stays armed (reason 33) |
+| **Move when it earns more** | A timed Move compares two pools' fee growth per unit of liquidity (`feeEdgeBps`), on a run of checks |
+| **No-fill orders stay armed** | A token order or Rebalance that meets no liquidity within its slippage undoes itself and stays armed (reason 32), instead of completing with nothing sold |
+
+**Earlier generations,** which fired the older proofs: Executors `0x149F1d59…8258` (Base) and `0xA683B48F…eFF0` (Unichain) with Watcher `0xfF2Cf14B…343A`; Executors `0x221a99AA…4c91` and `0xa2085438…69B8` with Watcher `0x7350d6a5…0cb3`; Executors `0x87C4aA23…0945` and `0x681165Ef…4672` with Watcher `0x562997F3…3ec4`. Their budgets, permissions and any payout held for you still show in Settings, with their way out (Withdraw, Revoke, Claim).

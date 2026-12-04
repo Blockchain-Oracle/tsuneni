@@ -6,11 +6,11 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   useReloadOnStaleBuild(error);
   return (
     <html lang="en">
-      <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", background: "#11100e", color: "#f2efe8", fontFamily: "system-ui, sans-serif" }}>
+      <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", background: "#0a0a0b", color: "#f4f4f5", fontFamily: "system-ui, sans-serif" }}>
         <div style={{ maxWidth: 420, padding: 24, textAlign: "center" }}>
           <p style={{ fontSize: 20, fontWeight: 600, margin: "0 0 8px" }}>{isStaleBuild(error) ? "Tsuneni was just updated" : "Tsuneni couldn't load"}</p>
-          <p style={{ color: "#aba698", margin: "0 0 20px", lineHeight: 1.5 }}>Your positions and rules are on-chain and unaffected; the Watcher keeps running.</p>
-          <button type="button" onClick={() => (isStaleBuild(error) ? window.location.reload() : reset())} style={{ background: "#f2efe8", color: "#11100e", border: 0, borderRadius: 8, padding: "10px 16px", fontWeight: 600, cursor: "pointer" }}>
+          <p style={{ color: "#a1a1aa", margin: "0 0 20px", lineHeight: 1.5 }}>Your positions and rules are on-chain and unaffected; the Watcher keeps running.</p>
+          <button type="button" onClick={() => (isStaleBuild(error) ? window.location.reload() : reset())} style={{ background: "#f4f4f5", color: "#0a0a0b", border: 0, borderRadius: 8, padding: "10px 16px", fontWeight: 600, cursor: "pointer" }}>
             Try again
           </button>
         </div>

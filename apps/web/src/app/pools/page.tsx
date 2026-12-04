@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Pools" };
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
+    <Suspense fallback={<Skeleton className="h-96 w-full rounded-lg" />}>
       <PoolsScreen />
     </Suspense>
   );

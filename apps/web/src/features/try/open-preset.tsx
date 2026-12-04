@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ConditionLine, failureOf } from "./funds-checklist";
 import { useTestFunds } from "./use-test-funds";
 import { useNow } from "@/hooks/use-now";
-import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
+import { ChainLogo, TokenPair, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -278,11 +278,11 @@ export function PresetView({ chain, onChain, pool, load, plan, full, unreadable,
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-ink-3">Puts in</dt>
               <dd className="num">
-                ≈ {fmt(Number(formatEther(plan.shown.weth)), 4)} WETH + {fmt(Number(formatUnits(plan.shown.usdc, 6)), 4)} USDC
+                ≈ {fmt(Number(formatEther(plan.shown.weth)), 4)} <Unit symbol="WETH" size={13} /> + {fmt(Number(formatUnits(plan.shown.usdc, 6)), 4)} <Unit symbol="USDC" size={13} />
                 <span className="text-ink-3"> · the rest stays in your wallet</span>
               </dd>
               <dt className="text-ink-3">Gas</dt>
-              <dd>{plan.topUp > 0n ? `Adds ${fmt(Number(formatEther(plan.topUp)), 4)} ETH to your gas budget` : `From your gas budget on ${chain.name}`}</dd>
+              <dd>{plan.topUp > 0n ? <>Adds {fmt(Number(formatEther(plan.topUp)), 4)} <Unit symbol="ETH" size={13} /> to your gas budget</> : `From your gas budget on ${chain.name}`}</dd>
             </dl>
           </div>
 

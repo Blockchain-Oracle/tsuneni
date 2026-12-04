@@ -1,0 +1,108 @@
+---
+title: Follow a wallet
+description: "Copy another wallet's positions or swaps into yours, about a second after it acts, within your own sizes, caps and protection."
+icon: CopyPlus
+---
+
+<Shot src="/shots/wide/follow-what.webp" alt="Follow, step 1 of 5: copy its positions (the same range opens in your wallet; when they close it, yours closes) and its swaps (you trade a share of it in a pool you pick, never far from the price they got)" caption="Any wallet's page → Follow." />
+
+Open any wallet's page and press **Follow**. When it opens a position or makes a swap, Reactive's **Copier** sees the transaction and calls your **CopyExecutor**, which makes the same move in your wallet, at your size. Nothing waits for a server: the copy lands about a second after their transaction, and each one has its three transactions on record.
+
+| They | You |
+|---|---|
+| **Open a position** in a pool you picked | The same range opens in your wallet, with as much liquidity as your caps allow at today's price |
+| **Close that position** | Your copy closes into your wallet |
+| **Buy or sell** a token | You trade a share of it in the pool you picked, only while that pool's price is within your drift of the price they got |
+
+Swaps paid in native ETH and the middle legs of a multi-hop route aren't seen. A position they open in a pool you didn't pick is skipped, never copied somewhere else.
+
+## Follow, step by step
+
+| Step | What you choose |
+|---|---|
+| **What** | Its positions, its swaps, or both |
+| **Where** | The chain copies land on (Base or Unichain); the pools positions are copied in (each shows how many of theirs are there); the pool swaps trade in, and whether to copy their swaps on the other chain too |
+| **Size** | **Each copy, at most** per token · **In all, copies may use** per token (a Permit2 allowance: the tokens stay in your wallet until a copy uses them) · **Share of their size** (100% by default; your caps then cut it down) · **Copies a day** (12 by default) · buys, sells or both · 7, 30 or 90 days |
+| **More options** | Slippage against the price they got (1%) · drift: further than this from their price, the copy is skipped (1%) · the most sold a day per token · minutes between copies · skip position copies worth under a minimum (0.25 USDC), so a stranger's tiny gift position never costs you gas |
+| **Protect** | None, **Keep in range** on each copied position, or **Exit at a price** (sell what a swap copy bought, or close a copied position, if the price falls or rises past your levels from each copy's own price). Protection runs as your own [rules](/docs/guide/rules) from then on |
+| **Sign** | A Permit2 approval per token (once), a signature for the limits, and one transaction that saves the follows and tops up the copy budget |
+
+<Shot src="/shots/wide/follow-size.webp" alt="Follow, Size step: each copy at most 1 USDC and 0.0003 WETH, in all 4 USDC and 0.0012 WETH (a Permit2 allowance until 3 Jan), 100% of their size, 12 copies a day, buys and sells, 30 days" caption="Size: per copy, in all, share and a daily count." />
+
+Each copy is paid from its **copy budget** on the chain it lands on, at cost, like a rule's gas budget. Top it up or withdraw it from **Money** on your Portfolio.
+
+## Following
+
+**Portfolio → Following** lists each wallet you follow: what you copy and where, its state, today's copies against your daily count, the last copy, and **Edit**, **Pause** and **Stop**. Every copy is in **Activity** too, and opens its proof: their transaction, the Copier's reaction on Lasna, and your copy, with the time between the first and the last.
+
+<Shot src="/shots/wide/following.webp" alt="Following: the demo trader, swaps in WETH/USDC 0.30% on Base Sepolia, Following, 1 today, 1 in all, 1 skipped, last sold 0.000025 WETH for 0.1104 USDC in 1.4 s, with a menu for Edit, Pause and Stop; the copy budget above it and Money beside it" caption="Portfolio → Following." />
+
+| State | Means |
+|---|---|
+| **Starting** | Saved; the Copier on Reactive hasn't listed it yet (a few seconds) |
+| **Following** | Copies land as they trade |
+| **Paused today** | That wallet passed the Copier's daily limit; copies resume at 00:00 UTC |
+| **Budget empty** | The copy budget can't cover a copy; top it up and copying resumes |
+| **Paused**, **Expired**, **Stopped** | Yours to resume, extend (Edit) or follow again |
+
+A copy that doesn't land says why, in the same words as a rule's skip:
+
+| Skipped because | Reason |
+|---|---|
+| Their price was too far from this pool's | your drift |
+| The pool couldn't fill it within your slippage of their price | a thin pool: their own swap already moved it. A smaller share, or more slippage, fills |
+| They closed it before the copy | the position was gone |
+| Not in a pool you copy into · a direction you don't copy | how you set it up (no alert) |
+| Permit2 allowance spent or expired | **needs you**: renew it from Edit |
+| Nothing to copy | your caps are spent, or the wallet holds none of the token |
+| Worth less than your smallest copy | dust and gifts (no alert) |
+| Copy budget empty · daily limit reached | top up, or wait for 00:00 UTC |
+
+## Make it trade (Testnet)
+
+<Shot src="/shots/wide/make-it-trade.webp" alt="Make it trade on Base Sepolia: the last trade, 5 minutes ago: the demo trader sold WETH, the Copier reacted on Lasna, your copy landed, 1.4 s from their swap to your copy, with Proof and Make it trade" caption="The demo trader's page, while you follow it." />
+
+Tsuneni's **demo trader** is a real wallet on Base Sepolia. Follow its swaps, and **Make it trade** on its page (Following links there) makes it buy or sell a little WETH in the demo pool; your copy lands in your wallet and the card lights each leg as it lands, then the measured time. Before you follow it, the card follows the demo wallet's copy instead (the demo wallet follows the demo trader), so a press always ends in a real copy. Until you press, it shows the last trade anyone made, with its copy and proof. One press is one real swap: a trade a minute at most, 16 a day (4 from one network), paused while the Copier's fuel is under 0.35 lREACT. The copy itself runs on-chain with no server.
+
+<Proof
+  title="Copied swap · Base Sepolia"
+  result="The demo trader bought WETH with 0.5 USDC; the follow (50% of its size) bought 0.0000582 WETH with 0.25 USDC"
+  latency="1.8 s"
+  legs={["They swapped", "Copier reacted", "Copy landed"]}
+  origin={{ chain: "base", hash: "0xb6eb446ff3710b9bc82afc5c2467f2fb13c17c763aa52b7bbd9a1f46532f2412" }}
+  reactive="0xb181ef2ee74aa2b1ad15fa35f5dd39c20d28e4aa1ef5a07c5425bcb25feaf6a7"
+  callback={{ chain: "base", hash: "0xd428337f41cb1207ee2b304e9fcc6926de884e51a288556aa168d43ed4b27ddf" }}
+/>
+
+<Proof
+  title="Copied position · Base Sepolia"
+  result="The demo trader opened a position; the same range opened in the follower's wallet as #34641"
+  latency="1.0 s"
+  legs={["They opened it", "Copier reacted", "Copy opened"]}
+  origin={{ chain: "base", hash: "0xe490bed59b3c65e4d1e0308d2bbcf53ebd0c58d2bea4257905e2f8fe60a5ec77" }}
+  reactive="0x46542443a16b322a90ff13875dd023337454b9b0017ca54eb4140ddbfb704307"
+  callback={{ chain: "base", hash: "0xcebd77c2632dd941f790cee00c93ce2259f7194059ef5a9d633700ada7591761" }}
+/>
+
+<Proof
+  title="Closed copy · Base Sepolia"
+  result="The demo trader closed theirs; #34641 closed into the follower's wallet"
+  latency="1.4 s"
+  legs={["They closed it", "Copier reacted", "Copy closed"]}
+  origin={{ chain: "base", hash: "0x95fd5790406ac5c04c112ff00f9835140d01aed15f2a1f32b1dd3498622c1577" }}
+  reactive="0xd276a9db15e034ca9b3816465e3dd458f8a77c654e6183ece609c18e21753b64"
+  callback={{ chain: "base", hash: "0xfffe0cb628853e875299bbaadfa0d6e4e925d133cad122353bd7fadaec124a1d" }}
+/>
+
+## Limits that keep it safe
+
+Anyone can follow anyone, and anyone can send a wallet a token or a position, so the Copier is built to stay cheap and calm under spam:
+
+- It reacts only to wallets someone follows, and only to the transactions you chose to copy.
+- A followed wallet's events count against a **daily limit** (60 a day); past it, its follows read **Paused today** until 00:00 UTC. All copies together stop at 1,000 a day.
+- At most **64 followers** per wallet, chain and kind. One reaction sends at most **4 copies**; the rest wait in a queue the next reactions send, and a copy older than **20 minutes** is dropped (a close never is, so a copy is never left open after they leave).
+- A follow is listed only while its copy budget covers a copy; each wallet holds at most 32 live follows.
+- Your caps, allowance, drift and daily count are checked again in the copy itself, on the chain it lands on.
+- Under its fuel floor the Copier stops sending copies; rules keep running on the [Watcher](/docs/how-it-works/watcher).
+
+What it costs is on [Costs](/docs/reactive/costs).

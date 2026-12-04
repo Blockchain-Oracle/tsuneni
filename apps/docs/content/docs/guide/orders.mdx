@@ -16,6 +16,8 @@ An order is a rule without a position: **Sell WETH** (a stop-loss or take-profit
 
 Orders appear under **Rules** on your Portfolio with Pause, Resume and Delete.
 
+**No liquidity, no sale.** An order (or a Rebalance) that meets no liquidity within its slippage is **skipped and stays armed**: the pull, the swap and the price it would have moved are all undone, so your wallet and the pool are as they were, and no swap is left behind to set off someone else's order. A price-triggered order is tried again, backed off, while its price holds; a scheduled one waits its interval. Activity calls it **Not filled**.
+
 <Proof
   title="Token order, Unichain"
   result="Sold WETH when it fell 1%: pulled through Permit2, filled within its limit; the rest stayed in the wallet"

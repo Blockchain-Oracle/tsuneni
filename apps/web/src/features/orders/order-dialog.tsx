@@ -11,7 +11,7 @@ import { useState } from "react";
 import { type Abi, type Address, type Hex, erc20Abi, formatUnits, parseEther, parseUnits } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { NetworkLogo, TokenLogo } from "@/components/marks/token-pair";
+import { NetworkLogo, TokenLogo, AmountText } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,7 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useBudgets, usePoolPrice } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { useNetworkFee } from "@/features/data/use-network-fee";
-import { emptyPermits, pctFallToTicks, pctToTicks, seedPrice, parsePrice, type RuleInputArg } from "@/features/position/add-rule/encode";
+import { emptyPermits, GEN5_OFF, pctFallToTicks, pctToTicks, seedPrice, parsePrice, type RuleInputArg } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { amount as fmtAmount, pct, price as fmtPrice, shortHash, units } from "@/lib/format";
 import { approvePermit2, needsPermit2Approval, signPermit2Batch } from "@/lib/permit2";
@@ -144,7 +144,7 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
         trigger: fires.trigger === "BELOW" ? TRIGGER.BELOW : TRIGGER.ABOVE, action: ACTION.SWAP, payout: 0, options: 0, slippageBps: 100, maxPerDay: 6, interval: 0, expiresAt: 0,
         below: fires.trigger === "BELOW" ? fires.tick : 0, above: fires.trigger === "ABOVE" ? fires.tick : 0, trail: 0, buffer: 0, maxDrift: pctToTicks(1), tokenId: 0n, triggerChainId: 0n,
         triggerPool: ZERO32, orderPool: pool.key, tokenIn: tokenIn.address, amount: 0n, limit: amt > 0n ? amt : 1n, minFees: 0n, nextIndex: 0, destChainId: 0n, moveId: ZERO32, maxFeeBps: 0,
-        targetBps: 0, driftBps: 0, wait: 0, maxGasPrice: 0n,
+        targetBps: 0, driftBps: 0, wait: 0, maxGasPrice: 0n, ...GEN5_OFF,
       } satisfies RuleInputArg)
     : null;
   const saveFee = useNetworkFee(feeInput ? { address: chain.executor, abi: executorAbi as Abi, functionName: "createRules", args: [[feeInput], emptyPermits], value: topUp, chainId: chain.id } : null, owner);
@@ -211,6 +211,7 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
         driftBps: 0,
         wait: 0,
         maxGasPrice: 0n,
+        ...GEN5_OFF,
       };
       setPhase({ at: "saving" });
       const call = { address: chain.executor, abi: executorAbi, functionName: "createRules", args: [[input], { ...emptyPermits, batch, batchSig }], value: topUp, chainId: chain.id } as const;
@@ -394,7 +395,7 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border p-4 text-sm">
               <dt className="text-ink-3">Order</dt>
-              <dd>{sentence}</dd>
+              <dd><AmountText text={sentence} size={13} /></dd>
               <dt className="text-ink-3">Fills</dt>
               <dd>All at once, within 1% slippage; what can&apos;t fill comes back</dd>
               <dt className="self-center text-ink-3">Active for</dt>
@@ -411,9 +412,9 @@ export function OrderDialog({ owner, onClose, initial }: { owner: Address; onClo
                 </span>
               </dd>
               <dt className="text-ink-3">Gas</dt>
-              <dd>{topUp > 0n ? `Tops up your gas budget on ${chain.name} with ${units(topUp, 18, 3)} ETH` : `From your gas budget on ${chain.name}`}</dd>
+              <dd><AmountText text={topUp > 0n ? `Tops up your gas budget on ${chain.name} with ${units(topUp, 18, 3)} ETH` : `From your gas budget on ${chain.name}`} size={13} /></dd>
               <dt className="text-ink-3">Network fee</dt>
-              <dd className="num">{saveFee.data != null ? `≈ ${units(saveFee.data, 18, 2)} ETH, from your wallet · Testnet` : "estimated when you sign · Testnet"}</dd>
+              <dd className="num"><AmountText text={saveFee.data != null ? `≈ ${units(saveFee.data, 18, 2)} ETH, from your wallet · Testnet` : "estimated when you sign · Testnet"} size={13} /></dd>
             </dl>
           </div>
         )}

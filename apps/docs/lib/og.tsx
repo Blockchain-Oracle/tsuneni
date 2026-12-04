@@ -6,11 +6,11 @@ import { OG, SITE } from "./site"
  * (swap · Reactive · callback). Drawn once at build with next/og's own font, so the build needs no network.
  */
 
-const PAPER = "#11100E"
-const INK = "#F2EFE8"
-const MUTED = "#ABA698"
-const SIGNAL = "#8197FF"
-const SEAL = "#D9412A"
+const PAPER = "#09090B"
+const INK = "#F4F4F5"
+const MUTED = "#A1A1AA"
+const SIGNAL = "#FF5B2E"
+const SEAL = "#C93A12"
 
 /** A preview card: a kicker (the section), the title, a line of description. */
 export async function ogImage({ kicker, title, description }: { kicker: string; title: string; description?: string }) {
@@ -28,11 +28,11 @@ export async function ogImage({ kicker, title, description }: { kicker: string; 
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-        <div style={{ width: 46, height: 46, borderRadius: 8, background: SEAL, color: "#F5F3EE", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30 }}>
+        <div style={{ width: 46, height: 46, borderRadius: 8, background: SEAL, color: "#FCFCFB", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30 }}>
           T
         </div>
         <span style={{ fontSize: 34, letterSpacing: -0.6, fontWeight: 600 }}>{SITE.name}</span>
-        <span style={{ width: 2, height: 30, background: "#3B3833", margin: "0 6px" }} />
+        <span style={{ width: 2, height: 30, background: "#35353C", margin: "0 6px" }} />
         <span style={{ fontSize: 24, color: MUTED }}>{kicker}</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 960 }}>

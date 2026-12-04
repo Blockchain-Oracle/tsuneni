@@ -4,7 +4,7 @@
  * the app's own marks (the watch line, the stopwatch, the rule glyphs) and controls:
  * - positions: what needs the person first, a one-line summary, each position's watch line and rules; tap one to open it;
  * - position: price against its range with each rule's trigger on the line, the rules, and the latest actions with their
- *   three transactions (swap → Reactive's reaction → callback) and latency; "Set up a rule" drafts one here;
+ *   three transactions (swap → Reactive → callback) and latency; "Set up a rule" drafts one here;
  * - rule: the draft in words, each price with the level the pool will fire at, editable in place (checked again on the
  *   server), then signed in Tsuneni with the person's own wallet (the link opens Add rule filled in), right here with a
  *   browser wallet the card can reach, or as unsigned steps for an agent;
@@ -139,10 +139,44 @@ function Ext({ url, children, className }: { url: string; children: ReactNode; c
 const TONE: Record<string, Tone> = { signal: "signal", wait: "wait", down: "down", muted: "muted" };
 const pctText = (p: number) => `${p > 0 ? "+" : "−"}${Math.abs(p).toFixed(1)}%`;
 
+/** A token's unit after an amount, with its logo (as the app's): "1,234.50 ◉ USDC". The inset hairline paints under
+ *  the image, so it shows only where a logo is transparent (ETH's diamond on its white disc, on a white card). */
+function Unit({ sym, src, size = 12 }: { sym: string; src: string | null; size?: number }) {
+  return (
+    <span className="whitespace-nowrap">
+      {src && <img src={src} alt="" width={size} height={size} className="mr-[0.3em] inline-block rounded-full bg-white shadow-[inset_0_0_0_1px_rgb(0_0_0/0.3)] align-[-0.2em]" />}
+      {sym}
+    </span>
+  );
+}
+
+/** Marks by symbol, served from the app's origin (as the app's TokenLogo). */
+const KNOWN: Record<string, string> = { ETH: "/logos/eth.png", WETH: "/logos/weth.png", USDC: "/logos/usdc.png" };
+/** An amount followed by a known token; prices and words don't match (the app's AmountText, same pattern). */
+const AMOUNT = /([+−-]?\d[\d,]*(?:\.[\d₀-₉]+)?) ?\s?(ETH|WETH|USDC)\b/g;
+
+/** A line written as text by the server (an action's detail): each amount gets its token's logo. */
+function AmountText({ text, app, size = 11 }: { text: string; app: string; size?: number }) {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(AMOUNT)) {
+    out.push(text.slice(last, m.index));
+    out.push(
+      <span key={m.index} className="whitespace-nowrap">
+        {m[1]} <Unit sym={m[2]!} src={`${app}${KNOWN[m[2]!]}`} size={size} />
+      </span>,
+    );
+    last = m.index! + m[0].length;
+  }
+  out.push(text.slice(last));
+  return <>{out}</>;
+}
+
 function Pair({ p, size = 26 }: { p: PositionV; size?: number }) {
   const logo = (src: string | null, sym: string, cls: string) =>
     src ? (
-      <img src={src} alt={sym} width={size} height={size} className={cn("rounded-full bg-white ring-2 ring-card", cls)} />
+      // the hairline shows where a logo is transparent, so a light ETH disc still reads on a light card
+      <img src={src} alt={sym} width={size} height={size} className={cn("rounded-full bg-white shadow-[inset_0_0_0_1px_rgb(0_0_0/0.3)] ring-2 ring-card", cls)} />
     ) : (
       <span className={cn("inline-flex items-center justify-center rounded-full bg-muted text-[8px] font-semibold ring-2 ring-card", cls)} style={{ width: size, height: size }}>
         {sym.slice(0, 3)}
@@ -159,7 +193,7 @@ function Pair({ p, size = 26 }: { p: PositionV; size?: number }) {
 
 function RangeChip({ p }: { p: PositionV }) {
   if (p.closed) return <StatusChip tone="muted">Closed</StatusChip>;
-  return <StatusChip tone={p.inRange ? "up" : "down"}>{p.inRange ? "In range" : "Out of range"}</StatusChip>;
+  return <StatusChip tone={p.inRange ? "up" : "wait"}>{p.inRange ? "In range" : "Out of range"}</StatusChip>;
 }
 
 /** The app's watch line for a position: its range, the price, and where its rules fire (on a position's own card, Keep
@@ -214,7 +248,7 @@ function Legs({ swap, reaction, callback, pending }: { swap: Hash | null; reacti
   return (
     <div className="flex gap-1.5">
       <HashPill label="Swap" h={swap} pending={pending} />
-      <HashPill label="Reaction" h={reaction} pending={pending} />
+      <HashPill label="Reactive" h={reaction} pending={pending} />
       <HashPill label="Callback" h={callback} pending={pending} />
     </div>
   );
@@ -256,7 +290,7 @@ function Frame({ d, title, children, footer }: { d: CardData; title: ReactNode; 
   const s = useCard();
   const call = callFor(d);
   return (
-    <article className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground">
+    <article className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground">
       <header className="flex items-center gap-2">
         {s.stack.length > 1 && (
           <button type="button" aria-label="Back" onClick={() => set({ stack: s.stack.slice(0, -1), error: null, note: null, modeNote: null })} className="-ml-1 rounded-md p-1.5 text-ink-2 hover:bg-muted">
@@ -315,15 +349,15 @@ function PositionsView({ d }: { d: PositionsData }) {
       {sm.open > 0 && (
         <p className="text-sm text-ink-2 num">
           <span className="font-medium text-foreground">
-            {quoteValue(sm.value)} {sm.quote}
+            {quoteValue(sm.value)} <Unit sym={sm.quote} src={d.positions.find((x) => x.quoteSymbol === sm.quote)?.quoteLogo ?? null} size={13} />
           </span>{" "}
           in {sm.open} position{sm.open === 1 ? "" : "s"}
           {SEP}
-          <span className={sm.outOfRange ? "font-medium text-down" : ""}>{sm.outOfRange} out of range</span>
+          <span className={sm.outOfRange ? "font-medium text-wait" : ""}>{sm.outOfRange} out of range</span>
           {sm.unwatched > 0 && (
             <>
               {SEP}
-              <span className="font-medium text-down">{sm.unwatched} with no rule watching</span>
+              <span className="font-medium text-wait">{sm.unwatched} need a rule</span>
             </>
           )}
           {SEP}
@@ -364,7 +398,7 @@ function PositionsView({ d }: { d: PositionsData }) {
                       {p.value != null && (
                         <>
                           {SEP}
-                          {quoteValue(p.value)} {p.quoteSymbol}
+                          {quoteValue(p.value)} <Unit sym={p.quoteSymbol} src={p.quoteLogo} size={11} />
                         </>
                       )}
                     </span>
@@ -376,12 +410,13 @@ function PositionsView({ d }: { d: PositionsData }) {
                   <Line p={p} size="row" />
                 </span>
                 <span className="flex flex-wrap gap-1 pl-[54px]">
-                  {p.needsYou && <span className="text-[11px] font-medium text-down">Nothing watching it</span>}
+                  {p.needsYou && <span className="text-[11px] font-medium text-wait">Nothing watching it</span>}
                   {p.rules.length
                     ? p.rules.slice(0, 3).map((r) => (
                         <StatusChip key={r.key} tone={TONE[r.tone] ?? "muted"} className="h-5 gap-1 text-[11px]">
                           <RuleGlyph kind={r.glyph} className="size-3" />
-                          {r.name} · {r.state}
+                          {/* the app's list line while it watches (its trigger and distance), else its state */}
+                          {r.state === "Watching" && r.short ? r.short : `${r.name} · ${r.state}`}
                         </StatusChip>
                       ))
                     : !p.needsYou && <span className="text-[11px] text-ink-3">No rules</span>}
@@ -410,16 +445,51 @@ const KINDS: { kind: RuleKind; glyph: "exit-falls" | "keep" | "trailing" | "fees
   { kind: "fees", glyph: "fees", name: "Fees", hint: "collect or compound on a schedule" },
 ];
 
-function ActionRowV({ a }: { a: ActionV }) {
-  const tone: Tone = a.outcome === "done" ? "signal" : a.outcome === "skipped" ? "wait" : a.outcome === "failed" ? "down" : "muted";
+/** An outcome's colour, as the app's: green when it acted, amber when it didn't (skipped, not filled), raspberry failed. */
+const toneOf = (a: ActionV): Tone => (a.outcome === "done" ? "up" : a.outcome === "skipped" ? "wait" : a.outcome === "failed" ? "down" : "muted");
+
+/** An older action in one line: what, how fast, when, and its proof. */
+function ActionLineV({ a }: { a: ActionV }) {
+  return (
+    <li className="flex items-center gap-2 py-1.5 text-xs">
+      <span className={cn("size-1.5 shrink-0 rounded-full", { up: "bg-up", wait: "bg-wait", down: "bg-down" }[toneOf(a) as string] ?? "bg-ink-3")} aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-ink-2">
+        <span className="font-medium text-foreground">{a.title}</span>
+        {a.latencyMs != null && <span className="num"> · {(a.latencyMs / 1000).toFixed(1)} s</span>}
+        {a.at ? <span className="num"> · {ago(a.at)}</span> : null}
+      </span>
+      <Ext url={a.proofUrl} className="shrink-0 text-[11px]">
+        Proof
+      </Ext>
+    </li>
+  );
+}
+
+function ActionRowV({ a, app }: { a: ActionV; app: string }) {
+  const tone = toneOf(a);
+  // as the app's Activity: an acted row is its verb, led by its rule's glyph; one that didn't act carries a chip
+  // (Not filled, Skipped, Failed) and says why beside it
+  const [head, ...why] = a.title.split(" · ");
   return (
     <li className="flex flex-col gap-1.5 py-2.5">
       <span className="flex items-start gap-2">
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <StatusChip tone={tone} className="h-5 self-start text-[11px]">
-            {a.title}
-          </StatusChip>
-          <span className="text-xs text-ink-2">{a.detail}</span>
+          <span className="flex flex-wrap items-center gap-1.5">
+            {a.glyph && <RuleGlyph kind={a.glyph} className="size-4" />}
+            {a.outcome === "done" ? (
+              <span className="text-sm font-medium">{a.title}</span>
+            ) : (
+              <>
+                <StatusChip tone={tone} className="h-5 text-[11px]">
+                  {head}
+                </StatusChip>
+                {why.length > 0 && <span className="text-xs text-ink-2">{why.join(" · ")}</span>}
+              </>
+            )}
+          </span>
+          <span className="text-xs text-ink-2">
+            <AmountText text={a.detail} app={app} />
+          </span>
         </span>
         {a.latencyMs != null && (
           <span className="flex flex-col items-end gap-0.5">
@@ -464,10 +534,10 @@ function PositionView({ d }: { d: PositionData }) {
       <div className="flex items-center gap-3">
         <Pair p={p} size={30} />
         <div className="min-w-0 flex-1">
-          <div className="num-display text-2xl font-medium">{p.value != null ? `${quoteValue(p.value)} ${p.quoteSymbol}` : "—"}</div>
+          <div className="num-display text-2xl font-medium">{p.value != null ? <>{quoteValue(p.value)} <Unit sym={p.quoteSymbol} src={p.quoteLogo} size={16} /></> : "—"}</div>
           {p.fees != null && p.fees >= 0.01 && (
             <div className="text-xs text-ink-3 num">
-              +{quoteValue(p.fees)} {p.quoteSymbol} in fees
+              +{quoteValue(p.fees)} <Unit sym={p.quoteSymbol} src={p.quoteLogo} size={11} /> in fees
             </div>
           )}
         </div>
@@ -548,11 +618,24 @@ function PositionView({ d }: { d: PositionData }) {
       <section className="flex flex-col">
         <h3 className="label-micro">Latest actions</h3>
         {d.actions.length ? (
-          <ul className="flex flex-col divide-y">
-            {d.actions.map((a) => (
-              <ActionRowV key={a.id} a={a} />
-            ))}
-          </ul>
+          <>
+            {/* the newest with its three transactions; the rest one line each, then the app for all of them */}
+            <ul className="flex flex-col">
+              <ActionRowV a={d.actions[0]!} app={d.frame.app} />
+            </ul>
+            {d.actions.length > 1 && (
+              <ul className="flex flex-col border-t">
+                {d.actions.slice(1, 4).map((a) => (
+                  <ActionLineV key={a.id} a={a} />
+                ))}
+              </ul>
+            )}
+            {d.actions.length > 4 && (
+              <Ext url={p.url} className="pt-1 text-xs">
+                All of them in Tsuneni
+              </Ext>
+            )}
+          </>
         ) : (
           <p className="pt-1.5 text-xs text-ink-3">None yet. When a rule acts, its swap, Reactive&apos;s reaction and the callback show here.</p>
         )}
@@ -795,7 +878,10 @@ function PriceField({
         <FieldError className="text-[11px]">{error}</FieldError>
       ) : level ? (
         <FieldDescription className="text-[11px] num">
-          {pctText(level.pct)} from now · fires at {fmtPrice(level.fires)}, the nearest level the pool can trigger on
+          {pctText(level.pct)} from now ·{" "}
+          <span title="The nearest level the pool can trigger on" className="cursor-help underline decoration-dotted underline-offset-2">
+            fires at {fmtPrice(level.fires)}
+          </span>
         </FieldDescription>
       ) : hint ? (
         <FieldDescription className="text-[11px] num">{hint}</FieldDescription>
@@ -860,7 +946,7 @@ function RuleView({ d }: { d: RuleData }) {
         </>
       }
     >
-      <p className={cn("flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm", sound ? "bg-signal-soft text-foreground" : "bg-muted text-ink-2")}>
+      <p className={cn("flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm", sound ? "bg-sunken font-medium text-foreground" : "bg-muted text-ink-2")}>
         <RuleGlyph kind={d.draft.glyph} className="mt-0.5 size-4 shrink-0" />
         {d.draft.words}
       </p>
@@ -1036,7 +1122,7 @@ function LoopView({ d }: { d: LoopData }) {
         latencyMs: row.latencyMs,
         outcome: row.outcome,
         swap: h("Swap", c.name, c.logo, row.tx, `${c.explorer}/tx/`),
-        reaction: h("Reaction", "Reactive Lasna", c.reactiveLogo, row.reactiveTx, `${c.reactiveExplorer}/tx/`),
+        reaction: h("Reactive", "Reactive Lasna", c.reactiveLogo, row.reactiveTx, `${c.reactiveExplorer}/tx/`),
         callback: h("Callback", c.name, c.logo, row.callbackTx, `${c.explorer}/tx/`),
         error: row.error,
       });
@@ -1176,7 +1262,7 @@ function LoopView({ d }: { d: LoopData }) {
 function Loading() {
   return (
     <div className="p-1">
-      <article className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+      <article className="flex flex-col gap-3 rounded-lg border bg-card p-4">
         <div className="flex items-center gap-2">
           <Skeleton className="size-[18px] rounded-[3px]" />
           <Skeleton className="h-3 w-28" />
@@ -1196,7 +1282,7 @@ function Card() {
     if (s.error || s.silent)
       return (
         <div className="p-1">
-          <article className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+          <article className="flex flex-col gap-3 rounded-lg border bg-card p-4">
             <header className="flex items-center gap-2">
               <Seal size={18} />
               <span className="text-sm font-medium">Tsuneni</span>

@@ -62,13 +62,13 @@ const chainTag = (name: string) => (name.startsWith("Unichain") ? "Uni" : name.s
 const sideOf = (p: PositionV) => (p.price == null || p.low == null || p.high == null ? null : Math.abs(p.price - p.low) <= Math.abs(p.price - p.high) ? "below" : "above");
 /** An action's title in plain words: a skipped order's "bound" is its price limit; a re-range's is the drift limit. */
 const actTitle = (a: ActionV, dropSkipped = false) => {
-  const t = a.title.replace("past your bound", /^Token order/.test(a.detail) ? "past your order's limit" : "past the drift limit");
-  return dropSkipped ? t.replace(/^Skipped · /, "") : t;
+  const t = a.title.replace("past your limit", /^Token order/.test(a.detail) ? "past your order's limit" : "past the drift limit");
+  return dropSkipped ? t.replace(/^(Skipped|Failed) · /, "") : t;
 };
 /** Rule names short enough for a button. */
 const shortRule = (name: string) => (name === "Keep in range" ? "Keep" : name);
 /** What needs the person first, across positions and rules (Home's one line and its Fix button). */
-function needs(ps: PositionV[], rs: RuleRowV[] | null, accountUrl: string) {
+function needs(ps: PositionV[], rs: RuleRowV[] | null, owing: number, accountUrl: string) {
   const list: { line: string; fix: { label: string; url: string } }[] = [];
   for (const p of ps.filter((x) => x.needsYou)) list.push({ line: `#${p.tokenId} is out of range with no rule`, fix: { label: `＋ Keep #${p.tokenId} in range ↗`, url: `${p.url}?add=keep` } });
   for (const r of (rs ?? []).filter((x) => x.needsYou))
@@ -76,6 +76,8 @@ function needs(ps: PositionV[], rs: RuleRowV[] | null, accountUrl: string) {
       line: `${esc(r.name)}${r.tokenId ? ` on #${r.tokenId}` : ""}: ${esc(r.needsYou!)}`,
       fix: { label: `⚠️ Fix ${shortRule(r.name)}${r.tokenId ? ` on #${r.tokenId}` : ""} ↗`, url: r.positionUrl ?? accountUrl },
     });
+  // gas owed where a rule runs holds back its next action (the app's "owes gas" line, settled from Home there)
+  if (owing > 0) list.push({ line: `Gas owed on ${plural(owing, "contract")}`, fix: { label: "⛽ Settle the gas ↗", url: accountUrl } });
   return list;
 }
 
@@ -113,15 +115,9 @@ export async function home(chatId: number, o: { fresh?: boolean; note?: string }
   const [ps, act, rs] = await Promise.all([positions(addr, o.fresh), activity(addr, o.fresh).catch(() => null), rules(addr, o.fresh).catch(() => null)]);
   const s = ps.summary;
   const last = act?.actions.find((a) => a.outcome === "done");
-  const list = needs(ps.positions, rs?.rules ?? null, ps.accountUrl);
+  const list = needs(ps.positions, rs?.rules ?? null, s.owing ?? 0, ps.accountUrl);
   const others = v.wallets.length - 1;
   const ruleCount = rs?.rules.length ?? s.watching;
-
-  // PnL across the positions with a known deposit: % of what went in, since the first deposit
-  const known = ps.positions.filter((p) => p.pnl && p.quoteSymbol === s.quote);
-  const deposited = known.reduce((n, p) => n + p.pnl!.deposited, 0);
-  const pnlPct = s.pnl != null && deposited > 0 ? (s.pnl / deposited) * 100 : null;
-  const since = known.length ? Math.min(...known.map((p) => p.pnl!.since)) : null;
   // the picture has the value, PnL, counts and first positions: the caption says only what needs you (or that all is well)
   const status = list[0]
     ? `⚠️ <b>${list.length === 1 ? "Needs you" : `${list.length} need you`}</b> · ${list[0].line}`
@@ -145,7 +141,7 @@ export async function home(chatId: number, o: { fresh?: boolean; note?: string }
 
   const shown = ps.positions.slice(0, 2);
   return {
-    pic: { key: picKey("home", v.label, addr, s, shown), draw: () => homeCard({ ...ps, positions: shown }, v.label) },
+    pic: { key: picKey("home", v.label, addr, s, shown, list.length), draw: () => homeCard({ ...ps, positions: shown }, v.label, list.length) },
     text: lines.join("\n"),
     kb,
   };
@@ -241,7 +237,7 @@ export async function pnlShare(c: string, tokenId: string): Promise<Panel> {
   const lat = done.map((a) => a.latencyMs).filter((x): x is number => x != null).sort((a, b) => a - b);
   const median = lat.length ? lat[Math.floor(lat.length / 2)]! : null;
   // the card says it all; the line is what a forward carries
-  const line = `${p.pair} #${p.tokenId}: ${p.pnl ? `PnL ${signed(p.pnl.amount)} ${p.quoteSymbol}${p.pnl.pct != null ? ` (${pct(p.pnl.pct)})` : ""}` : "PnL —"}${done.length ? `, its rules acted ${plural(done.length, "time")}${median != null ? ` in ${seconds(median)} (median)` : ""}` : ""}${TESTNET ? " (Testnet)" : ""}`;
+  const line = `${p.pair} #${p.tokenId}: ${p.pnl ? `PnL ${signed(p.pnl.amount)} ${p.quoteSymbol}${p.pnl.pct != null ? ` (${pct(p.pnl.pct)})` : ""}` : "PnL —"}${done.length ? `, ${p.rules.length ? "its" : "earlier"} rules acted ${plural(done.length, "time")}${median != null ? ` in ${seconds(median)} (median)` : ""}` : ""}${TESTNET ? " (Testnet)" : ""}`;
   return {
     pic: { key: picKey("pnl", p, done.length, median), draw: () => pnlCard(p, done.length, median) },
     text: esc(line),
@@ -330,7 +326,7 @@ export async function rulePanel(chatId: number, c: string, ruleId: string, token
 
 // ── Activity ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const ACT_PER_PAGE = 5;
+const ACT_PER_PAGE = 4;
 const FILTERS: Record<string, { label: string; test: (a: ActionV) => boolean }> = {
   a: { label: "All", test: () => true },
   d: { label: "Acted", test: (a) => a.outcome === "done" },
@@ -340,14 +336,22 @@ const FILTERS: Record<string, { label: string; test: (a: ActionV) => boolean }> 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** An action as a list row: what happened ("Re-ranged #34623 → #34638", or why it skipped), then its rule, chain, time. */
-function actRow(a: ActionV, tz: number | null) {
-  const [rule, ...rest] = a.detail.split(" · ");
+export function actRow(a: ActionV, tz: number | null) {
+  const [name, ...more] = a.detail.split(" · ");
+  // a token order names itself by its line ("Buy WETH ≥ 7,260.9"), since it has no position
+  const order = name === "Token order" && /^(Buy|Sell) /.test(more[0] ?? "");
+  const rule = order ? more[0]! : name;
+  const rest = order ? more.slice(1) : more;
   const what = rest.filter((x) => !/returned to wallet/.test(x)).join(" · ");
+  // as the app's Activity: a row that didn't act says why, beside one chip (Not filled, Skipped, Failed)
+  const unfilled = a.outcome === "skipped" && /^Not filled/.test(a.title);
   return {
-    title: a.outcome === "done" ? `${a.title}${what ? ` ${what}` : ""}` : cap(actTitle(a, true)),
+    title: a.outcome === "done" ? `${a.title}${what ? ` ${what}` : ""}` : unfilled ? "Tokens sent back" : cap(actTitle(a, true)),
     sub: `${rule} · ${chainShort(chainName(a.chainId))} · ${when(a.at, tz)}`,
     seconds: a.latencyMs != null ? seconds(a.latencyMs) : null,
     outcome: a.outcome,
+    label: unfilled ? "Not filled" : undefined,
+    glyph: a.glyph,
   };
 }
 
@@ -446,6 +450,7 @@ export const KIND_LABEL: Record<AlertKind, string> = {
   edge: "Near the edge",
   trigger: "Near a trigger",
   moves: "Moves",
+  copies: "Copies",
   digest: "Daily summary",
 };
 const MARK: Record<Level, string> = { on: "✅", silent: "🔕", off: "⬜" };
@@ -462,6 +467,8 @@ export async function settingsPanel(chatId: number): Promise<Panel> {
   grid(kb, [L("acted"), L("skipped"), L("needs"), L("budget")]);
   head("Your positions");
   grid(kb, [L("out"), L("back"), L("edge"), L("trigger"), [`✎ Near: ${c.near}%`, "v1:near"], L("moves")]);
+  head("Wallets you follow");
+  grid(kb, [L("copies")]);
   head("When");
   grid(kb, [L("digest"), [`✎ at ${c.dailyHour != null ? hh(localHour(c.dailyHour, c.tz)) : "09:00"}`, "v1:dg"]]);
   grid(kb, [[`${c.quiet ? "✅" : "⬜"} Quiet 22–07`, "v1:qh"], [`🕐 ${c.tz == null ? "Your time" : clock(Date.now(), c.tz)}`, "v1:tz"]]);

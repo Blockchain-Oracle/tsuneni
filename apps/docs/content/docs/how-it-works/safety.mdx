@@ -25,3 +25,17 @@ Then the action runs as one self-call inside `try`, with gas held back for the a
 **When a position is closed or sold elsewhere,** its rules stop at once: the Executor subscribes to each position on the PositionManager and hears `notifyBurn` and `notifyUnsubscribe`.
 
 **Prices are bounded** by a price limit on every swap (slippage) and by the rule's drift; nothing uses a caller-chosen router or calldata. New positions are always minted to the owner.
+
+## What the contract's owner can and can't do
+
+The owner (the deployer) and a guardian hold a few switches. None of them reaches a position or a budget:
+
+| Function | Who | What it does |
+|---|---|---|
+| `setPaused` | owner or guardian | Stops actions only. Withdrawals, claims and leaving always work. |
+| `setWatcher` | owner | Names the Watcher whose callbacks are accepted (a new generation of the Watcher). |
+| `setPeer` | owner | The Executor on another chain that a cross-chain Move goes to. |
+| `setRoute` | owner | A bridge route (token in, token out, limits) for cross-chain Moves. |
+| `withdrawFloat` | owner | Takes the house float only, never users' budgets or kept payouts. |
+
+There is no function that moves a position, sets a swap's router or calldata, or changes a rule you saved.

@@ -6,7 +6,7 @@ icon: Compass
 
 Tsuneni (常に, "always") runs your rules for Uniswap v4 positions on-chain. A Reactive contract watches every swap on the pools your rules depend on; when a rule's trigger holds, Reactive calls back an Executor on Base Sepolia or Unichain Sepolia, which acts on your position while it stays in your wallet. There's no bot, no backend and no operator holding your position.
 
-<Shot src="/shots/wide/position.webp" alt="A WETH/USDC position on Base Sepolia with its Keep in range and Exit rules watching: the chart shows each rule's level, the panel its value, fees and share of the pool" caption="A position with two rules on watch. Every level a rule acts at is drawn on the chart." />
+<Shot src="/shots/wide/position.webp" alt="A WETH/USDC position on Base Sepolia with three rules watching (Keep in range, an Exit below and an Exit above with a next step): the chart draws each rule's level and the range, the panel shows its value, fees and share of the pool" caption="A position with three rules on watch. Every level a rule acts at is drawn on the chart." />
 
 ## The two-minute path
 
@@ -48,6 +48,7 @@ The rule acts about a second after the swap. Its activity row shows the time; **
   <Card title="Price triggers" href="/docs/guide/price-triggers" description="An exit that watches another pool, even on the other chain." />
   <Card title="Orders" href="/docs/guide/orders" description="Sell or buy a token at a price; it stays in your wallet until it fills." />
   <Card title="Move" href="/docs/guide/move" description="Move a position to another pool, here or across chains through Across." />
+  <Card title="Follow a wallet" href="/docs/guide/follow" description="Copy another wallet's positions or swaps into yours, about a second after it acts." />
   <Card title="Portfolio" href="/docs/guide/portfolio" description="Every position with its PnL and rules, where your money is, ⌘K and the bell." />
   <Card title="Manage" href="/docs/guide/manage" description="Collect, re-centre or close by hand; rules follow the position." />
   <Card title="Settings" href="/docs/guide/settings" description="Permissions, gas budgets, held payouts and leaving cleanly in one flow." />

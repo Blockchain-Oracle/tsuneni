@@ -10,7 +10,7 @@ import { withHeadroom } from "@/lib/executor-gas";
 import { price as fmtPrice, shortHash } from "@/lib/format";
 import { type RuleRow, indexer } from "@/lib/indexer";
 import { priceAt, tickCondition } from "@/lib/price";
-import { type GlyphKind, TRIGGER, describe, glyphOf, ruleName, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
+import { type GlyphKind, TRIGGER, describe, glyphOf, refusal, ruleName, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { valued } from "@/lib/valued";
 import { MODE_NAME, chainById, chainList } from "@/modes/testnet";
 import { NotFound, frameOf, notThere, positionV } from "./data";
@@ -84,7 +84,7 @@ function revertText(e: unknown): string {
     const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
     if (rev?.data?.errorName === "NotPositionOwner") return "Only this position's owner can add rules to it.";
     if (rev?.data?.errorName === "TooMany") return "This position already has the most rules it can hold.";
-    if (rev?.data?.errorName === "BadRule") return `The contract refused this rule (BadRule ${String(rev.data.args?.[0])}).`;
+    if (rev?.data?.errorName === "BadRule") return refusal(rev.data.args?.[0]);
     return e.shortMessage;
   }
   return "The check against the contract failed.";

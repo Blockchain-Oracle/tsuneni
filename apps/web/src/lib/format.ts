@@ -45,6 +45,8 @@ export function toNumber(raw: bigint | string, decimals: number) {
 export function price(x: number): string {
   if (!Number.isFinite(x) || x <= 0) return "—";
   if (x < 0.0001) return subscriptZeros(x, 4);
+  // a range edge far off the price ("1,061,800,000,000") would run out of its column: "1.062T"
+  if (x >= 1e9) return x.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 4 });
   return Number(x.toPrecision(5)).toLocaleString("en-US", { maximumFractionDigits: 6 });
 }
 

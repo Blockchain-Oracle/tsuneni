@@ -5,7 +5,7 @@
 import { ArrowLeftIcon, ArrowRightIcon, BookOpenIcon, BugIcon, CircleHelpIcon, CompassIcon, ExternalLinkIcon, PlayCircleIcon, PresentationIcon, SparklesIcon, StethoscopeIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -59,9 +59,16 @@ export function HelpMenu() {
   const mounted = useMounted();
   const [touring, setTouring] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  // a visit that came for something (a proof link, Try's preset, Follow, a tab) isn't interrupted: the tour waits for
+  // the next visit instead of opening behind that sheet or dialog, or right after it closes
+  const asked = useSearchParams().size > 0;
+  const [deferred, setDeferred] = useState(false);
+  useEffect(() => {
+    if (asked) setDeferred(true);
+  }, [asked]);
   // once, on your first visit to your own Portfolio (never over the landing a judge opens first)
   const seen = !mounted || localStorage.getItem(SEEN) === "1";
-  const auto = !seen && !dismissed && !!address && pathname.toLowerCase() === `/account/${address.toLowerCase()}`;
+  const auto = !seen && !dismissed && !asked && !deferred && !!address && pathname.toLowerCase() === `/account/${address.toLowerCase()}`;
   const open = touring || auto;
   // ⌘K → "Take the tour" (the menu itself is hidden on phones, where Find is the way to it)
   useEffect(() => {

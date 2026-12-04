@@ -250,6 +250,251 @@ export const executorAbi = [
  },
  {
   "type": "function",
+  "name": "createFor",
+  "inputs": [
+   {
+    "name": "owner_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "inputs",
+    "type": "tuple[]",
+    "internalType": "struct RuleInput[]",
+    "components": [
+     {
+      "name": "trigger",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "action",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "payout",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "options",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "slippageBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "maxPerDay",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "interval",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "expiresAt",
+      "type": "uint48",
+      "internalType": "uint48"
+     },
+     {
+      "name": "below",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "above",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "trail",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "buffer",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "maxDrift",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "tokenId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "triggerChainId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "triggerPool",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     },
+     {
+      "name": "orderPool",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "tokenIn",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "amount",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "limit",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "minFees",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "nextIndex",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "destChainId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "moveId",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     },
+     {
+      "name": "maxFeeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "targetBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "driftBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkKey",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "outputs": [
+   {
+    "name": "ids",
+    "type": "uint256[]",
+    "internalType": "uint256[]"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
   "name": "createRules",
   "inputs": [
    {
@@ -428,6 +673,53 @@ export const executorAbi = [
       "name": "maxGasPrice",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkKey",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
      }
     ]
    },
@@ -821,6 +1113,26 @@ export const executorAbi = [
       "name": "maxGasPrice",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkPool",
+      "type": "bytes32",
+      "internalType": "bytes32"
      }
     ]
    }
@@ -1142,6 +1454,53 @@ export const executorAbi = [
       "name": "maxGasPrice",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkKey",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
      }
     ]
    },
@@ -1740,6 +2099,53 @@ export const executorAbi = [
       "name": "maxGasPrice",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkKey",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
      }
     ]
    },
@@ -2212,6 +2618,53 @@ export const executorAbi = [
       "name": "maxGasPrice",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkKey",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
      }
     ]
    },
@@ -2334,6 +2787,251 @@ export const executorAbi = [
  },
  {
   "type": "function",
+  "name": "replaceRules",
+  "inputs": [
+   {
+    "name": "oldIds",
+    "type": "uint256[]",
+    "internalType": "uint256[]"
+   },
+   {
+    "name": "inputs",
+    "type": "tuple[]",
+    "internalType": "struct RuleInput[]",
+    "components": [
+     {
+      "name": "trigger",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "action",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "payout",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "options",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "slippageBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "maxPerDay",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "interval",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "expiresAt",
+      "type": "uint48",
+      "internalType": "uint48"
+     },
+     {
+      "name": "below",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "above",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "trail",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "buffer",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "maxDrift",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "tokenId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "triggerChainId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "triggerPool",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     },
+     {
+      "name": "orderPool",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "tokenIn",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "amount",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "limit",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "minFees",
+      "type": "uint128",
+      "internalType": "uint128"
+     },
+     {
+      "name": "nextIndex",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "destChainId",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "moveId",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     },
+     {
+      "name": "maxFeeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "targetBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "driftBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "wait",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "maxGasPrice",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkKey",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "outputs": [
+   {
+    "name": "ids",
+    "type": "uint256[]",
+    "internalType": "uint256[]"
+   }
+  ],
+  "stateMutability": "payable"
+ },
+ {
+  "type": "function",
   "name": "route",
   "inputs": [
    {
@@ -2429,6 +3127,19 @@ export const executorAbi = [
    }
   ],
   "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "setCopyExecutor",
+  "inputs": [
+   {
+    "name": "copyExecutor_",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
  },
  {
   "type": "function",
@@ -2864,6 +3575,53 @@ export const executorAbi = [
       "name": "maxGasPrice",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkKey",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
      }
     ]
    }
@@ -3446,6 +4204,26 @@ export const executorAbi = [
       "name": "maxGasPrice",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "shareBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "feeEdgeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "agreeTicks",
+      "type": "int24",
+      "internalType": "int24"
+     },
+     {
+      "name": "checkPool",
+      "type": "bytes32",
+      "internalType": "bytes32"
      }
     ]
    }

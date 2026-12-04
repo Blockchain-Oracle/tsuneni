@@ -17,7 +17,7 @@ import { reactiveMainnet } from "@tsuneni/shared";
 import { watcherAbi } from "@tsuneni/shared/abis/watcher";
 import { useAccount } from "wagmi";
 import { simulateContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { NetworkLogo, TokenPair } from "@/components/marks/token-pair";
+import { NetworkLogo, TokenPair, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -472,9 +472,9 @@ export function ProtectAllDialog({
                             ) : (
                               <>
                                 Save {p.mine.length} stop-loss{p.mine.length === 1 ? "" : "es"} on {p.chain.name}
-                                {p.topUp > 0n && <span className="text-ink-2"> · adds {fmt(Number(formatEther(p.topUp)), 4)} ETH to its gas budget</span>}
+                                {p.topUp > 0n && <span className="text-ink-2"> · adds {fmt(Number(formatEther(p.topUp)), 4)} <Unit symbol="ETH" size={13} /> to its gas budget</span>}
                                 {perAction(p.chain.id) != null && (
-                                  <span className="text-ink-2"> · each ≈ {fmt(Number(formatEther(perAction(p.chain.id)!)), 2)} ETH when it fires</span>
+                                  <span className="text-ink-2"> · each ≈ {fmt(Number(formatEther(perAction(p.chain.id)!)), 2)} <Unit symbol="ETH" size={13} /> when it fires</span>
                                 )}
                               </>
                             )}
@@ -513,7 +513,7 @@ export function ProtectAllDialog({
               .map((p) => (
                 <Alert key={p.chain.id} variant="destructive">
                   <AlertDescription>
-                    Not enough ETH on {p.chain.name} for its gas budget ({fmt(Number(formatEther(p.topUp)), 4)} ETH) and the network fee. {fundsFix(p.chain)}
+                    Not enough ETH on {p.chain.name} for its gas budget ({fmt(Number(formatEther(p.topUp)), 4)} <Unit symbol="ETH" size={13} />) and the network fee. {fundsFix(p.chain)}
                   </AlertDescription>
                 </Alert>
               ))}

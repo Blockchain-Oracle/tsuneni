@@ -20,6 +20,7 @@ const testnetDeployments = {
   v2Start: { [BASE]: 66_260_736, [UNI]: 69_346_393, [LASNA]: 9_738_176 } as ByChain<number>,
   v3Start: { [BASE]: 66_393_024, [UNI]: 69_348_086, [LASNA]: 9_761_624 } as ByChain<number>,
   v4Start: { [BASE]: 66_527_463, [UNI]: 69_375_003, [LASNA]: 9_786_392 } as ByChain<number>,
+  v5Start: { [BASE]: 67_105_278, [UNI]: 69_490_402, [LASNA]: 9_892_774 } as ByChain<number>,
   executors: {
     /** S01: the first build (retired after its incident) and the fixed build. */
     v1: {
@@ -41,7 +42,23 @@ const testnetDeployments = {
       [BASE]: ["0x149f1d59df38d4e90abbfa7c3952233a0afb8258", "0xcfb101c535a79c3f9a1e2a323bd076ba32bc4aaf"],
       [UNI]: ["0xa683b48fe94972467a5db215a77f1d7b49a8eff0"],
     } as ByChain<Hex[]>,
+    /** S16 generation 5 (ladders, fees Moves, a second pool's agreement, copy trading's protection rules) */
+    v5: {
+      [BASE]: ["0x44c58e6c289012a319fdf1679bc02fd2b1270791"],
+      [UNI]: ["0x81748de9faeceb981dc37611a649924787dd3d62"],
+    } as ByChain<Hex[]>,
   },
+  /** Generation 5's CopyExecutors (follows and copies, one per action chain) and the one Copier on Lasna. */
+  copyExecutors: {
+    [BASE]: "0xd12782c17fdcbc1720ebcf5b8e745936814697f0",
+    [UNI]: "0x2e7fbc0eba3e47235ec4da3bcf9884fceb96838e",
+  } as ByChain<Hex>,
+  copiers: ["0x134d8e9d822a527b07427cb3ffe86951628ba5d3"] as Hex[],
+  /** The tokens whose transfers are a leader's swap legs (the Copier watches USDC and WETH). */
+  tokens: {
+    [BASE]: ["0x036cbd53842c5426634e7929541ec2318f3dcf7e", "0x4200000000000000000000000000000000000006"],
+    [UNI]: ["0x31d0220469e10c4e71834a79b1f276d740d3768f", "0x4200000000000000000000000000000000000006"],
+  } as ByChain<Hex[]>,
   /** Testnet only: the price movers ("Move the price", the demo mover) and Try's funders, from generation 4. */
   priceMovers: { [BASE]: "0x9d69777eefb0156e2cc7fa989a3e22436a879777", [UNI]: "0x7f6f3b0fb8a0f49bc33d2064f185036d1b89fe36" } as ByChain<Hex>,
   funders: { [BASE]: "0x04c89888f628174fba6efa8cf8f95abc4998719e", [UNI]: "0x61ec4263de7a7bfed39b48f795f80322d3e205fa" } as ByChain<Hex>,
@@ -55,7 +72,8 @@ const testnetDeployments = {
       "0x96d1f4bd693c4f4b6861c86e5ac61d531ad674fc",
     ] as Hex[],
     v2: ["0x7350d6a5eba2a6305ca8b0fafd37f87f54fc0cb3", "0x562997f336dcb0dad8e21d43a314fca705c83ec4"] as Hex[],
-    v3: ["0xff2cf14b3837f4f7639480115e71ab746b1c343a"] as Hex[],
+    /** Generations 4 and 5 (the same events) */
+    v3: ["0xff2cf14b3837f4f7639480115e71ab746b1c343a", "0x4b6f791d3cc1eae892e590de09a568562ff4966e"] as Hex[],
   },
   /** Uniswap v4's PositionManager: only its burns are indexed, to mark a position closed. */
   positionManager: {
@@ -91,6 +109,10 @@ const testnetServedBy: Record<string, ByChain<Hex>> = {
     [BASE]: "0x149f1d59df38d4e90abbfa7c3952233a0afb8258",
     [UNI]: "0xa683b48fe94972467a5db215a77f1d7b49a8eff0",
   },
+  "0x4b6f791d3cc1eae892e590de09a568562ff4966e": {
+    [BASE]: "0x44c58e6c289012a319fdf1679bc02fd2b1270791",
+    [UNI]: "0x81748de9faeceb981dc37611a649924787dd3d62",
+  },
 };
 
 /** The S01 Watchers each served one chain. */
@@ -111,6 +133,11 @@ const testnetPools: Hex[] = [
   "0x60699bde534426c5070e42608cfcbf1afc6bace2a0c4d71b9b1c2c82c19685e7",
   "0xe4e2e60fb6ea36b2e1b66f84b50ee68423eface045765eca9819e3361f138aa1",
   "0x4a9176e4273760713e04fa1a2175a5c125b13413adfeb8d8b9fa7522d012a525",
+  // the evidence bench (fee 1200, each chain) and the landing's live loop (fee 1500, Base): without them the demo
+  // wallet's positions there had no deposits on record, so no PnL (found 2026-12-03)
+  "0xefe968865f94e1290b78befc36e89a204e4197090aabeafa27a8f5020b468ed1",
+  "0xb4672d195120d8102229bbedcee57098b88fed2c0a6284305e3f73d34c060cc7",
+  "0x89174582b77c206f0aa621a63e004f033196f4c53de10863eeea6051647f4590",
 ];
 
 export const SYSTEM_CONTRACT = "0x8888888888888888888888888888888888888888";
@@ -127,22 +154,34 @@ const testnetExplorers: ByChain<string> = {
 /** A contract name the handlers know but Mainnet never deployed (earlier Testnet generations, the price movers, Try's
  *  funders): pointed here over a one-block range, so it indexes nothing. */
 export const DEAD = "0x000000000000000000000000000000000000dead" as Hex;
-type BookChain = { executor: string; poolManager: string; positionManager: string; stateView: string; pools: { poolId: string }[]; startBlock?: number };
-const mb = mainBook as unknown as { reactive: { watcher: string; startBlock?: number }; base: BookChain; unichain: BookChain };
+type BookChain = {
+  executor: string; copyExecutor?: string; poolManager: string; positionManager: string; stateView: string; usdc?: string; weth?: string;
+  pools: { poolId: string }[]; startBlock?: number;
+};
+const mb = mainBook as unknown as { reactive: { watcher: string; copier?: string; startBlock?: number }; base: BookChain; unichain: BookChain };
 const lc = (a: string) => (a || DEAD).toLowerCase() as Hex;
 // the first block worth reading: each chain's deploy block (written at the deploy)
 const mStart: ByChain<number> = { [8453]: mb.base.startBlock ?? 0, [130]: mb.unichain.startBlock ?? 0, [1597]: mb.reactive.startBlock ?? 0 };
 
+// Mainnet starts at generation 5: every earlier name points at the dead address
 const mainnetDeployments: typeof testnetDeployments = {
   start: mStart,
   v2Start: mStart,
   v3Start: mStart,
   v4Start: mStart,
+  v5Start: mStart,
   executors: {
     v1: { [8453]: [DEAD], [130]: [DEAD] },
     v2: { [8453]: [DEAD], [130]: [DEAD] },
     v3: { [8453]: [DEAD], [130]: [DEAD] },
-    v4: { [8453]: [lc(mb.base.executor)], [130]: [lc(mb.unichain.executor)] },
+    v4: { [8453]: [DEAD], [130]: [DEAD] },
+    v5: { [8453]: [lc(mb.base.executor)], [130]: [lc(mb.unichain.executor)] },
+  },
+  copyExecutors: { [8453]: lc(mb.base.copyExecutor ?? ""), [130]: lc(mb.unichain.copyExecutor ?? "") },
+  copiers: [lc(mb.reactive.copier ?? "")],
+  tokens: {
+    [8453]: [lc(mb.base.usdc ?? ""), lc(mb.base.weth ?? "")],
+    [130]: [lc(mb.unichain.usdc ?? ""), lc(mb.unichain.weth ?? "")],
   },
   priceMovers: { [8453]: DEAD, [130]: DEAD },
   funders: { [8453]: DEAD, [130]: DEAD },
@@ -154,6 +193,10 @@ const mainnetDeployments: typeof testnetDeployments = {
 };
 
 export const deployments = MAINNET ? mainnetDeployments : testnetDeployments;
+/** Which CopyExecutor each Copier calls back, per action chain. */
+export const copyServedBy: Record<string, ByChain<Hex>> = Object.fromEntries(
+  deployments.copiers.map((c) => [c, deployments.copyExecutors]),
+);
 export const servedBy: Record<string, ByChain<Hex>> = MAINNET
   ? { [lc(mb.reactive.watcher)]: { [8453]: lc(mb.base.executor), [130]: lc(mb.unichain.executor) } }
   : testnetServedBy;

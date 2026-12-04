@@ -8,7 +8,7 @@ export const rule = onchainTable(
     id: t.text().primaryKey(), // chainId-executor-ruleId
     chainId: t.integer().notNull(),
     executor: t.hex().notNull(),
-    build: t.integer().notNull(), // 1 · 2 · 3
+    build: t.integer().notNull(), // 1 · 2 · 3 · 4 · 5
     ruleId: t.bigint().notNull(),
     owner: t.hex().notNull(),
     version: t.integer().notNull(),
@@ -48,6 +48,10 @@ export const rule = onchainTable(
     driftBps: t.integer(),
     wait: t.integer(), // generation 4: seconds a crossing must hold before it acts (0 = at once)
     maxGasPrice: t.bigint(), // generation 4: wei per gas, above it the action skips (0 = no ceiling)
+    shareBps: t.integer(), // generation 5: an exit rung's share of the position (0 = all of it)
+    feeEdgeBps: t.integer(), // generation 5: a fees Move's edge over the current pool
+    agreeTicks: t.integer(), // generation 5: how close the second pool must be
+    checkPool: t.hex(), // generation 5: the second pool that must agree (0x00… = none)
     expired: t.boolean(), // the Watcher dropped it after expiresAt (RuleExpired)
     poolFull: t.boolean(), // the Watcher couldn't list it: its pool was at the rule cap (PoolNotListed)
     attempts: t.integer(), // failed attempts the Watcher counts (AckSeen failed, TimedOut); it stops calling at its maxAttempts (3)
@@ -323,9 +327,12 @@ export const ledger = onchainTable(
     chainId: t.integer().notNull(),
     executor: t.hex().notNull(),
     owner: t.hex().notNull(),
-    kind: t.text().notNull(), // created · edited · paused · resumed · renewed · started · deleted · topped-up · funded · withdrew
+    // created · edited · paused · resumed · renewed · started · deleted · topped-up · funded · withdrew · copy-armed
+    // (a copy armed its protection rule) · followed · follow-edited · follow-paused · follow-resumed · unfollowed
+    kind: t.text().notNull(),
     ruleId: t.bigint(),
     ruleKey: t.text(),
+    followKey: t.text(), // follow.id (follow rows)
     version: t.integer(),
     amount: t.bigint(), // budget events: the change, in wei (positive)
     balance: t.bigint(),
@@ -335,3 +342,144 @@ export const ledger = onchainTable(
   }),
   (r) => ({ ownerIdx: index().on(r.owner) }),
 );
+
+// ---------------------------------------------------------------- generation 5: copy trading
+
+/** A follow as the CopyExecutor last saved it (FollowSaved), and whether the Copier lists it under its leader. */
+export const follow = onchainTable(
+  "follow",
+  (t) => ({
+    id: t.text().primaryKey(), // chainId-copyExecutor-followId
+    chainId: t.integer().notNull(), // where copies land
+    copyExecutor: t.hex().notNull(),
+    followId: t.bigint().notNull(),
+    owner: t.hex().notNull(),
+    leader: t.hex().notNull(),
+    version: t.integer().notNull(),
+    action: t.integer().notNull(), // 8 positions (COPY_LP) · 9 swaps (COPY_SWAP)
+    status: t.integer().notNull(), // 1 active · 2 paused · 5 ended
+    side: t.integer(),
+    payout: t.integer(),
+    slippageBps: t.integer(),
+    shareBps: t.integer(),
+    maxPerDay: t.integer(),
+    interval: t.integer(),
+    expiresAt: t.bigint(),
+    maxDrift: t.integer(),
+    sourceChainId: t.integer(), // where the leader trades
+    pool: t.hex(),
+    cap0: t.bigint(),
+    cap1: t.bigint(),
+    dayCap0: t.bigint(),
+    dayCap1: t.bigint(),
+    protect: t.integer(), // 0 none · 1 Keep in range · 2 an exit
+    belowTicks: t.integer(),
+    aboveTicks: t.integer(),
+    minValue0: t.bigint(),
+    seq: t.bigint(),
+    savedTx: t.hex().notNull(),
+    createdAt: t.bigint().notNull(),
+    updatedAt: t.bigint().notNull(),
+    mirroredVersion: t.integer(), // the Copier's copy (FollowMirrored)
+    listed: t.boolean(), // on its leader's list: its leader is watched for it (false while its budget is short)
+  }),
+  (f) => ({ ownerIdx: index().on(f.owner), leaderIdx: index().on(f.leader) }),
+);
+
+/**
+ * One copy of a leader's event for one follow: the leader's transaction (origin), the Copier's reaction on Reactive
+ * (CopySent) and the CopyExecutor's callback (CopyDone), joined in whichever order they index. A held copy (the
+ * follower's budget was short) has no callback.
+ */
+export const copy = onchainTable(
+  "copy",
+  (t) => ({
+    id: t.text().primaryKey(), // chainId-copyExecutor-followId-eventKey
+    chainId: t.integer().notNull(),
+    copyExecutor: t.hex().notNull(),
+    followId: t.bigint().notNull(),
+    followKey: t.text().notNull(), // follow.id
+    eventKey: t.hex().notNull(), // the leader's event: keccak(chain, transaction, log)
+    owner: t.hex(),
+    leader: t.hex(),
+    action: t.integer(), // 8 positions · 9 swaps
+    closing: t.boolean(), // positions: the leader's position left its wallet
+    state: t.text().notNull(), // "sent" · "held" · "done" · "skipped" · "failed"
+    status: t.integer(), // 0 done · 1 skipped · 2 failed (CopyDone)
+    reason: t.integer(),
+    tokenId: t.bigint(), // the follower's position opened or closed
+    leaderTokenId: t.bigint(),
+    spent: t.bigint(), // swaps: what the copy sold and bought
+    got: t.bigint(),
+    tokenIn: t.hex(), // swaps: the token sold and the token bought (on this chain), from the callback's own call
+    tokenOut: t.hex(),
+    leaderIn: t.bigint(), // swaps: what the leader sold and bought, as the Copier saw it
+    leaderOut: t.bigint(),
+    charged: t.bigint(),
+    fromFloat: t.bigint(),
+    reactiveTx: t.hex(),
+    reactiveBlock: t.bigint(),
+    originChainId: t.integer(),
+    originTx: t.hex(),
+    originBlock: t.bigint(),
+    originTimeMs: t.bigint(),
+    callbackTx: t.hex(),
+    callbackBlock: t.bigint(),
+    callbackTimeMs: t.bigint(),
+    gasUsed: t.bigint(),
+    latencyMs: t.bigint(), // callback time − the leader's transaction time (a queued copy includes its wait)
+    precision: t.text(),
+    queued: t.boolean(), // sent after the first reaction (the leader had more followers than one reaction calls)
+  }),
+  (c) => ({ ownerIdx: index().on(c.owner), followIdx: index().on(c.followKey), timeIdx: index().on(c.callbackTimeMs) }),
+);
+
+/** A leader's event the Copier reacted to, read from its reaction's input: where and when the leader acted. */
+export const leaderEvent = onchainTable("leader_event", (t) => ({
+  id: t.hex().primaryKey(), // eventKey
+  chainId: t.integer().notNull(),
+  leader: t.hex(),
+  kind: t.text().notNull(), // "position" (a mint to it) · "close" (its position left) · "swap"
+  tx: t.hex().notNull(),
+  block: t.bigint().notNull(),
+  timeMs: t.bigint(),
+  reactiveTx: t.hex().notNull(), // the Copier's first reaction to it
+  left: t.bigint(), // followers still queued after the first reaction (CopyQueued)
+  dropped: t.boolean(), // the queue dropped the rest: too old to copy (QueueDropped)
+}));
+
+/** A copy's callback transaction: its Charged comes in the same transaction as its CopyDone, in either order. */
+export const copyTx = onchainTable("copy_tx", (t) => ({
+  id: t.text().primaryKey(), // chainId-tx
+  copyId: t.text(), // set by CopyDone
+  charged: t.bigint(), // set by Charged
+  fromFloat: t.bigint(),
+}));
+
+/** The Copier's copy of a follow (FollowMirrored): Lasna may index it before the follow's own chain does, so it is kept
+ *  here and copied onto the follow when both are known. */
+export const followMirror = onchainTable("follow_mirror", (t) => ({
+  id: t.text().primaryKey(), // follow.id
+  version: t.integer().notNull(),
+  status: t.integer().notNull(),
+  listed: t.boolean().notNull(),
+  block: t.bigint().notNull(),
+}));
+
+/** The Copier's per-leader state: capped for the day (LeaderCapped), watched for positions and swaps (LeaderWatched). */
+export const leader = onchainTable("leader", (t) => ({
+  id: t.text().primaryKey(), // sourceChainId-leader
+  chainId: t.integer().notNull(),
+  address: t.hex().notNull(),
+  positions: t.boolean(),
+  swaps: t.boolean(),
+  cappedDay: t.integer(), // the UTC day it was last capped (days since 1970)
+  updatedAt: t.bigint().notNull(),
+}));
+
+/** The Copier's fuel alarms (FuelLow): it stops sending copies under its floor; rules keep running. */
+export const copierFuel = onchainTable("copier_fuel", (t) => ({
+  id: t.text().primaryKey(), // tx-logIndex
+  balance: t.bigint().notNull(),
+  time: t.bigint().notNull(),
+}));

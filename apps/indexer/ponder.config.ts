@@ -9,6 +9,9 @@ import {
   ExecutorV2Abi,
   ExecutorV3Abi,
   ExecutorV4Abi,
+  ExecutorV5Abi,
+  CopierAbi,
+  CopyExecutorAbi,
   PoolManagerAbi,
   PositionManagerAbi,
   PriceMoverAbi,
@@ -25,11 +28,14 @@ const U = MAINNET ? "unichain" : "unichainSepolia";
 const R = MAINNET ? "reactive" : "lasna";
 const rpc = (id: number, fallback: string) => process.env[`PONDER_RPC_URL_${id}`] ?? fallback;
 const ws = (id: number, fallback: string) => process.env[`PONDER_WS_URL_${id}`] ?? fallback;
+/** An optional cap on requests a second to a chain's RPC (`PONDER_MAX_RPS_<id>`): a cold backfill from one machine can
+ *  trip a public RPC's per-IP limit (Unichain Sepolia's, 4 Dec), and Ponder then stops on the unhandled 429. */
+const rps = (id: number) => (process.env[`PONDER_MAX_RPS_${id}`] ? { maxRequestsPerSecond: Number(process.env[`PONDER_MAX_RPS_${id}`]) } : {});
 /** A contract name only Testnet deployed (earlier generations, the price movers, Try's funders): on Mainnet it points at
  *  a dead address for one block, so it indexes nothing and costs no log requests. */
 const only = (address: unknown, startBlock: number | undefined, endBlock?: number) =>
   MAINNET ? { address: DEAD, startBlock, endBlock: startBlock } : { address: address as `0x${string}` | `0x${string}`[], startBlock, ...(endBlock ? { endBlock } : {}) };
-// Retired Executor generations end where generation 4 starts: their history stays indexed, and they leave the live
+// Retired generations (Executors and Watchers) end where generation 4 starts: their history stays indexed, and they leave the live
 // log filter, which PublicNode caps at 10 addresses per request (an 11th stopped Base indexing on 2026-12-03).
 const retired = (chain: typeof BASE | typeof UNI) => deployments.v4Start[chain];
 
@@ -41,18 +47,21 @@ export default createConfig({
       rpc: rpc(BASE, MAINNET ? "https://base-rpc.publicnode.com" : "https://base-sepolia-rpc.publicnode.com"),
       ws: ws(BASE, MAINNET ? "wss://base-rpc.publicnode.com" : "wss://base-sepolia-rpc.publicnode.com"),
       ethGetLogsBlockRange: 10_000,
+      ...rps(BASE),
     },
     [U]: {
       id: UNI,
       rpc: rpc(UNI, MAINNET ? "https://unichain-rpc.publicnode.com" : "https://sepolia.unichain.org"),
       ws: ws(UNI, MAINNET ? "wss://unichain-rpc.publicnode.com" : "wss://unichain-sepolia-rpc.publicnode.com"),
       ethGetLogsBlockRange: 1_000,
+      ...rps(UNI),
     },
     [R]: {
       id: LASNA,
       rpc: rpc(LASNA, MAINNET ? "https://mainnet-rpc.rnk.dev" : "https://lasna-rpc.rnk.dev"),
       pollingInterval: 5_000,
       ethGetLogsBlockRange: 5_000,
+      ...rps(LASNA),
     },
   },
   contracts: {
@@ -88,6 +97,27 @@ export default createConfig({
         [U]: { address: deployments.executors.v4[UNI], startBlock: deployments.v4Start[UNI] },
       },
     },
+    ExecutorV5: {
+      abi: ExecutorV5Abi,
+      includeTransactionReceipts: true,
+      chain: {
+        [B]: { address: deployments.executors.v5[BASE], startBlock: deployments.v5Start[BASE] },
+        [U]: { address: deployments.executors.v5[UNI], startBlock: deployments.v5Start[UNI] },
+      },
+    },
+    // copy trading: follows and each copy's outcome on the action chains, the Copier's reactions on Reactive
+    CopyExecutor: {
+      abi: CopyExecutorAbi,
+      includeTransactionReceipts: true,
+      chain: {
+        [B]: { address: deployments.copyExecutors[BASE], startBlock: deployments.v5Start[BASE] },
+        [U]: { address: deployments.copyExecutors[UNI], startBlock: deployments.v5Start[UNI] },
+      },
+    },
+    Copier: {
+      abi: CopierAbi,
+      chain: { [R]: { address: deployments.copiers, startBlock: deployments.v5Start[LASNA] } },
+    },
     PriceMover: {
       abi: PriceMoverAbi,
       chain: {
@@ -104,11 +134,11 @@ export default createConfig({
     },
     WatcherV1: {
       abi: WatcherV1Abi,
-      chain: { [R]: only(deployments.watchers.v1, deployments.start[LASNA]) },
+      chain: { [R]: only(deployments.watchers.v1, deployments.start[LASNA], deployments.v4Start[LASNA]) },
     },
     WatcherV2: {
       abi: WatcherV2Abi,
-      chain: { [R]: only(deployments.watchers.v2, deployments.v2Start[LASNA]) },
+      chain: { [R]: only(deployments.watchers.v2, deployments.v2Start[LASNA], deployments.v4Start[LASNA]) },
     },
     WatcherV3: {
       abi: WatcherV3Abi,

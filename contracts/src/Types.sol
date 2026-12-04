@@ -17,7 +17,9 @@ library Kinds {
     uint8 internal constant EITHER = 4; // whichever comes first (one cancels the other)
     uint8 internal constant TRAILING = 5; // trail > 0: tick <= best - trail (best = highest seen); trail < 0: tick >= best - trail (best = lowest)
     uint8 internal constant SCHEDULE = 6; // every `interval` seconds
-    uint8 internal constant LAST_TRIGGER = 6;
+    uint8 internal constant LAST_TRIGGER = 6; // the Executor's price and time triggers; FEES is accepted on a Move
+    uint8 internal constant LEADER = 7; // the CopyExecutor's follows: a followed wallet traded or changed a position
+    uint8 internal constant FEES = 8; // a same-chain Move, checked every `interval`: the target pool earned more fees
 
     // actions
     uint8 internal constant RERANGE = 1;
@@ -28,6 +30,9 @@ library Kinds {
     uint8 internal constant MOVE = 6; // move the position to another pool, on this chain or (through Across) the other
     uint8 internal constant REBALANCE = 7; // keep the wallet's two tokens of a pool at a target share of value
     uint8 internal constant LAST_ACTION = 7;
+    // the CopyExecutor's actions (never an Executor rule)
+    uint8 internal constant COPY_LP = 8; // open the leader's range in the follower's pool, close it when the leader does
+    uint8 internal constant COPY_SWAP = 9; // trade a share of the leader's swap in the follower's pool
 
     // status
     uint8 internal constant ACTIVE = 1;
@@ -65,7 +70,12 @@ library Kinds {
     }
 
     function needsInterval(uint8 trigger, uint8 action) internal pure returns (bool) {
-        return trigger == SCHEDULE || action == COLLECT || action == COMPOUND || action == REBALANCE;
+        return isTimed(trigger) || action == COLLECT || action == COMPOUND || action == REBALANCE;
+    }
+
+    /// @notice Triggers the clock fires (the Watcher's cron), not a price: a schedule, and a fees Move's check.
+    function isTimed(uint8 trigger) internal pure returns (bool) {
+        return trigger == SCHEDULE || trigger == FEES;
     }
 
     /// @notice The one trigger test both contracts use. `best` is the trailing reference (highest tick seen for a
@@ -89,7 +99,7 @@ library Kinds {
         if (trigger == ABOVE) return tick >= above;
         if (trigger == EITHER) return tick <= below || tick >= above;
         if (trigger == TRAILING) return trail > 0 ? t <= int256(best) - trail : t >= int256(best) - trail;
-        return trigger == SCHEDULE;
+        return isTimed(trigger); // anything else (LEADER is the CopyExecutor's) never fires a price test
     }
 
     /// @notice The bound every saved tick value must respect (Uniswap's MAX_TICK).
@@ -133,6 +143,18 @@ library Reasons {
     uint8 internal constant LEFT = 31; // arrival: the owner left this contract after registering the move
     // generation 5
     uint8 internal constant ORDER_NO_FILL = 32; // a token order or rebalance found no liquidity within its slippage: nothing moved, it stays armed
+    uint8 internal constant NO_AGREEMENT = 33; // the rule's second pool was further than `agreeTicks` from the trigger's price; still armed
+    uint8 internal constant OFF_MARKET = 34; // a copy: the leader's fill was further than `maxDrift` from this pool's price
+    uint8 internal constant FEES_NOT_HIGHER = 35; // a fees Move's check: the target hasn't earned enough more yet (quiet)
+    // copies (the CopyExecutor)
+    uint8 internal constant LEADER_CLOSED = 36; // the leader's position was gone before the copy could read it
+    uint8 internal constant NOT_YOUR_POOL = 37; // the leader's position is in a pool this follow doesn't copy into
+    uint8 internal constant ALLOWANCE_SHORT = 38; // the follower's Permit2 allowance is spent or expired
+    uint8 internal constant COPY_CLOSED = 39; // the follower already closed the copied position
+    uint8 internal constant DIRECTION = 40; // a trade in a direction this follow doesn't copy
+    uint8 internal constant NOTHING_TO_COPY = 41; // sized to nothing (caps spent, no balance) or no copy to close
+    uint8 internal constant CAP_SPENT = 42; // a Rebalance sold all its cap allows of the token it must sell: paused
+    uint8 internal constant TOO_SMALL = 43; // a copy worth less than the follow's minimum (a stranger's gift, dust)
 }
 
 /// @notice A rule as both contracts see it. Emitted whole in `RuleSaved`, so the Watcher's mirror is exact.
@@ -181,6 +203,11 @@ struct RuleView {
     // generation 4
     uint32 wait; // seconds the trigger must hold before acting (the Watcher confirms it); 0 = at once
     uint64 maxGasPrice; // wei per gas above which an action is skipped (charged like any skip); 0 = no ceiling
+    // generation 5
+    uint16 shareBps; // exits: the share of the position's current liquidity this rung takes (0 = all, burned)
+    uint16 feeEdgeBps; // fees Moves: how much more the target must earn per unit of liquidity, in bps
+    int24 agreeTicks; // with `checkPool`: how close its tick must be to the trigger pool's
+    bytes32 checkPool; // a second pool of the same pair on this chain that must agree before acting (0 = none)
 }
 
 struct Rule {
@@ -222,6 +249,11 @@ struct RuleInput {
     uint16 driftBps;
     uint32 wait; // seconds the trigger must hold before acting; 0 = at once (at most a day)
     uint64 maxGasPrice; // wei per gas; 0 = no ceiling
+    // generation 5
+    uint16 shareBps; // exits: a ladder rung's share of the current liquidity (0 = all)
+    uint16 feeEdgeBps; // fees Moves
+    int24 agreeTicks;
+    PoolKey checkKey; // the second pool (currency0 = 0 and fee = 0 with tickSpacing = 0: none)
 }
 
 /// @notice A cross-chain Move's destination, registered on chain B by its owner when the Move is created.
@@ -293,6 +325,20 @@ struct ExecState {
     mapping(uint256 => address) peers; // the Executor on each other chain
     mapping(uint256 => mapping(address => BridgeRoute)) routes; // destination chain => token => route
     mapping(address => uint32) epoch; // bumped by `leave()`
+    // generation 5
+    address copyExecutor; // may create protection rules on a follower's copied position (`createFor`)
+    mapping(uint256 => FeeCheck) feeChecks; // fees Moves: both pools' fee growth at the last check
+}
+
+/// @notice A fees Move's last look at both pools (fee growth per unit of liquidity, Q128) and its streak of checks
+///         where the target earned more by the rule's edge.
+struct FeeCheck {
+    uint256 here0;
+    uint256 here1;
+    uint256 there0;
+    uint256 there1;
+    uint48 at;
+    uint32 streak;
 }
 
 /// @notice A bridge route the Testnet (or Mainnet) relayers actually fill, set by the owner.

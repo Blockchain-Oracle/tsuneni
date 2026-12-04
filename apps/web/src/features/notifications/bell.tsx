@@ -15,7 +15,9 @@ import { TRY_GRANT } from "@/modes/try";
 import { useNow } from "@/hooks/use-now";
 import { ago, amount as fmtAmount, latency, toNumber } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
-import { ACTION, canRenew, glyphOf, NEEDS_YOU, OUTCOME, reasonText, ruleName, stateOf } from "@/lib/rules";
+import { ACTION, canRenew, glyphOf, NEEDS_YOU, OUTCOME, ruleName, stateOf } from "@/lib/rules";
+import { whyNot } from "@/lib/actions";
+import { AmountText } from "@/components/marks/token-pair";
 import { frameFor } from "@/lib/price";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { chainById, poolOn } from "@/modes/testnet";
@@ -40,9 +42,12 @@ function line(a: ActionRow, r: RuleRow | undefined) {
   const name = r ? ruleName[glyphOf(r)] : a.kind === "owner-run" ? "Manage" : "A rule";
   const glyph = r ? glyphOf(r) : ("keep" as const);
   if (a.status !== OUTCOME.DONE) {
-    const why = a.reason != null ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "";
-    return a.status === OUTCOME.SKIPPED ? { glyph, tone: "text-ink-2", text: `${name} skipped: ${why}` } : { glyph, tone: "text-down", text: `${name} failed: ${why}` };
+    // the same words and colours as Activity and the proof sheet: a skip waits (amber), a failure is raspberry
+    const why = whyNot(a, r) ?? "";
+    return a.status === OUTCOME.SKIPPED ? { glyph, tone: "text-wait", text: `${name} skipped: ${why}` } : { glyph, tone: "text-down", text: `${name} failed: ${why}` };
   }
+  // a token order that met no liquidity within its slippage: nothing swapped, the tokens went back
+  if (a.swappedIn === "0") return { glyph, tone: "text-wait", text: `${name} not filled: tokens sent back` };
   const f = frameOfRule(r);
   const via = a.kind === "owner-run" && r ? " (Act now)" : "";
   let text = `${name} acted${via}`;
@@ -209,7 +214,7 @@ export function NotificationBell({ address }: { address: string }) {
                     <span className={`flex items-center gap-2 text-sm ${l.tone}`}>
                       {fresh && <span className="size-1.5 shrink-0 rounded-full bg-signal" aria-label="new" />}
                       <RuleGlyph kind={l.glyph} className="shrink-0" />
-                      <span className="min-w-0">{l.text}</span>
+                      <span className="min-w-0"><AmountText text={l.text} size={12} /></span>
                     </span>
                     <span className="text-xs text-ink-3 num">
                       {chain.name} · {isOrder ? "order" : `#${a.tokenId}`}

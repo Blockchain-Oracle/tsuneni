@@ -3,7 +3,7 @@
 import encodeQR from "qr";
 import type { ActionV, LoopData, PositionV, PositionsData, RuleRowV, WhyData } from "../data.ts";
 import { ago, date, money, pct, price, seconds, short, shortHash, signed } from "../format.ts";
-import { C, type El, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
+import { C, type El, MONO, SANS, type Style, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
 import { glyphUri } from "./glyph.ts";
 
 const TESTNET = (process.env.MODE ?? "testnet") !== "mainnet";
@@ -14,8 +14,28 @@ const chainLogo = (name: string) => logo(/unichain/i.test(name) ? "unichain.png"
 const pairOf = (p: PositionV, size = 52) => pair(tokenLogo(p.baseSymbol), tokenLogo(p.quoteSymbol), chainLogo(p.chainName), size);
 const glyph = (kind: string, size = 40) => img(glyphUri(kind), size, { height: Math.round(size * 0.7) });
 
+/** A token's unit with its logo, after an amount (as the app's): "◉ USDC". `size` is the logo's, about the text's. */
+const unit = (sym: string, size: number, style: Style = {}) =>
+  box({ alignItems: "center", gap: Math.round(size * 0.28), ...style }, img(tokenLogo(sym), size, { borderRadius: 999, background: "#ffffff" }), sym);
+
+const AMOUNT = /([+−-]?\d[\d,]*(?:\.[\d₀-₉]+)?)\s(ETH|WETH|USDC)\b/g;
+/** A line built as text ("+0.02 USDC · worth 1.80 USDC · …") with each amount's token logo beside it. Words stay
+ *  separate boxes so the line still wraps. */
+function amountLine(style: Style, s: string, size: number): El {
+  const parts: El[] = [];
+  const words = (t: string) => t.split(/(?<= )/).filter(Boolean).forEach((w) => parts.push(box({ whiteSpace: "pre" }, w)));
+  let last = 0;
+  for (const m of s.matchAll(AMOUNT)) {
+    words(s.slice(last, m.index));
+    parts.push(box({ alignItems: "center", gap: Math.round(size * 0.28) }, m[1]!, unit(m[2]!, size)));
+    last = m.index! + m[0].length;
+  }
+  words(s.slice(last));
+  return box({ flexWrap: "wrap", alignItems: "center", ...style }, ...parts);
+}
+
 /** Range, in the app's colours. */
-const rangeChip = (p: PositionV, size = 28) => (p.closed ? chip("Closed", "muted", size) : chip(p.inRange ? "In range" : "Out of range", p.inRange ? "up" : "down", size));
+const rangeChip = (p: PositionV, size = 28) => (p.closed ? chip("Closed", "muted", size) : chip(p.inRange ? "In range" : "Out of range", p.inRange ? "up" : "wait", size));
 const pnlText = (p: PositionV) => (p.pnl ? `${signed(p.pnl.amount)} ${p.quoteSymbol}${p.pnl.pct != null ? ` (${pct(p.pnl.pct)})` : ""}` : "PnL —");
 /** Coloured by the number as written: one that reads 0.00 is never red or green. */
 const pnlColor = (x: number | null | undefined) => (x == null || Math.abs(x) < 0.00005 ? C.ink2 : x > 0 ? C.up : C.down);
@@ -65,19 +85,20 @@ function row(p: PositionV, width: number): El {
     ),
     box(
       { flexDirection: "column", width: 250, gap: 2 },
-      box({ fontSize: 30, fontWeight: 500 }, p.value != null ? `${money(p.value)}` : "—"),
+      box({ fontSize: 30, fontWeight: 500, alignItems: "center", gap: 8 }, p.value != null ? money(p.value) : "—", p.value != null ? img(tokenLogo(p.quoteSymbol), 26, { borderRadius: 999, background: "#ffffff" }) : null),
       box({ fontSize: 30, color: pnlColor(p.pnl?.amount) }, p.pnl ? `${signed(p.pnl.amount)}${p.pnl.pct != null ? ` · ${pct(p.pnl.pct)}` : ""}` : "PnL —"),
     ),
     p.low != null && p.high != null ? watchLineMini(p, 260) : box({ width: 260 }),
-    box({ flex: 1, justifyContent: "flex-end" }, p.needsYou ? chip("Needs you", "down") : rangeChip(p)),
+    box({ flex: 1, justifyContent: "flex-end" }, p.needsYou ? chip("Needs you", "wait") : rangeChip(p)),
   );
 }
 function watchLineMini(p: PositionV, width: number): El {
   return box({ height: 60, width, overflow: "hidden" }, watchLine({ low: p.low!, high: p.high!, price: p.price, inRange: p.inRange, notches: p.notches.map((n) => n.price), width, fmt: () => "" }));
 }
 
-/** Home: the wallet at a glance (value, PnL, what's out of range, rules on watch) and its first positions. */
-export function homeCard(d: PositionsData, label: string): El {
+/** Home: the wallet at a glance (value, PnL, what's out of range, rules on watch) and its first positions. `need` is the
+ *  caption's count (positions with no rule, rules that stopped, gas owed), so the chip and the words agree. */
+export function homeCard(d: PositionsData, label: string, need = d.summary.unwatched): El {
   const s = d.summary;
   return stage(
     { title: label, testnet: TESTNET, right: box({ fontSize: 30, color: C.ink3 }, short(d.address)) },
@@ -86,13 +107,24 @@ export function homeCard(d: PositionsData, label: string): El {
       box(
         { flexDirection: "column", gap: 4 },
         box({ fontSize: 30, color: C.ink3 }, s.open ? `${s.open} position${s.open === 1 ? "" : "s"} on Base and Unichain` : "No open positions"),
-        box({ fontSize: 92, fontWeight: 600, letterSpacing: -3, lineHeight: 1 }, `${money(s.value)} ${s.quote}`),
-        s.open ? box({ fontSize: 30, fontWeight: 500, color: pnlColor(s.pnl) }, s.pnl != null ? `PnL ${signed(s.pnl)} ${s.quote}` : "PnL shows once a deposit is indexed") : null,
+        box(
+          { alignItems: "center", gap: 22 },
+          box({ fontFamily: MONO, fontSize: 92, fontWeight: 500, letterSpacing: -4, lineHeight: 1 }, money(s.value)),
+          unit(s.quote, 46, { fontSize: 40, color: C.ink3 }),
+        ),
+        s.open
+          ? box(
+              { fontSize: 30, fontWeight: 500, color: pnlColor(s.pnl), gap: 12 },
+              s.pnl != null ? box({ alignItems: "center", gap: 10 }, `PnL ${signed(s.pnl)}`, unit(s.quote, 30)) : "PnL shows once a deposit is indexed",
+              // the app's strip: a position with no deposit on record is left out, and the count says so
+              s.pnl != null && s.pnlCount < s.open ? box({ fontWeight: 400, color: C.ink3 }, `· ${s.pnlCount} of ${s.open} positions`) : null,
+            )
+          : null,
       ),
       box(
         { flexDirection: "column", gap: 10, alignItems: "flex-end" },
-        s.unwatched ? chip(`${s.unwatched} need${s.unwatched === 1 ? "s" : ""} you`, "down") : null,
-        s.open ? chip(s.outOfRange ? `${s.outOfRange} out of range` : "All in range", s.outOfRange ? "down" : "up") : null,
+        need ? chip(`${need} need${need === 1 ? "s" : ""} you`, "wait") : null,
+        s.open ? chip(s.outOfRange ? `${s.outOfRange} out of range` : "All in range", s.outOfRange ? "wait" : "up") : null,
         s.watching ? chip(`${s.watching} rule${s.watching === 1 ? "" : "s"} watching`, "signal") : null,
       ),
     ),
@@ -120,8 +152,12 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
       pairOf(p, 54),
       box(
         { flexDirection: "column", gap: 2 },
-        box({ fontSize: 62, fontWeight: 600, letterSpacing: -2, lineHeight: 1 }, p.value != null ? `${money(p.value)} ${p.quoteSymbol}` : "—"),
-        box({ fontSize: 30, fontWeight: 500, color: pnlColor(p.pnl?.amount) }, p.pnl ? `PnL ${pnlText(p)} since ${date(p.pnl.since)}` : "PnL —"),
+        box(
+          { alignItems: "center", gap: 16 },
+          box({ fontFamily: MONO, fontSize: 62, fontWeight: 500, letterSpacing: -3, lineHeight: 1 }, p.value != null ? money(p.value) : "—"),
+          p.value != null ? unit(p.quoteSymbol, 36, { fontSize: 32, color: C.ink3 }) : null,
+        ),
+        p.pnl ? amountLine({ fontSize: 30, fontWeight: 500, color: pnlColor(p.pnl.amount) }, `PnL ${pnlText(p)} since ${date(p.pnl.since)}`, 30) : box({ fontSize: 30, fontWeight: 500 }, "PnL —"),
       ),
       box({ flex: 1, justifyContent: "flex-end", gap: 10 }, rangeChip(p)),
     ),
@@ -132,8 +168,8 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
           box(
             { fontSize: 30, color: C.ink3 },
             prices.length > 1
-              ? `Last 7 days, ${price(Math.min(...prices))} to ${price(Math.max(...prices))} · range shaded${triggers.length ? " · dashed: its rules" : ""}`
-              : `The price now (no week of prices for this pool)${triggers.length ? " · dashed: its rules" : ""}`,
+              ? `Last 7 days, ${price(Math.min(...prices))} to ${price(Math.max(...prices))}`
+              : "The price now (no week of prices for this pool)",
           ),
           rangeChart({ prices: prices.length ? prices : p.price ? [p.price] : [], low: p.low, high: p.high, inRange: p.inRange, triggers, width: 1088, height: 170, fmt: price }),
         )
@@ -143,8 +179,16 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
       box(
         { flexDirection: "column", gap: 8, maxWidth: 700 },
         ...(p.rules.length
-          ? p.rules.slice(0, 2).map((r) => box({ alignItems: "center", gap: 12, fontSize: 30 }, glyph(r.glyph, 38), box({ fontWeight: 600 }, r.name), box({ color: C.ink3 }, `· ${r.next ? `next ${r.next.replace(/ · .*$/, "")}` : r.state}`)))
-          : [box({ fontSize: 30, color: C.down }, "No rule watches this position")]),
+          ? // the app's list line while it watches ("Keep 4,518.7 · +7.0%"), else the rule and its state
+            p.rules.slice(0, 2).map((r) =>
+              box(
+                { alignItems: "center", gap: 12, fontSize: 30 },
+                glyph(r.glyph, 38),
+                box({ fontWeight: 600 }, r.state === "Watching" ? r.short : r.name),
+                r.state === "Watching" ? null : box({ color: C.ink3 }, `· ${r.state}`),
+              ),
+            )
+          : [box({ fontSize: 30, color: C.wait }, "No rule watches this position")]),
       ),
       last && last.latencyMs != null ? box({ flexDirection: "column", alignItems: "flex-end", gap: 4 }, box({ fontSize: 30, color: C.ink3 }, `last action ${ago(last.at)}`), stopwatch(last.latencyMs, [!!last.swap, !!last.reaction, true], 44)) : null,
     ),
@@ -152,8 +196,24 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
 }
 
 /** A rule acted: what it did, how fast (swap → Reactive → callback), and the three transactions. */
-export function actedCard(o: { glyph: string; ruleName: string; headline: string; chainName: string; latencyMs: number | null; precision: "ms" | "s"; swap: string | null; reaction: string | null; callback: string; position: PositionV | null; beside?: string | null }): El {
-  const p = o.position;
+export function actedCard(o: {
+  glyph: string;
+  ruleName: string;
+  headline: string;
+  chainName: string;
+  latencyMs: number | null;
+  precision: "ms" | "s";
+  swap: string | null;
+  reaction: string | null;
+  callback: string;
+  position: PositionV | null;
+  beside?: string | null;
+  /** a cross-chain Move: the chain it left for (the position here is gone until the arrival) */
+  dest?: string | null;
+  /** the first transaction's name: "Swap" for a rule, "Theirs" for a copy (the leader's own transaction) */
+  originLabel?: string;
+}): El {
+  const p = o.dest ? null : o.position;
   return stage(
     { testnet: TESTNET, right: chainTag(chainLogo(o.chainName), o.chainName) },
     box(
@@ -161,8 +221,8 @@ export function actedCard(o: { glyph: string; ruleName: string; headline: string
       box(
         { flexDirection: "column", gap: 10 },
         box({ alignItems: "center", gap: 12, fontSize: 28, color: C.signal, fontWeight: 600, letterSpacing: 2 }, glyph(o.glyph, 40), o.ruleName.toUpperCase()),
-        box({ fontSize: 58, fontWeight: 600, letterSpacing: -2 }, o.headline.split(" · ")[0]!),
-        o.headline.includes(" · ") ? box({ fontSize: 30, color: C.ink2, marginTop: -6 }, o.headline.split(" · ").slice(1).join(" · ")) : null,
+        amountLine({ fontSize: 58, fontWeight: 600, letterSpacing: -2 }, o.headline.split(" · ")[0]!, 50),
+        o.headline.includes(" · ") ? amountLine({ fontSize: 30, color: C.ink2, marginTop: -6 }, o.headline.split(" · ").slice(1).join(" · "), 28) : null,
         stopwatch(o.latencyMs, [!!o.swap, !!o.reaction, true], 110, o.precision),
       ),
       p
@@ -173,13 +233,16 @@ export function actedCard(o: { glyph: string; ruleName: string; headline: string
             // "All USDC · earns again under 4,272.6": one short line per part, so the column stays narrow
             ...(o.beside ? o.beside.split(" · ").map((t) => box({ fontSize: 26, color: C.ink3 }, t)) : []),
           )
-        : null,
+        : o.dest
+          ? // the hop: from this chain to the next (the headline says through Across; the arrival alert shows the new position)
+            box({ alignItems: "center", gap: 18 }, img(chainLogo(o.chainName), 72), box({ fontSize: 44, color: C.ink3 }, "→"), img(chainLogo(o.dest), 72))
+          : null,
     ),
     box(
-      { gap: 34, fontFamily: "JetBrains Mono", fontSize: 28, color: C.ink2 },
-      box({ gap: 10 }, box({ fontFamily: "Instrument Sans", color: C.ink3 }, "Swap"), o.swap ? shortHash(o.swap) : "—"),
-      box({ gap: 10 }, box({ fontFamily: "Instrument Sans", color: C.ink3 }, "Reactive"), o.reaction ? shortHash(o.reaction) : "indexing…"),
-      box({ gap: 10 }, box({ fontFamily: "Instrument Sans", color: C.ink3 }, "Callback"), shortHash(o.callback)),
+      { gap: 34, fontFamily: MONO, fontSize: 28, color: C.ink2 },
+      box({ gap: 10 }, box({ fontFamily: SANS, color: C.ink3 }, o.originLabel ?? "Swap"), o.swap ? shortHash(o.swap) : "—"),
+      box({ gap: 10 }, box({ fontFamily: SANS, color: C.ink3 }, "Reactive"), o.reaction ? shortHash(o.reaction) : "indexing…"),
+      box({ gap: 10 }, box({ fontFamily: SANS, color: C.ink3 }, "Callback"), shortHash(o.callback)),
     ),
   );
 }
@@ -214,7 +277,7 @@ export function statusCard(w: WhyData, watcher: { state: string; balance: number
         { flexDirection: "column", gap: 12, alignItems: "flex-end" },
         box({ alignItems: "center", gap: 12, fontSize: 30 }, img(logo("reactive-mark.svg"), 36), TESTNET ? "Watcher on Reactive Lasna" : "Watcher on Reactive"),
         chip(watcher.state, watcher.state === "active" ? "up" : "down", 28),
-        box({ alignItems: "baseline", gap: 8, fontSize: 30, color: C.ink2 }, watcher.balance != null ? `fuel ${watcher.balance.toFixed(2)}` : "fuel —", box({ fontFamily: "JetBrains Mono", fontSize: 28 }, watcher.fuel)),
+        box({ alignItems: "baseline", gap: 8, fontSize: 30, color: C.ink2 }, watcher.balance != null ? `fuel ${watcher.balance.toFixed(2)}` : "fuel —", box({ fontFamily: MONO, fontSize: 28 }, watcher.fuel)),
       ),
     ),
     w.bot ? box({ fontSize: 30, color: C.ink2 }, `A bot polling every ${seconds(w.bot.pollMs)}: p90 ${seconds(w.bot.p90Ms)}, and a server to run`) : null,
@@ -255,8 +318,9 @@ export function pnlCard(p: PositionV, actions: number, medianMs: number | null):
           pairOf(p, 56),
           box({ flexDirection: "column" }, box({ fontSize: 34, fontWeight: 600 }, `${p.pair} · #${p.tokenId}`), box({ fontSize: 30, color: C.ink3 }, p.pnl ? `since ${date(p.pnl.since)}` : "")),
         ),
-        box({ fontSize: 140, fontWeight: 600, letterSpacing: -6, lineHeight: 1, color: tone }, big),
-        box({ fontSize: 30, color: C.ink2, maxWidth: 820 }, `${p.pnl ? `${signed(p.pnl.amount)} ${p.quoteSymbol} · ` : ""}worth ${p.value != null ? money(p.value) : "—"} ${p.quoteSymbol}${actions ? ` · ${actions} action${actions === 1 ? "" : "s"} by its rules${medianMs != null ? `, median ${seconds(medianMs)}` : ""}` : ""}`),
+        // the hero figure in Sans: Plex Mono's full-width "1" and "." open gaps at this size ("+1 . 1%")
+        box({ fontFamily: SANS, fontSize: 140, fontWeight: 600, letterSpacing: -4, lineHeight: 1, color: tone }, big),
+        amountLine({ fontSize: 30, color: C.ink2, maxWidth: 820 }, `${p.pnl ? `${signed(p.pnl.amount)} ${p.quoteSymbol} · ` : ""}worth ${p.value != null ? money(p.value) : "—"} ${p.quoteSymbol}${actions ? ` · ${actions} action${actions === 1 ? "" : "s"} by ${p.rules.length ? "its" : "earlier"} rules${medianMs != null ? `, median ${seconds(medianMs)}` : ""}` : ""}`, 30),
         ...(p.rules.length
           ? [box({ alignItems: "center", gap: 12, fontSize: 30 }, glyph(p.rules[0]!.glyph, 38), box({ fontWeight: 600 }, p.rules[0]!.name), box({ color: C.ink3 }, `· ${p.rules[0]!.state}${p.rules.length > 1 ? ` · +${p.rules.length - 1} more` : ""}`))]
           : []),
@@ -274,7 +338,7 @@ function listRow(o: { mark?: El | null; title: string; sub: string; mid?: [strin
     o.mark ?? null,
     box(
       { flexDirection: "column", width: o.mid ? 470 : 720, gap: 2 },
-      box({ fontSize: 30, fontWeight: 600 }, clipWords(o.title, o.mid ? 28 : 42)),
+      amountLine({ fontSize: 30, fontWeight: 600 }, clipWords(o.title, o.mid ? 28 : 42), 28),
       box({ fontSize: 26, color: C.ink3 }, clipWords(o.sub, o.mid ? 34 : 52)),
     ),
     o.mid ? box({ flexDirection: "column", width: 300, gap: 2 }, box({ fontSize: 30 }, o.mid[0]), box({ fontSize: 26, color: C.ink3 }, o.mid[1])) : null,
@@ -308,14 +372,32 @@ export function rulesCard(rows: RuleRowV[], page: number, pages: number, label: 
 }
 
 /** A page of what the rules did (5 at most), newest first: what, where and when, how fast, and how it ended. */
-export function activityCard(rows: { title: string; sub: string; seconds: string | null; outcome: ActionV["outcome"] }[], page: number, pages: number, label: string, empty: string): El {
-  const OUT: Record<ActionV["outcome"], [string, Tone]> = { done: ["Acted", "up"], skipped: ["Skipped", "wait"], failed: ["Failed", "down"], unknown: ["Unknown", "muted"] };
+export function activityCard(
+  rows: { title: string; sub: string; seconds: string | null; outcome: ActionV["outcome"]; label?: string; glyph?: string | null }[],
+  page: number,
+  pages: number,
+  label: string,
+  empty: string,
+): El {
+  // as the app's Activity rows: an acted row carries its verb and no chip; the rest one chip (Not filled, Skipped, Failed)
+  const OUT: Record<ActionV["outcome"], [string, Tone]> = { done: ["Done", "up"], skipped: ["Skipped", "wait"], failed: ["Failed", "down"], unknown: ["Unknown", "muted"] };
   return stage(
     { title: `Activity · ${label}`, testnet: TESTNET, right: pageTag(page, pages) },
     rows.length
       ? box(
-          { flexDirection: "column", gap: 12, marginTop: 4 },
-          ...rows.map((a) => listRow({ title: a.title, sub: a.sub, right: [a.seconds ? box({ fontSize: 30, color: C.ink2 }, a.seconds) : null, chip(...OUT[a.outcome], 26)] }, 1088)),
+          { flexDirection: "column", gap: 12, marginTop: 28, marginBottom: 20 },
+          // each row leads with its rule's glyph, as the app's Activity does
+          ...rows.map((a) =>
+            listRow(
+              {
+                mark: glyph(a.glyph ?? "keep", 38),
+                title: a.title,
+                sub: a.sub,
+                right: [a.seconds ? box({ fontSize: 30, color: C.ink2 }, a.seconds) : null, a.outcome === "done" && !a.label ? null : chip(a.label ?? OUT[a.outcome][0], OUT[a.outcome][1], 26)],
+              },
+              1088,
+            ),
+          ),
         )
       : box({ fontSize: 34, color: C.ink2 }, empty),
   );
@@ -348,7 +430,7 @@ export function stripCard(o: { title: string; big: string; line?: string; sub?: 
 /** The empty-chat picture (BotFather's description picture, 640×360): the seal, the promise, the loop. */
 export function descriptionPicture(medianMs: number | null): El {
   return box(
-    { width: "100%", height: "100%", flexDirection: "column", justifyContent: "space-between", padding: "30px 34px", background: C.bg, color: C.ink, fontFamily: "Instrument Sans" },
+    { width: "100%", height: "100%", flexDirection: "column", justifyContent: "space-between", padding: "30px 34px", background: C.bg, color: C.ink, fontFamily: SANS },
     box({ alignItems: "center", gap: 12, fontSize: 24, fontWeight: 600 }, sealImg(36), "Tsuneni", TESTNET ? box({ marginLeft: 10, padding: "3px 10px", borderRadius: 999, background: C.testnet, fontSize: 14, fontWeight: 600, letterSpacing: 1 }, "TESTNET") : null),
     box({ flexDirection: "column", gap: 8 }, box({ fontSize: 16, color: C.seal, fontWeight: 600 }, "Always on. Nothing to run."), box({ fontSize: 32, fontWeight: 600, letterSpacing: -1, lineHeight: 1.1 }, "Your own rules for your Uniswap positions, run on-chain in about a second.")),
     box({ alignItems: "center", gap: 12, fontSize: 17, color: C.ink2 }, "swap → Reactive → callback", box({ fontWeight: 600, color: C.signal }, medianMs != null ? `${seconds(medianMs)} median` : "")),

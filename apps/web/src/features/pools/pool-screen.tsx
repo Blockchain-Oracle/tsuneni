@@ -8,7 +8,7 @@ import { ArrowLeftIcon, CopyIcon, ExternalLinkIcon, PlusIcon } from "lucide-reac
 import Link from "next/link";
 import { toast } from "sonner";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
-import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
+import { ChainLogo, TokenPair, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -30,11 +30,14 @@ import { useState } from "react";
 
 const WINDOWS: PoolWindowKey[] = ["1d", "1w", "1m"];
 
-function Kpi({ label, children, sub }: { label: string; children: React.ReactNode; sub?: React.ReactNode }) {
+/** A number on the pool: `sub` only where it changes the meaning, `hint` (the label's tooltip) for the rest. */
+function Kpi({ label, children, sub, hint }: { label: string; children: React.ReactNode; sub?: React.ReactNode; hint?: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="label-micro">{label}</span>
-      <span className="text-lg font-semibold num">{children}</span>
+      <span className={hint ? "label-micro w-fit cursor-help underline decoration-dotted underline-offset-4" : "label-micro"} title={hint}>
+        {label}
+      </span>
+      <span className="num-display text-xl leading-7">{children}</span>
       {sub && <span className="text-xs text-ink-3">{sub}</span>}
     </div>
   );
@@ -89,7 +92,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             </p>
           </div>
         </div>
-        <Button className="bg-signal text-signal-foreground hover:bg-signal/90" onClick={() => setCreating(true)}>
+        <Button variant="signal" onClick={() => setCreating(true)}>
           <PlusIcon data-icon="inline-start" /> Open a position
         </Button>
       </div>
@@ -102,7 +105,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
         </Alert>
       )}
 
-      <section className="flex flex-col gap-4 rounded-xl border bg-card p-5">
+      <section className="flex flex-col gap-4 rounded-lg border bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">At a glance</h2>
           <ToggleGroup type="single" variant="outline" size="sm" value={window} onValueChange={(x) => x && setWindow(x as PoolWindowKey)} aria-label="Window">
@@ -114,10 +117,10 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
           </ToggleGroup>
         </div>
         <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-6">
-          <Kpi label={`${frame.base.symbol} price`} sub="live, from the pool">
+          <Kpi label={`${frame.base.symbol} price`} hint="Live, read from the pool">
             {v.price != null ? fmtPrice(v.price) : <Skeleton className="h-6 w-16" />}
           </Kpi>
-          <Kpi label="TVL · USDC" sub="what its positions hold now">
+          <Kpi label="TVL · USDC" hint="What its positions hold now, at today's price">
             {money(v.tvl)}
           </Kpi>
           <Kpi label="Volume" sub={WINDOW_LABEL[window]}>
@@ -129,7 +132,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
           <Kpi label="Fee APR" sub={v.apr != null ? `estimate, from ${span(v.covered)} of fees` : (v.aprWhy ?? "")}>
             {loading ? <Skeleton className="h-6 w-12" /> : v.apr != null ? pct(v.apr) : dash}
           </Kpi>
-          <Kpi label="Rules watching" sub="live, on the Watcher">
+          <Kpi label="Rules watching" hint="Live, on the Watcher">
             {loading ? <Skeleton className="h-6 w-8" /> : rules.length}
           </Kpi>
         </div>
@@ -137,7 +140,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-6">
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+          <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">
             <h2 className="text-base font-semibold">Price</h2>
             {(prices.data?.length ?? 0) >= 2 ? (
               <PriceChart height={220} points={prices.data!.map((p) => ({ time: Number(p.time), price: priceAt(frame, p.tick) }))} live={v.price} lines={[]} />
@@ -147,7 +150,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
               <p className="text-sm text-ink-3">Not enough swaps in this pool yet to draw its price.</p>
             )}
           </section>
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+          <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">
             <div>
               <h2 className="text-base font-semibold">Liquidity by price</h2>
               <p className="text-xs text-ink-3">Every position&apos;s range, summed: where the pool is deep and where it&apos;s thin.</p>
@@ -157,7 +160,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
         </div>
 
         <div className="flex flex-col gap-6">
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+          <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">
             <h2 className="text-base font-semibold">
               Open positions <span className="text-ink-3 num">{loading ? "" : positions.length}</span>
             </h2>
@@ -188,7 +191,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             )}
           </section>
 
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+          <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">
             <h2 className="text-base font-semibold">Rules watching this pool</h2>
             {loading ? (
               <Skeleton className="h-10 w-full" />
@@ -206,7 +209,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             <p className="text-xs text-ink-3">Each swap here is a reaction on Reactive: the Watcher checks these rules against it.</p>
           </section>
 
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+          <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">
             <h2 className="text-base font-semibold">Recent swaps</h2>
             {loading ? (
               <Skeleton className="h-24 w-full" />
@@ -223,7 +226,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
                     <li key={s.tx + s.time} className="flex items-center justify-between gap-3 py-2">
                       <span className={sold ? "text-down" : "text-up"}>{sold ? `Sold ${frame.base.symbol}` : `Bought ${frame.base.symbol}`}</span>
                       <span className="text-xs text-ink-2 num">
-                        {fmtAmount(Number(abs(b)) / 10 ** frame.base.decimals)} {frame.base.symbol} · {fmtAmount(Number(abs(q)) / 10 ** frame.quote.decimals)} {frame.quote.symbol}
+                        {fmtAmount(Number(abs(b)) / 10 ** frame.base.decimals)} <Unit symbol={frame.base.symbol} logo={frame.base.logo} size={11} /> · {fmtAmount(Number(abs(q)) / 10 ** frame.quote.decimals)} <Unit symbol={frame.quote.symbol} logo={frame.quote.logo} size={11} />
                       </span>
                       <a href={explorerTx(chain.id, s.tx as `0x${string}`)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-signal">
                         {ago(Number(s.time) * 1000, (detail.data?.now ?? 0) * 1000)} <ExternalLinkIcon className="size-3" />

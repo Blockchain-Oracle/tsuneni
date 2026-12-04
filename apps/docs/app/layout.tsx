@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next"
-import { Instrument_Sans, JetBrains_Mono } from "next/font/google"
+import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google"
 import { Provider } from "@/components/provider"
 import { SITE } from "@/lib/site"
 import "./global.css"
 
-// The app's faces (apps/web/src/app/layout.tsx): Instrument Sans for everything, JetBrains Mono for
+// The app's faces (apps/web/src/app/layout.tsx): IBM Plex Sans for text, IBM Plex Mono for headings, figures,
 // hashes, addresses and code.
-const sans = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument", axes: ["wdth"], display: "swap" })
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" })
+const sans = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-plex-sans", axes: ["wdth"], display: "swap" })
+const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex-mono", display: "swap" })
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),

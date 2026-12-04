@@ -7,7 +7,7 @@ import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { Stopwatch } from "@/components/marks/stopwatch";
+import { legNames, Stopwatch } from "@/components/marks/stopwatch";
 import { Seal } from "@/components/brand/seal";
 import { Button } from "@/components/ui/button";
 import { indexer } from "@/lib/indexer";
@@ -76,7 +76,7 @@ export function PitchScreen() {
         {latest?.proof?.latencyMs && (
           <Link href="/status" className="flex flex-col gap-2 rounded-xl border bg-card p-6 hover:bg-muted/40">
             <span className="label-micro">Latest reaction{latest?.chainId === 84532 ? " on Base Sepolia" : ""} · live</span>
-            <Stopwatch ms={Number(latest.proof.latencyMs)} precision={latest.proof.precision} legs={[true, true, true]} size="lg" />
+            <Stopwatch ms={Number(latest.proof.latencyMs)} precision={latest.proof.precision} legs={[true, true, true]} names={legNames(latest.proof.originKind)} size="lg" />
             <span className="text-sm text-ink-2">
               {[latestTitle, latest.rule ? (swapLine(latest, latest.rule) ?? backLine(latest, latest.rule)) : null, latest.callbackTimeMs && now ? ago(Number(latest.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
             </span>

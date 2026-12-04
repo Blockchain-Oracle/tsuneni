@@ -7,4 +7,7 @@ export const PERMIT2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 export const permit2Abi = parseAbi([
   "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)",
   "function lockdown((address token, address spender)[] approvals)",
+  // a signed PermitBatch submitted by the owner: sets allowances for a spender that takes no permit itself (the
+  // CopyExecutor pulls a follower's tokens at copy time, as Permit2's AllowanceTransfer)
+  "function permit(address owner, ((address token, uint160 amount, uint48 expiration, uint48 nonce)[] details, address spender, uint256 sigDeadline) permitBatch, bytes signature)",
 ]);

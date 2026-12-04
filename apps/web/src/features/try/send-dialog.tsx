@@ -9,7 +9,7 @@ import { useState } from "react";
 import { type Address, type Hex, createPublicClient, createWalletClient, encodeFunctionData, erc20Abi, formatUnits, getAddress, http, isAddress, parseUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia, unichainSepolia } from "viem/chains";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { ChainLogo, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -112,7 +112,7 @@ export function SendDialog({ onClose }: { onClose: () => void }) {
         {phase.at === "done" ? (
           <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
             <p className="font-medium text-up">
-              {units(raw!, t.token.decimals, 6)} {t.token.symbol} sent to <span className="font-mono">{shortHash(dest!)}</span> on {chain.name}.
+              {units(raw!, t.token.decimals, 6)} <Unit symbol={t.token.symbol} logo={t.token.logo} /> sent to <span className="font-mono">{shortHash(dest!)}</span> on {chain.name}.
             </p>
             <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
@@ -148,7 +148,7 @@ export function SendDialog({ onClose }: { onClose: () => void }) {
                 <FieldError>{amountProblem}</FieldError>
               ) : (
                 <FieldDescription className="num">
-                  It holds {have != null ? units(have, t.token.decimals, t.token.stable ? 4 : 6) : "…"} {t.token.symbol}
+                  It holds {have != null ? units(have, t.token.decimals, t.token.stable ? 4 : 6) : "…"} <Unit symbol={t.token.symbol} logo={t.token.logo} size={12} />
                   {t.native ? " · Max keeps 0.0003 ETH for gas" : ""}
                 </FieldDescription>
               )}
@@ -160,9 +160,9 @@ export function SendDialog({ onClose }: { onClose: () => void }) {
             </Field>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-ink-3">Leaves the test wallet</dt>
-              <dd className="num">{ready ? `${units(raw!, t.token.decimals, 6)} ${t.token.symbol}` : "—"}</dd>
+              <dd className="num">{ready ? <>{units(raw!, t.token.decimals, 6)} <Unit symbol={t.token.symbol} logo={t.token.logo} /></> : "—"}</dd>
               <dt className="text-ink-3">Network fee</dt>
-              <dd className="num">{fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH` : ready ? (fee.isError ? "can't estimate right now" : "…") : "—"}</dd>
+              <dd className="num">{fee.data != null ? <>≈ {units(fee.data, 18, 2)} <Unit symbol="ETH" /></> : ready ? (fee.isError ? "can't estimate right now" : "…") : "—"}</dd>
             </dl>
           </>
         )}

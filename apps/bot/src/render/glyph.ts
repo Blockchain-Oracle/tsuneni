@@ -10,16 +10,19 @@ const PATHS: Record<string, string> = {
   move: `<path d="M1 4h6M1 9h6" stroke-opacity="0.55"/><path d="M13 6h6M13 11h6"/><path d="M7.5 6.5c2-2.5 3.5-2.5 5 0"/><path d="M11 5l1.6 1.6L10.8 7.6"/>`,
   rebalance: `<path d="M5 12.5V4M14 12.5V7" stroke-opacity="0.55"/><path d="M2 8h16" stroke-dasharray="2 2"/><path d="M5 8v4.5M14 8v4.5"/>`,
   "price-trigger": `<path d="M1 7h8" stroke-dasharray="2 2" stroke-opacity="0.55"/><path d="M1 11c2 0 3-6 5-8"/><path d="M11 7h7M15.5 4.5L18 7l-2.5 2.5"/>`,
-  order: `<path d="M1 10.5h18" stroke-dasharray="2 2" stroke-opacity="0.55"/><path d="M1 3c4 0 5 3 8 4s5 2 6 4.5"/><circle cx="15.6" cy="10.6" r="1.6" fill="#8197ff" stroke="none"/>`,
+  order: `<path d="M1 10.5h18" stroke-dasharray="2 2" stroke-opacity="0.55"/><path d="M1 3c4 0 5 3 8 4s5 2 6 4.5"/><circle cx="15.6" cy="10.6" r="1.6" fill="currentColor" stroke="none"/>`,
+  // a copy (the app's copy mark): a second sheet behind, a plus on the front one
+  copy: `<rect x="6.5" y="1" width="12" height="9" rx="1.5"/><path d="M3.5 4.5v7a1.5 1.5 0 0 0 1.5 1.5h10" stroke-opacity="0.55"/><path d="M12.5 3.2v4.6M10.2 5.5h4.6"/>`,
+  "order-rises": `<path d="M1 3.5h18" stroke-dasharray="2 2" stroke-opacity="0.55"/><path d="M1 11c4 0 5-3 8-4s5-2 6-4.5"/><circle cx="15.6" cy="3.4" r="1.6" fill="currentColor" stroke="none"/>`,
 };
 
 const uris = new Map<string, string>();
 /** A glyph as a data URI (any kind the app knows; Keep in range when unknown). */
-export function glyphUri(kind: string, color = "#8197ff"): string {
+export function glyphUri(kind: string, color = "#b8330e"): string {
   const key = `${kind}:${color}`;
   const hit = uris.get(key);
   if (hit) return hit;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 14" width="40" height="28" fill="none" stroke="${color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${PATHS[kind] ?? PATHS.keep}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 14" width="40" height="28" fill="none" color="${color}" stroke="${color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${PATHS[kind] ?? PATHS.keep}</svg>`;
   const uri = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   uris.set(key, uri);
   return uri;

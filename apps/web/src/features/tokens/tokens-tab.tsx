@@ -7,7 +7,7 @@ import { ArrowLeftRightIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { Address } from "viem";
-import { ChainLogo, TokenLogo } from "@/components/marks/token-pair";
+import { ChainLogo, TokenLogo, Unit } from "@/components/marks/token-pair";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -81,7 +81,7 @@ export function TokensTab({
                   <span className="text-right">
                     <span className="block text-sm num">{raw == null ? w?.isError ? "—" : <Skeleton className="h-4 w-16" /> : units(raw, t.token.decimals, t.token.stable ? 4 : 5)}</span>
                     {/* USDC is its own worth */}
-                    {!t.token.stable && <span className="block text-xs text-ink-3 num">{worth == null ? (raw == null ? "" : "no price") : `≈ ${quoteValue(worth)} USDC`}</span>}
+                    {!t.token.stable && <span className="block text-xs text-ink-3 num">{worth == null ? (raw == null ? "" : "no price") : <>≈ {quoteValue(worth)} <Unit symbol="USDC" size={12} /></>}</span>}
                   </span>
                 </Link>
                 {mine && (

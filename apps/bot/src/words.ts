@@ -33,6 +33,30 @@ const CHAINS: Record<number, { name: string; tx: string }> =
     : { 84532: { name: "Base Sepolia", tx: "https://base-sepolia.blockscout.com/tx/" }, 1301: { name: "Unichain Sepolia", tx: "https://unichain-sepolia.blockscout.com/tx/" } };
 export const REACTIVE_TX = MODE === "mainnet" ? "https://reactscan.net/tx/" : "https://lasna.reactscan.net/tx/";
 
+/** The tokens copies trade, per chain (packages/shared/addresses/<mode>.json): a swap copy's alert names them. */
+const WETH = { symbol: "WETH", decimals: 18 };
+const USDC = { symbol: "USDC", decimals: 6 };
+const TOKENS: Record<number, Record<string, { symbol: string; decimals: number }>> =
+  MODE === "mainnet"
+    ? {
+        8453: { "0x4200000000000000000000000000000000000006": WETH, "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": USDC },
+        130: { "0x4200000000000000000000000000000000000006": WETH, "0x078d782b760474a361dda0af3839290b0ef57ad6": USDC },
+      }
+    : {
+        84532: { "0x4200000000000000000000000000000000000006": WETH, "0x036cbd53842c5426634e7929541ec2318f3dcf7e": USDC },
+        1301: { "0x4200000000000000000000000000000000000006": WETH, "0x31d0220469e10c4e71834a79b1f276d740d3768f": USDC },
+      };
+export const tokenOf = (chainId: number, address: string | null | undefined) => (address ? TOKENS[chainId]?.[address.toLowerCase()] : undefined);
+/** Tsuneni's demo trader on Testnet ("Make it trade"): its copies are told as the demo trader's. */
+export const DEMO_LEADER = (process.env.DEMO_LEADER ?? (MODE === "testnet" ? "0xdAD48Fac1fAF10815b48a6D460D279c929b9b178" : "")).toLowerCase();
+/** A raw token amount in its own units, at most 4 significant decimals: "0.0000582", "0.25". */
+export function units(raw: string | bigint, decimals: number): string {
+  const n = Number(raw) / 10 ** decimals;
+  if (n === 0) return "0";
+  if (n >= 1) return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  return n.toPrecision(3).replace(/0+$/, "").replace(/\.$/, "");
+}
+
 export const chainName = (id: number | null | undefined) => (id != null ? (CHAINS[id]?.name ?? `chain ${id}`) : "?");
 export const txUrl = (chainId: number | null | undefined, hash: string) => `${(chainId != null && CHAINS[chainId]?.tx) || ""}${hash}`;
 export const chainKey = (id: number) => (id === 84532 || id === 8453 ? "base" : "unichain");
@@ -90,7 +114,7 @@ export const reasonText: Record<number, string> = {
   5: "gas budget empty",
   6: "not the owner any more",
   7: "Tsuneni isn't allowed on this position",
-  8: "price moved past your bound",
+  8: "price moved past your limit",
   9: "price came back",
   10: "range invalid",
   11: "the action reverted · nothing moved",
@@ -114,6 +138,19 @@ export const reasonText: Record<number, string> = {
   29: "network gas above your ceiling",
   30: "price came back during the wait",
   31: "you left before it arrived (paid to your wallet)",
+  // generation 5
+  32: "no liquidity within its slippage; still armed",
+  33: "the second pool didn't agree; still armed",
+  34: "the leader's price was too far from this pool's",
+  35: "the other pool hasn't earned more yet",
+  36: "the leader closed it before the copy",
+  37: "not in a pool you copy into",
+  38: "Permit2 allowance spent or expired",
+  39: "you already closed the copy",
+  40: "a direction you don't copy",
+  41: "nothing to copy (caps spent or no balance)",
+  42: "sold all its cap allows of that token; paused until you raise it",
+  43: "worth less than your smallest copy",
 };
 
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;

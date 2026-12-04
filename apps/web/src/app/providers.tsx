@@ -21,9 +21,9 @@ function Wallets({ children }: { children: ReactNode }) {
   const base = { borderRadius: "small" as const, fontStack: "system" as const, overlayBlur: "small" as const };
   const theme =
     mounted && resolvedTheme === "dark"
-      ? darkTheme({ ...base, accentColor: "#f2efe8", accentColorForeground: "#11100e" })
-      : lightTheme({ ...base, accentColor: "#16140f", accentColorForeground: "#f5f3ee" });
-  theme.fonts.body = "var(--font-instrument), ui-sans-serif, system-ui, sans-serif";
+      ? darkTheme({ ...base, accentColor: "#ff5b2e", accentColorForeground: "#0a0a0b" })
+      : lightTheme({ ...base, accentColor: "#c93a12", accentColorForeground: "#ffffff" });
+  theme.fonts.body = "var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif";
   return (
     <RainbowKitProvider theme={theme} modalSize="compact" appInfo={{ appName: "Tsuneni" }}>
       {children}

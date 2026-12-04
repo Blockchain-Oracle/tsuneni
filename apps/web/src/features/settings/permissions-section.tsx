@@ -10,7 +10,7 @@ import { useState } from "react";
 import { type Abi, type Address, type Hex, erc20Abi, zeroAddress } from "viem";
 import { useAccount } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { NetworkLogo } from "@/components/marks/token-pair";
+import { NetworkLogo, AmountText, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -83,7 +83,7 @@ function Permissions({ address }: { address: Address }) {
   const [unapproving, setUnapproving] = useState<SingleApproval | null>(null);
 
   return (
-    <section aria-labelledby="permissions" className="flex flex-col gap-4 rounded-xl border bg-card p-5">
+    <section aria-labelledby="permissions" className="flex flex-col gap-4 rounded-lg border bg-card p-5">
       <div>
         <h2 id="permissions" className="font-medium">
           Permissions and gas budgets
@@ -114,7 +114,7 @@ function Permissions({ address }: { address: Address }) {
                   label="Gas budget"
                   value={
                     <>
-                      {units(l.balance, 18, 4)} ETH
+                      {units(l.balance, 18, 4)} <Unit symbol="ETH" size={13} />
                       {l.current && perAction(l) && <span className="text-ink-3"> · ≈ {Number(l.balance / perAction(l)!)} actions</span>}
                       {l.owed > 0n && <span className="text-down"> · you owe {units(l.owed, 18, 3)}</span>}
                     </>
@@ -160,7 +160,7 @@ function Permissions({ address }: { address: Address }) {
                   </div>
                 )}
                 {l.kept.length > 0 && (
-                  <Row label="Held for you" value={l.kept.map((k) => `${units(k.amount, k.decimals, 4)} ${k.symbol}`).join(" · ")}>
+                  <Row label="Held for you" value={<AmountText text={l.kept.map((k) => `${units(k.amount, k.decimals, 4)} ${k.symbol}`).join(" · ")} size={13} />}>
                     <Button variant="outline" size="sm" onClick={() => setClaiming(l)}>
                       Claim
                     </Button>
@@ -406,7 +406,7 @@ function SimpleTxDialog({
         ) : (
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <dt className="text-ink-3">Network fee</dt>
-            <dd className="num">{fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH` : fee.isError ? "can't estimate right now" : "…"}</dd>
+            <dd className="num">{fee.data != null ? <>≈ {units(fee.data, 18, 2)} <Unit symbol="ETH" size={13} /></> : fee.isError ? "can't estimate right now" : "…"}</dd>
           </dl>
         )}
         {phase.at === "error" && (
@@ -474,9 +474,9 @@ function RevokeDialog({ line, rules, singles, onClose }: { line: BudgetLine; rul
             <dt className="text-ink-3">Rules</dt>
             <dd>{rules ? `${rules} rule${rules === 1 ? "" : "s"} on ${line.chain.name} stop at their next check ("not allowed")` : "None use it"}</dd>
             <dt className="text-ink-3">Gas budget</dt>
-            <dd className="num">{units(line.balance, 18, 3)} ETH stays until you withdraw it</dd>
+            <dd className="num">{units(line.balance, 18, 3)} <Unit symbol="ETH" size={13} /> stays until you withdraw it</dd>
             <dt className="text-ink-3">Network fee</dt>
-            <dd className="num">{fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH` : fee.isError ? "can't estimate right now" : "…"}</dd>
+            <dd className="num">{fee.data != null ? <>≈ {units(fee.data, 18, 2)} <Unit symbol="ETH" size={13} /></> : fee.isError ? "can't estimate right now" : "…"}</dd>
           </dl>
         )}
         {phase.at === "error" && (
@@ -657,7 +657,7 @@ function LeaveDialog({
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className="flex items-center gap-1.5">
-                  <NetworkLogo chain={s.line.chain} size={12} /> {s.state === "done" ? pastTense(s.label) : s.label}
+                  <NetworkLogo chain={s.line.chain} size={12} /> <AmountText text={s.state === "done" ? pastTense(s.label) : s.label} size={12} />
                 </span>
                 {s.hash && (
                   <a href={explorerTx(s.line.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">

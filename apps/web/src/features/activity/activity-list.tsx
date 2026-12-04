@@ -1,16 +1,18 @@
 "use client";
 
-import { ChevronRightIcon, ExternalLinkIcon, FuelIcon, MinusCircleIcon, PlusCircleIcon } from "lucide-react";
+import { ChevronRightIcon, CopyPlusIcon, ExternalLinkIcon, FuelIcon, MinusCircleIcon, PlusCircleIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { AmountText, ChainLogo } from "@/components/marks/token-pair";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import baselineBook from "@tsuneni/shared/latency/testnet-baseline.json";
-import { ago, units } from "@/lib/format";
-import type { ActionRow, CashFlowRow, LedgerRow, RuleRow } from "@/lib/indexer";
-import { glyphOf, outcome, ruleName } from "@/lib/rules";
+import { ago, shortHash, units } from "@/lib/format";
+import type { ActionRow, CashFlowRow, CopyRow, FollowRow, LedgerRow, RuleRow } from "@/lib/indexer";
+import { copyChip, copyTitle, copyWhy, leaderWords, swapWords } from "@/features/follow/copy-words";
+import { ACTION, glyphOf, ruleFrame, ruleName, shortLabel } from "@/lib/rules";
 import { chainById, explorerTx, tokenOn, poolOn } from "@/modes/testnet";
 
 /** The bot baseline's measured loop per bot transaction (apps/baseline), for its rows' stopwatch. */
@@ -18,9 +20,14 @@ const botMs = new Map(
   (baselineBook as unknown as { rows: { bot: { tx: string; latencyMs: number } }[] }).rows.map((r) => [r.bot.tx.toLowerCase(), r.bot.latencyMs]),
 );
 
-import { actionTitle, backLine, swapLine } from "@/lib/actions";
+import { actionTitle, backLine, outcomeChip, rowTitle, swapLine } from "@/lib/actions";
 
 export { actionTitle, backLine, swapLine };
+
+/** A row's second line: items wrap whole, each but the first led by its dot, so a line never ends on "·" (the position
+ *  header's rule). An inline-flex item's dot is a flex child already spaced by its gap, so it takes no margin of its own. */
+const META =
+  "mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs whitespace-nowrap text-ink-3 [&>*:not(:first-child)]:before:mr-1.5 [&>*:not(:first-child)]:before:content-['·'] [&>.inline-flex:not(:first-child)]:before:mr-0";
 
 export function useProofHref() {
   const pathname = usePathname();
@@ -46,17 +53,18 @@ function FlowRow({ f }: { f: CashFlowRow }) {
   return (
     <li>
       <a href={chain ? explorerTx(chain.id, f.tx as `0x${string}`) : "#"} target="_blank" rel="noreferrer" className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">{added ? <PlusCircleIcon className="size-4 text-up" /> : <MinusCircleIcon className="size-4 text-ink-2" />}</span>
+        <span className="flex w-5 shrink-0 items-center justify-center">{added ? <PlusCircleIcon className="size-4 text-up" /> : <MinusCircleIcon className="size-4 text-ink-2" />}</span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="truncate text-sm font-medium">{added ? "Added liquidity" : "Removed liquidity"}</span>
             <StatusChip tone="muted">Owner</StatusChip>
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
-            {chain && <ChainLogo chain={chain} size={12} />}
-            <span className="font-mono">#{f.tokenId}</span>
-            {amounts && <span className="num">· {amounts}</span>}
-            <span aria-hidden>·</span>
+          <span className={META}>
+            <span className="inline-flex items-center gap-1.5">
+              {chain && <ChainLogo chain={chain} size={12} />}
+              <span className="font-mono">#{f.tokenId}</span>
+            </span>
+            {amounts && <span className="num"><AmountText text={amounts} size={11} /></span>}
             <span className="num">{ago(Number(f.time) * 1000)}</span>
           </span>
         </span>
@@ -77,37 +85,93 @@ const ledgerTitle: Record<LedgerRow["kind"], string> = {
   "topped-up": "Gas budget topped up",
   funded: "Gas budget funded by Try",
   withdrew: "Gas budget taken back",
+  "copy-armed": "A copy armed its protection",
+  followed: "Followed a wallet",
+  "follow-edited": "Follow edited",
+  "follow-paused": "Follow paused",
+  "follow-resumed": "Follow resumed",
+  unfollowed: "Stopped following",
 };
 
 /** A rule change or a budget move (not an action): what it was, on which rule, with its transaction. */
-function LedgerItem({ l, rule }: { l: LedgerRow; rule: RuleRow | undefined }) {
+function LedgerItem({ l, rule, follow }: { l: LedgerRow; rule: RuleRow | undefined; follow?: FollowRow }) {
   const chain = chainById(l.chainId);
   const budgetMove = l.kind === "topped-up" || l.kind === "funded" || l.kind === "withdrew";
+  // the CopyExecutor keeps its own budget (it pays copies): its moves say "Copy budget"
+  const copyBudget = budgetMove && !!chain?.copyExecutor && l.executor.toLowerCase() === chain.copyExecutor.toLowerCase();
+  const title = copyBudget ? ledgerTitle[l.kind].replace("Gas budget", "Copy budget") : ledgerTitle[l.kind];
+  const followRow = l.kind === "followed" || l.kind === "follow-edited" || l.kind === "follow-paused" || l.kind === "follow-resumed" || l.kind === "unfollowed";
   const detail = budgetMove
     ? `${l.kind === "withdrew" ? "−" : "+"}${units(l.amount ?? "0", 18, 4)} ETH · now ${units(l.balance ?? "0", 18, 4)} ETH`
-    : rule
+    : followRow
+      ? `${follow ? `${shortHash(follow.leader)} · ${follow.action === 8 ? "positions" : "swaps"}` : "a wallet"}${l.version && l.version > 1 ? ` · v${l.version}` : ""}`
+      : rule
       ? `${ruleName[glyphOf(rule)]}${rule.tokenId && rule.tokenId !== "0" ? ` · #${rule.tokenId}` : " · order"}${l.version && l.version > 1 ? ` · v${l.version}` : ""}`
       : `rule ${l.ruleId ?? ""}`;
   return (
     <li>
       <a href={chain ? explorerTx(chain.id, l.tx as `0x${string}`) : "#"} target="_blank" rel="noreferrer" className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
-          {budgetMove ? <FuelIcon className="size-4 text-ink-2" /> : rule ? <RuleGlyph kind={glyphOf(rule)} /> : <PlusCircleIcon className="size-4 text-ink-2" />}
+        <span className="flex w-5 shrink-0 items-center justify-center">
+          {budgetMove ? <FuelIcon className="size-4 text-ink-2" /> : followRow ? <UsersIcon className="size-4 text-ink-2" /> : rule ? <RuleGlyph kind={glyphOf(rule)} /> : <PlusCircleIcon className="size-4 text-ink-2" />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium">{ledgerTitle[l.kind]}</span>
+            <span className="truncate text-sm font-medium">{title}</span>
             <StatusChip tone="muted">{l.kind === "funded" ? "Try" : "Owner"}</StatusChip>
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
-            {chain && <ChainLogo chain={chain} size={12} />}
-            <span className="num">{detail}</span>
-            <span aria-hidden>·</span>
+          <span className={META}>
+            <span className="inline-flex items-center gap-1.5">
+              {chain && <ChainLogo chain={chain} size={12} />}
+              <span className="num"><AmountText text={detail} size={11} /></span>
+            </span>
             <span className="num">{ago(Number(l.time) * 1000)}</span>
           </span>
         </span>
         <ExternalLinkIcon className="size-4 shrink-0 text-ink-3" aria-hidden />
       </a>
+    </li>
+  );
+}
+
+/** A copy of a followed wallet's move: what it did (or why not), the wallet it copied, and its clock. */
+function CopyItem({ c }: { c: CopyRow }) {
+  const href = useProofHref();
+  const chain = chainById(c.chainId);
+  const chip = copyChip(c);
+  const moved = c.state === "done" ? swapWords(c) : null;
+  const why = copyWhy(c);
+  const at = Number(c.callbackTimeMs ?? c.originTimeMs ?? 0);
+  return (
+    <li>
+      <Link
+        href={href(`copy:${c.id}`)}
+        scroll={false}
+        className="group flex items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <span className="flex w-5 shrink-0 items-center justify-center">
+          <CopyPlusIcon className={c.state === "done" ? "size-4 text-signal" : "size-4 text-ink-3"} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-sm font-medium sm:truncate">{copyTitle(c)}</span>
+            {chip && <StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
+          </span>
+          <span className={META}>
+            <span className="inline-flex items-center gap-1.5" title={chain?.name}>
+              {chain && <ChainLogo chain={chain} size={12} />}
+              <span>
+                {c.leader ? shortHash(c.leader) : "a wallet"} {leaderWords(c)}
+              </span>
+            </span>
+            {c.tokenId && c.tokenId !== "0" && c.action === 8 && <span className="font-mono">#{c.tokenId}</span>}
+            {moved && <span className="num"><AmountText text={moved} size={11} /></span>}
+            {why && <span className="text-wait">{why}</span>}
+            <span className="num">{at ? ago(at) : "—"}</span>
+          </span>
+        </span>
+        <Stopwatch ms={c.latencyMs ? Number(c.latencyMs) : null} precision={c.precision} legs={[!!c.originTx, !!c.reactiveTx, !!c.callbackTx]} names={["their tx", "reactive", "copy"]} className="items-end" />
+        <ChevronRightIcon className="size-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+      </Link>
     </li>
   );
 }
@@ -122,6 +186,8 @@ export function ActivityList({
   unavailable,
   flows = [],
   ledger = [],
+  copies = [],
+  follows = [],
 }: {
   actions: ActionRow[];
   rules: RuleRow[];
@@ -131,35 +197,48 @@ export function ActivityList({
   flows?: CashFlowRow[];
   /** rule changes and budget moves, merged in by time */
   ledger?: LedgerRow[];
+  /** copies of followed wallets (generation 5), merged in by time */
+  copies?: CopyRow[];
+  /** the follows the ledger's follow rows name */
+  follows?: FollowRow[];
 }) {
   const href = useProofHref();
   const byKey = new Map(rules.map((r) => [r.id, r]));
   const actionTxs = new Set(actions.map((a) => a.callbackTx.toLowerCase()));
   const own = flows.filter((f) => !actionTxs.has(f.tx.toLowerCase()));
   // one list, newest first: actions by their callback time, flows by their block time
-  const merged = [
-    ...actions.map((a) => ({ at: a.callbackTimeMs ? Number(a.callbackTimeMs) : 0, a, f: null as CashFlowRow | null, l: null as LedgerRow | null })),
-    ...own.map((f) => ({ at: Number(f.time) * 1000, a: null as ActionRow | null, f, l: null as LedgerRow | null })),
-    ...ledger.map((l) => ({ at: Number(l.time) * 1000, a: null as ActionRow | null, f: null as CashFlowRow | null, l })),
+  const followBy = new Map(follows.map((f) => [f.id, f]));
+  type Entry = { at: number; a: ActionRow | null; f: CashFlowRow | null; l: LedgerRow | null; c: CopyRow | null };
+  const none = { a: null, f: null, l: null, c: null };
+  const merged: Entry[] = [
+    // a fees Move's routine check that found the other pool not ahead yet (reason 35) is quiet: its rule card says
+    // when it last looked; Activity keeps what acted or needs you
+    ...actions.filter((a) => !(a.status === 1 && a.reason === 35)).map((a) => ({ ...none, at: a.callbackTimeMs ? Number(a.callbackTimeMs) : 0, a })),
+    ...own.map((f) => ({ ...none, at: Number(f.time) * 1000, f })),
+    ...ledger.map((l) => ({ ...none, at: Number(l.time) * 1000, l })),
+    ...copies.map((c) => ({ ...none, at: Number(c.callbackTimeMs ?? c.originTimeMs ?? 0), c })),
   ].sort((x, y) => y.at - x.at);
   const entries = limit ? merged.slice(0, limit) : merged;
   if (!entries.length)
     return (
       <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-ink-2">
-        {unavailable ? "Can't reach the index right now · activity shows when it answers." : `Nothing yet${empty ? ` · ${empty}` : "."}`}
+        {unavailable ? "Shows when the index answers." : `Nothing yet${empty ? ` · ${empty}` : "."}`}
       </p>
     );
   return (
     <ul className="divide-y rounded-lg border bg-card">
       {entries.map((e) => {
         if (e.f) return <FlowRow key={e.f.id} f={e.f} />;
-        if (e.l) return <LedgerItem key={e.l.id} l={e.l} rule={e.l.ruleKey ? byKey.get(e.l.ruleKey) : undefined} />;
+        if (e.l) return <LedgerItem key={e.l.id} l={e.l} rule={e.l.ruleKey ? byKey.get(e.l.ruleKey) : undefined} follow={e.l.followKey ? followBy.get(e.l.followKey) : undefined} />;
+        if (e.c) return <CopyItem key={e.c.id} c={e.c} />;
         const a = e.a!;
         const rule = a.ruleKey ? byKey.get(a.ruleKey) : undefined;
         const chain = chainById(a.chainId);
-        const o = outcome(a.status, a.kind);
+        const chip = outcomeChip(a);
         const p = a.proof;
         const ms = a.callbackTimeMs ? Number(a.callbackTimeMs) : null;
+        // a token order has no position to name it: its rule's short line does ("Buy WETH ≥ 7,260.9")
+        const order = !(a.tokenId && a.tokenId !== "0") && !a.newTokenId && rule?.action === ACTION.SWAP ? shortLabel(rule, ruleFrame(rule), null) : null;
         return (
           <li key={a.id}>
             <Link
@@ -167,32 +246,47 @@ export function ActivityList({
               scroll={false}
               className="group flex items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-signal-soft">
+              <span className="flex w-5 shrink-0 items-center justify-center">
                 <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium">{actionTitle(a, rule)}</span>
+                {/* a phone wraps the title instead of cutting it: the half that says where the money went matters */}
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-sm font-medium sm:truncate">{rowTitle(a, rule)}</span>
+                  {chip && <StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
                   {a.kind === "owner-run" && <StatusChip tone="muted">Owner</StatusChip>}
-                  {a.kind === "baseline" && <StatusChip tone="muted">Bot baseline</StatusChip>}
-                  {o === "skipped" && <StatusChip tone="wait">Skipped</StatusChip>}
-                  {o === "failed" && <StatusChip tone="down">Failed</StatusChip>}
+                  {a.kind === "baseline" && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="cursor-help">
+                          <StatusChip tone="muted">Bot baseline</StatusChip>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>A polling bot run on the same swaps, for the comparison on Status</TooltipContent>
+                    </Tooltip>
+                  )}
                 </span>
-                <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
-                  {chain && <ChainLogo chain={chain} size={12} />}
-                  {chain?.name}
-                  {a.tokenId && a.tokenId !== "0" ? (
-                    <>
+                {/* wraps by item, never inside one: the chain's name gives way on a phone (its logo stays) */}
+                <span className={META}>
+                  {/* the chain's logo leads the first item; its name gives way on a phone */}
+                  <span className="inline-flex items-center gap-1.5" title={chain?.name}>
+                    {chain && <ChainLogo chain={chain} size={12} />}
+                    {/* a token order names itself in this item ("Buy WETH ≥ 7,260.9"), as a position does with its #id:
+                        so on a phone, where the chain's name gives way, no dot follows the lone mark */}
+                    <span className="hidden sm:inline">
+                      {chain?.name}
+                      {order && " ·"}
+                    </span>
+                    {a.tokenId && a.tokenId !== "0" ? (
                       <span className="font-mono">#{a.fromTokenId && a.newTokenId ? `${a.fromTokenId} → #${a.newTokenId}` : a.tokenId}</span>
-                      {/* an exit's payout: what reached the wallet */}
-                      {backLine(a, rule) && <span className="num">· {backLine(a, rule)}</span>}
-                    </>
-                  ) : a.newTokenId ? (
-                    <span className="font-mono">#{a.newTokenId}</span>
-                  ) : swapLine(a, rule) ? (
-                    <span className="num">{swapLine(a, rule)}</span>
-                  ) : null}
-                  <span aria-hidden>·</span>
+                    ) : a.newTokenId ? (
+                      <span className="font-mono">#{a.newTokenId}</span>
+                    ) : order ? (
+                      <span>{order}</span>
+                    ) : null}
+                  </span>
+                  {/* an exit's payout (what reached the wallet), else a token order's fill */}
+                  {a.tokenId && a.tokenId !== "0" ? backLine(a, rule) && <span className="num"><AmountText text={backLine(a, rule)!} size={11} /></span> : !a.newTokenId && swapLine(a, rule) && <span className="num"><AmountText text={swapLine(a, rule)!} size={11} /></span>}
                   <span className="num">{ms ? ago(ms) : "—"}</span>
                 </span>
               </span>

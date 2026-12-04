@@ -35,7 +35,7 @@ import { testnet } from "@/modes/testnet";
 import { TryGallery } from "@/features/dev/try-gallery";
 import { LiveLoopGallery } from "@/features/dev/live-loop-gallery";
 
-const KINDS: GlyphKind[] = ["keep", "exit-falls", "exit-rises", "either", "trailing", "fees", "order", "move", "rebalance", "price-trigger"];
+const KINDS: GlyphKind[] = ["keep", "exit-falls", "exit-rises", "either", "trailing", "fees", "order", "order-rises", "move", "rebalance", "price-trigger"];
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -127,7 +127,7 @@ export function Gallery() {
           <StatusChip tone="wait">Mirroring</StatusChip>
           <StatusChip tone="wait">Skipped</StatusChip>
           <StatusChip tone="up" live>In range</StatusChip>
-          <StatusChip tone="down" live>Out of range</StatusChip>
+          <StatusChip tone="wait" live>Out of range</StatusChip>
           <StatusChip tone="down">Stopped</StatusChip>
           <StatusChip tone="muted">Completed</StatusChip>
           <StatusChip tone="muted">Bot baseline</StatusChip>
@@ -157,7 +157,7 @@ export function Gallery() {
 
       <Section title="Buttons">
         <div className="flex flex-wrap items-center gap-2">
-          <Button className="bg-signal text-signal-foreground hover:bg-signal/90">Add rule</Button>
+          <Button variant="signal">Add rule</Button>
           <Button>Primary</Button>
           <Button variant="outline">Top up</Button>
           <Button variant="ghost">Withdraw</Button>

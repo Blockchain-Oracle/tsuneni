@@ -57,6 +57,18 @@ export function usePoolPrice(chainId: number, poolId: `0x${string}` | undefined)
   });
 }
 
+/** Several pools' slot0 at once (the same cache as usePoolPrice), e.g. to show how far each is from another. */
+export function usePoolPrices(chainId: number, poolIds: `0x${string}`[], enabled = true) {
+  return useQueries({
+    queries: poolIds.map((poolId) => ({
+      queryKey: ["slot0", chainId, poolId],
+      queryFn: () => readSlot0(chainId, poolId),
+      enabled,
+      refetchInterval: 4_000,
+    })),
+  });
+}
+
 export function useWallet(address: string) {
   return useQueries({
     queries: chainList.map((chain) => ({
@@ -93,6 +105,18 @@ export function usePrices(chainId: number, poolId: string | undefined) {
     queryFn: () => indexer.prices(chainId, poolId!),
     enabled: !!poolId,
     refetchInterval: 15_000,
+  });
+}
+
+/** One copy (generation 5) with its follow, the leader's event and the protection it armed. */
+export function useCopy(id: string | null) {
+  return useQuery({
+    queryKey: ["copy", id],
+    queryFn: () => indexer.copy(id!),
+    enabled: !!id,
+    refetchInterval: (q) => (q.state.data && !q.state.data.copy.callbackTx ? 2_000 : false),
+    retry: (n, e) => (e instanceof Error && e.message === "not indexed" ? n < 20 : n < 2),
+    retryDelay: (n, e) => (e instanceof Error && e.message === "not indexed" ? 3_000 : Math.min(1_000 * 2 ** n, 8_000)),
   });
 }
 

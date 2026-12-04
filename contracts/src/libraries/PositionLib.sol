@@ -49,6 +49,36 @@ library PositionLib {
         got1 = key.currency1.balanceOfSelf() - b1;
     }
 
+    /// @notice Takes `liquidity` out of a position to the Executor (a ladder rung): at least its worth at the live
+    ///         price less slippage (the minimums bind the principal; the decrease also collects every fee waiting).
+    function takePart(Ctx memory c, PoolKey memory key, uint256 tokenId, uint128 liquidity, uint16 slippageBps)
+        internal
+        returns (uint256 got0, uint256 got1)
+    {
+        (, PositionInfo info) = c.posm.getPoolAndPositionInfo(tokenId);
+        (uint160 sqrtP,,,) = c.pm.getSlot0(key.toId());
+        (uint256 a0, uint256 a1) = amountsFor(
+            sqrtP, TickMath.getSqrtPriceAtTick(info.tickLower()), TickMath.getSqrtPriceAtTick(info.tickUpper()), liquidity
+        );
+        uint256 b0 = key.currency0.balanceOfSelf();
+        uint256 b1 = key.currency1.balanceOfSelf();
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(
+            tokenId,
+            uint256(liquidity),
+            uint128(a0 * (10_000 - slippageBps) / 10_000),
+            uint128(a1 * (10_000 - slippageBps) / 10_000),
+            bytes("")
+        );
+        params[1] = abi.encode(key.currency0, key.currency1, address(this));
+        c.posm.modifyLiquidities(
+            abi.encode(abi.encodePacked(uint8(Actions.DECREASE_LIQUIDITY), uint8(Actions.TAKE_PAIR)), params),
+            block.timestamp
+        );
+        got0 = key.currency0.balanceOfSelf() - b0;
+        got1 = key.currency1.balanceOfSelf() - b1;
+    }
+
     /// @notice Adds the Executor's tokens as liquidity: mints a new position for `owner` (tokenId 0) or adds to one.
     ///         Each currency is closed whichever way its delta points (an add can also credit fees), and native ETH
     ///         goes as value with the rest swept back.

@@ -6,9 +6,10 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
-  --font-heading: var(--font-instrument), ui-sans-serif, sans-serif;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-heading: var(--font-plex-sans), ui-sans-serif, sans-serif;
+  --font-display: var(--font-plex-mono), ui-monospace, monospace;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -47,6 +48,8 @@
   --color-wait-soft: var(--wait-soft);
   --color-testnet: var(--testnet);
   --color-seal: var(--seal);
+  --color-testnet-ink: var(--testnet-ink);
+  --color-testnet-soft: var(--testnet-soft);
   --radius-sm: 6px; /* chips */
   --radius-md: 8px; /* controls */
   --radius-lg: 12px; /* cards */
@@ -67,91 +70,101 @@
 }
 
 :root {
-  --background: #f5f3ee;
-  --foreground: #16140f;
-  --card: #ffffff;
-  --card-foreground: #16140f;
+  /* washi: white paper, ink, and one brand colour (朱 shu, vermilion) for everything Tsuneni does. Surfaces alternate
+     so every layer reads: a near-white page, grey cards on it (card), white wells inside a card (sunken: inputs,
+     read-backs, code), white menus and dialogs above everything (popover), grey chips and hovers (muted). */
+  --background: #fcfcfb;
+  --foreground: #0c0c0e;
+  --card: #efefeb;
+  --card-foreground: #0c0c0e;
   --popover: #ffffff;
-  --popover-foreground: #16140f;
-  --primary: #16140f;
-  --primary-foreground: #f5f3ee;
-  --secondary: #eeebe4;
-  --secondary-foreground: #16140f;
-  --muted: #eeebe4;
-  --muted-foreground: #5b574d;
-  --accent: #eeebe4;
-  --accent-foreground: #16140f;
-  --destructive: #b23526;
-  --border: #e3ded3;
-  --input: #cfc8ba;
-  --ring: #2d4bd6;
-  --chart-1: #2d4bd6;
-  --chart-2: #1a7447;
-  --chart-3: #b23526;
-  --chart-4: #8c5a00;
-  --chart-5: #5b574d;
-  --sunken: #eeebe4;
+  --popover-foreground: #0c0c0e;
+  --primary: #0c0c0e;
+  --primary-foreground: #fcfcfb;
+  --secondary: #e3e3de;
+  --secondary-foreground: #0c0c0e;
+  --muted: #e3e3de;
+  --muted-foreground: #52525b;
+  --accent: #e3e3de;
+  --accent-foreground: #0c0c0e;
+  --destructive: #b8155f;
+  --border: #e0e0db;
+  --input: #cfcfc9;
+  --ring: #b8330e;
+  --chart-1: #b8330e;
+  --chart-2: #0a6e43;
+  --chart-3: #b8155f;
+  --chart-4: #865500;
+  --chart-5: #52525b;
+  --sunken: #ffffff;
   --raised: #ffffff;
-  --line-strong: #cfc8ba;
-  --ink-2: #5b574d;
-  --ink-3: #6c675b;
-  --signal: #2d4bd6;
-  --signal-soft: #e6eafc;
+  --line-strong: #cfcfc9;
+  --ink-2: #52525b;
+  --ink-3: #5f5f67;
+  --signal: #b8330e;
+  --signal-soft: #fef3ee;
   --signal-foreground: #ffffff;
-  --up: #1a7447;
-  --up-soft: #e3f1e8;
-  --down: #b23526;
-  --down-soft: #f8e5e1;
-  --wait: #8c5a00;
-  --wait-soft: #f7ecd5;
-  --testnet: #f0b21f;
-  --seal: #d9412a;
-  --overlay-shadow: 0 12px 40px rgb(22 20 15 / 0.16);
+  --up: #0a6e43;
+  --up-soft: #e2f3ea;
+  --down: #b8155f;
+  --down-soft: #fbe5ef;
+  --wait: #865500;
+  --wait-soft: #f8eed9;
+  --testnet: #f5b53d;
+  --testnet-ink: #7a4e00;
+  --testnet-soft: #fbf1da;
+  --seal: #c93a12;
+  --overlay-shadow: 0 16px 48px rgb(12 12 14 / 0.14);
   color-scheme: light;
 }
 
 .dark {
-  --background: #11100e;
-  --foreground: #f2efe8;
-  --card: #181715;
-  --card-foreground: #f2efe8;
-  --popover: #201e1b;
-  --popover-foreground: #f2efe8;
-  --primary: #f2efe8;
-  --primary-foreground: #11100e;
-  --secondary: #201e1b;
-  --secondary-foreground: #f2efe8;
+  /* sumi: cold ink black, the same vermilion, brighter. Surfaces alternate: a near-black page, grey cards on it,
+     dark wells inside a card (sunken), lighter grey menus and dialogs (popover), and chips and hovers a step above
+     those (muted) so a highlighted row shows on any of them. */
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --card: #18181c;
+  --card-foreground: #f4f4f5;
+  --popover: #1f1f24;
+  --popover-foreground: #f4f4f5;
+  --primary: #f4f4f5;
+  --primary-foreground: #09090b;
+  --secondary: #232328;
+  --secondary-foreground: #f4f4f5;
   /* one step above raised/popover: a highlighted row (⌘K, menus, selects, the bell) must show on a raised surface */
-  --muted: #2c2a26;
-  --muted-foreground: #aba698;
-  --accent: #2c2a26;
-  --accent-foreground: #f2efe8;
-  --destructive: #f2685c;
-  --border: #2a2824;
-  --input: #3b3833;
-  --ring: #8197ff;
-  --chart-1: #8197ff;
-  --chart-2: #45c27f;
-  --chart-3: #f2685c;
-  --chart-4: #e6ae3a;
-  --chart-5: #aba698;
-  --sunken: #0c0b0a;
-  --raised: #201e1b;
-  --line-strong: #3b3833;
-  --ink-2: #aba698;
-  --ink-3: #8f8a7e;
-  --signal: #8197ff;
-  --signal-soft: #1c2142;
-  --signal-foreground: #0c0b0a;
-  --up: #45c27f;
-  --up-soft: #13281c;
-  --down: #f2685c;
-  --down-soft: #2e1512;
-  --wait: #e6ae3a;
-  --wait-soft: #2b2110;
-  --testnet: #f0b21f;
-  --seal: #e5533a;
-  --overlay-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  --muted: #2a2a30;
+  --muted-foreground: #a1a1aa;
+  --accent: #2a2a30;
+  --accent-foreground: #f4f4f5;
+  --destructive: #f0569b;
+  --border: #27272c;
+  --input: #35353c;
+  --ring: #ff5b2e;
+  --chart-1: #ff5b2e;
+  --chart-2: #3dd68c;
+  --chart-3: #f0569b;
+  --chart-4: #f5b53d;
+  --chart-5: #a1a1aa;
+  --sunken: #0e0e11;
+  --raised: #1f1f24;
+  --line-strong: #35353c;
+  --ink-2: #a1a1aa;
+  --ink-3: #9696a0;
+  --signal: #ff5b2e;
+  --signal-soft: #2a130b;
+  --signal-foreground: #09090b;
+  --up: #3dd68c;
+  --up-soft: #0e2a1d;
+  --down: #f0569b;
+  --down-soft: #2e1121;
+  --wait: #f5b53d;
+  --wait-soft: #2a2010;
+  --testnet: #f5b53d;
+  --testnet-ink: #f5b53d;
+  --testnet-soft: #121214;
+  --seal: #ff5b2e;
+  --overlay-shadow: 0 16px 48px rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }
 
@@ -181,19 +194,30 @@
   .num {
     font-variant-numeric: tabular-nums;
   }
-  /* Big display numerals: Instrument Sans at a tighter width. */
+  /* Big display numerals: Plex Mono, set tight. */
   .num-display {
+    font-family: var(--font-plex-mono), ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
-    font-variation-settings: "wdth" 85;
-    letter-spacing: -0.02em;
+    font-weight: 400;
+    letter-spacing: -0.04em;
   }
+  /* labels read like an instrument's: mono, uppercase, small */
   .label-micro {
+    font-family: var(--font-plex-mono), ui-monospace, monospace;
     font-size: var(--text-micro);
     line-height: var(--text-micro--line-height);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--ink-3);
+  }
+  /* headlines: Plex Mono, set tight, lines balanced so a mono headline never strands a word */
+  .display {
+    font-family: var(--font-plex-mono), ui-monospace, monospace;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 1.08;
+    text-wrap: balance;
   }
 }
 

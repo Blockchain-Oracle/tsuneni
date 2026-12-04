@@ -1,1 +1,1 @@
-Instrument Sans and JetBrains Mono: SIL Open Font License 1.1 (https://openfontlicense.org). Downloaded from Google Fonts for the bot's pictures.
+IBM Plex Sans and IBM Plex Mono: SIL Open Font License 1.1 (https://openfontlicense.org), Copyright IBM Corp. The static TrueType files, for the bot's pictures.

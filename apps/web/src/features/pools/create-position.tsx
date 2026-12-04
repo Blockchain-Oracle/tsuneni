@@ -13,7 +13,7 @@ import { useState } from "react";
 import { type Address, formatEther, formatUnits, parseEther, parseUnits } from "viem";
 import { useAccount } from "wagmi";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
-import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
+import { ChainLogo, TokenPair, AmountText, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -250,12 +250,12 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               return (
                 <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
                   <dt className="text-ink-3">In the position</dt>
-                  <dd className="num">{into.join(" + ") || "—"}</dd>
+                  <dd className="num"><AmountText text={into.join(" + ") || "—"} /></dd>
                   {back.length > 0 && (
                     <>
                       <dt className="text-ink-3">Came back</dt>
                       <dd className="num">
-                        {back.join(" + ")}
+                        <AmountText text={back.join(" + ")} />
                         <span className="block text-xs text-ink-3">
                           What didn&apos;t fit the range{mode !== "both" ? ": on a thin pool the swap stops at its 1% limit, so less of the other token is bought" : ""}. It&apos;s in your wallet.
                         </span>
@@ -337,11 +337,11 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                 </Button>
               </div>
               {problems.length > 0 && typed > 0n ? (
-                <FieldError>{problems[0]}</FieldError>
+                <FieldError><AmountText text={problems[0]!} /></FieldError>
               ) : (
                 <FieldDescription className="num">
-                  {address ? `${fmtAmount(Number(formatUnits(balOf(typedToken.address), typedToken.decimals)))} ${typedToken.symbol} in your wallet` : "Connect a wallet or try one to see your balances"}
-                  {mode === "both" && typed > 0n && ` · with ${fmtAmount(Number(formatUnits(other, quote.decimals)))} ${quote.symbol}, the range's ratio at today's price`}
+                  {address ? <AmountText text={`${fmtAmount(Number(formatUnits(balOf(typedToken.address), typedToken.decimals)))} ${typedToken.symbol} in your wallet`} /> : "Connect a wallet or try one to see your balances"}
+                  {mode === "both" && typed > 0n && <AmountText text={` · with ${fmtAmount(Number(formatUnits(other, quote.decimals)))} ${quote.symbol}, the range's ratio at today's price`} />}
                   {mode !== "both" && ` · the Executor swaps about half into ${mode === "base" ? quote.symbol : base.symbol} first, within 1% slippage, after checking the price hasn't moved more than 1%`}
                 </FieldDescription>
               )}
@@ -401,8 +401,11 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               </label>
               {rulesOn > 0 && (
                 <p className="text-xs text-ink-3">
-                  Rules run on Reactive and act from your gas budget on {chain.name}
-                  {topUp > 0n ? `; this adds ${fmtAmount(Number(formatEther(topUp)), 4)} ETH to it` : ""}. Tsuneni gets permission over your positions on this chain; revoke it any time in Settings.
+                  Paid from your gas budget on {chain.name}
+                  {topUp > 0n ? <> · adds {fmtAmount(Number(formatEther(topUp)), 4)} <Unit symbol="ETH" size={11} /></> : ""} ·{" "}
+                  <span title="Tsuneni gets permission over your positions on this chain; revoke it any time in Settings." className="underline decoration-dotted underline-offset-4">
+                    one approval
+                  </span>
                 </p>
               )}
             </div>
@@ -412,8 +415,8 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 rounded-lg bg-sunken p-4 text-sm">
                 <dt className="text-ink-3">Deposit</dt>
                 <dd className="num">
-                  {[baseAmt > 0n && `${fmtAmount(Number(formatUnits(baseAmt, base.decimals)))} ${base.symbol}`, quoteAmt > 0n && `${fmtAmount(Number(formatUnits(quoteAmt, quote.decimals)))} ${quote.symbol}`].filter(Boolean).join(" + ")}
-                  {valueQuote != null && <span className="text-ink-3"> · ≈ {fmtAmount(valueQuote, 4)} {quote.symbol}</span>}
+                  <AmountText text={[baseAmt > 0n && `${fmtAmount(Number(formatUnits(baseAmt, base.decimals)))} ${base.symbol}`, quoteAmt > 0n && `${fmtAmount(Number(formatUnits(quoteAmt, quote.decimals)))} ${quote.symbol}`].filter(Boolean).join(" + ")} />
+                  {valueQuote != null && <span className="text-ink-3"> · ≈ {fmtAmount(valueQuote, 4)} <Unit symbol={quote.symbol} logo={quote.logo} size={13} /></span>}
                 </dd>
                 <dt className="text-ink-3">Range</dt>
                 <dd className="num">{width === "full" ? "Full range" : `${fmtPrice(range.low)} – ${fmtPrice(range.high)} ${quote.symbol}`}</dd>

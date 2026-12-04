@@ -149,14 +149,13 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
         primary
         icon={<FlaskConicalIcon className="size-4" />}
         title={o.existing ? "Use my test wallet" : "Try with a test wallet"}
-        tag={o.existing ? "0x9a3E…8f91" : "Nothing to install"}
+        tag={o.existing ? "0x9a3E…8f91" : undefined}
         body={o.existing ? "With its positions and rules." : <FundedWith />}
         onClick={noop}
         busy={o.busy}
       />
-      <Choice icon={<WalletIcon className="size-4" />} title="Connect your wallet" body="MetaMask, Rabby, Coinbase Wallet or any browser wallet." onClick={noop} />
+      <Choice icon={<WalletIcon className="size-4" />} title="Connect your wallet" body="MetaMask, Rabby or any browser wallet." onClick={noop} />
       {o.error && <p className="text-sm text-down">{o.error}</p>}
-      <p className="text-xs text-ink-3">Testnet only. Export its key from Settings to use it in another browser.</p>
     </div>
   );
   const check = (title: string, chains: ChainFunds[], o: Partial<{ testWallet: boolean; loaded: boolean; done: boolean; pending: boolean; secs: number | null; failure: ConditionId | null }> = {}) => (
@@ -210,18 +209,18 @@ export function TryGallery({ Section }: { Section: (p: { title: string; children
           <Frame title="Try it, or use your wallet" line="To add rules to a position of your own, use a wallet on Testnet.">
             {choices({})}
           </Frame>
-          <Frame title="Try it, or use your wallet" line="Everything here runs on Testnet, with test funds.">
+          <Frame title="Try it, or use your wallet" line="Test funds on Testnet. Nothing to install.">
             {choices({ existing: true })}
           </Frame>
-          <Frame title="Try it, or use your wallet" line="Everything here runs on Testnet, with test funds.">
+          <Frame title="Try it, or use your wallet" line="Test funds on Testnet. Nothing to install.">
             {choices({ busy: true })}
           </Frame>
-          <Frame title="Try it, or use your wallet" line="Everything here runs on Testnet, with test funds.">
+          <Frame title="Try it, or use your wallet" line="Test funds on Testnet. Nothing to install.">
             {choices({ error: "This browser won't keep a test wallet (its storage is blocked). Connect your wallet instead." })}
           </Frame>
           <Frame
             title="Your test wallet"
-            line="0x9a3E…8f91 lives only in this browser. Our faucet only sends test funds; it never acts on your rules."
+            line="0x9a3E…8f91 lives in this browser only. The faucet sends it test funds and never touches your rules."
             footer={
               <Button>
                 Open a position with rules <ArrowRightIcon data-icon="inline-end" />

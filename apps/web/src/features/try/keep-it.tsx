@@ -11,7 +11,7 @@ import { useState } from "react";
 import { type Address, BaseError, ContractFunctionRevertedError, type Hex, createPublicClient, createWalletClient, erc20Abi, http, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia, unichainSepolia } from "viem/chains";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { ChainLogo, AmountText } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -204,7 +204,7 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
                 </span>
                 <span className="flex flex-col gap-0.5">
                   <span className="flex items-center gap-1.5">
-                    <ChainLogo chain={s.chain} size={12} /> {s.label}
+                    <ChainLogo chain={s.chain} size={12} /> <AmountText text={s.label} size={12} />
                     {s.state === "skipped" && <span className="text-ink-3"> · nothing to send</span>}
                   </span>
                   {s.hash && (

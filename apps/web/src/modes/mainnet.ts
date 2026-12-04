@@ -18,7 +18,7 @@ const usdc = (address: string) => ({ address: address as Address, symbol: "USDC"
 export const mainnetConfig: ModeConfig = {
   mode: "mainnet",
   indexer: process.env.NEXT_PUBLIC_INDEXER_URL ?? indexers.mainnet ?? "",
-  reactive: { id: 1597, name: "Reactive Network", explorer: "https://reactscan.net", watcher: (book.reactive.watcher || zeroAddress) as Address },
+  reactive: { id: 1597, name: "Reactive Network", explorer: "https://reactscan.net", watcher: (book.reactive.watcher || zeroAddress) as Address, copier: ((book.reactive as { copier?: string }).copier || undefined) as Address | undefined },
   chains: {
     base: {
       key: "base",
@@ -29,6 +29,7 @@ export const mainnetConfig: ModeConfig = {
       explorer: "https://base.blockscout.com",
       executor: (book.base.executor || zeroAddress) as Address,
       pastExecutors: [],
+      copyExecutor: ((book.base as { copyExecutor?: string }).copyExecutor || undefined) as Address | undefined,
       positionManager: book.base.positionManager as Address,
       stateView: book.base.stateView as Address,
       blockscoutApi: "https://base.blockscout.com/api/v2",
@@ -46,6 +47,7 @@ export const mainnetConfig: ModeConfig = {
       explorer: "https://unichain.blockscout.com",
       executor: (book.unichain.executor || zeroAddress) as Address,
       pastExecutors: [],
+      copyExecutor: ((book.unichain as { copyExecutor?: string }).copyExecutor || undefined) as Address | undefined,
       positionManager: book.unichain.positionManager as Address,
       stateView: book.unichain.stateView as Address,
       blockscoutApi: "https://unichain.blockscout.com/api/v2",

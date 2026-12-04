@@ -4,18 +4,22 @@ description: Ponder indexes only Tsuneni's contracts and pools; the app reads it
 icon: Database
 ---
 
-Ponder 0.18.9 indexes both Executors, the Watcher, the PriceMovers, the funders and our test pools into Postgres (15 tables). It's read-only and never in the loop. Live at [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency).
+Ponder 0.18.9 indexes both Executors and CopyExecutors, the Watcher and the Copier, the PriceMovers, the funders and our test pools into Postgres. It's read-only and never in the loop. Live at [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency).
 
 | Route | Returns |
 |---|---|
 | `GET /latency` | Median, p90, min, max and the loops per half second (`buckets`, 0–5 s, the last bucket slower) per chain pair from completed proofs, and the bot comparison |
 | `GET /proof/:chainId/:requestId` | One action's three legs with explorer links |
-| `GET /account/:address` | An address's rules, mirrors, positions, recent actions with proofs, budgets and moves |
+| `GET /account/:address` | An address's rules, mirrors, positions, recent actions with proofs, budgets and moves; whom it follows, who follows it, and its latest copies with counts per follow |
 | `GET /position/:chainId/:tokenId` | A position's lineage, rules, actions and cash flows |
 | `GET /action/:id` | One action with its proof, its rule and the positions before and after |
 | `GET /flows/:chainId?ids=` | Cash flows per position across its lineage (for PnL) |
 | `GET /pool/:chainId/:poolId/prices` | A pool's price history |
-| `GET /watcher` | The Watcher's lREACT balance, debt and paused state, read from Lasna |
+| `GET /account/:address/copies?before=` | Older copies for a follower, newest first (a cursor `ms:id`) |
+| `GET /copy/:id` | One copy with its follow, the leader's event, the three legs and any protection rule it armed |
+| `GET /leader/:address` | A wallet as a leader: its followers by chain and kind, whether the Copier watches it (or capped it today), its recent events and how their copies went |
+| `GET /recent-copies` | The latest copies that reached their callback, anyone's (the Telegram bot's copy alerts) |
+| `GET /watcher` | The Watcher's and the Copier's lREACT balance, debt and paused state, read from Lasna |
 | `GET /summary` | Counts of actions by outcome, positions and rules, and the move rows themselves |
 | `GET /status` | Ponder's own: the latest block indexed on each chain |
 | `/sql/*` | Ponder's read-only SQL over HTTP (what `@ponder/client` uses) |

@@ -58,6 +58,21 @@ async function init(s: Sql) {
     updated_at timestamptz not null default now()
   )`;
   await s`create index if not exists loops_day on try_ledger.loops (day, ip)`;
+  // the demo trader's trades, pressed from a follower's page so their copy lands in front of them
+  await s`create table if not exists try_ledger.trades (
+    id bigserial primary key,
+    ip text not null,
+    day date not null default (now() at time zone 'utc')::date,
+    status text not null default 'sending',
+    side text,
+    tx text,
+    block bigint,
+    origin_ms bigint,
+    error text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`;
+  await s`create index if not exists trades_day on try_ledger.trades (day, ip)`;
 }
 
 /** The ledger, or null when the route isn't configured (no database): the app then shows `faucet-down`. */

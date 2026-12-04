@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueries } from "@tanstack/react-query";
-import { CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ScaleIcon, ShieldIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, CopyPlusIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ScaleIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
@@ -24,12 +24,13 @@ import { readTestWallet, testWalletAddress } from "@/lib/test-wallet";
 import { isTestWallet } from "@/features/try/way-in";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { ChainLogo, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -37,6 +38,9 @@ import { ActivityList } from "@/features/activity/activity-list";
 import { chainKeyOf, useAccountIndex, useBudgets, useLivePositions, useOwnedIds, useWallet, valued } from "@/features/data/hooks";
 import { MoneyPanel } from "@/features/home/money-panel";
 import { TokensTab } from "@/features/tokens/tokens-tab";
+import { DemoTrade } from "@/features/follow/demo-trade";
+import { FollowDialog } from "@/features/follow/follow-dialog";
+import { FollowingTab } from "@/features/follow/following-tab";
 import { V3List } from "@/features/v3/move-from-v3";
 import { readV3Positions } from "@/features/v3/v3";
 import { BudgetDialog } from "@/features/money/budget-dialog";
@@ -80,6 +84,10 @@ function Lookup() {
   );
 }
 
+/** A strip figure's unit: beside the figure from md up; on a phone's three columns it sits under every figure alike
+ *  (beside, "61.62" broke its USDC onto a second line while "0.05 USDC" fit). */
+const KPI_UNIT = "mt-0.5 block font-sans text-xs font-normal tracking-normal text-ink-3 md:mt-0 md:ml-1.5 md:inline md:text-sm";
+
 export function AccountScreen({ address }: { address: string }) {
   const { address: me, connector } = useConnectedWallet();
   const mine = !!me && me.toLowerCase() === address.toLowerCase();
@@ -95,7 +103,7 @@ export function AccountScreen({ address }: { address: string }) {
   const [opening, setOpening] = useQueryFlag("open");
   // ?tab=rules|activity opens that tab (the bell's "All activity" lands here); the "away" line switches it too
   const tabParam = useSearchParams().get("tab");
-  const tabFor = (p: string | null) => (p === "rules" || p === "activity" || p === "tokens" ? p : "positions");
+  const tabFor = (p: string | null) => (p === "rules" || p === "activity" || p === "tokens" || p === "following" ? p : "positions");
   const [tab, setTab] = useState(tabFor(tabParam));
   // a link to this page with another ?tab (the bell, ⌘K) switches it while the page stays open
   const [tabFrom, setTabFrom] = useState(tabParam);
@@ -117,6 +125,8 @@ export function AccountScreen({ address }: { address: string }) {
   const [ordering, setOrdering] = useState(false);
   const [rebalancing, setRebalancing] = useState(false);
   const [protecting, setProtecting] = useState(false);
+  // "?follow=1" opens Follow on arrival (the AI connector's and the bot's Follow links)
+  const [followAsked, setFollowing] = useQueryFlag("follow");
   // a token order's Pause / Resume / Delete, kept with the page so its done state outlives the row
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   // a test wallet's visit renews its rules near expiry (they lapse a week after the last visit)
@@ -171,8 +181,13 @@ export function AccountScreen({ address }: { address: string }) {
   };
   // the strip's totals: PnL across open positions (each over its lineage), and what rules' actions have cost
   const pnls = open.map((v) => pnlFor(v));
-  // no open positions: nothing gained or lost (once we know there are none); one without its flows yet: unknown
-  const totalPnl = !positionsLoading && open.length === 0 ? 0 : pnls.length && pnls.every((x) => x) ? pnls.reduce((sum, x) => sum + x!.pnl, 0) : null;
+  const pnlKnown = pnls.filter((x) => x != null);
+  const flowsLoading = flows.some((q) => q.isLoading);
+  // no open positions: nothing gained or lost (once we know there are none); while flows load: unknown. A position with
+  // no deposit on record is left out and counted under the figure ("14 of 20"), the same sum the AI card and bot show
+  const totalPnl =
+    !positionsLoading && open.length === 0 ? 0 : positionsLoading || flowsLoading || !pnlKnown.length ? null : pnlKnown.reduce((sum, x) => sum + x.pnl, 0);
+  const pnlPartial = totalPnl != null && pnlKnown.length < open.length;
   // every action's cost (the indexer's totals), not only the latest 40 listed
   const gasSpent = idx.data?.totals
     ? idx.data.totals.reduce((sum, t) => sum + BigInt(t.charged || "0"), 0n)
@@ -197,7 +212,7 @@ export function AccountScreen({ address }: { address: string }) {
     return st !== "stopped" ? isOrder(r) || openHere.has(`${r.chainId}-${r.tokenId}`) : openHere.has(`${r.chainId}-${r.tokenId}`);
   });
   // the Rules tab: everything that isn't over (live, paused, needing you), and stops on closed positions for the record
-  const listedRules = rules.filter((r) => !["completed", "retired"].includes(stateOf(r)));
+  const listedRules = rules.filter((r) => !["completed", "retired"].includes(stateOf(r)) && (chainFilter === "all" || chainById(r.chainId)?.key === chainFilter));
   const frameOf = (r: RuleRow) => {
     const chain = chainById(r.chainId);
     const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
@@ -211,12 +226,23 @@ export function AccountScreen({ address }: { address: string }) {
   const fees = priced.reduce((s, v) => s + (v.fees ?? 0), 0);
   const outOfRange = open.filter((v) => v.frame && !v.inRange);
   const unguarded = indexDown ? [] : outOfRange.filter((v) => !rulesFor(v.live.chain.id, v.live.tokenId).some((r) => stateOf(r) === "watching"));
-  const owing = budgets.flatMap((q) => q.data ?? []).filter((b) => b.owed > 0n);
+  // gas owed holds back a contract's next action for this wallet, so it needs you where a rule still runs: the current
+  // contracts, or an older one with a live rule. A debt on a retired contract stays in the money panel, not on top
+  const runsOn = new Set(liveRules.map((r) => `${r.chainId}:${r.executor.toLowerCase()}`));
+  const owing = budgets.flatMap((q) => q.data ?? []).filter((b) => b.owed > 0n && (b.current || runsOn.has(`${b.chain.id}:${b.executor.toLowerCase()}`)));
+  const needCount = unguarded.length + stoppedNeedingYou.length + owing.length;
+  const needKinds = [unguarded.length, stoppedNeedingYou.length, owing.length].filter((n) => n > 0).length;
   const actions = idx.data?.actions ?? [];
+  // a Rebalance the contract paused because it sold all its cap allows (CAP_SPENT, reason 42): its last action says so
+  const capSpent = new Set(
+    rules
+      .filter((r) => stateOf(r) === "paused")
+      .filter((r) => actions.find((a) => a.ruleKey === r.id)?.reason === 42)
+      .map((r) => r.id),
+  );
   // Activity's older pages (the index sends the latest 40 with the account; the totals say how many there are)
   const totalActions = idx.data?.totals ? idx.data.totals.reduce((n, t) => n + t.count, 0) : actions.length;
   const [actKind, setActKind] = useState<"all" | "acted" | "skipped" | "yours">("all");
-  const [actChain, setActChain] = useState("all");
   const [older, setOlder] = useState<{ rows: ActionRow[]; loading: boolean; end: boolean; error: boolean }>({ rows: [], loading: false, end: false, error: false });
   const showOlder = async () => {
     const all = actions.concat(older.rows);
@@ -237,6 +263,17 @@ export function AccountScreen({ address }: { address: string }) {
     }
   };
   const perAction = Object.fromEntries(chainList.map((c) => [c.id, chargePerAction(actions, c.id)]));
+  // copy trading: the pools this wallet holds positions in (the Follow modal starts there), who follows it, whom it follows
+  const leaderPools = new Map<string, number>();
+  for (const p of idx.data?.positions ?? []) if (p.state === "open" && p.pool) leaderPools.set(p.pool.toLowerCase(), (leaderPools.get(p.pool.toLowerCase()) ?? 0) + 1);
+  const followedBy = idx.data?.followedBy ?? 0;
+  const liveLeaders = new Set((idx.data?.follows ?? []).filter((f) => f.status !== 5).map((f) => f.leader.toLowerCase())).size;
+  const canFollow = !mine && chainList.some((c) => c.copyExecutor);
+  // the viewer already follows this wallet: the header says so and leads to their Following tab (Edit, Pause, Stop)
+  const myIdx = useAccountIndex(canFollow && me ? me : "");
+  const followingThem = (myIdx.data?.follows ?? []).some((f) => f.leader.toLowerCase() === address.toLowerCase() && f.status !== 5);
+  const isDemoTrader = !!testnet.demoLeader && address.toLowerCase() === testnet.demoLeader.toLowerCase();
+  const copies = idx.data?.copies ?? [];
   const figure = (n: number) => (positionsLoading ? "…" : unpriced && !priced.length ? "—" : quoteValue(n));
 
   return (
@@ -245,10 +282,15 @@ export function AccountScreen({ address }: { address: string }) {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="label-micro">{mine ? "Your portfolio" : isDemo ? "Demo wallet" : "Address"}</span>
+            <span className="label-micro">{mine ? "Your portfolio" : isDemo ? "Demo wallet" : isDemoTrader ? "Demo trader" : "Address"}</span>
             {!mine && (
               <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
                 <EyeIcon className="size-3" /> Read only
+              </span>
+            )}
+            {followedBy > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal" title="Wallets copying this one through Tsuneni now">
+                <UsersIcon className="size-3" /> Followed by {followedBy} on Tsuneni
               </span>
             )}
           </div>
@@ -275,14 +317,29 @@ export function AccountScreen({ address }: { address: string }) {
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+            {canFollow &&
+              (followingThem && me ? (
+                <Button size="sm" variant="outline" className="ml-1 font-sans" asChild>
+                  <Link href={`/account/${me}?tab=following`} title="Edit, pause or stop it in your Following tab">
+                    <CheckIcon data-icon="inline-start" /> Following
+                  </Link>
+                </Button>
+              ) : (
+                <Button size="sm" variant="signal" className="ml-1 font-sans" onClick={() => setFollowing(true)}>
+                  <CopyPlusIcon data-icon="inline-start" /> Follow
+                </Button>
+              ))}
           </h1>
         </div>
         <dl className="grid w-full grid-cols-3 gap-x-4 gap-y-3 md:flex md:w-auto md:gap-x-8">
           <div>
-            <dt className="label-micro">Positions value</dt>
+            <dt className="label-micro">
+              <span className="md:hidden">Value</span>
+              <span className="hidden md:inline">Positions value</span>
+            </dt>
             <dd className="num-display text-xl font-medium md:text-2xl">
               {figure(value)}
-              <span className="ml-1 text-sm font-normal text-ink-3">USDC</span>
+              <Unit symbol="USDC" size={13} className={KPI_UNIT} />
             </dd>
             {unpriced > 0 && <dd className="text-[11px] text-ink-3">{unpriced} without a {POOL_TAG} price</dd>}
           </div>
@@ -293,25 +350,44 @@ export function AccountScreen({ address }: { address: string }) {
             </dt>
             <dd className="num-display text-xl font-medium md:text-2xl">
               {figure(fees)}
-              <span className="ml-1 text-sm font-normal text-ink-3">USDC</span>
+              <Unit symbol="USDC" size={13} className={KPI_UNIT} />
             </dd>
           </div>
           <div>
             <dt className="label-micro">PnL</dt>
             <dd className={cn("num-display text-xl font-medium md:text-2xl", totalPnl != null && totalPnl > 0.005 ? "text-up" : totalPnl != null && totalPnl < -0.005 ? "text-down" : "")}>
-              {totalPnl == null ? <span className="text-ink-3">—</span> : Math.abs(totalPnl) < 0.005 ? "0.00" : signedQuote(totalPnl)}
-              <span className="ml-1 text-sm font-normal text-ink-3">USDC</span>
+              {totalPnl == null ? (
+                <span
+                  className="text-ink-3"
+                  title={!positionsLoading && !flowsLoading && open.length > 0 ? "None of these positions has a deposit on record yet" : undefined}
+                >
+                  —
+                </span>
+              ) : Math.abs(totalPnl) < 0.005 ? (
+                "0.00"
+              ) : (
+                signedQuote(totalPnl)
+              )}
+              <Unit symbol="USDC" size={13} className={KPI_UNIT} />
+              {pnlPartial && (
+                <span
+                  className="mt-0.5 block w-fit cursor-help font-sans text-[11px] font-normal tracking-normal text-ink-3 underline decoration-dotted underline-offset-2"
+                  title={`${open.length - pnlKnown.length} position${open.length - pnlKnown.length > 1 ? "s have" : " has"} no deposit on record, so ${open.length - pnlKnown.length > 1 ? "they're" : "it's"} left out`}
+                >
+                  {pnlKnown.length} of {open.length} positions
+                </span>
+              )}
             </dd>
           </div>
           <div>
             <dt className="label-micro">Gas spent</dt>
             <dd className="num-display text-xl font-medium md:text-2xl" title="What your rules' actions have cost, from your gas budgets">
               {indexDown ? <span className="text-ink-3">—</span> : fmt(Number(formatEther(gasSpent)), 3)}
-              <span className="ml-1 text-sm font-normal text-ink-3">ETH</span>
+              <Unit symbol="ETH" size={13} className={KPI_UNIT} />
             </dd>
           </div>
           <div>
-            <dt className="label-micro">Rules on watch</dt>
+            <dt className="label-micro">Rules watching</dt>
             <dd className="flex items-center gap-2 num-display text-xl font-medium md:text-2xl">
               {indexDown ? <span className="text-ink-3">—</span> : onWatch.length}
               {onWatch.length > 0 && <LiveDot />}
@@ -321,44 +397,16 @@ export function AccountScreen({ address }: { address: string }) {
       </div>
 
       {mine && <FundsCard address={me} testWallet={testWallet} />}
+      {/* the demo trader's page: follow it, then make it trade and watch your copy land */}
+      {isDemoTrader && <DemoTrade me={me || undefined} />}
       {mine && opening && <OpenPresetDialog onOpenChange={setOpening} testWallet={testWallet} />}
+      {followAsked && canFollow && <FollowDialog leader={address as Address} leaderPools={leaderPools} onClose={() => setFollowing(false)} />}
       {mine && ordering && <OrderDialog owner={address as Address} onClose={() => setOrdering(false)} />}
       {mine && rebalancing && <RebalanceDialog owner={address as Address} onClose={() => setRebalancing(false)} />}
       {ruleTx && (
         <RuleTxDialog key={`${ruleTx.r.id}-${ruleTx.call}`} call={ruleTx.call} r={ruleTx.r} tick={0} name={ruleTx.name} onSwitch={(call) => setRuleTx({ ...ruleTx, call })} onClose={() => setRuleTx(null)} />
       )}
 
-      {/* what your rules did while you were away, then what needs the person, on top */}
-      {away.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-signal/30 bg-signal-soft px-4 py-3 text-sm">
-          <span>
-            <span className="font-medium">
-              {away.length} thing{away.length === 1 ? "" : "s"} your rules did while you were away
-            </span>
-            <span className="text-ink-2">
-              {" · "}
-              {[
-                [away.filter((a) => a.status === 0).length, "acted"],
-                [away.filter((a) => a.status === 1).length, "skipped"],
-                [away.filter((a) => a.status === 2).length, "failed"],
-              ]
-                .filter(([n]) => (n as number) > 0)
-                .map(([n, w]) => `${n} ${w}`)
-                .join(", ")}
-            </span>
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setTab("activity");
-              markSeen(Math.max(...away.map((a) => Number(a.callbackTimeMs ?? 0))));
-            }}
-          >
-            See them
-          </Button>
-        </div>
-      )}
       {/* your own wallet, with a test wallet still in this browser that was never kept (the first-run flow "Keep it" 1) */}
       {mine && !testWallet && strayTest && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
@@ -383,79 +431,149 @@ export function AccountScreen({ address }: { address: string }) {
       {protecting && (
         <ProtectAllDialog owner={address as Address} positions={open.map((v) => v.live)} rules={idx.data?.rules ?? []} rulesKnown={!!idx.data} onClose={() => setProtecting(false)} />
       )}
-      {/* what needs the person, on top */}
-      {(stoppedNeedingYou.length > 0 || owing.length > 0 || unguarded.length > 0) && (
-        <div className="flex flex-col gap-2">
-          {stoppedNeedingYou.length > 0 && (
-            <Alert variant="destructive">
-              <AlertTitle>
-                {stoppedNeedingYou.length} rule{stoppedNeedingYou.length > 1 ? "s" : ""} no longer acting
-              </AlertTitle>
-              <AlertDescription>
-                {stoppedNeedingYou.slice(0, 3).map((r) =>
-                  isOrder(r) ? (
-                    <button key={r.id} type="button" onClick={() => setTab("rules")} className="block text-left underline-offset-2 hover:underline">
-                      {describe(r, frameOf(r))} · {stateLabel[stateOf(r)].toLowerCase()}
-                    </button>
-                  ) : (
-                    <Link key={r.id} href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="block underline-offset-2 hover:underline">
-                      {describe(r, frameOf(r))} · #{r.tokenId} · {stateLabel[stateOf(r)].toLowerCase()}
-                    </Link>
-                  ),
+      {/* one line on top: what needs the person (each with its fix, behind Review), and what rules did while they were away */}
+      {(needCount > 0 || away.length > 0) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card px-4 py-2.5 text-sm">
+          {needCount > 0 ? (
+            <>
+              <span className="flex items-center gap-2 font-medium">
+                <span className="size-2 rounded-full bg-wait" aria-hidden />
+                {/* one kind of need: say it once ("6 out of range with no rule"); mixed kinds: the count, then each */}
+                {needKinds > 1
+                  ? `${needCount} need${needCount === 1 ? "s" : ""} you`
+                  : unguarded.length > 0
+                    ? `${unguarded.length} out of range with no rule`
+                    : stoppedNeedingYou.length > 0
+                      ? `${stoppedNeedingYou.length} rule${stoppedNeedingYou.length > 1 ? "s" : ""} stopped`
+                      : `Owes gas on ${owing.length} contract${owing.length > 1 ? "s" : ""}`}
+              </span>
+              {needKinds > 1 && <span className="order-last flex basis-full flex-wrap gap-x-3 gap-y-1 text-ink-2 sm:order-none sm:basis-auto">
+                {unguarded.length > 0 && (
+                  <span>
+                    <span className="text-wait num">{unguarded.length}</span> out of range, no rule
+                  </span>
                 )}
-              </AlertDescription>
-            </Alert>
+                {stoppedNeedingYou.length > 0 && (
+                  <span>
+                    <span className="text-down num">{stoppedNeedingYou.length}</span> rule{stoppedNeedingYou.length > 1 ? "s" : ""} stopped
+                  </span>
+                )}
+                {owing.length > 0 && <span>owes gas on {owing.length} contract{owing.length > 1 ? "s" : ""}</span>}
+              </span>}
+            </>
+          ) : null}
+          {away.length > 0 && (
+            <button
+              type="button"
+              className="order-last basis-full text-left text-ink-2 underline-offset-4 hover:text-signal hover:underline sm:order-none sm:basis-auto"
+              onClick={() => {
+                setTab("activity");
+                markSeen(Math.max(...away.map((a) => Number(a.callbackTimeMs ?? 0))));
+              }}
+            >
+              {needCount > 0 && <span className="hidden sm:inline">· </span>}
+              {away.length} action{away.length === 1 ? "" : "s"} while you were away
+            </button>
           )}
-          {unguarded.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-down/30 bg-down-soft px-4 py-3 text-sm">
-              <span>
-                <span className="font-medium text-down">{unguarded.length} out of range</span> with no rule watching
-              </span>
-              <span className="flex flex-wrap gap-1.5">
-                {unguarded.slice(0, 5).map((v) => (
-                  <Link key={`${v.live.chain.id}-${v.live.tokenId}`} href={`/position/${v.live.chain.key}/${v.live.tokenId}`} className="rounded-sm bg-card px-2 py-0.5 font-mono text-xs hover:text-signal">
-                    #{v.live.tokenId.toString()}
-                  </Link>
-                ))}
-              </span>
-            </div>
-          )}
-          {owing.map((b) => (
-            <div key={b.executor} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-wait/30 bg-wait-soft px-4 py-3 text-sm">
-              <span className="min-w-0">
-                <span className="mr-1.5 inline-flex align-[-1px]">
-                  <ChainLogo chain={b.chain} size={12} />
-                </span>
-                {mine ? "You owe" : "This wallet owes"} <span className="font-medium whitespace-nowrap num">{fmt(Number(formatEther(b.owed)), 3)} ETH</span> to {b.current ? "its gas budget" : "an older contract"} on {b.chain.name} for a skipped action
-              </span>
-              <span className="flex items-center gap-3">
-                <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
-                  {shortHash(b.executor)}
-                </a>
-                <Button size="xs" variant="outline" disabled={!mine} title={mine ? undefined : "Connect this wallet to settle"} onClick={() => setSettling(b)}>
-                  Settle
+          {needCount > 0 && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="sm" variant="outline" className="ml-auto">
+                  Review <ChevronDownIcon data-icon="inline-end" />
                 </Button>
-              </span>
-            </div>
-          ))}
-          {settling && (
-            <BudgetDialog
-              open
-              onOpenChange={(o) => !o && setSettling(null)}
-              kind="top-up"
-              chain={settling.chain}
-              executor={settling.executor}
-              balance={settling.balance}
-              perAction={null}
-              owed={settling.owed}
-            />
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[min(400px,calc(100vw-2rem))] p-0">
+                <div className="max-h-[60vh] divide-y overflow-y-auto">
+                  {unguarded.length > 0 && (
+                    <NeedGroup
+                      title={`Out of range, no rule watching · ${unguarded.length}`}
+                      action={
+                        mine ? (
+                          <Button size="xs" variant="outline" onClick={() => setProtecting(true)}>
+                            <ShieldIcon data-icon="inline-start" /> Protect all
+                          </Button>
+                        ) : null
+                      }
+                    >
+                      {unguarded.map((v) => (
+                        <Link
+                          key={`${v.live.chain.id}-${v.live.tokenId}`}
+                          href={`/position/${v.live.chain.key}/${v.live.tokenId}`}
+                          className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ChainLogo chain={v.live.chain} size={12} />
+                            <span className="truncate">{v.frame ? `${v.frame.base.symbol}/${v.frame.quote.symbol}` : "Position"}</span>
+                            <span className="font-mono text-xs text-ink-3">#{v.live.tokenId.toString()}</span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1 text-xs text-ink-2">
+                            {mine ? "Add a rule" : "Open"} <ArrowRightIcon className="size-3" />
+                          </span>
+                        </Link>
+                      ))}
+                    </NeedGroup>
+                  )}
+                  {stoppedNeedingYou.length > 0 && (
+                    <NeedGroup title={`Rules that stopped acting · ${stoppedNeedingYou.length}`}>
+                      {stoppedNeedingYou.map((r) =>
+                        isOrder(r) ? (
+                          <button key={r.id} type="button" onClick={() => setTab("rules")} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left hover:bg-muted">
+                            <span className="min-w-0 truncate">{describe(r, frameOf(r))}</span>
+                            <span className="shrink-0 text-xs text-down">{stateLabel[stateOf(r)]}</span>
+                          </button>
+                        ) : (
+                          <Link key={r.id} href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted">
+                            <span className="min-w-0 truncate">
+                              {describe(r, frameOf(r))} <span className="font-mono text-xs text-ink-3">#{r.tokenId}</span>
+                            </span>
+                            <span className="shrink-0 text-xs text-down">{stateLabel[stateOf(r)]}</span>
+                          </Link>
+                        ),
+                      )}
+                    </NeedGroup>
+                  )}
+                  {owing.length > 0 && (
+                    <NeedGroup title="Gas owed for a skipped action">
+                      {owing.map((b) => (
+                        <div key={b.executor} className="flex items-center justify-between gap-3 px-2 py-1.5">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ChainLogo chain={b.chain} size={12} />
+                            <span className="flex min-w-0 flex-col">
+                              <span className="num">{fmt(Number(formatEther(b.owed)), 3)} <Unit symbol="ETH" size={13} /></span>
+                              <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="truncate text-xs text-ink-3 hover:text-signal">
+                                {b.current ? "gas budget" : "older contract"} · <span className="font-mono">{shortHash(b.executor)}</span>
+                              </a>
+                            </span>
+                          </span>
+                          <Button size="xs" variant="outline" disabled={!mine} title={mine ? undefined : "Only this wallet's owner can settle"} onClick={() => setSettling(b)}>
+                            Settle
+                          </Button>
+                        </div>
+                      ))}
+                    </NeedGroup>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
           )}
         </div>
+      )}
+      {settling && (
+        <BudgetDialog
+          open
+          onOpenChange={(o) => !o && setSettling(null)}
+          kind="top-up"
+          chain={settling.chain}
+          executor={settling.executor}
+          balance={settling.balance}
+          perAction={null}
+          owed={settling.owed}
+        />
       )}
       {indexDown && (
         <Alert>
           <AlertTitle>Can&apos;t reach the index right now · retrying</AlertTitle>
-          <AlertDescription>Rules, activity and PnL return when it answers. Positions, prices and balances below are read from the chains.</AlertDescription>
+          <AlertDescription>Rules, activity and PnL return when it answers; the rest is read from the chains.</AlertDescription>
         </Alert>
       )}
       {unreadable.length > 0 && (
@@ -481,7 +599,7 @@ export function AccountScreen({ address }: { address: string }) {
               <TabsList className="max-w-full overflow-x-auto">
                 <TabsTrigger value="positions">
                   Positions <span className="ml-1 text-ink-3 num">{open.length}</span>
-                  {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-down-soft px-1 text-[11px] text-down num">{outOfRange.length} out</span>}
+                  {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-wait-soft px-1 text-[11px] text-wait num">{outOfRange.length} out</span>}
                 </TabsTrigger>
                 <TabsTrigger value="tokens">
                   Tokens <span className="ml-1 text-ink-3 num">{chainList.length * 3}</span>
@@ -490,34 +608,46 @@ export function AccountScreen({ address }: { address: string }) {
                   Rules <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveRules.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="activity">Activity</TabsTrigger>
+                {(mine || liveLeaders > 0) && (
+                  <TabsTrigger value="following">
+                    Following <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveLeaders}</span>
+                  </TabsTrigger>
+                )}
               </TabsList>
               <div className="flex flex-wrap items-center gap-2">
-              {mine && open.length > 0 && (
-                <Button size="sm" variant="outline" onClick={() => setOpening(true)}>
-                  <PlusIcon data-icon="inline-start" /> New position
-                </Button>
-              )}
               {mine && (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => setOrdering(true)}>
-                    <PlusIcon data-icon="inline-start" /> New order
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setRebalancing(true)}>
-                    <ScaleIcon data-icon="inline-start" /> Rebalance
-                  </Button>
-                  {open.length > 0 && (
-                    <Button size="sm" variant="outline" onClick={() => setProtecting(true)} title="One price watched for every position: an exit on each, on both chains">
-                      <ShieldIcon data-icon="inline-start" /> Protect all
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="signal">
+                      <PlusIcon data-icon="inline-start" /> New <ChevronDownIcon data-icon="inline-end" />
                     </Button>
-                  )}
-                </>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem onSelect={() => setOpening(true)}>
+                        <PlusIcon /> Position with rules
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setOrdering(true)}>
+                        <RuleGlyph kind="order" className="text-ink-2" /> Token order
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setRebalancing(true)}>
+                        <ScaleIcon /> Rebalance
+                      </DropdownMenuItem>
+                      {open.length > 0 && (
+                        <DropdownMenuItem onSelect={() => setProtecting(true)}>
+                          <ShieldIcon /> Protect every position
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
-              <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain" className="w-full sm:w-auto">
-                <ToggleGroupItem value="all" className="flex-1 px-2.5 text-xs sm:flex-none">
-                  All
+              <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain">
+                <ToggleGroupItem value="all" className="px-2.5 text-xs">
+                  All chains
                 </ToggleGroupItem>
                 {chainList.map((c) => (
-                  <ToggleGroupItem key={c.key} value={c.key} className="flex-1 gap-1.5 px-2.5 text-xs sm:flex-none" aria-label={c.name}>
+                  <ToggleGroupItem key={c.key} value={c.key} className="gap-1.5 px-2.5 text-xs" aria-label={c.name}>
                     <ChainLogo chain={c} size={12} />
                     <span>{c.name.replace(" Sepolia", "")}</span>
                   </ToggleGroupItem>
@@ -532,9 +662,18 @@ export function AccountScreen({ address }: { address: string }) {
                   <span />
                   <span>Pool</span>
                   <span>Range · triggers</span>
-                  <span className="text-right">Value</span>
-                  <span className="text-right">PnL</span>
-                  <span className="text-right">Fees</span>
+                  <span className="flex flex-col items-end gap-0.5">
+                    Value
+                    <Unit symbol="USDC" size={10} className="normal-case tracking-normal" />
+                  </span>
+                  <span className="flex flex-col items-end gap-0.5">
+                    PnL
+                    <Unit symbol="USDC" size={10} className="normal-case tracking-normal" />
+                  </span>
+                  <span className="flex flex-col items-end gap-0.5">
+                    Fees
+                    <Unit symbol="USDC" size={10} className="normal-case tracking-normal" />
+                  </span>
                   <span className="text-right">Rules</span>
                 </div>
                 {positionsLoading && !open.length ? (
@@ -610,40 +749,43 @@ export function AccountScreen({ address }: { address: string }) {
             </TabsContent>
 
             <TabsContent value="rules" className="mt-4">
-              {indexDown ? <IndexDown /> : <RulesList rules={listedRules} mine={mine} onPick={(call, r, name) => setRuleTx({ call, r, name })} />}
+              {indexDown ? <IndexDown /> : <RulesList rules={listedRules} mine={mine} capSpent={capSpent} onPick={(call, r, name) => setRuleTx({ call, r, name })} />}
+            </TabsContent>
+
+            <TabsContent value="following" className="mt-4">
+              <FollowingTab address={address as Address} mine={mine} data={indexDown ? undefined : idx.data} loading={idx.isLoading} />
             </TabsContent>
 
             <TabsContent value="activity" className="mt-4">
-              {/* filters: what kind of entry, which chain */}
+              {/* what kind of entry; the chain is the page's own chain filter, above the tabs */}
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <ToggleGroup type="single" size="sm" variant="outline" value={actKind} onValueChange={(v) => v && setActKind(v as typeof actKind)} aria-label="Show">
                   <ToggleGroupItem value="all">All</ToggleGroupItem>
                   <ToggleGroupItem value="acted">Rules acted</ToggleGroupItem>
-                  <ToggleGroupItem value="skipped">Skipped or failed</ToggleGroupItem>
+                  <ToggleGroupItem value="skipped">Didn&apos;t act</ToggleGroupItem>
                   <ToggleGroupItem value="yours">Yours</ToggleGroupItem>
-                </ToggleGroup>
-                <ToggleGroup type="single" size="sm" variant="outline" value={actChain} onValueChange={(v) => v && setActChain(v)} aria-label="Network">
-                  <ToggleGroupItem value="all">Both chains</ToggleGroupItem>
-                  {chainList.map((c) => (
-                    <ToggleGroupItem key={c.key} value={c.key}>
-                      {c.name.replace(" Sepolia", "")}
-                    </ToggleGroupItem>
-                  ))}
                 </ToggleGroup>
               </div>
               <ActivityList
                 actions={actions.concat(older.rows).filter((a) => {
-                  const o = outcome(a.status, a.kind);
-                  if (actChain !== "all" && chainById(a.chainId)?.key !== actChain) return false;
+                  const o = outcome(a.status, a.kind, a.swappedIn);
+                  if (chainFilter !== "all" && chainById(a.chainId)?.key !== chainFilter) return false;
                   if (actKind === "acted") return a.kind === "reactive" && o === "done";
                   if (actKind === "skipped") return o === "skipped" || o === "failed";
                   if (actKind === "yours") return a.kind === "owner-run";
                   return true;
                 })}
                 rules={idx.data?.rules ?? []}
-                ledger={(idx.data?.ledger ?? []).filter((l) => (actKind === "all" || actKind === "yours") && (actChain === "all" || chainById(l.chainId)?.key === actChain))}
+                ledger={(idx.data?.ledger ?? []).filter((l) => (actKind === "all" || actKind === "yours") && (chainFilter === "all" || chainById(l.chainId)?.key === chainFilter))}
+                copies={copies.filter((c) => {
+                  if (chainFilter !== "all" && chainById(c.chainId)?.key !== chainFilter) return false;
+                  if (actKind === "acted") return c.state === "done";
+                  if (actKind === "skipped") return c.state === "skipped" || c.state === "failed";
+                  return actKind === "all";
+                })}
+                follows={idx.data?.follows ?? []}
                 unavailable={indexDown}
-                empty={actKind === "all" && actChain === "all" ? undefined : "nothing matches these filters"}
+                empty={actKind === "all" && chainFilter === "all" ? undefined : "nothing matches these filters"}
               />
               {/* the index sends the latest 40; older ones page in, 40 at a time, until there are none */}
               {totalActions > actions.length + older.rows.length && !older.end && (
@@ -662,6 +804,7 @@ export function AccountScreen({ address }: { address: string }) {
           <div className="xl:sticky xl:top-24">
             <MoneyPanel
               mine={mine}
+              address={address as Address}
               positionsValue={positionsLoading || (!priced.length && unpriced > 0) ? null : value}
               positionsCount={priced.length}
               unpriced={unpriced}
@@ -672,11 +815,25 @@ export function AccountScreen({ address }: { address: string }) {
               moves={idx.data?.moves ?? []}
               loading={positionsLoading}
               actionsKnown={!!idx.data}
+              runsOn={runsOn}
               onCollectAll={() => setCollecting(true)}
             />
           </div>
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** One kind of thing that needs the person, in the Review list: a title, its own fix, and each item. */
+function NeedGroup({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 p-2">
+      <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-0.5">
+        <span className="label-micro">{title}</span>
+        {action}
+      </div>
+      {children}
     </div>
   );
 }
@@ -692,7 +849,7 @@ function IndexDown() {
   );
 }
 
-function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; onPick: (call: RuleCall, r: RuleRow, name: string) => void }) {
+function RulesList({ rules, mine, capSpent, onPick }: { rules: RuleRow[]; mine: boolean; capSpent: Set<string>; onPick: (call: RuleCall, r: RuleRow, name: string) => void }) {
   if (!rules.length)
     return (
       <Empty className="border border-dashed py-10">
@@ -714,7 +871,7 @@ function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; o
         if (!r.tokenId || r.tokenId === "0")
           return (
             <li key={r.id} className="flex items-center gap-3 px-4 py-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-signal-soft">
+              <span className="flex w-5 shrink-0 items-center justify-center">
                 <RuleGlyph kind={glyphOf(r, frame)} />
               </span>
               <span className="min-w-0 flex-1">
@@ -731,6 +888,7 @@ function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; o
                   )}
                 </span>
                 {NEEDS_YOU.includes(st) && <span className="mt-0.5 block text-xs text-down">{stopWhy(r)}</span>}
+                {capSpent.has(r.id) && <span className="mt-0.5 block text-xs text-wait">Paused: it sold all its cap allows. Delete it and set up a Rebalance with a higher cap.</span>}
               </span>
               <StatusChip tone={stateTone[st]} live={st === "watching"}>
                 {stateLabel[st]}
@@ -741,7 +899,7 @@ function RulesList({ rules, mine, onPick }: { rules: RuleRow[]; mine: boolean; o
         return (
           <li key={r.id}>
             <Link href={`/position/${chainKeyOf(r.chainId)}/${r.tokenId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/50 focus-visible:outline-none">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-signal-soft">
+              <span className="flex w-5 shrink-0 items-center justify-center">
                 <RuleGlyph kind={glyphOf(r, frame)} />
               </span>
               <span className="min-w-0 flex-1">

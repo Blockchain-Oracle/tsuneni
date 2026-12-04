@@ -1,20 +1,21 @@
 ---
 title: Status
-description: "The Watcher's health and fuel, each Executor's house float, how fast the loop is against a polling bot, Try's reserve, the price mover's reserve and every contract with its verified source."
+description: "The Watcher's and the Copier's health and fuel, each Executor's house float, how fast the loop is against a polling bot, Try's reserve, the price mover's reserve and every contract with its verified source."
 icon: Activity
 ---
 
-<Shot src="/shots/wide/status.webp" alt="Status: the Watcher on Reactive active with about 16 reactions of fuel left (0.817 lREACT), both Executors active, each house float at 0.0015 ETH with no debt, the pools it watches and their rules; How fast: 5 paired swaps on Base Sepolia, Reactive median 1,200 ms and p90 1,800 ms beside a bot polling every 1 s at 1,000 and 2,200 ms, with each stopwatch's legs named" caption="Status, open to anyone." />
+<Shot src="/shots/wide/status.webp" alt="Status: How fast on the left (5 paired swaps on Base Sepolia, Reactive median 1,200 ms and p90 1,800 ms beside a bot polling every 1 s at 1,000 and 2,200 ms, then every loop by chain pair); on the right the Watcher on Reactive, active with about 52 reactions of fuel left (2.64 lREACT), both Executors active, each house float at 0.0015 ETH with no debt, each chain's indexed block, and the pools it watches with their rules" caption="Status, open to anyone." />
 
 | Card | What it shows |
 |---|---|
 | **The Watcher on Reactive** | Active, paused or in debt; its fuel in lREACT and about how many reactions it covers (amber when low; the footer says so on every page); each Executor's **house float**, red at zero, and whether the guardian has **paused** its actions (withdrawals, claims and leaving always work); each chain's latest block and how fresh the index is |
+| **The Copier on Reactive** | [Copy trading](/docs/guide/follow)'s own reactive contract: **Copying**, **Fuel low · copies wait** (under its floor it stops sending copies; rules keep running), paused or in debt, with its fuel and about how many trades' copies it covers |
 | **How fast** | The paired run against a bot polling every second, and every loop on record by chain pair, with median, p90 and its spread from 0 to 5 s in half-second bars ([the method](/docs/how-it-works/latency)) |
 | **Latest reactions** | The last dozen rules Reactive acted on, anyone's, with their latency; each opens its proof |
 | **Try's reserve** | How many new test wallets each chain's funder can still fund, what limits it, how many days that lasts at this week's pace of grants, and the gas left for sending grants |
 | **The price mover** | What Move the price swaps from on each chain, token by token. A move that would draw one side too low stops short and says it's refilling, with a link here |
-| **Contracts** | Each Executor, price mover and funder, the Watcher and the demo mover, linked to its explorer and its verified source on Sourcify (the linked libraries are on [Contracts](/docs/build/contracts)) |
+| **Contracts** | Each Executor and CopyExecutor, price mover and funder, the Watcher, the Copier and the demo mover, linked to its explorer and its verified source on Sourcify (the linked libraries are on [Contracts](/docs/build/contracts)) |
 
-<Shot src="/shots/wide/status-recent.webp" alt="Status: every loop by chain pair with its median, p90 and spread in half-second bars (Base to Base: 22 loops, median 1.0 s), and Latest reactions: Sold, Exited, Re-ranged, each with its chain, pool, owner, age and latency in seconds" caption="Every loop, and the latest reactions anyone's rules got." />
+<Shot src="/shots/wide/status-recent.webp" alt="Status: every loop by chain pair with its median, p90 and spread in half-second bars (Base to Base: 66 loops, median 1.2 s), and Latest reactions: Re-ranged, Moved, Sold and Skipped, each with its chain, pool, owner, age and latency in seconds; beside them Try's reserve per chain" caption="Every loop, and the latest reactions anyone's rules got." />
 
-<Shot src="/shots/wide/status-contracts.webp" alt="Status, lower: Try's reserve per chain and every contract with Verified source links" caption="Try's reserve and every contract, each with its verified source." />
+<Shot src="/shots/wide/status-contracts.webp" alt="Status, lower: the price mover's reserve per chain and every contract with its Verified source link" caption="Try's reserve and every contract, each with its verified source." />

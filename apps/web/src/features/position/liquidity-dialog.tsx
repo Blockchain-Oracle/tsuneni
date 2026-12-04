@@ -12,7 +12,7 @@ import { useState } from "react";
 import { type Abi, type Address, type Hex, encodeAbiParameters, encodeFunctionData, erc20Abi, formatUnits, maxUint256, parseAbi, parseEventLogs, parseUnits } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { TokenPair } from "@/components/marks/token-pair";
+import { TokenPair, AmountText } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -203,10 +203,12 @@ export function LiquidityDialog({ kind, live, frame, onClose }: { kind: "add" | 
               <>
                 <dt className="text-ink-3">Put in</dt>
                 <dd className="num">
-                  {phase.moved
-                    .filter((m) => m.out > m.back)
-                    .map((m) => fmtT(m.out - m.back, tokenOf(m.token)))
-                    .join(" + ")}
+                  <AmountText
+                    text={phase.moved
+                      .filter((m) => m.out > m.back)
+                      .map((m) => fmtT(m.out - m.back, tokenOf(m.token)))
+                      .join(" + ")}
+                  />
                 </dd>
               </>
             )}
@@ -214,10 +216,12 @@ export function LiquidityDialog({ kind, live, frame, onClose }: { kind: "add" | 
               <>
                 <dt className="text-ink-3">{kind === "add" ? "Came back" : "To your wallet"}</dt>
                 <dd className="num">
-                  {phase.moved
-                    .filter((m) => m.back > 0n && (kind === "remove" || m.back > m.out))
-                    .map((m) => fmtT(kind === "add" ? m.back - m.out : m.back, tokenOf(m.token)))
-                    .join(" + ")}
+                  <AmountText
+                    text={phase.moved
+                      .filter((m) => m.back > 0n && (kind === "remove" || m.back > m.out))
+                      .map((m) => fmtT(kind === "add" ? m.back - m.out : m.back, tokenOf(m.token)))
+                      .join(" + ")}
+                  />
                   {kind === "remove" && <span className="block text-xs text-ink-3">including its uncollected fees</span>}
                 </dd>
               </>
@@ -247,8 +251,8 @@ export function LiquidityDialog({ kind, live, frame, onClose }: { kind: "add" | 
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 rounded-lg border p-4 text-sm">
               <dt className="text-ink-3">You get</dt>
               <dd className="num">
-                ≈ {[out.amount0 > 0n && fmtT(out.amount0, t0), out.amount1 > 0n && fmtT(out.amount1, t1)].filter(Boolean).join(" + ") || "—"}
-                <span className="block text-xs text-ink-3">plus its uncollected fees · at least {[min0 > 0n && fmtT(min0, t0), min1 > 0n && fmtT(min1, t1)].filter(Boolean).join(" + ")} (1% slippage)</span>
+                ≈ <AmountText text={[out.amount0 > 0n && fmtT(out.amount0, t0), out.amount1 > 0n && fmtT(out.amount1, t1)].filter(Boolean).join(" + ") || "—"} />
+                <span className="block text-xs text-ink-3">plus its uncollected fees · at least <AmountText text={[min0 > 0n && fmtT(min0, t0), min1 > 0n && fmtT(min1, t1)].filter(Boolean).join(" + ")} size={11} /> (1% slippage)</span>
               </dd>
               <dt className="text-ink-3">Goes to</dt>
               <dd>Your wallet, in one transaction to Uniswap&apos;s PositionManager</dd>
@@ -268,15 +272,16 @@ export function LiquidityDialog({ kind, live, frame, onClose }: { kind: "add" | 
                 <FieldError>{problem}</FieldError>
               ) : (
                 <FieldDescription className="num">
-                  {balance.data != null ? `${fmtT(balance.data, typedToken)} in your wallet` : ""}
-                  {typed > 0n && needOther > 0n ? ` · with ${fmtT(needOther, otherToken)}, the range's ratio at today's price` : ""}
+                  <AmountText
+                    text={`${balance.data != null ? `${fmtT(balance.data, typedToken)} in your wallet` : ""}${typed > 0n && needOther > 0n ? ` · with ${fmtT(needOther, otherToken)}, the range's ratio at today's price` : ""}`}
+                  />
                 </FieldDescription>
               )}
             </Field>
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 rounded-lg border p-4 text-sm">
               <dt className="text-ink-3">Takes</dt>
               <dd className="num">
-                {addL > 0n ? [need.amount0 > 0n && fmtT(need.amount0, t0), need.amount1 > 0n && fmtT(need.amount1, t1)].filter(Boolean).join(" + ") : "—"}
+                {addL > 0n ? <AmountText text={[need.amount0 > 0n && fmtT(need.amount0, t0), need.amount1 > 0n && fmtT(need.amount1, t1)].filter(Boolean).join(" + ")} /> : "—"}
                 <span className="block text-xs text-ink-3">at most 1% more if the price moves while you sign; the position&apos;s uncollected fees go in with it</span>
               </dd>
               <dt className="text-ink-3">Steps</dt>

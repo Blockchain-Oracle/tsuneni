@@ -57,7 +57,7 @@ export function PoolsScreen() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Pools</h1>
-          <p className="mt-1 text-sm text-ink-2">Every pool Tsuneni watches on {MODE_NAME}. Open a position in one and give it rules.</p>
+          <p className="mt-1 text-sm text-ink-2">Every pool Tsuneni watches on {MODE_NAME}.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
@@ -65,7 +65,7 @@ export function PoolsScreen() {
             <Input aria-label="Search pools" placeholder="Token, fee or chain" value={q} onChange={(e) => setParam("q", e.target.value)} className="h-8 w-44 pl-8 text-sm" />
           </div>
           <ToggleGroup type="single" variant="outline" size="sm" value={net} onValueChange={(v) => v && setParam("chain", v)} aria-label="Network">
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
+            <ToggleGroupItem value="all">All chains</ToggleGroupItem>
             {chainList.map((c) => (
               <ToggleGroupItem key={c.key} value={c.key}>
                 {c.name.replace(" Sepolia", "")}
@@ -88,7 +88,7 @@ export function PoolsScreen() {
         </Alert>
       )}
 
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="overflow-hidden rounded-lg border bg-card">
         <div className={cn("hidden gap-x-4 border-b px-4 py-2.5 text-[11px] font-medium tracking-wide text-ink-3 uppercase lg:grid", POOL_GRID)}>
           <span>Pool</span>
           <span className="text-right">Price</span>
@@ -119,8 +119,7 @@ export function PoolsScreen() {
         )}
       </div>
       <p className="text-xs text-ink-3">
-        Volume and fees count each swap once (what went in), valued at today&apos;s price. Fee APR is an estimate from the fees earned over the history we have, against today&apos;s TVL. Testnet&apos;s
-        protocol fee is 0.
+        Volume and fees count each swap&apos;s input once, at today&apos;s price · fee APR: the fees in our history against today&apos;s TVL · Testnet&apos;s protocol fee is 0
       </p>
     </div>
   );
@@ -175,7 +174,13 @@ function PoolRow({ chain, pool, stats, loading, window, now }: { chain: ChainCon
           {v.rules ? ` · ${v.rules} rule${v.rules === 1 ? "" : "s"}` : ""}
         </span>
         <span className="flex items-center gap-2">
-          <Button asChild size="sm" variant="outline" className="relative z-10">
+          {/* one button per row is a wall of them on a desktop: it shows on the row you point at (always on touch) */}
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="relative z-10 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 [@media(hover:hover)]:lg:group-focus-within:opacity-100"
+          >
             <Link href={`${href}?create=1`}>
               <PlusIcon data-icon="inline-start" /> Open a position
             </Link>

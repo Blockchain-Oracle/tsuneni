@@ -1,6 +1,8 @@
 // Alerts: new messages (never edits of the panel), each with its next step as the first button.
 //  · What a rule did, from the indexer's /recent every few seconds: acted (a picture with the latency and the three
 //    transactions, edited in place when Reactive's leg is indexed a moment later), skipped, failed or stopped.
+//  · What a copy did for a wallet that follows another, from the indexer's /recent-copies on the same clock: a copied
+//    swap or position (the same picture, the leader's transaction first), a skip worth knowing, or what needs you.
 //  · What changed, from the app's connector every minute: out of range with nothing watching, back in range, near a
 //    range edge, near a trigger, a rule stopped, a gas budget running low. Sent once per change, never repeated.
 //  · A daily summary at the hour each chat chose.
@@ -13,7 +15,7 @@ import { esc, money, price, seconds, short, signed } from "./format.ts";
 import { CHAIN_ID, chainCode, labelOf, lowBudgets } from "./panels.ts";
 import { actedCard, homeCard, needsCard } from "./render/cards.ts";
 import { png } from "./render/draw.ts";
-import { APP_URL, INDEXER, REACTIVE_TX, TESTNET, chainName, didWhat, reasonText, ruleName, txUrl } from "./words.ts";
+import { APP_URL, DEMO_LEADER, INDEXER, REACTIVE_TX, TESTNET, chainName, didWhat, reasonText, ruleName, tokenOf, txUrl, units } from "./words.ts";
 import { seen } from "./bot.ts";
 
 type Action = {
@@ -21,11 +23,15 @@ type Action = {
   chainId: number;
   kind: "reactive" | "owner-run" | "arrival" | "baseline";
   ruleId: string | null;
+  /** the rule's own key (chain, Executor, number): numbers restart with each Executor generation */
+  ruleKey: string | null;
   owner: string | null;
   status: number | null;
   reason: number | null;
   tokenId: string | null;
   newTokenId: string | null;
+  /** a token order's fill: "0" when it met no liquidity within its slippage and sent the tokens back */
+  swappedIn: string | null;
   callbackTx: string;
   callbackTimeMs: string | null;
   proof: { originTx: string | null; originChainId: number | null; reactiveTx: string | null; latencyMs: string | null } | null;
@@ -41,7 +47,7 @@ const localHourNow = (c: Chat) => new Date(Date.now() + (c.tz ?? 0) * 60_000).ge
 /** Should this chat get this kind, and with sound? null = not at all. */
 function delivery(c: Chat, kind: AlertKind, linked: boolean): { silent: boolean } | null {
   // a wallet you only watch (not yours to fix) tells you what its rules did, nothing else
-  if (!linked && kind !== "acted" && kind !== "moves" && kind !== "digest") return null;
+  if (!linked && kind !== "acted" && kind !== "moves" && kind !== "copies" && kind !== "digest") return null;
   const level = c.levels[kind];
   if (level === "off") return null;
   const h = localHourNow(c);
@@ -66,9 +72,13 @@ const posUrl = (a: Action) => (a.tokenId && a.tokenId !== "0" ? `${APP_URL}/posi
 const proofUrl = (a: Action) => `${APP_URL}/account/${a.owner}?action=${encodeURIComponent(a.id)}`;
 const codeOf = (chainId: number) => (chainId === CHAIN_ID.u ? "u" : "b");
 
+/** A token order that reported done with nothing swapped: no fill, so it is told as a skip. */
+const unfilled = (a: Action) => a.status === 0 && a.swappedIn === "0";
+
 function kindOf(a: Action): AlertKind | null {
   if (a.kind === "baseline" || a.kind === "owner-run") return null; // the comparison bot, and the owner's own Act now
   if (a.kind === "arrival" || (a.status === 0 && a.rule?.action === 6)) return "moves";
+  if (unfilled(a)) return "skipped";
   if (a.status === 0) return "acted";
   if (a.status === 2) return "needs";
   return a.reason != null && NEEDS[a.reason] ? "needs" : "skipped";
@@ -85,7 +95,7 @@ async function positionAfter(a: Action): Promise<PositionV | null> {
 
 export async function message(a: Action, label: string | null) {
   const p = await positionAfter(a);
-  const rule = p?.rules.find((r) => r.ruleId === a.ruleId);
+  const rule = p?.rules.find((r) => r.key === a.ruleKey);
   const name = rule?.name ?? (a.rule ? ruleName(a.rule) : "A rule");
   const glyph = rule?.glyph ?? (a.rule?.action === 1 ? "keep" : a.rule?.action === 2 ? (a.rule.trigger === 5 ? "trailing" : "exit-falls") : a.rule?.action === 3 || a.rule?.action === 4 ? "fees" : a.rule?.action === 5 ? "order" : a.rule?.action === 6 ? "move" : "keep");
   const onPosition = !!(a.tokenId && a.tokenId !== "0");
@@ -97,7 +107,7 @@ export async function message(a: Action, label: string | null) {
   const unichain = a.chainId === CHAIN_ID.u;
   const kb = new InlineKeyboard();
 
-  if (a.status === 0) {
+  if (a.status === 0 && !unfilled(a)) {
     const moved = a.newTokenId && a.newTokenId !== "0" && a.newTokenId !== a.tokenId ? ` → #${a.newTokenId}` : "";
     const other = chainName(a.chainId === CHAIN_ID.u ? CHAIN_ID.b : CHAIN_ID.u).replace(/ Sepolia$/, "");
     const headline =
@@ -121,11 +131,11 @@ export async function message(a: Action, label: string | null) {
     const besideNote = beside ? `All ${above ? beside.quoteSymbol : beside.baseSymbol} · earns again ${above ? "under" : "over"} ${price(above ? beside.high! : beside.low!)} ${beside.quoteSymbol}` : null;
     // the notification: what it did and how fast; the rule, chain, three transactions and "beside the price" are on the card
     const text = `✅ <b>${esc(headline.split(" · ")[0]!)}</b> · ${latency != null ? `<b>${seconds(latency)}</b>` : "timing soon"}${hashtag}`;
-    const draw = () => actedCard({ glyph, ruleName: name, headline, chainName: chainName(a.chainId), latencyMs: latency, precision: unichain ? "s" : "ms", swap: pr?.originTx ?? null, reaction: pr?.reactiveTx ?? null, callback: a.callbackTx, position: p, beside: besideNote });
+    const draw = () => actedCard({ glyph, ruleName: name, headline, chainName: chainName(a.chainId), latencyMs: latency, precision: unichain ? "s" : "ms", swap: pr?.originTx ?? null, reaction: pr?.reactiveTx ?? null, callback: a.callbackTx, position: p, beside: besideNote, dest: leftChain ? chainName(a.chainId === CHAIN_ID.u ? CHAIN_ID.b : CHAIN_ID.u) : null });
     return { text, kb, complete, draw };
   }
 
-  const why = a.reason === 8 ? (a.rule?.action === 5 ? "price moved past your order's limit" : "price moved past the drift limit") : a.reason ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "no reason given";
+  const why = unfilled(a) ? "no liquidity within its slippage, the tokens went back" : a.reason === 8 ? (a.rule?.action === 5 ? "price moved past your order's limit" : "price moved past the drift limit") : a.reason ? (reasonText[a.reason] ?? `reason ${a.reason}`) : "no reason given";
   const Why = why[0]!.toUpperCase() + why.slice(1);
   const need = a.reason != null ? NEEDS[a.reason] : undefined;
   if (a.status === 2 || need) {
@@ -137,8 +147,123 @@ export async function message(a: Action, label: string | null) {
     return { text, kb, complete: true, draw };
   }
   kb.url("Why ↗", proofUrl(a)).text("Turn off skip alerts", "v1:qk:skipped");
-  const text = `⏭ <b>${esc(name)} skipped</b> on ${esc(where)}: ${esc(why)}${hashtag}`;
+  const text = `⏭ <b>${esc(name)} ${unfilled(a) ? "not filled" : "skipped"}</b> on ${esc(where)}: ${esc(why)}${hashtag}`;
   return { text, kb, complete: true, draw: null };
+}
+
+// ── what a copy did ──────────────────────────────────────────────────────────────────────────────────────────────
+
+type Copy = {
+  id: string;
+  chainId: number;
+  owner: string | null;
+  leader: string | null;
+  /** 8 positions · 9 swaps */
+  action: number | null;
+  closing: boolean | null;
+  state: "sent" | "held" | "done" | "skipped" | "failed";
+  status: number | null;
+  reason: number | null;
+  tokenId: string | null;
+  leaderTokenId: string | null;
+  spent: string | null;
+  got: string | null;
+  tokenIn: string | null;
+  tokenOut: string | null;
+  originTx: string | null;
+  originChainId: number | null;
+  reactiveTx: string | null;
+  callbackTx: string | null;
+  callbackTimeMs: string | null;
+  latencyMs: string | null;
+  precision: string | null;
+};
+
+// skips that are the follow working as set (a direction or pool it doesn't copy, dust and gifts under its minimum, a
+// copy already closed): told nowhere, or a stranger's gifts would reach Telegram
+const QUIET_COPY = new Set([37, 39, 40, 43]);
+// skips only the follower can fix: the copy budget, the Permit2 allowance, the token balance
+const COPY_NEEDS: Record<number, string> = { 5: "Top up the copy budget", 17: "Top up the token or renew the allowance", 38: "Renew the allowance" };
+
+function copyKind(c: Copy): AlertKind | null {
+  if (c.state === "done") return "copies";
+  if (c.state === "failed" || (c.reason != null && COPY_NEEDS[c.reason])) return "needs";
+  if (c.state === "skipped" && !(c.reason != null && QUIET_COPY.has(c.reason))) return "skipped";
+  return null; // still on its way, or held
+}
+
+const leaderName = (c: Copy) => (c.leader && c.leader.toLowerCase() === DEMO_LEADER ? "the demo trader" : c.leader ? short(c.leader) : "a wallet");
+const copyProof = (c: Copy) => `${APP_URL}/account/${c.owner}?action=${encodeURIComponent(`copy:${c.id}`)}`;
+
+/** A swap copy's two sides: "Bought 0.0000582 WETH" and "for 0.25 USDC" (USDC sold is a buy of the other token). */
+function swapSides(c: Copy): { head: string; sub: string } | null {
+  const tin = tokenOf(c.chainId, c.tokenIn);
+  const tout = tokenOf(c.chainId, c.tokenOut);
+  if (!tin || !tout || !c.spent || c.spent === "0") return null;
+  const paid = `${units(c.spent, tin.decimals)} ${tin.symbol}`;
+  const got = `${units(c.got ?? "0", tout.decimals)} ${tout.symbol}`;
+  return tin.symbol === "USDC" ? { head: `Bought ${got}`, sub: `for ${paid}` } : { head: `Sold ${paid}`, sub: `for ${got}` };
+}
+
+export async function copyMessage(c: Copy, label: string | null) {
+  const who = leaderName(c);
+  const hashtag = tag(label);
+  const kb = new InlineKeyboard();
+  const pr = { originTx: c.originTx, reactiveTx: c.reactiveTx, latencyMs: c.latencyMs };
+  const latency = pr.latencyMs != null ? Number(pr.latencyMs) : null;
+  const complete = !!(pr.originTx && pr.reactiveTx && latency != null);
+  const lp = c.action === 8;
+  const tid = c.tokenId && c.tokenId !== "0" ? c.tokenId : null;
+
+  if (c.state === "done") {
+    const sides = lp ? null : swapSides(c);
+    const head = lp ? (c.closing ? `Closed your copy${tid ? ` #${tid}` : ""}` : `Copied a position${tid ? ` as #${tid}` : ""}`) : (sides?.head ?? "Copied a swap");
+    const sub = lp ? (c.closing ? `${who} closed theirs` : `${who} opened one`) : `${sides ? `${sides.sub} · ` : ""}copying ${who}`;
+    if (pr.originTx) kb.url("Theirs ↗", txUrl(c.originChainId ?? c.chainId, pr.originTx));
+    if (pr.reactiveTx) kb.url("Reactive ↗", `${REACTIVE_TX}${pr.reactiveTx}`);
+    if (c.callbackTx) kb.url("Copy ↗", txUrl(c.chainId, c.callbackTx));
+    kb.row().url("🧾 See the proof ↗", copyProof(c)).primary().row();
+    if (lp && tid && !c.closing) kb.text("📈 Position", `v1:o:p:${codeOf(c.chainId)}:${tid}`).text("🔕 Silence", `v1:pq:${codeOf(c.chainId)}:${tid}`);
+    const opened = lp && tid && !c.closing ? ((await position(c.chainId === CHAIN_ID.u ? "unichain" : "base", tid, true).catch(() => null))?.position ?? null) : null;
+    const text = `🪞 <b>${esc(head)}</b> · ${lp ? esc(sub) : `copied ${esc(who)}`} · ${latency != null ? `<b>${seconds(latency)}</b>` : "timing soon"}${hashtag}`;
+    const draw = () =>
+      actedCard({
+        glyph: "copy",
+        ruleName: lp ? "Copy · positions" : "Copy · swaps",
+        headline: `${head} · ${sub}`,
+        chainName: chainName(c.chainId),
+        latencyMs: latency,
+        precision: c.precision === "s" || c.chainId === CHAIN_ID.u ? "s" : "ms",
+        swap: pr.originTx,
+        reaction: pr.reactiveTx,
+        callback: c.callbackTx ?? "",
+        position: opened,
+        originLabel: "Theirs",
+      });
+    return { text, kb, complete, draw };
+  }
+
+  // a copy's slippage is measured from the leader's fill, and a copy isn't "armed": its own words for 32
+  const why = c.reason === 32 ? "the pool couldn't fill it within your slippage of their price" : c.reason != null ? (reasonText[c.reason] ?? `reason ${c.reason}`) : "no reason given";
+  const what = lp ? (c.closing ? "closing a copy" : "a position copy") : "a swap copy";
+  const fix = c.reason != null ? COPY_NEEDS[c.reason] : undefined;
+  if (c.state === "failed" || fix) {
+    kb.url(`⚠️ ${fix ?? "See what happened"} ↗`, fix ? `${APP_URL}/account/${c.owner}?tab=following` : copyProof(c)).danger().row();
+    kb.url("Why ↗", copyProof(c));
+    const text = `⚠️ <b>Copying ${esc(who)} needs you</b>: ${esc(why)}${c.state === "failed" ? ", the copy failed" : ""}${hashtag}`;
+    return { text, kb, complete: true, draw: null };
+  }
+  kb.url("Why ↗", copyProof(c)).text("Turn off skip alerts", "v1:qk:skipped");
+  const text = `⏭ <b>Skipped ${what}</b> of ${esc(who)}: ${esc(why)}${hashtag}`;
+  return { text, kb, complete: true, draw: null };
+}
+
+/** The latest copies; an indexer from before copy trading answers 404, which is simply none. */
+async function recentCopies(): Promise<Copy[]> {
+  const r = await fetch(`${INDEXER}/recent-copies`, { signal: AbortSignal.timeout(10_000) });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error(`indexer /recent-copies ${r.status}`);
+  return (await r.json()) as Copy[];
 }
 
 async function recent(): Promise<Action[]> {
@@ -184,19 +309,50 @@ export async function tickActions(bot: Bot) {
         await sentMessage(key, f.chatId, id, m.complete);
         health.sent++;
         // a stop it already told about isn't told again by the state check
-        if (kind === "needs" && a.ruleId) await swapState(owner, `rule:${a.chainId}:${a.ruleId}`, "needs");
+        if (kind === "needs" && a.ruleKey) await swapState(owner, `rule:${a.ruleKey}`, "needs");
       } catch (e) {
         health.lastError = String(e).slice(0, 200);
       }
     }
   }
-  // an acted alert sent before Reactive's leg was indexed: redraw it once the proof is complete
+  // what copies did, on the same clock (a follower's own wallet, or one a chat watches)
+  const copies = await recentCopies().catch((e) => {
+    health.lastError = `copies: ${String(e).slice(0, 180)}`;
+    return [] as Copy[];
+  });
+  const copyById = new Map(copies.map((c) => [c.id, c]));
+  for (const c of copies) {
+    const kind = copyKind(c);
+    const owner = c.owner?.toLowerCase();
+    if (!kind || !owner) continue;
+    const at = Number(c.callbackTimeMs ?? 0);
+    if (!at || now - at > 10 * 60_000) continue;
+    for (const f of await audience(owner)) {
+      if (at < f.since) continue;
+      const how = delivery(await chat(f.chatId), kind, f.linked);
+      if (!how) continue;
+      const silent = how.silent || (c.action === 8 && !!c.tokenId && (await mutedPositions(f.chatId)).has(`${c.chainId}:${c.tokenId}`));
+      const key = `copy:${c.id}`;
+      if (!(await claim(key, f.chatId))) continue;
+      try {
+        const m = await copyMessage(c, f.label);
+        const id = await deliver(bot, f.chatId, m, silent);
+        await sentMessage(key, f.chatId, id, m.complete);
+        health.sent++;
+      } catch (e) {
+        health.lastError = String(e).slice(0, 200);
+      }
+    }
+  }
+  // an acted or copied alert sent before Reactive's leg was indexed: redraw it once the proof is complete
   for (const s of await incomplete()) {
-    const a = byId.get(s.eventKey.replace(/^action:/, ""));
-    if (!a) continue;
+    const c = s.eventKey.startsWith("copy:") ? copyById.get(s.eventKey.slice(5)) : undefined;
+    const a = c ? undefined : byId.get(s.eventKey.replace(/^action:/, ""));
+    const owner = (a?.owner ?? c?.owner)?.toLowerCase();
+    if ((!a && !c) || !owner) continue;
     // the chat's own name for the wallet, so the redrawn alert keeps its hashtag
-    const label = a.owner ? ((await audience(a.owner.toLowerCase()).catch(() => [])).find((f) => f.chatId === s.chatId)?.label ?? null) : null;
-    const m = await message(a, label).catch(() => null);
+    const label = (await audience(owner).catch(() => [])).find((f) => f.chatId === s.chatId)?.label ?? null;
+    const m = await (a ? message(a, label) : copyMessage(c!, label)).catch(() => null);
     if (!m?.complete || !m.draw) continue;
     try {
       await bot.api.editMessageMedia(s.chatId, s.messageId, { type: "photo", media: new InputFile(await png(m.draw()), "tsuneni.png"), caption: m.text, parse_mode: "HTML" }, { reply_markup: m.kb });
@@ -284,7 +440,7 @@ async function checkAddress(bot: Bot, address: string) {
   }
   // a rule that stopped and needs its owner (the action alert may already have said so)
   for (const r of rs?.rules ?? []) {
-    const was = await swapState(address, `rule:${r.chainId}:${r.ruleId}`, r.needsYou ? "needs" : "ok");
+    const was = await swapState(address, `rule:${r.key}`, r.needsYou ? "needs" : "ok");
     if (was === "ok" && r.needsYou)
       await tell(
         bot,

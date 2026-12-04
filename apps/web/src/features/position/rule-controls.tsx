@@ -3,6 +3,7 @@
 // on the Executor and goes through the same steps as every other action (the transaction flow): a read-back of what
 // it will do and what it costs, signing, confirming, and a done state that says what's in place, with its hash.
 
+import { Unit } from "@/components/marks/token-pair";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { ArrowRightIcon, CopyIcon, ListPlusIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PencilIcon, PlayIcon, RadioTowerIcon, RefreshCwIcon, RotateCcwIcon, Trash2Icon, ZapIcon } from "lucide-react";
@@ -408,7 +409,7 @@ export function RuleTxDialog({
               {call === "renew" && renewPlan.data && !renewPlan.data.allowed
                 ? "two small transactions, from your wallet"
                 : fee.data != null
-                  ? `≈ ${units(fee.data, 18, 2)} ETH, from your wallet`
+                  ? <>≈ {units(fee.data, 18, 2)} <Unit symbol="ETH" size={13} />, from your wallet</>
                   : fee.isError
                     ? "can't estimate right now"
                     : "…"}

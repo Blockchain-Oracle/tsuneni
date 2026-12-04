@@ -20,6 +20,8 @@
     "./abis/watcher": "./src/abis/watcher.ts",
     "./abis/priceMover": "./src/abis/priceMover.ts",
     "./abis/testnetFunder": "./src/abis/testnetFunder.ts",
+    "./abis/copyExecutor": "./src/abis/copyExecutor.ts",
+    "./abis/copier": "./src/abis/copier.ts",
     "./addresses/*": "./addresses/*",
     "./latency/*": "./latency/*"
   }

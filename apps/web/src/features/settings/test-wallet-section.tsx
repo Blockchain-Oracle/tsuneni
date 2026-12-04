@@ -287,7 +287,7 @@ export function TestWalletSection() {
   });
 
   return (
-    <section aria-labelledby="test-wallet" className="flex flex-col gap-4 rounded-xl border bg-card p-5" data-v={version}>
+    <section aria-labelledby="test-wallet" className="flex flex-col gap-4 rounded-lg border bg-card p-5" data-v={version}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="test-wallet" className="flex items-center gap-2 font-medium">

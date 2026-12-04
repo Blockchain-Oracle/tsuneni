@@ -1,7 +1,7 @@
 import { EXPLORER } from "@/lib/site"
 
 /*
- * One rule firing, the way the app's proof sheet shows it (apps/web/src/features/proof/proof-sheet.tsx): the swap
+ * One rule firing (or one copy landing), the way the app's proof sheet shows it (apps/web/src/features/proof/proof-sheet.tsx): the swap
  * that crossed the trigger, the Watcher's reaction on Lasna, and the Executor's callback, each linked to its own
  * explorer, with the time from swap to callback. Every hash here is a real Testnet transaction.
  */
@@ -48,6 +48,7 @@ export function Proof({
   origin,
   reactive,
   callback,
+  legs = ["Swap crossed the trigger", "Watcher reacted", "Executor acted"],
 }: {
   title: string
   latency: string
@@ -55,6 +56,8 @@ export function Proof({
   origin: { chain: Chain; hash: string }
   reactive: string
   callback: { chain: Chain; hash: string }
+  /** the three legs' names: a copy's are the leader's transaction, the Copier's reaction and the copy */
+  legs?: [string, string, string]
 }) {
   return (
     <figure className="not-prose my-6 rounded-xl border border-fd-border bg-fd-card p-5">
@@ -73,9 +76,9 @@ export function Proof({
         </div>
       </div>
       <ol className="relative m-0 list-none p-0 before:absolute before:top-3 before:bottom-3 before:left-[11px] before:w-px before:bg-fd-border">
-        <Leg n={1} title="Swap crossed the trigger" chain={origin.chain} hash={origin.hash} />
-        <Leg n={2} title="Watcher reacted" chain="lasna" hash={reactive} />
-        <Leg n={3} title="Executor acted" chain={callback.chain} hash={callback.hash} note={`+${latency} after the swap`} />
+        <Leg n={1} title={legs[0]} chain={origin.chain} hash={origin.hash} />
+        <Leg n={2} title={legs[1]} chain="lasna" hash={reactive} />
+        <Leg n={3} title={legs[2]} chain={callback.chain} hash={callback.hash} note={`+${latency} after ${legs[0].startsWith("Swap") ? "the swap" : "theirs"}`} />
       </ol>
     </figure>
   )

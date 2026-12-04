@@ -10,7 +10,7 @@ import { useState } from "react";
 import type { Abi, Hex } from "viem";
 import { useAccount } from "wagmi";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
-import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
+import { ChainLogo, TokenPair, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -177,12 +177,12 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-ink-3">Network fee</dt>
               <dd className="num">
-                {!p.approved ? "two transactions (approve the v3 position, then the move), from your wallet" : fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH, from your wallet` : fee.isError ? "estimated when you sign" : "…"}
+                {!p.approved ? "two transactions (approve the v3 position, then the move), from your wallet" : fee.data != null ? <>≈ {units(fee.data, 18, 2)} <Unit symbol="ETH" size={13} />, from your wallet</> : fee.isError ? "estimated when you sign" : "…"}
               </dd>
               {topUp > 0n && (
                 <>
                   <dt className="text-ink-3">Gas budget</dt>
-                  <dd className="num">+ {units(topUp, 18, 4)} ETH for its rules, yours to withdraw</dd>
+                  <dd className="num">+ {units(topUp, 18, 4)} <Unit symbol="ETH" size={13} /> for its rules, yours to withdraw</dd>
                 </>
               )}
             </dl>

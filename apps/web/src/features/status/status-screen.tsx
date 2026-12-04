@@ -10,9 +10,11 @@ import { clientFor } from "@/lib/chain";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { LiveDot, StatusChip } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
-import { ChainLogo, NetworkLogo } from "@/components/marks/token-pair";
+import { ChainLogo, NetworkLogo, Unit } from "@/components/marks/token-pair";
 import { type Address, erc20Abi, getAddress, parseAbi } from "viem";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { useState } from "react";
 import { FaucetHelp } from "@/features/try/faucet-help";
 import { useNow } from "@/hooks/use-now";
 import { ago, amount as fmt, latency, shortHash, units, versusBot } from "@/lib/format";
@@ -30,10 +32,10 @@ type Reserve = { chainId: number; eth: string; weth: string; usdc: string; opera
 
 function Card({ title, line, children }: { title: string; line?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-4 rounded-xl border bg-card p-5">
+    <section aria-label={title} className="flex flex-col gap-4 rounded-lg border bg-card p-5">
       <div>
         <h2 className="font-medium">{title}</h2>
-        {line && <p className="mt-0.5 text-sm text-ink-2">{line}</p>}
+        {line && <p className="mt-0.5 text-xs text-ink-3">{line}</p>}
       </div>
       {children}
     </section>
@@ -141,18 +143,33 @@ function Watcher() {
             </div>
           </div>
           <div>
-            <div className="label-micro">House float</div>
+            <div className="label-micro w-fit cursor-help underline decoration-dotted underline-offset-4" title="Our ETH that pays for callbacks no user can be charged for">
+              House float
+            </div>
             <div className="flex flex-wrap items-baseline gap-x-3 text-sm num">
               {chainList.map((c, i) => (
                 <span key={c.id} className={`inline-flex items-center gap-1 ${floats[i]?.data === 0n || (debts[i]?.data ?? 0n) > 0n ? "text-down" : ""}`}>
-                  <NetworkLogo chain={c} size={12} /> {floats[i]?.data != null ? `${units(floats[i]!.data!, 18, 4)} ETH` : "…"}
-                  <span className="text-xs text-ink-3">{debts[i]?.data == null ? "" : debts[i]!.data! > 0n ? `· owes ${units(debts[i]!.data!, 18, 4)} ETH` : "· no debt"}</span>
+                  <NetworkLogo chain={c} size={12} /> {floats[i]?.data != null ? <>{units(floats[i]!.data!, 18, 4)} <Unit symbol="ETH" size={12} /></> : "…"}
+                  <span className="text-xs text-ink-3">{debts[i]?.data == null ? "" : debts[i]!.data! > 0n ? <>· owes {units(debts[i]!.data!, 18, 4)} <Unit symbol="ETH" size={11} /></> : "· no debt"}</span>
                 </span>
               ))}
             </div>
-            <div className="mt-0.5 text-xs text-ink-3">Our ETH that pays for callbacks no user can be charged for</div>
           </div>
-          <a href={`${testnet.reactive.explorer}/address/${d.watcher}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-signal hover:underline">
+          {d.copier && (
+            // the Copier sends follows' copies: its own fuel, so copy traffic never spends the rules' reactions
+            <div>
+              <div className="label-micro w-fit cursor-help underline decoration-dotted underline-offset-4" title="Hears followed wallets and calls back each follower's copy; under its floor it stops sending copies and rules keep running">
+                Copier
+              </div>
+              <div className={cn("flex flex-wrap items-baseline gap-x-2 text-sm num", d.copier.state !== "active" && "text-wait", d.copier.state === "in-debt" && "text-down")}>
+                {d.copier.state === "active" ? "Copying" : d.copier.state === "fuel-low" ? "Fuel low · copies wait" : d.copier.state === "paused" ? "Paused" : "In debt · copies stopped"}
+                <span className="text-xs text-ink-3">
+                  ≈ {Math.max(0, Math.floor((Number(d.copier.balance) - Number(d.copier.fuelFloor)) / 7e16))} trades&apos; copies left · {units(d.copier.balance, 18, 3)} <LReact />
+                </span>
+              </div>
+            </div>
+          )}
+          <a href={`${testnet.reactive.explorer}/address/${d.watcher}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-ink-2 hover:text-signal">
             <NetworkLogo size={14} />
             <span className="font-mono">{shortHash(getAddress(d.watcher))}</span> on {testnet.reactive.name} <ExternalLinkIcon className="size-3" />
           </a>
@@ -187,10 +204,10 @@ function Watched() {
   const q = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, refetchInterval: 60_000 });
   const watched = (q.data?.pools ?? []).filter((p) => (p.rulesWatching ?? 0) > 0);
   return (
-    <Card title="What it watches" line="The pools whose swaps the Watcher subscribes to, and the rules it checks on each.">
+    <Card title="What it watches" line="The pools it subscribes to, and the rules it checks on each swap">
       {q.data ? (
         watched.length ? (
-          <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+          <ul className="grid gap-y-1.5 text-sm">
             {watched.map((p) => {
               const chain = chainById(p.chainId);
               const pool = chain ? poolOn(chain, p.poolId) : undefined;
@@ -351,13 +368,13 @@ function TryReserve() {
   });
   const low = q.data?.some((r) => r.openWallets < 2);
   return (
-    <Card title="Try’s reserve" line="What test wallets are funded from. Our faucet only sends test funds; it never acts on your rules.">
+    <Card title="Try’s reserve" line="Funds test wallets with test tokens · never acts on your rules">
       {q.data ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           {q.data.map((r) => {
             const chain = chainById(r.chainId)!;
             return (
-              <div key={r.chainId} className="rounded-lg border p-4">
+              <div key={r.chainId} className="rounded-md bg-sunken p-4">
                 <div className="flex items-center gap-2 text-sm font-medium">
                   <ChainLogo chain={chain} size={14} /> {chain.name}
                 </div>
@@ -370,11 +387,11 @@ function TryReserve() {
                     : "No grants sent this week"}
                 </div>
                 <div className="num mt-1 text-xs text-ink-3">
-                  {units(r.eth, 18, 3)} ETH · {units(r.weth, 18, 3)} WETH · {units(r.usdc, 6, 3)} USDC · limited by {r.limitedBy.toUpperCase()}
+                  {units(r.eth, 18, 3)} <Unit symbol="ETH" size={12} /> · {units(r.weth, 18, 3)} <Unit symbol="WETH" size={12} /> · {units(r.usdc, 6, 3)} <Unit symbol="USDC" size={12} /> · limited by {r.limitedBy.toUpperCase()}
                 </div>
                 {r.operatorEth != null && (
                   <div className={cn("num mt-1 text-xs", BigInt(r.operatorEth) < OPERATOR_LOW ? "text-down" : "text-ink-3")}>
-                    Sending gas {units(r.operatorEth, 18, 4)} ETH{BigInt(r.operatorEth) < OPERATOR_LOW ? " · low: grants may fail until it's refilled" : ""}
+                    Sending gas {units(r.operatorEth, 18, 4)} <Unit symbol="ETH" size={12} />{BigInt(r.operatorEth) < OPERATOR_LOW ? " · low: grants may fail until it's refilled" : ""}
                   </div>
                 )}
               </div>
@@ -403,26 +420,28 @@ function Contracts() {
       { chainId: c.id, name: "Executor", address: c.executor },
       ...(c.priceMover ? [{ chainId: c.id, name: "Price mover", address: c.priceMover }] : []),
       ...(c.funder ? [{ chainId: c.id, name: "Test-wallet funder", address: c.funder }] : []),
+      ...(c.copyExecutor ? [{ chainId: c.id, name: "CopyExecutor", address: c.copyExecutor }] : []),
     ]),
     { chainId: testnet.reactive.id, name: "Watcher", address: testnet.reactive.watcher },
+    ...(testnet.reactive.copier ? [{ chainId: testnet.reactive.id, name: "Copier", address: testnet.reactive.copier }] : []),
     ...(IS_TESTNET && (book.lasna as { demoMover?: string }).demoMover ? [{ chainId: testnet.reactive.id, name: "Demo mover", address: (book.lasna as { demoMover: string }).demoMover }] : []),
   ];
   return (
-    <Card title="Contracts" line="Every contract the loop runs through, with its source verified on Sourcify.">
+    <Card title="Contracts" line="Every contract the loop runs through, verified on Sourcify">
       <ul className="divide-y text-sm">
         {rows.map((r) => {
           const chain = chainById(r.chainId);
           return (
             <li key={`${r.chainId}-${r.name}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-              <span className="flex min-w-44 items-center gap-2">
+              <span className="flex min-w-40 items-center gap-2">
                 <NetworkLogo chain={chain} size={14} />
                 {r.name}
               </span>
-              <a href={explorerAddress(r.chainId, r.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-signal hover:underline">
+              <a href={explorerAddress(r.chainId, r.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-ink-2 hover:text-signal">
                 {shortHash(r.address)} <ExternalLinkIcon className="size-3" />
               </a>
               <a href={sourcify(r.chainId, r.address)} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-ink-2 underline decoration-dotted underline-offset-2 hover:text-foreground">
-                Verified source <ExternalLinkIcon className="size-3" />
+                Source <ExternalLinkIcon className="size-3" />
               </a>
             </li>
           );
@@ -435,13 +454,14 @@ function Contracts() {
 /** The latest reactions anyone's rules got, each opening its proof: the loop, live. */
 function Recent() {
   const q = useQuery({ queryKey: ["recent"], queryFn: indexer.recent, refetchInterval: 30_000 });
+  const [all, setAll] = useState(false);
   const now = useNow();
   return (
-    <Card title="Latest reactions" line="The last rules Reactive acted on, anyone's.">
+    <Card title="Latest reactions" line="Anyone's rules, newest first">
       {q.data ? (
         q.data.length ? (
           <ul className="divide-y rounded-lg border">
-            {q.data.map((a) => {
+            {q.data.slice(0, all ? undefined : 8).map((a) => {
               const chain = chainById(a.chainId);
               const rule = a.rule ?? undefined;
               const p = a.proof;
@@ -468,7 +488,13 @@ function Recent() {
         ) : (
           <p className="text-sm text-ink-2">No reactions yet.</p>
         )
-      ) : q.isError ? (
+      ) : null}
+      {q.data && q.data.length > 8 && !all && (
+        <Button variant="ghost" size="sm" className="w-fit" onClick={() => setAll(true)}>
+          Show {q.data.length - 8} more
+        </Button>
+      )}
+      {q.data ? null : q.isError ? (
         <p className="text-sm text-ink-2">Can&apos;t reach the index right now · retrying</p>
       ) : (
         <Skeleton className="h-40 w-full" />
@@ -476,7 +502,6 @@ function Recent() {
     </Card>
   );
 }
-
 /** Below this the key that sends Try's grants can pay for only a few more. */
 const OPERATOR_LOW = 200_000_000_000_000n; // 0.0002 ETH
 
@@ -496,12 +521,12 @@ function MoverReserve() {
   });
   return (
     <section id="mover" className="scroll-mt-24">
-      <Card title="The price mover" line="What Move the price swaps from. It only moves our test pools; a move that would draw one side too low stops short and says it's refilling.">
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Card title="The price mover" line="What Move the price swaps from, on our test pools only · a move stops short when one side runs low">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           {chainList.map((c, i) => {
             const d = q[i]?.data;
             return (
-              <div key={c.id} className="rounded-lg border p-4">
+              <div key={c.id} className="rounded-md bg-sunken p-4">
                 <div className="flex items-center gap-2 text-sm font-medium">
                   <ChainLogo chain={c} size={14} /> {c.name}
                 </div>
@@ -518,7 +543,7 @@ function MoverReserve() {
                 ) : (
                   <Skeleton className="mt-2 h-10 w-full" />
                 )}
-                <a href={explorerAddress(c.id, c.priceMover!)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-signal hover:underline">
+                <a href={explorerAddress(c.id, c.priceMover!)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-ink-2 hover:text-signal">
                   {shortHash(c.priceMover!)}
                 </a>
               </div>
@@ -532,21 +557,28 @@ function MoverReserve() {
 
 export function StatusScreen() {
   return (
-    <div className="flex w-full max-w-[900px] flex-col gap-4">
+    <div className="flex w-full flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Status</h1>
-        <p className="mt-1 text-sm text-ink-2">Everything that runs your rules on {MODE_NAME}, as our indexer reads it from the chains.</p>
+        <p className="mt-1 text-sm text-ink-2">What runs your rules on {MODE_NAME}, read from the chains.</p>
       </div>
-      <Watcher />
-      <Watched />
-      <Latency />
-      <Recent />
-      {/* Try's faucet and the price mover are Testnet tools */}
-      {IS_TESTNET && <TryReserve />}
-      {IS_TESTNET && <MoverReserve />}
-      <section id="contracts" className="scroll-mt-24">
-        <Contracts />
-      </section>
+      {/* the wide column: how fast, and what just happened; beside it, what runs it and what it costs */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Latency />
+          <Recent />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Watcher />
+          <Watched />
+          {/* Try's faucet and the price mover are Testnet tools */}
+          {IS_TESTNET && <TryReserve />}
+          {IS_TESTNET && <MoverReserve />}
+          <section id="contracts" className="scroll-mt-24">
+            <Contracts />
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

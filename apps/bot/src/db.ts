@@ -78,10 +78,10 @@ export async function db(): Promise<Sql> {
 
 /** What a chat hears, per kind: on (with sound), silent (no sound), off. */
 export type Level = "on" | "silent" | "off";
-export const ALERT_KINDS = ["acted", "skipped", "needs", "out", "back", "edge", "trigger", "budget", "moves", "digest"] as const;
+export const ALERT_KINDS = ["acted", "skipped", "needs", "out", "back", "edge", "trigger", "budget", "moves", "copies", "digest"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
-/** Defaults for your own wallet; a watched wallet (not linked from Tsuneni) hears only "acted". */
-export const DEFAULT_LEVEL: Record<AlertKind, Level> = { acted: "on", skipped: "silent", needs: "on", out: "on", back: "silent", edge: "off", trigger: "off", budget: "on", moves: "on", digest: "off" };
+/** Defaults for your own wallet; a watched wallet (not linked from Tsuneni) hears only what its rules did and copied. */
+export const DEFAULT_LEVEL: Record<AlertKind, Level> = { acted: "on", skipped: "silent", needs: "on", out: "on", back: "silent", edge: "off", trigger: "off", budget: "on", moves: "on", copies: "on", digest: "off" };
 export type Chat = {
   chatId: number;
   active: string | null;

@@ -18,6 +18,7 @@ import {
     RuleView,
     RuleInput,
     ExecState,
+    FeeCheck,
     Ctx,
     OpenInput,
     MoveInput,
@@ -123,6 +124,11 @@ library MoveBook {
         external
         returns (uint8, uint8)
     {
+        // a fees Move (same chain only) moves once the target out-earns this pool; a check that doesn't is quiet
+        if (s.rules[ruleId].v.trigger == Kinds.FEES && !_earnsMore(s, c, ruleId)) {
+            s.rules[ruleId].v.lastAt = uint48(block.timestamp); // the next look is an interval away (the Watcher mirrors it)
+            return (Kinds.SKIPPED, Reasons.FEES_NOT_HIGHER);
+        }
         RuleView storage v = s.rules[ruleId].v;
         PoolKey memory key = s.poolKeys[v.actionPool];
         if (v.action == Kinds.REBALANCE) return _rebalanceWallet(s, c, ruleId, key);
@@ -190,28 +196,35 @@ library MoveBook {
         uint256 amount = (in0 ? key.currency0.balanceOfSelf() - s0 : key.currency1.balanceOfSelf() - s1);
         if (amount > rt.max) amount = rt.max; // the rest goes back to the wallet below
         if (amount < rt.min) revert BadRule(33);
+        _deposit(c, ruleId, v, user, peer, rt.outToken, amount, seen);
+        ActionBook._settleOut(s, c, ruleId, user, key, s0, s1, v.payout);
+        RuleBook.complete(s, c, ruleId, true);
+        return (Kinds.DONE, Reasons.NONE);
+    }
+
+    /// @dev The Across deposit itself: the owner is the depositor (an unfilled deposit is refunded to them, never
+    ///      to us), the peer Executor the recipient, and the message names the move, the owner and `seen`.
+    function _deposit(
+        Ctx memory c,
+        uint256 ruleId,
+        RuleView storage v,
+        address user,
+        address peer,
+        address outToken,
+        uint256 amount,
+        int24 seen
+    ) private {
+        address token = v.tokenIn;
         uint256 out = amount * (10_000 - v.maxFeeBps) / 10_000;
         PositionLib.safeApprove(token, c.spokePool, amount);
         uint256 depositId = ISpokePool(c.spokePool).numberOfDeposits();
         ISpokePool(c.spokePool).depositV3Now(
-            user, // depositor: an unfilled deposit is refunded to the owner, never to us
-            peer,
-            token,
-            rt.outToken,
-            amount,
-            out,
-            v.destChainId,
-            address(0),
-            FILL_DEADLINE_OFFSET,
-            0,
+            user, peer, token, outToken, amount, out, v.destChainId, address(0), FILL_DEADLINE_OFFSET, 0,
             abi.encode(v.moveId, user, seen)
         );
         emit BridgeSent(
             ruleId, v.moveId, depositId, token, amount, out, v.destChainId, uint32(block.timestamp) + FILL_DEADLINE_OFFSET
         );
-        ActionBook._settleOut(s, c, ruleId, user, key, s0, s1, v.payout);
-        RuleBook.complete(s, c, ruleId, true);
-        return (Kinds.DONE, Reasons.NONE);
     }
 
     /// @dev The position's worth (principal and uncollected fees) in the bridge token at the live price.
@@ -258,7 +271,7 @@ library MoveBook {
         mv.minAmount = m.minAmount;
         mv.pool = pool;
         mv.epoch = s.epoch[msg.sender];
-        if (rules.length != 0) ids = RuleBook.create(s, c, rules, 0, pool);
+        if (rules.length != 0) ids = RuleBook.create(s, c, rules, 0, pool, msg.sender);
         mv.rules = ids;
         emit MoveRegistered(moveId, msg.sender, pool, m.minAmount, ids);
     }
@@ -397,6 +410,14 @@ library MoveBook {
             return (Kinds.SKIPPED, Reasons.UNDER_THRESHOLD);
         }
         bool zeroForOne = share > target; // too much currency0: sell it
+        if (zeroForOne ? v.spent >= v.amount : v.spent1 >= v.limit) {
+            // it may sell no more of this token: paused (it says so) rather than paid for every interval to skip;
+            // raising the cap and resuming starts it again
+            v.status = Kinds.PAUSED;
+            ++v.version;
+            RuleBook.emitRule(s, c, ruleId);
+            return (Kinds.SKIPPED, Reasons.CAP_SPENT);
+        }
         uint256 amt;
         if (zeroForOne) {
             amt = _in0((share - target) * total / 10_000, sqrtP);
@@ -417,8 +438,58 @@ library MoveBook {
         if (zeroForOne) v.spent += uint128(spent);
         else v.spent1 += uint128(spent);
         ActionBook._settleOut(s, c, ruleId, user, key, s0, s1, v.payout);
-        RuleBook.activateNext(s, c, ruleId);
+        // both caps used up: it can never trade again, so it completes with what it sold instead of waking (and
+        // being paid for) every interval to skip
+        if (v.spent >= v.amount && v.spent1 >= v.limit) RuleBook.complete(s, c, ruleId, false);
+        else RuleBook.activateNext(s, c, ruleId);
         return (Kinds.DONE, Reasons.NONE);
+    }
+
+    // ---------------------------------------------------------------- fees Move
+
+    /// @notice A fees Move's check. What one unit of liquidity earned in each pool since the last check, from the
+    ///         pools' own fee growth (exact, the LPs' share after any protocol fee; no estimate from swap logs),
+    ///         valued in currency1 at this pool's price. Liquidity units of one pair mean the same in every fee
+    ///         tier, so the two compare directly. True once the target out-earned this pool by `feeEdgeBps` on
+    ///         enough checks in a row to cover `wait` (one is enough when there is no wait).
+    function _earnsMore(ExecState storage s, Ctx memory c, uint256 ruleId) private returns (bool) {
+        RuleView storage v = s.rules[ruleId].v;
+        FeeCheck storage f = s.feeChecks[ruleId];
+        PoolId here = PoolId.wrap(v.actionPool);
+        (uint160 sqrtP,,,) = c.pm.getSlot0(here);
+        uint256 earnedHere = _earned(c, here, f, true, sqrtP);
+        uint256 earnedThere = _earned(c, PoolId.wrap(v.targetPool), f, false, sqrtP);
+        bool more = f.at != 0 && earnedThere != 0
+            && FullMath.mulDiv(earnedThere, 10_000, 10_000 + uint256(v.feeEdgeBps)) > earnedHere;
+        f.at = uint48(block.timestamp);
+        f.streak = more ? f.streak + 1 : 0;
+        if (more && uint256(f.streak) * v.interval >= v.wait) {
+            delete s.feeChecks[ruleId];
+            return true;
+        }
+        return false;
+    }
+
+    /// @dev One pool's fee growth since the last check, valued in currency1; stores the new snapshot.
+    function _earned(Ctx memory c, PoolId id, FeeCheck storage f, bool here, uint160 sqrtP)
+        private
+        returns (uint256 worth)
+    {
+        (uint256 g0, uint256 g1) = c.pm.getFeeGrowthGlobals(id);
+        unchecked {
+            // fee growth is allowed to wrap (Pool.sol): the difference is still what was earned
+            worth = here ? _worth(g0 - f.here0, g1 - f.here1, sqrtP) : _worth(g0 - f.there0, g1 - f.there1, sqrtP);
+        }
+        if (here) (f.here0, f.here1) = (g0, g1);
+        else (f.there0, f.there1) = (g0, g1);
+    }
+
+    /// @dev Fee growth of both tokens valued in currency1. Each part is capped at 2^128 (a pool with almost no
+    ///      liquidity can show absurd growth per unit), so the sum never overflows and never reverts the check.
+    function _worth(uint256 g0, uint256 g1, uint160 sqrtP) private pure returns (uint256) {
+        if (g0 > type(uint128).max) g0 = type(uint128).max;
+        if (g1 > type(uint128).max) g1 = type(uint128).max;
+        return FullMath.mulDiv(FullMath.mulDiv(g0, sqrtP, Q96), sqrtP, Q96) + g1;
     }
 
     // ---------------------------------------------------------------- helpers

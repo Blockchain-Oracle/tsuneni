@@ -2,13 +2,13 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
-import { ChevronDownIcon, Loader2Icon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type Abi, type Hex, BaseError, ContractFunctionRevertedError, decodeEventLog, erc20Abi, formatEther, formatUnits, maxUint256, parseEther } from "viem";
 import { useAccount, useReadContract } from "wagmi";
 import { simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { ChainLogo, AmountText, Unit } from "@/components/marks/token-pair";
 import { WatchLine } from "@/components/marks/watch-line";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,13 +23,13 @@ import { type LivePosition, positionManagerAbi, readBudgets } from "@/lib/chain"
 import { indexer, type RuleRow } from "@/lib/indexer";
 import { amount as fmt, pct, price as fmtPrice } from "@/lib/format";
 import type { PriceFrame } from "@/lib/price";
-import { describe, glyphOf, type GlyphKind, shortLabel, triggerTicks, TRIGGER, watchesElsewhere, watchedPoolName } from "@/lib/rules";
+import { describe, glyphOf, type GlyphKind, refusal, shortLabel, stepShare, triggerTicks, TRIGGER, watchesElsewhere, watchedPoolName } from "@/lib/rules";
 import { executorGas, wagmiConfig } from "@/lib/wagmi";
 import { type ChainId, testnet } from "@/modes/testnet";
 import { useWayIn } from "@/features/try/way-in";
 import { useNow } from "@/hooks/use-now";
 import { priceAt as displayPrice } from "@/lib/price";
-import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, draftFrom, emptyPermits, encode, encodeThen, exitLevel, minFeesQuote, parsePrice, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
+import { type Draft, type Kind, type RuleInputArg, type TriggerAt, check, defaultDraft, draftFrom, emptyPermits, encode, encodeLadder, encodeThen, exitLevel, ladderSteps, minFeesQuote, parsePrice, pctToTicks, seedPrice, seedThen, thenSpend, thenTokens } from "./encode";
 import type { Seed } from "./seed";
 import { isTestWallet } from "@/features/try/way-in";
 import { useNetworkFee } from "@/features/data/use-network-fee";
@@ -40,14 +40,15 @@ import { type Phase, SavedView, SignStep, signLabel } from "./sign-step";
 import { frameFor, priceAt, tickCondition } from "@/lib/price";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { NetworkLogo } from "@/components/marks/token-pair";
-import { usePoolPrice } from "@/features/data/hooks";
+import { usePoolPrice, usePoolPrices } from "@/features/data/hooks";
 import { chainList } from "@/modes/testnet";
 
-const KINDS: { kind: Kind; glyph: GlyphKind; name: string; line: string }[] = [
-  { kind: "keep", glyph: "keep", name: "Keep in range", line: "Re-centres your range on the price when it leaves, with one swap" },
-  { kind: "exit", glyph: "exit-falls", name: "Exit", line: "Closes the position at a price: stop-loss, take-profit or whichever first" },
-  { kind: "trailing", glyph: "trailing", name: "Trailing exit", line: "Closes when the price turns from its best by a set amount" },
-  { kind: "fees", glyph: "fees", name: "Fees", line: "Collects or compounds your fees on a schedule" },
+/** The rule types, in the landing's groups and words (one line each; the settings step says the rest). */
+const KINDS: { kind: Kind; glyph: GlyphKind; name: string; line: string; group: "Protect" | "Earn" }[] = [
+  { kind: "exit", glyph: "exit-falls", name: "Exit", line: "stop-loss, take-profit or both", group: "Protect" },
+  { kind: "trailing", glyph: "trailing", name: "Trailing exit", line: "follows the best price", group: "Protect" },
+  { kind: "keep", glyph: "keep", name: "Keep in range", line: "re-ranges when the price leaves", group: "Earn" },
+  { kind: "fees", glyph: "fees", name: "Fees", line: "collect or compound on a schedule", group: "Earn" },
 ];
 
 const STEPS = ["Type", "Settings", "Preview", "Sign"] as const;
@@ -60,7 +61,7 @@ const THEN_PERMIT_S = 90 * 86_400;
 function explain(e: unknown): string {
   if (e instanceof BaseError) {
     const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
-    if (rev?.data?.errorName === "BadRule") return `The contract refused this rule (BadRule ${String(rev.data.args?.[0])}). Check the settings.`;
+    if (rev?.data?.errorName === "BadRule") return refusal(rev.data.args?.[0]);
     if (rev?.data?.errorName === "NotPositionOwner") return "Only this position's owner can add rules.";
     if (rev?.data?.errorName === "TooMany") return "This position already has the most rules it can hold.";
     if (/reject|denied/i.test(e.shortMessage)) return "You declined in your wallet. Nothing was sent.";
@@ -68,6 +69,9 @@ function explain(e: unknown): string {
   }
   return "Something went wrong. Nothing was sent.";
 }
+
+/** A gap between two pools' prices, in a few characters: "0.04%", "1.2%", "102%". */
+const fmtGap = (pct: number) => `${pct < 1 ? pct.toFixed(2) : pct < 10 ? pct.toFixed(1) : Math.round(pct).toLocaleString("en-US")}%`;
 
 export function AddRuleDialog({
   open,
@@ -179,6 +183,28 @@ export function AddRuleDialog({
       : v.price != null && alsoExitFires != null && alsoExitFires >= v.price
         ? "That's at or above the price now: it would close the position at once"
         : null;
+  // a second pool that must agree: another pool of this pair on this chain (read live by the Executor when it acts)
+  const agreeOptions = chain.pools
+    .concat(chain.tryPools)
+    .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i && p.id.toLowerCase() !== live.poolId.toLowerCase())
+    .filter((p) => p.key.currency0.toLowerCase() === live.poolKey.currency0.toLowerCase() && p.key.currency1.toLowerCase() === live.poolKey.currency1.toLowerCase());
+  const agreeOffered = draft.kind !== "fees" && !watched && agreeOptions.length > 0;
+  const agreePool = agreeOptions.find((p) => p.id.toLowerCase() === draft.agreeWith.toLowerCase());
+  // the second pool's price now: the Executor skips while its tick is further than `agreeTicks` from this pool's
+  // (Executor.sol, NO_AGREEMENT), so a pool far from this one's price would make the rule skip every time
+  // every candidate's tick, so the list says how far each is from this pool before you pick one
+  const agreeSlots = usePoolPrices(chain.id, agreeOptions.map((p) => p.id as `0x${string}`), open && agreeOffered);
+  const gapOf = (i: number) => {
+    const t = agreeSlots[i]?.data?.tick;
+    return t != null && live.tick != null ? (1.0001 ** Math.abs(t - live.tick) - 1) * 100 : null;
+  };
+  const agreeTick = agreePool ? agreeSlots[agreeOptions.indexOf(agreePool)]?.data?.tick : undefined;
+  const agreeGapTicks = agreeTick != null && live.tick != null ? Math.abs(agreeTick - live.tick) : null;
+  const agreeGapPct = agreeGapTicks != null ? (1.0001 ** agreeGapTicks - 1) * 100 : null;
+  const agreeNow = agreeTick != null ? priceAt(frame, agreeTick) : null;
+  // an exit in steps (a create only): its levels, each further than the last, and each step's share of what's left
+  const ladderOn = !editing && !replaces && draft.kind === "exit" && draft.exitMode !== "either" && draft.steps > 1 && !draft.then;
+  const ladder = ladderOn && exitLevel(draft) > 0 ? ladderSteps(draft).map((st) => ({ ...st, fires: priceAt(tf, tickCondition(tf, draft.exitMode as "falls" | "rises", st.at, ts).tick) })) : [];
   const liveTick = watched ? watchedSlot.data?.tick : live.tick;
   const snapProblems: { field: keyof Draft; text: string }[] = [];
   if (encoded && liveTick != null && draft.kind === "exit") {
@@ -188,6 +214,10 @@ export function AddRuleDialog({
     if ((encoded.trigger === TRIGGER.ABOVE || encoded.trigger === TRIGGER.EITHER) && liveTick >= encoded.above)
       snapProblems.push({ field: frame.inverted ? "fallsTo" : "risesTo", text: "Too close to the price: on this pool's levels it would act at once" });
   }
+  // steps that land on the same level of this pool would act together: one step, not three
+  if (ladder.length > 1 && new Set(ladder.map((st) => st.fires.toPrecision(10))).size < ladder.length) snapProblems.push({ field: "stepGapPct", text: "Too close together for this pool: steps land on the same level" });
+  if (agreePool && agreeGapTicks != null && Number(draft.agreePct) > 0 && agreeGapTicks > pctToTicks(Number(draft.agreePct)))
+    snapProblems.push({ field: "agreePct", text: `The ${agreePool.label} pool is ${fmtGap(agreeGapPct!)} from this one now: the rule would skip every time. ${agreeGapPct! > 50 ? "Pick a pool nearer this one's price." : "Widen this, or pick a pool nearer this one's price."}` });
   const problems = [...typedProblems, ...snapProblems];
   const err = (f: keyof Draft) => problems.find((p) => p.field === f)?.text;
   const input = snapProblems.length ? null : encoded;
@@ -285,7 +315,12 @@ export function AddRuleDialog({
       const ref = refPrice ?? v.price!;
       const parts = levels.map((l) => `${fmtPrice(l)} (${pct(((l - ref) / ref) * 100, true)})`);
       const pays = draft.payout === "both" ? "both tokens" : draft.payout === "quote" ? `all in ${frame.quote.symbol}` : `all in ${frame.base.symbol}`;
-      if (watched) {
+      if (ladder.length > 1) {
+        ladder.forEach((st) => lines.push({ price: st.fires, tone: "signal", title: st.shareBps ? `${+(st.shareBps / 100).toFixed(0)}%` : "rest" }));
+        const ref2 = refPrice ?? v.price!;
+        const said = ladder.map((st, i) => `${i === ladder.length - 1 ? "the rest" : i === 0 ? `${+(st.shareBps / 100).toFixed(1)}%` : `${+(st.shareBps / 100).toFixed(1)}% of what's left`} at ${fmtPrice(st.fires)} (${pct(((st.fires - ref2) / ref2) * 100, true)})`);
+        now = `Nothing yet. It takes the position out in ${ladder.length} steps: ${said.slice(0, -1).join(", ")} and ${said.at(-1)}; each pays out ${pays}.`;
+      } else if (watched) {
         // another pool's price: its levels don't belong on this position's chart
         now = `Nothing yet. It watches ${frame.base.symbol} on ${watched.chain.name}'s ${watched.pool.label} pool and closes this position when it reaches ${parts.join(" or ")}; pays out ${pays}.`;
       } else {
@@ -305,7 +340,9 @@ export function AddRuleDialog({
     const have = existing.filter((r) => !watchesElsewhere(r)).flatMap((r) => triggerTicks(r).map((t) => displayPrice(frame, t)));
     const repeat = lines.find((l) => have.some((h) => Math.abs(h - l.price) <= l.price * 0.0005));
     if (repeat) now += ` You already have a rule at ${fmtPrice(repeat.price)} on this position.`;
-    return { lines, now, words: describe(draftRule, frame), glyph: glyphOf(draftRule, frame) };
+    if (agreePool && input?.agreeTicks) now += ` It acts only if the ${agreePool.label} pool's price is within ${draft.agreePct}% too.`;
+    const words = ladder.length > 1 ? `Exits in ${ladder.length} steps from ${fmtPrice(ladder[0]!.fires)} to ${fmtPrice(ladder.at(-1)!.fires)}\u00a0${frame.quote.symbol}` : describe(draftRule, frame);
+    return { lines, now, words, glyph: glyphOf(draftRule, frame) };
   })();
 
   const needsAllow = !live.executorApproved;
@@ -359,7 +396,7 @@ export function AddRuleDialog({
       if (replaceBroken) return;
       const ttl = isTestWallet(connector) ? nowS() + TRY_RULE_TTL_S : thenOn ? thenUntil() : draft.endsDays ? nowS() + draft.endsDays * 86_400 : 0;
       if (alsoExitError) return;
-      const inputs: RuleInputArg[] = [{ ...encode(draft, live, frame, trigger, ttl, v.price), nextIndex: thenOn ? 2 : 0 }];
+      const inputs: RuleInputArg[] = ladderOn ? encodeLadder(draft, live, frame, ttl, v.price) : [{ ...encode(draft, live, frame, trigger, ttl, v.price), nextIndex: thenOn ? 2 : 0 }];
       if (alsoExitOn) inputs.push({ ...encode(alsoExitDraft, live, frame, null, ttl, v.price), nextIndex: 0 });
       let permits = emptyPermits;
       if (thenOn && tt) {
@@ -508,47 +545,50 @@ export function AddRuleDialog({
           </Stepper>
         )}
 
-        {/* 1 · type */}
+        {/* 1 · type: grouped as on the landing, one line each */}
         {step === 1 && (
-          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Rule type">
-            {KINDS.map((k) => {
-              const on = draft.kind === k.kind;
-              return (
-                <button
-                  key={k.kind}
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setDraft(defaultDraft(k.kind, v.price))}
-                  className={`flex items-start gap-3 rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "border-signal bg-signal-soft" : "hover:bg-muted/50"}`}
-                >
-                  <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card">
-                    <RuleGlyph kind={k.glyph} />
-                  </span>
-                  <span>
-                    <span className="block text-sm font-medium">{k.name}</span>
-                    <span className="block text-xs text-ink-2">{k.line}</span>
-                  </span>
-                </button>
-              );
-            })}
+          <div className="flex flex-col gap-4" role="radiogroup" aria-label="Rule type">
+            {(["Protect", "Earn"] as const).map((g) => (
+              <div key={g} className="flex flex-col gap-1">
+                <p className="label-micro px-1 pb-1">{g}</p>
+                {KINDS.filter((k) => k.group === g).map((k) => {
+                  const on = draft.kind === k.kind;
+                  return (
+                    <button
+                      key={k.kind}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setDraft(defaultDraft(k.kind, v.price))}
+                      className={`flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-signal-soft ring-1 ring-signal/40" : "hover:bg-muted"}`}
+                    >
+                      <RuleGlyph kind={k.glyph} className={on ? "shrink-0" : "shrink-0 text-ink-2"} />
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium">{k.name}</span>
+                        <span className="text-ink-3"> · {k.line}</span>
+                      </span>
+                      <span className={`size-3.5 shrink-0 rounded-full border ${on ? "border-[4px] border-signal" : "border-line-strong"}`} aria-hidden />
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
             {onMove && (
-              <button
-                type="button"
-                onClick={onMove}
-                className="flex items-start gap-3 rounded-lg border p-3 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-card">
-                  <RuleGlyph kind="move" />
-                </span>
-                <span>
-                  <span className="block text-sm font-medium">Move</span>
-                  <span className="block text-xs text-ink-2">Moves the position to another pool at a price, here or on the other chain</span>
-                </span>
-              </button>
+              <div className="flex flex-col gap-1">
+                <p className="label-micro px-1 pb-1">Move</p>
+                <button type="button" onClick={onMove} className="flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+                  <RuleGlyph kind="move" className="shrink-0 text-ink-2" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">Move</span>
+                    <span className="text-ink-3"> · to another pool or chain</span>
+                  </span>
+                  <ArrowRightIcon className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+                </button>
+              </div>
             )}
             {existing.length > 0 && (
-              <p className="text-xs text-ink-3 sm:col-span-2">
-                Already on this position: {existing.map((r) => describe(r, frame)).join(" · ")}
+              <p className="border-t pt-3 text-xs text-ink-3">
+                Already on it: {existing.map((r) => describe(r, frame)).join(" · ")}
               </p>
             )}
           </div>
@@ -566,14 +606,13 @@ export function AddRuleDialog({
                     <ToggleGroupItem value="swapfree" className="flex-1 text-xs">Beside the price, no swap</ToggleGroupItem>
                   </ToggleGroup>
                   <FieldDescription>
-                    The new range keeps today&apos;s width.{" "}
-                    {draft.centred ? "It stays in range and keeps earning fees; each re-range swaps about half the position, within your slippage." : "No swap and no slippage, but the position waits out of range, in one token, until the price comes back."}
+                    {draft.centred ? "Same width, earning again at once. Swaps about half the position, within your slippage." : "Same width, no swap or slippage. It waits in one token until the price is back."}
                   </FieldDescription>
                 </Field>
                 <Field data-invalid={!!err("bufferPct") || undefined}>
-                  <FieldLabel htmlFor="buffer">Act only once the price is this far past an edge (%)</FieldLabel>
+                  <FieldLabel htmlFor="buffer">Buffer past the edge (%)</FieldLabel>
                   <Input id="buffer" inputMode="decimal" value={draft.bufferPct} onChange={(e) => set("bufferPct", e.target.value)} className="num" aria-invalid={!!err("bufferPct") || undefined} />
-                  {err("bufferPct") ? <FieldError>{err("bufferPct")}</FieldError> : <FieldDescription>0 acts at the edge. A little room avoids re-ranging on a brief poke.</FieldDescription>}
+                  {err("bufferPct") ? <FieldError>{err("bufferPct")}</FieldError> : <FieldDescription>0 acts at the edge; a little room skips brief pokes.</FieldDescription>}
                 </Field>
                 <label className="flex items-center justify-between gap-3 text-sm">
                   Send fees to my wallet instead of the new position
@@ -598,7 +637,7 @@ export function AddRuleDialog({
                           <FieldError>{alsoExitError}</FieldError>
                         ) : (
                           <FieldDescription className="num">
-                            A stop-loss saved with it, in the same transaction: closes the position at {fmtPrice(alsoExitFires!)} ({pct(((alsoExitFires! - v.price!) / v.price!) * 100, true)}) and pays out {frame.quote.symbol}. A stop-loss acts before a re-range on the same swap.
+                            Closes at {fmtPrice(alsoExitFires!)} ({pct(((alsoExitFires! - v.price!) / v.price!) * 100, true)}), paid in {frame.quote.symbol}. Saved in the same transaction; on one swap it acts before the re-range.
                           </FieldDescription>
                         )}
                       </>
@@ -623,14 +662,14 @@ export function AddRuleDialog({
                     <Field data-invalid={!!err("fallsTo") || undefined}>
                       <FieldLabel htmlFor="falls">Falls to ({frame.quote.symbol})</FieldLabel>
                       <Input id="falls" inputMode="decimal" value={draft.fallsTo} onChange={(e) => set("fallsTo", e.target.value)} className="num" aria-invalid={!!err("fallsTo") || undefined} />
-                      {err("fallsTo") ? <FieldError>{err("fallsTo")}</FieldError> : <FieldDescription className="num">{refPrice && parsePrice(draft.fallsTo) > 0 ? `${pct(((parsePrice(draft.fallsTo) - refPrice) / refPrice) * 100, true)} from now · fires at ${fmtPrice(priceAt(tf, tickCondition(tf, "falls", parsePrice(draft.fallsTo), ts).tick))}, the nearest level the pool can trigger on` : ""}</FieldDescription>}
+                      {err("fallsTo") ? <FieldError>{err("fallsTo")}</FieldError> : <FieldDescription className="num" title="The nearest level the pool can trigger on">{refPrice && parsePrice(draft.fallsTo) > 0 ? `${pct(((parsePrice(draft.fallsTo) - refPrice) / refPrice) * 100, true)} from now · fires at ${fmtPrice(priceAt(tf, tickCondition(tf, "falls", parsePrice(draft.fallsTo), ts).tick))}` : ""}</FieldDescription>}
                     </Field>
                   )}
                   {draft.exitMode !== "falls" && (
                     <Field data-invalid={!!err("risesTo") || undefined}>
                       <FieldLabel htmlFor="rises">Rises to ({frame.quote.symbol})</FieldLabel>
                       <Input id="rises" inputMode="decimal" value={draft.risesTo} onChange={(e) => set("risesTo", e.target.value)} className="num" aria-invalid={!!err("risesTo") || undefined} />
-                      {err("risesTo") ? <FieldError>{err("risesTo")}</FieldError> : <FieldDescription className="num">{refPrice && parsePrice(draft.risesTo) > 0 ? `${pct(((parsePrice(draft.risesTo) - refPrice) / refPrice) * 100, true)} from now · fires at ${fmtPrice(priceAt(tf, tickCondition(tf, "rises", parsePrice(draft.risesTo), ts).tick))}, the nearest level the pool can trigger on` : ""}</FieldDescription>}
+                      {err("risesTo") ? <FieldError>{err("risesTo")}</FieldError> : <FieldDescription className="num" title="The nearest level the pool can trigger on">{refPrice && parsePrice(draft.risesTo) > 0 ? `${pct(((parsePrice(draft.risesTo) - refPrice) / refPrice) * 100, true)} from now · fires at ${fmtPrice(priceAt(tf, tickCondition(tf, "rises", parsePrice(draft.risesTo), ts).tick))}` : ""}</FieldDescription>}
                     </Field>
                   )}
                 </div>
@@ -657,9 +696,56 @@ export function AddRuleDialog({
                     <ToggleGroupItem value="quote" className="flex-1 text-xs">All in {frame.quote.symbol}</ToggleGroupItem>
                     <ToggleGroupItem value="base" className="flex-1 text-xs">All in {frame.base.symbol}</ToggleGroupItem>
                   </ToggleGroup>
-                  <FieldDescription>Fees are always paid out with it. If the swap can&apos;t be done, you get both tokens.</FieldDescription>
+                  <FieldDescription>Fees come with it. If the swap can&apos;t be done, you get both tokens.</FieldDescription>
                 </Field>
-                {!editing && (
+                {!editing && !replaces && draft.exitMode !== "either" && (
+                  <div className="flex flex-col gap-3 rounded-lg border p-3">
+                    <label className="flex items-center justify-between gap-3">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-sm font-medium">Take it out in steps</span>
+                        <span className="text-[11px] text-ink-3">a ladder: an equal part at each level</span>
+                      </span>
+                      <Switch aria-label="Take it out in steps" checked={draft.steps > 1} onCheckedChange={(on) => setDraft((d) => ({ ...d, steps: on ? 3 : 1, then: on ? false : d.then }))} />
+                    </label>
+                    {draft.steps > 1 && (
+                      <>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <Field>
+                            <FieldLabel>Steps</FieldLabel>
+                            <ToggleGroup type="single" variant="outline" size="sm" value={String(draft.steps)} onValueChange={(x) => x && set("steps", Number(x))} className="w-full">
+                              {[2, 3, 4].map((n) => (
+                                <ToggleGroupItem key={n} value={String(n)} className="flex-1 text-xs">
+                                  {n}
+                                </ToggleGroupItem>
+                              ))}
+                            </ToggleGroup>
+                          </Field>
+                          <Field data-invalid={!!err("stepGapPct") || undefined}>
+                            <FieldLabel htmlFor="step-gap">Each step further (%)</FieldLabel>
+                            <Input id="step-gap" inputMode="decimal" value={draft.stepGapPct} onChange={(e) => set("stepGapPct", e.target.value)} className="num" aria-invalid={!!err("stepGapPct") || undefined} />
+                            {err("stepGapPct") && <FieldError>{err("stepGapPct")}</FieldError>}
+                          </Field>
+                        </div>
+                        {ladder.length > 1 && (
+                          <ol className="flex flex-col gap-1 text-xs num">
+                            {ladder.map((st, i) => (
+                              <li key={i} className="flex items-center justify-between gap-3">
+                                <span className="text-ink-2">
+                                  {i + 1} · {i === ladder.length - 1 ? "the rest" : i === 0 ? `${+(st.shareBps / 100).toFixed(1)}%` : `${+(st.shareBps / 100).toFixed(1)}% of what's left`}
+                                </span>
+                                <span>
+                                  {fmtPrice(st.fires)} <span className="text-ink-3">{refPrice ? pct(((st.fires - refPrice) / refPrice) * 100, true) : ""}</span>
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+                {editing && stepShare(editing) && <p className="text-xs text-ink-3">One step of a ladder: it takes {stepShare(editing)} of what&apos;s left when it acts. The position and its other rules stay.</p>}
+                {!editing && !(draft.steps > 1 && draft.exitMode !== "either") && (
                 <div className="flex flex-col gap-3 rounded-lg border p-3">
                   <label className="flex items-center justify-between gap-3">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -677,7 +763,7 @@ export function AddRuleDialog({
                       onCheckedChange={(on) =>
                         setDraft((d) => {
                           // a next step trades one token: pay out in the quote token unless one is already picked
-                          const nd = { ...d, then: on, payout: on && d.payout === "both" ? ("quote" as const) : d.payout };
+                          const nd = { ...d, then: on, steps: on ? 1 : d.steps, payout: on && d.payout === "both" ? ("quote" as const) : d.payout };
                           return on ? { ...nd, ...seedThen(nd) } : nd;
                         })
                       }
@@ -718,13 +804,13 @@ export function AddRuleDialog({
               <>
                 {watchField}
                 <Field data-invalid={!!err("trailPct") || undefined}>
-                  <FieldLabel htmlFor="trail">Exit if {frame.base.symbol} falls this far from its best (%)</FieldLabel>
+                  <FieldLabel htmlFor="trail">Exit on a fall from {frame.base.symbol}&apos;s best (%)</FieldLabel>
                   <Input id="trail" inputMode="decimal" value={draft.trailPct} onChange={(e) => set("trailPct", e.target.value)} className="num" aria-invalid={!!err("trailPct") || undefined} />
                   {err("trailPct") ? (
                     <FieldError>{err("trailPct")}</FieldError>
                   ) : (
                     <FieldDescription className="num">
-                      From {fmtPrice(refPrice ?? 0)} now{watched ? ` on ${watched.chain.name}'s ${watched.pool.label} pool` : ""}: it would exit at {fmtPrice((refPrice ?? 0) * (1 - Number(draft.trailPct) / 100))}, and the level rises with the price.
+                      Exits at {fmtPrice((refPrice ?? 0) * (1 - Number(draft.trailPct) / 100))} from {fmtPrice(refPrice ?? 0)} now{watched ? ` (${watched.chain.name}'s ${watched.pool.label} pool)` : ""}; the level rises with the price.
                     </FieldDescription>
                   )}
                 </Field>
@@ -753,10 +839,10 @@ export function AddRuleDialog({
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
-                  <FieldDescription>Each run is charged to your gas budget, even with few fees to collect.</FieldDescription>
+                  <FieldDescription>Each run is paid from your gas budget.</FieldDescription>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="min-fees">Only when they&apos;re worth at least ({frame.quote.symbol})</FieldLabel>
+                  <FieldLabel htmlFor="min-fees">Minimum worth ({frame.quote.symbol})</FieldLabel>
                   <Input
                     id="min-fees"
                     inputMode="decimal"
@@ -768,8 +854,8 @@ export function AddRuleDialog({
                   />
                   <FieldDescription>
                     {draft.minFeesQuote.trim() && parsePrice(draft.minFeesQuote) > 0
-                      ? `It checks on the schedule and ${draft.feeMode === "compound" ? "compounds" : "collects"} only once the fees are worth ${fmt(parsePrice(draft.minFeesQuote), 4)} ${frame.quote.symbol} or more. A check below that is a skip, charged like a run.`
-                      : "Leave it empty to act on any amount."}
+                      ? `${draft.feeMode === "compound" ? "Compounds" : "Collects"} only from ${fmt(parsePrice(draft.minFeesQuote), 4)} ${frame.quote.symbol}; a check below it is a skip, paid like a run.`
+                      : "Empty acts on any amount."}
                   </FieldDescription>
                 </Field>
               </>
@@ -794,13 +880,13 @@ export function AddRuleDialog({
                 <Field data-invalid={!!err("maxDriftPct") || undefined}>
                   <FieldLabel htmlFor="drift">Max price drift (%)</FieldLabel>
                   <Input id="drift" inputMode="decimal" value={draft.maxDriftPct} onChange={(e) => set("maxDriftPct", e.target.value)} className="num" aria-invalid={!!err("maxDriftPct") || undefined} />
-                  {err("maxDriftPct") ? <FieldError>{err("maxDriftPct")}</FieldError> : <FieldDescription>Skips if the price moved further than this since the trigger.</FieldDescription>}
+                  {err("maxDriftPct") ? <FieldError>{err("maxDriftPct")}</FieldError> : <FieldDescription>Skips if the price moved more since the trigger.</FieldDescription>}
                 </Field>
                 {draft.kind !== "fees" && (
                   <Field data-invalid={!!err("waitS") || undefined}>
                     <FieldLabel htmlFor="wait">Wait before acting (s)</FieldLabel>
                     <Input id="wait" inputMode="numeric" value={draft.waitS} onChange={(e) => set("waitS", Math.max(0, Math.round(Number(e.target.value.replace(/,/g, "")) || 0)))} className="num" aria-invalid={!!err("waitS") || undefined} />
-                    {err("waitS") ? <FieldError>{err("waitS")}</FieldError> : <FieldDescription>The price must stay past the trigger this long; if it comes back, nothing happens.</FieldDescription>}
+                    {err("waitS") ? <FieldError>{err("waitS")}</FieldError> : <FieldDescription>The price must hold past the trigger this long.</FieldDescription>}
                   </Field>
                 )}
                 {/* when it stops: a test wallet's rules renew weekly, a next step ends with its allowance, an edit keeps its own */}
@@ -819,8 +905,52 @@ export function AddRuleDialog({
                 <Field data-invalid={!!err("maxGasGwei") || undefined}>
                   <FieldLabel htmlFor="gas">Gas ceiling (gwei)</FieldLabel>
                   <Input id="gas" inputMode="decimal" placeholder="No ceiling" value={draft.maxGasGwei} onChange={(e) => set("maxGasGwei", e.target.value)} className="num" aria-invalid={!!err("maxGasGwei") || undefined} />
-                  {err("maxGasGwei") ? <FieldError>{err("maxGasGwei")}</FieldError> : <FieldDescription>Skips the action while {chain.name}&apos;s gas price is above this.</FieldDescription>}
+                  {err("maxGasGwei") ? <FieldError>{err("maxGasGwei")}</FieldError> : <FieldDescription>Skips while {chain.name}&apos;s gas is above it.</FieldDescription>}
                 </Field>
+                {agreeOffered && (
+                  <div className="grid gap-4 sm:col-span-3 sm:grid-cols-[2fr_1fr]">
+                    <Field>
+                      <FieldLabel>Confirm on a second pool</FieldLabel>
+                      <Select
+                        value={draft.agreeWith || "off"}
+                        onValueChange={(x) => {
+                          const p = agreeOptions.find((o) => o.id === x);
+                          setDraft((d) => ({ ...d, agreeWith: p ? p.id : "", agreeKey: p ? p.key : null }));
+                        }}
+                      >
+                        <SelectTrigger className="w-full" aria-label="Confirm on a second pool">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="off">Off · this pool alone</SelectItem>
+                          {agreeOptions.map((p, i) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              <NetworkLogo chain={chain} size={12} /> {p.label}
+                              {gapOf(i) != null && <span className="num text-ink-3">{` · ${fmtGap(gapOf(i)!)} apart now`}</span>}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FieldDescription>{agreePool ? `Acts only if the ${agreePool.label} pool agrees: one pool pushed alone (a thin pool, a flash move) can't set it off.` : "One pool pushed alone can set off a rule; a second pool guards against it."}</FieldDescription>
+                    </Field>
+                    {agreePool && (
+                      <Field data-invalid={!!err("agreePct") || undefined}>
+                        <FieldLabel htmlFor="agree">Within (%)</FieldLabel>
+                        <Input id="agree" inputMode="decimal" value={draft.agreePct} onChange={(e) => set("agreePct", e.target.value)} className="num" aria-invalid={!!err("agreePct") || undefined} />
+                        {err("agreePct") ? (
+                          <FieldError>{err("agreePct")}</FieldError>
+                        ) : (
+                          <FieldDescription>
+                            Of this pool&apos;s price, read when it acts.
+                            {agreeNow != null && agreeGapPct != null && (
+                              <span className="num">{` ${frame.base.symbol} is ${fmtPrice(agreeNow)} ${frame.quote.symbol} there now, ${fmtGap(agreeGapPct)} from here.`}</span>
+                            )}
+                          </FieldDescription>
+                        )}
+                      </Field>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </FieldGroup>
@@ -842,8 +972,8 @@ export function AddRuleDialog({
                     points={prices.data!.map((p) => ({ time: Number(p.time), price: displayPrice(frame, p.tick) }))}
                     live={v.price}
                     lines={[
-                      { price: v.low, tone: v.inRange ? "up" : "down", title: "", dashed: true },
-                      { price: v.high, tone: v.inRange ? "up" : "down", title: "", dashed: true },
+                      { price: v.low, tone: v.inRange ? "up" : "wait", title: "", dashed: true },
+                      { price: v.high, tone: v.inRange ? "up" : "wait", title: "", dashed: true },
                       ...existing
                         .filter((r) => r.trigger !== TRIGGER.OUT_OF_RANGE)
                         .flatMap((r) => triggerTicks(r).map((t) => ({ price: displayPrice(frame, t), tone: "muted" as const, title: shortLabel(r, frame, null) }))),
@@ -867,24 +997,26 @@ export function AddRuleDialog({
                 )
               )}
             </div>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-              <dt className="text-ink-3">Paid from</dt>
-              <dd className="num">
-                {isOwner ? "your" : "the owner\u2019s"} gas budget on {chain.name}: {current ? `${fmt(Number(formatEther(current.balance)), 4)} ETH` : "…"}
-                {perAction ? ` · ≈\u00a0${fmt(Number(formatEther(perAction)), 3)}\u00a0ETH per\u00a0action` : ""}
-                {/* a rule that acts again and again: the most it can cost in a day, at its daily cap */}
-                {perAction && (draft.kind === "keep" || draft.kind === "fees") && (
-                  <span className="block text-xs text-ink-2">
-                    At most ≈&nbsp;{fmt(Number(formatEther(perAction * BigInt(draft.maxPerDay))), 3)}&nbsp;ETH a day ({draft.maxPerDay} actions)
-                  </span>
-                )}
-                <span className="block text-xs text-ink-3">Skips are charged too: the callback is paid either way.</span>
-              </dd>
-            </dl>
+            {/* what it costs: the budget it's paid from, per action, the most in a day for a rule that repeats */}
+            <div className="flex flex-col gap-0.5 text-sm num">
+              <span>
+                <span className="text-ink-3">Paid from {isOwner ? "your" : "the owner\u2019s"} gas budget on {chain.name} · </span>
+                {current ? <>{fmt(Number(formatEther(current.balance)), 4)} <Unit symbol="ETH" size={13} /></> : "…"}
+              </span>
+              <span className="text-xs text-ink-3">
+                <AmountText size={11} text={[
+                  perAction ? `≈\u00a0${fmt(Number(formatEther(perAction)), 3)}\u00a0ETH an action` : null,
+                  perAction && (draft.kind === "keep" || draft.kind === "fees") ? `at most ≈\u00a0${fmt(Number(formatEther(perAction * BigInt(draft.maxPerDay))), 3)}\u00a0ETH a day (${draft.maxPerDay} actions)` : null,
+                  "a skip is paid too: the callback runs either way",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")} />
+              </span>
+            </div>
             {short && (
               <label className="flex items-center justify-between gap-3 rounded-md border border-wait/40 bg-wait-soft p-3 text-sm">
                 <span>
-                  Your budget on {chain.name} is low. Add {fmt(Number(formatEther(topUpWei)), 4)} ETH with this rule{perAction ? ` (≈ 25 actions)` : ""}?
+                  Your budget on {chain.name} is low. Add {fmt(Number(formatEther(topUpWei)), 4)} <Unit symbol="ETH" size={13} /> with this rule{perAction ? ` (≈ 25 actions)` : ""}?
                 </span>
                 <Switch checked={topUp} onCheckedChange={setTopUp} />
               </label>

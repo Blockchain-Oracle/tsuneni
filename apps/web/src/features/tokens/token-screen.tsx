@@ -10,7 +10,7 @@ import { type Address, erc20Abi } from "viem";
 import { useBalance, useReadContract } from "wagmi";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { StatusChip } from "@/components/marks/status-chip";
-import { ChainLogo, TokenLogo } from "@/components/marks/token-pair";
+import { ChainLogo, TokenLogo, AmountText, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -129,7 +129,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
         </Button>
       )}
       {!t.native && (
-        <Button className="bg-signal text-signal-foreground hover:bg-signal/90" onClick={() => (address ? setOrdering(true) : wayIn.open({ action: "place an order" }))}>
+        <Button variant="signal" onClick={() => (address ? setOrdering(true) : wayIn.open({ action: "place an order" }))}>
           <PlusIcon data-icon="inline-start" /> Add order
         </Button>
       )}
@@ -164,10 +164,10 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         {/* left: the price, with every order's level on it */}
-        <section className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+        <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="num-display text-2xl font-medium">{wethPrice == null ? <Skeleton className="h-8 w-32" /> : `${fmtPrice(wethPrice)} USDC`}</div>
+              <div className="num-display text-2xl font-medium">{wethPrice == null ? <Skeleton className="h-8 w-32" /> : <>{fmtPrice(wethPrice)} <span className="text-sm font-normal text-ink-3">USDC</span></>}</div>
               <div className="text-xs text-ink-3">
                 WETH · {POOL_TAG} price
                 {chartPool && (
@@ -199,7 +199,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
 
         {/* right: what you hold, your orders, the allowances */}
         <div className="flex flex-col gap-4">
-          <section className="rounded-xl border bg-card p-5">
+          <section className="rounded-lg border bg-card p-5">
             {!address ? (
               <div className="flex flex-col gap-3">
                 <p className="text-sm text-ink-2">Your balance and orders show with a wallet.</p>
@@ -210,8 +210,8 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
             ) : (
               <>
                 <div className="label-micro">Your balance</div>
-                <div className="num-display mt-1 text-2xl font-medium">{balance == null ? <Skeleton className="h-8 w-28" /> : `${units(balance, token.decimals, token.stable ? 4 : 5)} ${token.symbol}`}</div>
-                {!token.stable && worth != null && <div className="num text-xs text-ink-3">≈ {fmt(worth, 4)} USDC</div>}
+                <div className="num-display mt-1 text-2xl font-medium">{balance == null ? <Skeleton className="h-8 w-28" /> : <>{units(balance, token.decimals, token.stable ? 4 : 5)} <Unit symbol={token.symbol} logo={token.logo} className="text-sm font-normal text-ink-3" /></>}</div>
+                {!token.stable && worth != null && <div className="num text-xs text-ink-3">≈ {fmt(worth, 4)} <Unit symbol="USDC" size={12} /></div>}
               </>
             )}
           </section>
@@ -252,7 +252,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                     return (
                       <li key={r.id} className="rounded-lg border bg-card p-3">
                         <div className="flex items-start gap-2.5">
-                          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-signal-soft">
+                          <span className="flex w-5 shrink-0 items-center justify-center">
                             <RuleGlyph kind={glyphOf(r, frame)} />
                           </span>
                           <span className="min-w-0 flex-1 text-sm">{orderText(r)}</span>
@@ -267,7 +267,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                               acts at {fmtPrice(next.price)} · {pct(next.pct, true)} from now
                             </span>
                           )}
-                          {spend && <span>{spend}</span>}
+                          {spend && <span><AmountText text={spend} size={11} /></span>}
                           {r.expiresAt && Number(r.expiresAt) > 0 && <span>until {new Date(Number(r.expiresAt) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>}
                           {pool && <span>{pool.label}</span>}
                         </div>
@@ -281,7 +281,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           )}
 
           {!t.native && address && (
-            <section className="flex flex-col gap-2 rounded-xl border bg-card p-4 text-sm">
+            <section className="flex flex-col gap-2 rounded-lg border bg-card p-4 text-sm">
               <h2 className="font-medium">Allowances</h2>
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-ink-2">
@@ -299,7 +299,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                 <span className="text-ink-2">Tsuneni may pull</span>
                 <span className="num">
                   {allowance
-                    ? `${allowance.amount >= 1n << 159n ? "any" : fmt(Number(allowance.amount) / 10 ** token.decimals)} ${token.symbol} · until ${new Date(allowance.expiration * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
+                    ? <>{allowance.amount >= 1n << 159n ? "any" : fmt(Number(allowance.amount) / 10 ** token.decimals)} <Unit symbol={token.symbol} logo={token.logo} size={12} /> · until {new Date(allowance.expiration * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</>
                     : "nothing"}
                 </span>
               </div>

@@ -8,7 +8,7 @@ import { useState } from "react";
 import { type Hex, erc20Abi, formatEther, parseEther } from "viem";
 import { useAccount, useBalance, useReadContract } from "wagmi";
 import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { ChainLogo, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -118,7 +118,7 @@ export function WrapDialog({ chain, direction, onClose }: { chain: ChainConfig; 
               <dt className="text-ink-3">You get</dt>
               <dd className="num">{wei && !problem ? `${units(wei, 18, 6)} ${to}` : "—"}</dd>
               <dt className="text-ink-3">Network fee</dt>
-              <dd className="num">{fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH` : wei && !problem ? (fee.isError ? "can't estimate right now" : "…") : "—"}</dd>
+              <dd className="num">{fee.data != null ? <>≈ {units(fee.data, 18, 2)} <Unit symbol="ETH" /></> : wei && !problem ? (fee.isError ? "can't estimate right now" : "…") : "—"}</dd>
             </dl>
           </>
         )}

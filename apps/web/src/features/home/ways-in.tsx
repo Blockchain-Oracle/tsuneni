@@ -20,8 +20,10 @@ import { useWayIn } from "@/features/try/way-in";
 import { ago, price as fmtPrice } from "@/lib/format";
 import { glyphOf, stateOf } from "@/lib/rules";
 import { chainById, DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
+import { LiveLoop } from "./live-loop";
 
-/** No wallet yet: the demo wallet's rules running live, and the ways in. A connected wallet goes to its portfolio. */
+/** No wallet yet: what it is in one look, the ways in, and the product doing its job (the live loop you can press).
+ *  A connected wallet goes to its portfolio. */
 export function WaysIn() {
   const { address } = useAccount();
   const router = useRouter();
@@ -30,6 +32,61 @@ export function WaysIn() {
     if (address) router.replace(`/account/${address}`);
   }, [address, router]);
 
+  return (
+    <section aria-labelledby="hero" className="grid grid-cols-[minmax(0,1fr)] gap-10 pt-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:gap-16 lg:pt-12">
+      <div>
+        <p className="label-micro flex flex-wrap items-center gap-x-2 gap-y-1">
+          <a href="https://docs.uniswap.org/contracts/v4/overview" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-foreground">
+            <Image src="/logos/uniswap.svg" alt="" width={12} height={12} className="size-3" /> Uniswap v4
+          </a>
+          <span aria-hidden>·</span>
+          <a href="https://reactive.network" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-foreground">
+            <Image src="/logos/reactive-mark.svg" alt="" width={12} height={12} className="size-3" /> Reactive Network
+          </a>
+        </p>
+        <h1 id="hero" className="display mt-6 text-[34px] md:text-[52px]">
+          Your Uniswap rules, run <span className="whitespace-nowrap">on-chain</span> in about a second.
+        </h1>
+        <p className="mt-6 max-w-[46ch] text-lg text-ink-2">Re-range, exit or move when the price says. No bot, and it never leaves your wallet.</p>
+        <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          {IS_TESTNET ? (
+            <Button variant="signal" size="xl" onClick={() => wayIn.open()}>
+              <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
+            </Button>
+          ) : (
+            <Button variant="signal" size="xl" onClick={wayIn.connectOwn}>
+              <WalletIcon data-icon="inline-start" /> Connect your wallet
+            </Button>
+          )}
+          <Button variant="outline" size="xl" asChild>
+            <Link href={`/account/${testnet.demoWallet}`}>
+              Watch the demo wallet <ArrowRightIcon data-icon="inline-end" />
+            </Link>
+          </Button>
+        </div>
+        <p className="mt-4 text-sm text-ink-3">
+          {IS_TESTNET ? "No wallet needed" : "Unaudited beta · use small amounts"}
+          {" · "}
+          {IS_TESTNET ? (
+            <button type="button" onClick={wayIn.connectOwn} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
+              Connect your own
+            </button>
+          ) : (
+            OTHER_MODE_URL && (
+              <a href={OTHER_MODE_URL} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
+                Try it on Testnet first
+              </a>
+            )
+          )}
+        </p>
+      </div>
+      {IS_TESTNET ? <LiveLoop /> : <DemoPosition />}
+    </section>
+  );
+}
+
+/** Mainnet's hero card (no live loop there): the demo wallet's watched position and its latest loops, each with its proof. */
+function DemoPosition() {
   const demo = useAccountIndex(testnet.demoWallet);
   // the index down with nothing cached: say so, never skeletons forever
   const demoDown = !demo.data && (demo.isError || demo.failureCount > 1);
@@ -68,67 +125,8 @@ export function WaysIn() {
     .slice(0, 3);
 
   return (
-    <div className="grid gap-10 py-4 md:py-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
-      <div className="lg:pt-6">
-        <p className="label-micro flex items-center gap-2">
-          <LiveDot /> Runs on Reactive ·{" "}
-          <span className="inline-flex items-center gap-1">
-            <Image src="/logos/uniswap.svg" alt="" width={12} height={12} /> Uniswap v4
-          </span>
-        </p>
-        <h1 className="mt-4 text-4xl font-semibold tracking-tight md:text-5xl">Your own rules for your Uniswap positions, run <span className="whitespace-nowrap">on-chain</span> in about a second.</h1>
-        <p className="mt-4 max-w-[48ch] text-lg text-ink-2">Re-range, exit or trade at a price, even on another chain&apos;s price. Reactive acts on the swap itself: no bot, no backend, and the position stays in your wallet.</p>
-        <div className="mt-8 flex flex-wrap items-center gap-3">
-          {IS_TESTNET ? (
-            <Button size="lg" onClick={() => wayIn.open()}>
-              <FlaskConicalIcon data-icon="inline-start" /> Try it now
-            </Button>
-          ) : (
-            <Button size="lg" onClick={wayIn.connectOwn}>
-              <WalletIcon data-icon="inline-start" /> Connect your wallet
-            </Button>
-          )}
-          <Button size="lg" variant="outline" asChild>
-            <Link href={`/account/${testnet.demoWallet}`}>
-              Watch it live <ArrowRightIcon data-icon="inline-end" />
-            </Link>
-          </Button>
-        </div>
-        <p className="mt-3 text-sm text-ink-3">
-          {IS_TESTNET ? (
-            <>
-              No wallet needed: Try makes a test wallet in this browser and funds it.{" "}
-              <button type="button" onClick={wayIn.connectOwn} className="text-signal underline-offset-2 hover:underline">
-                Connect your own
-              </button>
-            </>
-          ) : (
-            <>
-              Mainnet beta: your own wallet and real funds, on unaudited contracts, so use small amounts.
-              {OTHER_MODE_URL && (
-                <>
-                  {" "}
-                  <a href={OTHER_MODE_URL} className="text-signal underline-offset-2 hover:underline">
-                    Try it on Testnet first
-                  </a>
-                </>
-              )}
-            </>
-          )}
-          {" · "}
-          <Link href="/demo" className="text-signal underline-offset-2 hover:underline">
-            Watch the demo
-          </Link>
-          {" · "}
-          <a href={DOCS_URL} className="text-signal underline-offset-2 hover:underline">
-            Read the docs
-          </a>
-        </p>
-      </div>
-
-      {/* the product, live: the demo wallet's watched position and its latest loops, each with its proof */}
       <section aria-label={`Live on ${MODE_NAME}`} className="flex flex-col gap-3">
-        <div className="rounded-xl border bg-card p-5">
+        <div className="rounded-lg border bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="label-micro flex items-center gap-2">
               <LiveDot /> Live on {MODE_NAME} · demo wallet
@@ -148,7 +146,7 @@ export function WaysIn() {
                     {v.frame.base.symbol}/{v.frame.quote.symbol}
                   </div>
                   <div className="text-xs text-ink-3 num">
-                    {v.frame.base.symbol} {fmtPrice(v.price ?? 0)} {v.frame.quote.symbol} · {v.inRange ? <span className="text-up">in range</span> : <span className="text-down">out of range</span>}
+                    {v.frame.base.symbol} {fmtPrice(v.price ?? 0)} {v.frame.quote.symbol} · {v.inRange ? <span className="text-up">in range</span> : <span className="text-wait">out of range</span>}
                   </div>
                 </div>
               </div>
@@ -188,7 +186,7 @@ export function WaysIn() {
           )}
         </div>
         <p className="label-micro mt-2 px-1">Latest loops on the demo wallet</p>
-        <ul className="divide-y rounded-xl border bg-card">
+        <ul className="divide-y rounded-lg border bg-card">
           {loops.length
             ? loops.map((a) => {
                 const p = a.proof!;
@@ -224,6 +222,5 @@ export function WaysIn() {
                 ))}
         </ul>
       </section>
-    </div>
   );
 }

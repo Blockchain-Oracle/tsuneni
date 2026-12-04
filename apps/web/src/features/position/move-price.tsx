@@ -130,7 +130,7 @@ type ViewProps = {
 
 export const moveTitle = (phase: MovePhase, acted: Acted) => (phase.at === "watching" ? (acted ? "Your rule acted" : "Price moved · Reactive is on it") : "Move the price");
 export const moveLine = (phase: MovePhase) =>
-  phase.at === "watching" ? "The Watcher on Reactive saw the swap and calls your rule back on its own." : "A real swap from our test reserve, just past a trigger. Other rules on this pool may act too.";
+  phase.at === "watching" ? "Reactive saw the swap and calls your rule back on its own." : "A real swap from our test reserve, just past a trigger.";
 
 /** The dialog's body as a plain view of its state (the /dev gallery renders each state from it). */
 export function MoveView({ chain, frame, tick, targets, target, onPick, phase, blocked, waitedS, acted, resend, tryHref, unreachable = [] }: ViewProps) {
@@ -160,7 +160,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
           <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
             swap {shortHash(phase.hash)}
           </a>
-          {!acted && waitedS > 60 && <p className="text-xs text-ink-3">Taking longer than usual. It shows in Activity when it lands; you can close this.</p>}
+          {!acted && waitedS > 60 && <p className="text-xs text-ink-3">Slower than usual · it shows in Activity when it lands</p>}
         </div>
       ) : !targets.length ? (
         <p className="rounded-md bg-muted/60 px-3 py-2 text-sm text-ink-2">No rule on this position has a price trigger to cross.</p>
@@ -238,7 +238,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
           <AlertDescription>{phase.text}</AlertDescription>
         </Alert>
       )}
-      {(phase.at === "pick" || phase.at === "error") && target && <p className="text-xs text-ink-3">You pay only gas: the swap spends our reserve, never your tokens.</p>}
+      {(phase.at === "pick" || phase.at === "error") && target && <p className="text-xs text-ink-3" title="The swap spends our reserve, never your tokens.">You pay only gas · other rules on this pool may act too</p>}
     </div>
   );
 }

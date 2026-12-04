@@ -4,18 +4,28 @@
 // position there. The card lights each leg as its transaction lands (swap, Reactive, callback), counts the time since
 // the press while it waits, then shows the latency measured between the swap's and the callback's blocks. Limits live
 // on the server (one at a time, a cooldown, daily and per-IP caps, a floor on the Watcher's fuel); the card says which
-// one applies and what to do instead. `LiveLoopView` draws any state from plain data (the /dev gallery uses it).
+// one applies and what to do instead. With no press to show (the loop off, or nobody pressed yet) the card shows the
+// latest real loop any rule ran, from the indexer, so it is never a blank form. `LiveLoopView` draws any state from
+// plain data (the /dev gallery uses it).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLinkIcon, Loader2Icon, PlayIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ExternalLinkIcon, Loader2Icon, PlayIcon } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { NetworkLogo } from "@/components/marks/token-pair";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { Seal } from "@/components/brand/seal";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { LiveDot } from "@/components/marks/status-chip";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { actionTitle } from "@/features/activity/activity-list";
 import { useWayIn } from "@/features/try/way-in";
-import { ago, latency, shortHash } from "@/lib/format";
-import { IS_TESTNET, explorerTx, testnet } from "@/modes/testnet";
+import { ago, shortHash } from "@/lib/format";
+import { indexer } from "@/lib/indexer";
+import { frameFor } from "@/lib/price";
+import { describe, type GlyphKind, glyphOf } from "@/lib/rules";
+import { cn } from "@/lib/utils";
+import { DOCS_URL, IS_TESTNET, chainById, explorerTx, poolOn, testnet } from "@/modes/testnet";
 import type { LoopRow, LoopState } from "@/server/loop";
 
 type Fire = { ok: true; loop: LoopRow } | { ok: false; condition: string; error?: string };
@@ -47,6 +57,32 @@ export function LiveLoop() {
     refetchInterval: (q) => (q.state.data?.state === "busy" ? 2_000 : 15_000),
     enabled: IS_TESTNET,
   });
+  // the latest loop any rule ran (indexer), for when there's no press to show
+  const recent = useQuery({ queryKey: ["recent"], queryFn: indexer.recent, refetchInterval: 30_000, enabled: IS_TESTNET });
+  const latest = useMemo<LatestLoop | null>(() => {
+    const a = recent.data?.find((x) => x.kind === "reactive" && x.status === 0 && x.proof?.latencyMs && x.proof.originTx && x.proof.reactiveTx && x.callbackTx);
+    if (!a?.proof) return null;
+    const p = a.proof;
+    // the rule in words, read against its own pool's price frame
+    const r = a.rule ?? undefined;
+    const chain = r ? chainById(r.chainId) : undefined;
+    const pool = chain && r?.actionPool ? poolOn(chain, r.actionPool) : undefined;
+    const frame = chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+    return {
+      title: actionTitle(a, r),
+      pair: frame ? `${frame.base.symbol}/${frame.quote.symbol}` : undefined,
+      rule: r ? describe(r, frame) : undefined,
+      glyph: a.rule ? glyphOf(a.rule) : "keep",
+      latencyMs: Number(p.latencyMs),
+      at: Number(a.callbackTimeMs ?? p.callbackTimeMs ?? 0),
+      originChainId: p.originChainId ?? a.chainId,
+      originTx: p.originTx!,
+      reactiveTx: p.reactiveTx!,
+      chainId: a.chainId,
+      callbackTx: a.callbackTx,
+      href: `/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`,
+    };
+  }, [recent.data]);
   // the press being watched: this visitor's own, or the one in flight when they arrived
   const [mine, setMine] = useState<{ id: number | null; startedAt: number } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -96,9 +132,10 @@ export function LiveLoop() {
   return (
     <LiveLoopView
       state={state.data ?? null}
-      loading={state.isPending}
-      unreachable={state.isError}
+      loading={state.isPending || (!state.data?.last && recent.isPending)}
+      unreachable={state.isError && recent.isError}
       shown={shown}
+      latest={latest}
       mine={!!mine && (mine.id == null || mine.id === shown?.id)}
       startedAt={mine?.startedAt ?? null}
       pressing={pressing}
@@ -111,12 +148,33 @@ export function LiveLoop() {
   );
 }
 
+/** A loop that already ran (any rule's, from the indexer): what the card shows when there's no press. */
+export type LatestLoop = {
+  title: string;
+  /** the position's pair, base first ("WETH/USDC") */
+  pair?: string;
+  /** the rule that fired, in words */
+  rule?: string;
+  glyph: GlyphKind;
+  latencyMs: number;
+  at: number;
+  originChainId: number;
+  originTx: string;
+  reactiveTx: string;
+  /** the chain the rule acted on */
+  chainId: number;
+  callbackTx: string;
+  href: string;
+};
+
 export type LiveLoopViewProps = {
   state: LoopState | null;
   loading: boolean;
   unreachable: boolean;
   /** the press on show: this visitor's, the one in flight, or the latest */
   shown: LoopRow | null;
+  /** the latest loop any rule ran, shown when there's no press */
+  latest?: LatestLoop | null;
   /** the press on show is this visitor's own */
   mine: boolean;
   /** when this visitor pressed (their clock) */
@@ -135,160 +193,217 @@ export function LiveLoopView(p: LiveLoopViewProps) {
   const left = p.state ? Math.max(0, p.state.cap - p.state.usedToday) : null;
   const waitS = st === "cooldown" && p.state?.nextAt ? Math.max(0, Math.ceil((p.state.nextAt - p.now) / 1000)) : 0;
   const ready = st === "ready" || (st === "cooldown" && waitS === 0);
+  // the button exists while presses are possible at all; off, capped or out of fuel it gives way to a line
+  const pressable = st === "ready" || st === "cooldown" || st === "busy" || p.pressing || p.running;
   const s = p.shown;
+  // no press to show: the latest loop any rule ran
+  const l = !s && !p.pressing ? (p.latest ?? null) : null;
   const done = s?.status === "done";
-  const proofHref = done && s?.callbackTx ? `/account/${testnet.demoWallet}?action=${testnet.chains.base.id}-${s.callbackTx}` : null;
+  const base = testnet.chains.base;
+  const proofHref = done && s?.callbackTx ? `/account/${testnet.demoWallet}?action=${base.id}-${s.callbackTx}` : (l?.href ?? null);
   // while it runs: seconds since the press (the measured figure replaces it once the callback lands)
   const sinceS = p.running && p.startedAt && p.now ? Math.max(0, (p.now - p.startedAt) / 1000) : null;
+  const latencyMs = done ? s?.latencyMs : l?.latencyMs;
 
   // why the button is off, and what to do instead
   const condition = p.refused && !p.refused.includes(" ") ? p.refused : p.refused ? null : st !== "ready" ? (st ?? null) : null;
-  const note = p.refused?.includes(" ") ? <span>{p.refused}</span> : condition ? <ConditionLine condition={condition} waitS={waitS} mine={p.mine} onTry={p.onTry} /> : null;
+  // with no button on the card (presses off, capped, out of fuel) there is nothing to explain, unless this visitor
+  // just pressed and was refused
+  const note = p.refused?.includes(" ") ? (
+    <span>{p.refused}</span>
+  ) : condition && (pressable || p.refused) ? (
+    <ConditionLine condition={condition} waitS={waitS} mine={p.mine} onTry={p.onTry} />
+  ) : null;
+  const off = !ready || p.pressing || p.running || ["ip-capped", "capped", "low-fuel", "off"].includes(p.refused ?? "");
+
+  const originChain = l ? chainById(l.originChainId) : base;
+  const actChain = l ? chainById(l.chainId) : base;
+  // a cross-chain loop names both chains: the legs drop theirs on a phone
+  const route = originChain && actChain && originChain.id !== actChain.id ? `${originChain.name.replace(" Sepolia", "")} → ${actChain.name}` : actChain?.name;
+  const txHref = (chainId: number | undefined, h: string | null | undefined) => (h && chainId ? explorerTx(chainId, h as `0x${string}`) : null);
 
   return (
-    <section aria-labelledby="live-loop" className="grid gap-5 rounded-2xl border bg-card p-5 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:p-7">
-      <div className="flex flex-col gap-3">
-        <p className="label-micro">Live, on Testnet</p>
-        <h2 id="live-loop" className="text-2xl font-semibold tracking-tight">
-          Fire one loop now
-        </h2>
-        <p className="text-sm text-ink-2">One press moves a test pool&apos;s price on Base Sepolia. Watch Reactive answer. No wallet needed.</p>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          {/* a refusal that holds for the rest of the day (or until the Watcher is funded) keeps the button off too */}
-          <Button size="lg" onClick={p.onFire} disabled={!ready || p.pressing || p.running || ["ip-capped", "capped", "low-fuel", "off"].includes(p.refused ?? "")}>
-            {p.pressing ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
-            {p.pressing ? "Moving the price…" : p.running ? "Waiting for the callback…" : "Fire a live loop"}
-          </Button>
-          {p.loading ? <Skeleton className="h-4 w-24" /> : left != null && <span className="text-xs text-ink-3 num">{left} left today</span>}
-        </div>
-        {note && <p className="text-sm text-ink-2">{note}</p>}
-      </div>
+    <section aria-labelledby="live-loop" className="flex flex-col rounded-lg border bg-card">
+      <header className="flex items-center justify-between gap-3 border-b px-5 py-3">
+        <span id="live-loop" className="label-micro flex items-center gap-2 text-foreground">
+          {l ? (
+            <>Latest loop · {route}</>
+          ) : (
+            <>
+              <LiveDot /> Live loop · {base.name}
+            </>
+          )}
+        </span>
+        {p.loading ? <Skeleton className="h-3.5 w-20" /> : pressable && left != null && <span className="font-mono text-[11px] text-ink-3 num">{left} left today</span>}
+      </header>
 
-      <div className="flex flex-col justify-between gap-4 rounded-xl bg-muted/40 p-4">
-        {p.pressing || s ? (
-          <>
-            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-              {done && s?.latencyMs != null ? (
-                <span className="flex flex-col gap-1">
-                  {proofHref ? (
-                    <Link href={proofHref} className="num-display text-display font-medium leading-none hover:text-signal" title="Open this loop's proof">
-                      {latency(s.latencyMs, "ms")}
-                    </Link>
-                  ) : (
-                    <span className="num-display text-display font-medium leading-none">{latency(s.latencyMs, "ms")}</span>
-                  )}
-                  <span className="text-xs text-ink-3">from the swap&apos;s block to the callback&apos;s block</span>
-                </span>
-              ) : (
-                <span className="flex flex-col gap-1">
-                  <span className="num-display text-display font-medium leading-none text-ink-3">{sinceS != null ? `${sinceS.toFixed(1)} s` : "—"}</span>
-                  <span className="text-xs text-ink-3">{sinceS != null ? "since you pressed; the measured time shows when the callback lands" : s?.status === "failed" ? "this press didn't fire" : ""}</span>
-                </span>
-              )}
-              <span className="text-xs text-ink-3">
-                {done ? (s?.outcome === 0 ? "Re-ranged the demo position" : "The Executor skipped it, and says why on Status") : ""}
-                {!p.running && s ? `${done ? " · " : ""}${ago(s.at, p.now || undefined)}` : ""}
-              </span>
+      {p.loading && !s && !l ? (
+        <div className="flex flex-col gap-4 p-5">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-12 w-32" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ) : p.unreachable && !s && !l ? (
+        <p className="p-5 text-sm text-ink-2">
+          The loop can&apos;t be read right now ·{" "}
+          <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
+            every recorded loop
+          </a>
+        </p>
+      ) : (
+        <div className="flex flex-col gap-5 p-5">
+          {/* the rule that fired (or fires on a press): what it did, on which pair, and the rule in words */}
+          <div className="flex items-start gap-2.5">
+            <RuleGlyph kind={l?.glyph ?? "keep"} className="mt-0.5" />
+            <div className="min-w-0 text-sm">
+              <p className="truncate">
+                <span className="font-medium">{l ? l.title : "Keep in range"}</span>
+                {(l ? l.pair : "WETH/USDC") && <span className="text-ink-2"> · {l ? l.pair : "WETH/USDC"}</span>}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-ink-3">{l ? l.rule : "Re-ranges the demo wallet's position when the price leaves it"}</p>
             </div>
-            <ol className="grid gap-1.5 text-sm">
-              <Leg label="Swap on Base Sepolia" short="Swap · Base" chain="base" hash={s?.tx ?? null} />
-              <Leg label="Reaction on Reactive Lasna" short="Reaction · Lasna" chain="reactive" hash={s?.reactiveTx ?? null} />
-              <Leg
-                label="Callback on Base Sepolia"
-                short="Callback · Base"
-                chain="base"
-                hash={s?.callbackTx ?? null}
-                after={done && s?.latencyMs != null ? `+${latency(s.latencyMs, "ms")}` : null}
-              />
-            </ol>
-            <p className="text-xs text-ink-3">
-              {s?.status === "slow"
-                ? "The callback hasn't landed yet; it shows here when it does. "
-                : s?.status === "failed"
-                  ? `The move didn't go through${s.error ? ` (${s.error})` : ""}. Nothing fired, and nothing was charged. `
-                  : ""}
-              {proofHref && (
-                <Link href={proofHref} className="text-signal hover:underline">
-                  Open the proof
+          </div>
+
+          {/* the clock: counting while it runs, the measured time once the callback lands */}
+          <div className="flex items-end justify-between gap-4">
+            {latencyMs != null ? (
+              proofHref ? (
+                <Link href={proofHref} className="num-display text-[48px] leading-none hover:text-signal" title="Open this loop's proof">
+                  {fmtSeconds(latencyMs)}
                 </Link>
-              )}
-              {proofHref && " · "}
-              <Link href={`/account/${testnet.demoWallet}?tab=activity`} className="text-signal hover:underline">
-                The demo wallet
-              </Link>
-            </p>
-          </>
-        ) : p.loading ? (
-          <Skeleton className="h-28 w-full" />
-        ) : p.unreachable ? (
-          <p className="text-sm text-ink-2">
-            The live loop can&apos;t be reached right now. Every recorded loop is on{" "}
-            <Link href="/status" className="text-signal hover:underline">
-              Status
-            </Link>
-            .
-          </p>
-        ) : (
-          <p className="text-sm text-ink-2">The three transactions show here as they land: the swap, the Watcher&apos;s reaction, the callback.</p>
-        )}
-      </div>
+              ) : (
+                <span className="num-display text-[48px] leading-none">{fmtSeconds(latencyMs)}</span>
+              )
+            ) : (
+              <span className={cn("num-display text-[48px] leading-none", sinceS == null && "text-ink-3")}>{sinceS != null ? `${sinceS.toFixed(1)} s` : "0.0 s"}</span>
+            )}
+            <span className="pb-1 text-right text-xs text-ink-3">
+              {p.running
+                ? "since you pressed"
+                : done
+                  ? `swap to action · ${ago(s!.at, p.now || undefined)}`
+                  : l
+                    ? `swap to action · ${l.at ? ago(l.at, p.now || undefined) : "recorded"}`
+                    : s?.status === "failed"
+                      ? "didn't fire, nothing charged"
+                      : "swap to action"}
+            </span>
+          </div>
+
+          {/* the three legs, lit as each lands: what happens, where, and its transaction */}
+          <ol className="flex flex-col rounded-lg bg-sunken px-3 py-1.5">
+            <Leg
+              mark={<Image src="/logos/uniswap.svg" alt="" width={14} height={14} className="size-3.5" />}
+              label="Swap on Uniswap v4"
+              where={originChain?.name}
+              href={l ? txHref(l.originChainId, l.originTx) : txHref(base.id, s?.tx)}
+              hash={l ? l.originTx : (s?.tx ?? null)}
+              running={p.pressing || (p.running && !s?.tx)}
+              market
+            />
+            <Leg
+              mark={<Image src="/logos/reactive-mark.svg" alt="" width={14} height={14} className="size-3.5" />}
+              label="Reactive reacts"
+              where={testnet.reactive.name.replace("Reactive ", "")}
+              href={(l?.reactiveTx ?? s?.reactiveTx) ? `${testnet.reactive.explorer}/tx/${l?.reactiveTx ?? s?.reactiveTx}` : null}
+              hash={l ? l.reactiveTx : (s?.reactiveTx ?? null)}
+              running={p.running && !!s?.tx && !s?.reactiveTx}
+            />
+            <Leg
+              mark={<Seal size={14} />}
+              label="Your rule acts"
+              where={actChain?.name}
+              href={l ? txHref(l.chainId, l.callbackTx) : txHref(base.id, s?.callbackTx)}
+              hash={l ? l.callbackTx : (s?.callbackTx ?? null)}
+              running={p.running && !!s?.reactiveTx && !s?.callbackTx}
+              last
+            />
+          </ol>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {pressable && (
+              <Button variant="outline" size="xl" className="flex-1" onClick={p.onFire} disabled={off}>
+                {p.pressing || p.running ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
+                {p.pressing ? "Moving the price…" : p.running ? "Watching it land…" : "Run it now"}
+              </Button>
+            )}
+            {proofHref &&
+              (pressable ? (
+                <Button variant="ghost" size="xl" asChild>
+                  <Link href={proofHref}>
+                    Proof <ArrowRightIcon data-icon="inline-end" />
+                  </Link>
+                </Button>
+              ) : (
+                <Link href={proofHref} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-2 hover:text-signal">
+                  Open the proof <ArrowRightIcon className="size-4" />
+                </Link>
+              ))}
+          </div>
+          {(note || pressable) && <p className="-mt-2 text-xs text-ink-3">{note ?? "One press moves a test pool's price. Reactive does the rest."}</p>}
+        </div>
+      )}
     </section>
   );
 }
 
-/** Why the button is off, with the way forward. */
+/** 1,200 ms → "1.2 s" (the hero's clock). */
+export function fmtSeconds(ms: number) {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** Why the button is off, with the way forward: one line. */
 function ConditionLine({ condition, waitS, mine, onTry }: { condition: string; waitS: number; mine: boolean; onTry: () => void }) {
-  const status = (
-    <Link href="/status" className="text-signal hover:underline">
-      Status
-    </Link>
-  );
   const tryIt = (
-    <button type="button" onClick={onTry} className="text-signal hover:underline">
-      Try on Testnet
+    <button type="button" onClick={onTry} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
+      Try it on your own position
     </button>
   );
   switch (condition) {
     case "cooldown":
-      return waitS > 0 ? <span className="num">{mine ? `The next press opens in ${waitS} s.` : `Someone just fired one. The next press opens in ${waitS} s.`}</span> : null;
+      return waitS > 0 ? <span className="num">{mine ? `Next press in ${waitS} s` : `Someone just ran one · next press in ${waitS} s`}</span> : null;
     case "busy":
-      return <span>A loop is running now; watch it land here.</span>;
+      return <span>A loop is running now: watch it land</span>;
     case "capped":
-      return (
-        <span>
-          Today&apos;s live loops are used; more open at 00:00 UTC. Every loop is on {status}, and {tryIt} fires one on your own position.
-        </span>
-      );
+      return <span>Today&apos;s presses are used (more at 00:00 UTC) · {tryIt}</span>;
     case "ip-capped":
-      return <span>That&apos;s today&apos;s loops from your network. {tryIt} fires one on your own position.</span>;
+      return <span>That&apos;s today&apos;s presses from your network · {tryIt}</span>;
     case "low-fuel":
-      return <span>Paused to keep the Watcher&apos;s fuel for everyone&apos;s rules; {status} shows its balance. {tryIt} still works.</span>;
+      return <span>Presses are paused to save the Watcher&apos;s fuel · {tryIt}</span>;
     case "off":
-      return <span>The live loop is off right now (its rule isn&apos;t being watched, or the server&apos;s key isn&apos;t set). Every recorded loop is on {status}.</span>;
+      return <span>Presses are off right now · {tryIt}</span>;
     default:
       return null;
   }
 }
 
-function Leg({ label, short, chain, hash, after }: { label: string; short: string; chain: "base" | "reactive"; hash: string | null; after?: string | null }) {
-  const c = chain === "base" ? testnet.chains.base : undefined;
-  const href = hash ? (chain === "reactive" ? `${testnet.reactive.explorer}/tx/${hash}` : explorerTx(testnet.chains.base.id, hash as `0x${string}`)) : null;
+/** One leg of the loop. `market`: the swap is the market's, so its check is ink; Reactive's and the rule's are vermilion. */
+export function Leg({ mark, label, where, href, hash, running, last, market }: { mark: ReactNode; label: string; where?: string; href: string | null; hash: string | null | undefined; running?: boolean; last?: boolean; market?: boolean }) {
   return (
-    <li className="flex items-center gap-2">
-      <span className={hash ? "shrink-0" : "shrink-0 opacity-40"}>
-        <NetworkLogo chain={c} size={16} />
+    <li className="relative flex items-center gap-3 py-2">
+      {!last && <span className={cn("absolute top-[26px] left-[9px] h-[calc(100%-12px)] w-px", hash && !market ? "bg-signal/50" : "bg-line-strong")} aria-hidden />}
+      <span
+        className={cn(
+          "relative z-10 flex size-[19px] shrink-0 items-center justify-center rounded-full",
+          hash ? (market ? "bg-foreground text-background" : "bg-signal text-signal-foreground") : running ? "border border-signal text-signal" : "border bg-card",
+        )}
+        aria-hidden
+      >
+        {running ? <Loader2Icon className="size-3 animate-spin" /> : hash ? <CheckIcon className="size-3" strokeWidth={3} /> : null}
       </span>
-      <span className={hash ? "min-w-0 truncate" : "min-w-0 truncate text-ink-3"}>
-        <span className="sm:hidden">{short}</span>
-        <span className="hidden sm:inline">{label}</span>
+      <span className={cn("flex min-w-0 flex-1 items-center gap-2 text-sm", !hash && "text-ink-3")}>
+        <span className={cn("flex shrink-0", !hash && "opacity-50")}>{mark}</span>
+        <span className="truncate">
+          {label}
+          {where && <span className="hidden text-ink-3 sm:inline"> · {where}</span>}
+        </span>
       </span>
-      {after && <span className="shrink-0 text-xs text-signal num">{after}</span>}
-      {href ? (
-        <a href={href} target="_blank" rel="noreferrer" className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-xs text-signal hover:underline">
-          {shortHash(hash!)} <ExternalLinkIcon className="size-3" aria-hidden />
+      {href && hash ? (
+        <a href={href} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-ink-2 hover:text-signal">
+          {shortHash(hash)} <ExternalLinkIcon className="size-3" aria-hidden />
         </a>
       ) : (
-        <span className="ml-auto text-xs text-ink-3">…</span>
+        <span className="font-mono text-xs text-ink-3">{running ? "…" : "—"}</span>
       )}
     </li>
   );

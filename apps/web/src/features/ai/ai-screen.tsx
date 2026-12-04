@@ -63,7 +63,7 @@ export function AiScreen() {
   const url = mounted ? `${window.location.origin}/mcp` : "";
   return (
     <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-10">
-      <header className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+      <header className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:pt-10">
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-2">
             <Seal size={22} />
@@ -95,9 +95,9 @@ export function AiScreen() {
         {/* what it looks like in a chat: the card, from the live connector (light and dark follow the page) */}
         <figure className="flex flex-col gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/ai/card-light.webp" alt="The Tsuneni card in a chat: a position's value, its range with the rule's triggers, its Keep in range rule watching, and its last re-range with the swap, Reactive's reaction and the callback" className="w-full rounded-xl border dark:hidden" />
+          <img src="/ai/card-light.webp" alt="The Tsuneni card in a chat: a position's value, its range with the rule's triggers, its Keep in range rule watching, and its last re-range with the swap, Reactive's reaction and the callback" className="w-full rounded-lg border dark:hidden" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/ai/card-dark.webp" alt="" aria-hidden className="hidden w-full rounded-xl border dark:block" />
+          <img src="/ai/card-dark.webp" alt="" aria-hidden className="hidden w-full rounded-lg border dark:block" />
           <figcaption className="text-xs text-ink-3">A position as the card shows it in Claude.</figcaption>
         </figure>
       </header>
@@ -108,7 +108,7 @@ export function AiScreen() {
         </h2>
         <ul className="grid gap-2 sm:grid-cols-2">
           {APPS.map((a) => (
-            <li key={a.id} className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+            <li key={a.id} className="flex flex-col gap-2 rounded-lg border bg-card p-4">
               <span className="flex items-center gap-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={a.logo} alt="" width={22} height={22} className={cn("size-[22px] object-contain", a.mono && "dark:invert")} />
@@ -149,7 +149,7 @@ export function AiScreen() {
         <h2 id="ask" className="font-medium">
           What to ask
         </h2>
-        <ul className="flex flex-col divide-y rounded-xl border bg-card">
+        <ul className="flex flex-col divide-y rounded-lg border bg-card">
           {ASKS.map((x) => (
             <li key={x.q} className="flex items-start gap-2 px-4 py-3">
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">

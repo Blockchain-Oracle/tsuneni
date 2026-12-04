@@ -79,6 +79,14 @@ const paths: Record<GlyphKind, React.ReactNode> = {
       <circle cx="15.6" cy="10.6" r="1.6" fill="currentColor" stroke="none" />
     </>
   ),
+  // the same, rising to its level
+  "order-rises": (
+    <>
+      <path d="M1 3.5h18" strokeDasharray="2 2" strokeOpacity={0.55} />
+      <path d="M1 11c4 0 5-3 8-4s5-2 6-4.5" />
+      <circle cx="15.6" cy="3.4" r="1.6" fill="currentColor" stroke="none" />
+    </>
+  ),
 };
 
 export function RuleGlyph({ kind, className, title }: { kind: GlyphKind; className?: string; title?: string }) {

@@ -155,7 +155,7 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
     {
         _permits(p);
         if (msg.value != 0) _credit(msg.sender, msg.value);
-        ids = RuleBook.create(s, _ctx(), inputs, 0, bytes32(0));
+        ids = RuleBook.create(s, _ctx(), inputs, 0, bytes32(0), msg.sender);
     }
 
     /// @notice Mint a position and set its rules in one transaction. `msg.value` pays for native ETH in the
@@ -171,7 +171,7 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
         if (msg.value < nativeIn) revert BadValue();
         tokenId = ActionBook.open(s, _ctx(), o, msg.sender, nativeIn);
         if (msg.value > nativeIn) _credit(msg.sender, msg.value - nativeIn);
-        if (inputs.length != 0) ids = RuleBook.create(s, _ctx(), inputs, tokenId, bytes32(0));
+        if (inputs.length != 0) ids = RuleBook.create(s, _ctx(), inputs, tokenId, bytes32(0), msg.sender);
     }
 
     /// @notice Move a Uniswap v3 position to v4 in one transaction (the v3 NFT approved to this contract first;
@@ -187,7 +187,7 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
         _permits(p);
         if (msg.value != 0) _credit(msg.sender, msg.value);
         tokenId = MoveBook.fromV3(s, _ctx(), v3TokenId, min0, min1, o);
-        if (inputs.length != 0) ids = RuleBook.create(s, _ctx(), inputs, tokenId, bytes32(0));
+        if (inputs.length != 0) ids = RuleBook.create(s, _ctx(), inputs, tokenId, bytes32(0), msg.sender);
     }
 
     /// @notice On the destination chain of a cross-chain Move: register where it opens and the rules its new
@@ -232,6 +232,27 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
 
     function deleteRules(uint256[] calldata ids) external nonReentrant {
         RuleBook.remove(s, _ctx(), ids);
+    }
+
+    /// @notice Replace rules in one step (an exit is never off between two signatures): deletes `oldIds`, then
+    ///         creates `inputs` as `createRules` does.
+    function replaceRules(uint256[] calldata oldIds, RuleInput[] calldata inputs)
+        external
+        payable
+        nonReentrant
+        returns (uint256[] memory ids)
+    {
+        RuleBook.remove(s, _ctx(), oldIds);
+        if (msg.value != 0) _credit(msg.sender, msg.value);
+        ids = RuleBook.create(s, _ctx(), inputs, 0, bytes32(0), msg.sender);
+    }
+
+    /// @notice Protection on a copied position or a copied buy, for its follower: only the CopyExecutor, which just
+    ///         opened that position (or bought those tokens) for `owner` in this transaction. The rules are the
+    ///         owner's own from then on (pause, edit, delete), checked as any rule (the position must be theirs).
+    function createFor(address owner_, RuleInput[] calldata inputs) external returns (uint256[] memory ids) {
+        if (msg.sender != s.copyExecutor || s.copyExecutor == address(0)) revert NotOwner();
+        ids = RuleBook.create(s, _ctx(), inputs, 0, bytes32(0), owner_);
     }
 
     /// @notice Start stopped, auto-paused or expiring rules again, with a new expiry (0 = never).
@@ -502,7 +523,13 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
             if (v.trail > 0 ? best < ref : best > ref) best = ref;
         }
         bool holds = Kinds.triggered(trigger, t, v.lower, v.upper, v.buffer, v.below, v.above, v.trail, best);
-        return holds ? 0 : Reasons.PRICE_RETURNED;
+        if (!holds) return Reasons.PRICE_RETURNED;
+        // a second pool of the same pair, read live: one pool pushed alone (a thin pool, a flash move) doesn't act
+        if (v.checkPool != bytes32(0)) {
+            (, int24 ct,,) = poolManager.getSlot0(PoolId.wrap(v.checkPool));
+            if (_dist(ct, t) > v.agreeTicks) return Reasons.NO_AGREEMENT;
+        }
+        return 0;
     }
 
     /// @notice The action itself, as one external self-call so a failure anywhere rolls all of it back. `aux` is
@@ -682,6 +709,12 @@ contract Executor is IPayer, ISubscriber, IUnlockCallback {
         if (msg.sender != s.owner) revert NotOwner();
         s.watcher = watcher_;
         emit WatcherSet(watcher_);
+    }
+
+    /// @notice The CopyExecutor on this chain, the only caller of `createFor`.
+    function setCopyExecutor(address copyExecutor_) external {
+        if (msg.sender != s.owner) revert NotOwner();
+        s.copyExecutor = copyExecutor_;
     }
 
     /// @notice The Executor on another chain (the recipient of cross-chain Moves to it).

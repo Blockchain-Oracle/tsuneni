@@ -52,6 +52,39 @@ export const ExecutorV4Abi = parseAbi([
   "event MoveRegistered(bytes32 indexed moveId, address indexed owner, bytes32 pool, uint256 minAmount, uint256[] rules)",
 ]);
 
+/** Generation 5 (ladders, fees Moves, a second pool's agreement, copy protection rules): RuleView gains four fields. */
+export const ExecutorV5Abi = parseAbi([
+  "struct RuleView { uint32 version; uint8 trigger; uint8 action; uint8 status; uint8 payout; uint8 options; uint16 slippageBps; uint16 maxPerDay; uint32 interval; uint48 lastAt; uint48 expiresAt; int24 lower; int24 upper; int24 below; int24 above; int24 trail; int24 buffer; int24 maxDrift; int24 ref; int24 triggerTick; int24 actionTick; int24 targetTick; uint256 tokenId; uint256 triggerChainId; bytes32 triggerPool; bytes32 actionPool; uint256 next; address tokenIn; uint128 amount; uint128 limit; uint128 spent; uint128 minFees; uint256 destChainId; bytes32 targetPool; bytes32 moveId; uint16 maxFeeBps; uint16 targetBps; uint16 driftBps; uint128 spent1; uint32 wait; uint64 maxGasPrice; uint16 shareBps; uint16 feeEdgeBps; int24 agreeTicks; bytes32 checkPool; }",
+  "event RuleSaved(uint256 indexed ruleId, address indexed owner, bytes32 indexed triggerPool, uint64 seq, RuleView rule)",
+  ...common,
+  "event BridgeSent(uint256 indexed ruleId, bytes32 indexed moveId, uint256 indexed depositId, address token, uint256 amount, uint256 outputAmount, uint256 destChainId, uint32 fillDeadline)",
+  "event Arrived(bytes32 indexed moveId, address indexed owner, address token, uint256 amount, uint256 tokenId, bool opened, uint8 reason)",
+  "event MoveRegistered(bytes32 indexed moveId, address indexed owner, bytes32 pool, uint256 minAmount, uint256[] rules)",
+]);
+
+/** Generation 5's CopyExecutor (one per action chain): follows, each copy's outcome (CopyBook's CopyOpened inside it),
+ *  and the follower's gas budget for copies. */
+export const CopyExecutorAbi = parseAbi([
+  "struct FollowView { uint32 version; uint8 action; uint8 status; uint8 side; uint8 payout; uint16 slippageBps; uint16 shareBps; uint16 maxPerDay; uint32 interval; uint48 expiresAt; int24 maxDrift; uint64 sourceChainId; address leader; bytes32 pool; uint128 cap0; uint128 cap1; uint128 dayCap0; uint128 dayCap1; uint8 protect; int24 belowTicks; int24 aboveTicks; uint128 minValue0; }",
+  "event FollowSaved(uint256 indexed followId, address indexed owner, address indexed leader, uint64 seq, FollowView follow)",
+  "event CopyDone(uint256 indexed followId, bytes32 indexed eventKey, address indexed owner, uint8 status, uint8 reason, uint256 tokenId, uint256 spent, uint256 got)",
+  "event CopyOpened(uint256 indexed followId, uint256 indexed leaderTokenId, uint256 indexed tokenId)",
+  "event BudgetChanged(address indexed user, uint256 balance, uint256 owed)",
+  "event Charged(address indexed user, uint256 amount, uint256 fromFloat, uint256 balance)",
+]);
+
+/** Generation 5's Copier on Reactive, apart from the Watcher (its own fuel). */
+export const CopierAbi = parseAbi([
+  "event FollowMirrored(uint256 indexed chainId, uint256 indexed followId, uint32 version, uint8 status, bool listed)",
+  "event LeaderWatched(uint256 indexed chainId, address indexed leader, bool positions, bool swaps)",
+  "event LeaderCapped(uint256 indexed chainId, address indexed leader, uint32 day)",
+  "event CopySent(uint256 indexed chainId, uint256 indexed followId, bytes32 indexed eventKey, uint8 action)",
+  "event CopyQueued(uint256 indexed chainId, address indexed leader, bytes32 indexed eventKey, uint256 left)",
+  "event QueueDropped(uint256 indexed chainId, bytes32 indexed eventKey, uint256 left)",
+  "event CopyHeld(uint256 indexed chainId, uint256 indexed followId, bytes32 indexed eventKey, uint8 reason)",
+  "event FuelLow(uint256 balance)",
+]);
+
 /** S01 Watchers: one per action chain (the chain is implied by which Watcher it is). */
 export const WatcherV1Abi = parseAbi([
   "event RuleMirrored(uint256 indexed ruleId, uint32 version, bool active, uint256 tokenId)",
@@ -100,11 +133,14 @@ export const StateViewAbi = parseAbi([
 /**
  * A callback transaction: Reactive's operator calls the CallbackProxy's `deliverCallback(version, config)`, where
  * config = abi.encode(CallbackConfiguration_V_1_0 { chainId, recipient, gasLimit, payload }) and payload is our
- * Executor's `execute(…)` (reactive-lib-omni ISystemContract; system-smart-contracts omni/CallbackProxy.sol).
+ * Executor's `execute(…)` or a CopyExecutor's `copyLp(…)` / `copySwap(…)` (reactive-lib-omni ISystemContract; system-smart-contracts omni/CallbackProxy.sol).
  */
 export const CallbackDeliveryAbi = parseAbi([
   "function deliverCallback(uint8 version_, bytes config_)",
   "function execute(address rvmId, uint64 requestId, uint256 ruleId, uint32 version, uint256 tokenId, int24 triggerTick, int24 actionTick, int24 bestTick)",
+  // generation 5: the Copier's callbacks to a CopyExecutor
+  "function copyLp(address rvmId, uint256 followId, uint32 version, uint256 leaderTokenId, bool closing, bytes32 eventKey)",
+  "function copySwap(address rvmId, uint256 followId, uint32 version, address tokenIn, uint256 amountIn, address tokenOut, uint256 amountOut, bytes32 eventKey)",
 ]);
 
 /** Reactive's system contract: each reactive transaction calls `trigger(contract, origin log)`. */

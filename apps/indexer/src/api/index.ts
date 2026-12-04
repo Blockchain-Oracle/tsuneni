@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { db } from "ponder:api";
 import schema from "ponder:schema";
 import { Hono } from "hono";
-import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, or, sum } from "ponder";
+import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql, sum } from "ponder";
 import { LASNA, MAINNET, SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
 import { startStallWatchdog } from "./watchdog";
@@ -112,6 +112,13 @@ app.get("/summary", async (c) => {
 // ---------------------------------------------------------------- the app's reads (one call per place)
 
 const isAddress = (a: string) => /^0x[0-9a-fA-F]{40}$/.test(a);
+/** A copy's time: its callback's, or (held, or its callback not indexed yet) the leader's. */
+const copyTime = sql<bigint>`coalesce(${schema.copy.callbackTimeMs}, ${schema.copy.originTimeMs}, 0)`;
+const copyLinks = (c: typeof schema.copy.$inferSelect) => ({
+  origin: c.originTx && c.originChainId ? `${explorers[c.originChainId]}${c.originTx}` : null,
+  reactive: c.reactiveTx ? `${explorers[LASNA]}${c.reactiveTx}` : null,
+  callback: c.callbackTx ? `${explorers[c.chainId]}${c.callbackTx}` : null,
+});
 
 /** Actions with their proof joined (reactive ones), newest first. */
 async function withProofs(rows: (typeof schema.action.$inferSelect)[]) {
@@ -193,10 +200,45 @@ app.get("/account/:address", async (c) => {
   const waits = rules.length
     ? await db.select().from(schema.ruleWait).where(and(inArray(schema.ruleWait.id, rules.map((r) => r.id)), eq(schema.ruleWait.state, "waiting")))
     : [];
+  // copy trading: whom this address follows, who follows it, and its latest copies
+  const follows = await db.select().from(schema.follow).where(eq(schema.follow.owner, address));
+  const followers = await db
+    .select({ action: schema.follow.action, status: schema.follow.status, n: count() })
+    .from(schema.follow)
+    .where(eq(schema.follow.leader, address))
+    .groupBy(schema.follow.action, schema.follow.status);
+  // distinct wallets following this one now (a follow per pool and kind, so follows alone over-count)
+  const followedBy = await db
+    .select({ n: sql<number>`count(distinct ${schema.follow.owner})` })
+    .from(schema.follow)
+    .where(and(eq(schema.follow.leader, address), ne(schema.follow.status, 5)));
+  const copies = await db.select().from(schema.copy).where(eq(schema.copy.owner, address)).orderBy(desc(copyTime), desc(schema.copy.id)).limit(40);
+  const copyTotals = await db
+    .select({ chainId: schema.copy.chainId, count: count(), charged: sum(schema.copy.charged) })
+    .from(schema.copy)
+    .where(and(eq(schema.copy.owner, address), isNotNull(schema.copy.callbackTx)))
+    .groupBy(schema.copy.chainId);
+  const leaders = follows.length
+    ? await db.select().from(schema.leader).where(inArray(schema.leader.address, [...new Set(follows.map((f) => f.leader))]))
+    : [];
+  // each follow's copies by outcome, in all and since 00:00 UTC (the Following tab's counts; the 40 above are only the latest)
+  const dayStart = BigInt(Math.floor(Date.now() / 86_400_000) * 86_400_000);
+  const copyCounts = follows.length
+    ? await db
+        .select({ followKey: schema.copy.followKey, state: schema.copy.state, n: count(), today: sql<number>`count(*) filter (where ${copyTime} >= ${dayStart})` })
+        .from(schema.copy)
+        .where(inArray(schema.copy.followKey, follows.map((f) => f.id)))
+        .groupBy(schema.copy.followKey, schema.copy.state)
+    : [];
   return c.body(
     json({
       address, rules, mirrors, positions, actions: await withProofs(actions), budgets, moves, waits, ledger: ledgerRows,
       totals: totals.map((t) => ({ chainId: t.chainId, count: Number(t.count), charged: (t.charged ?? "0").split(".")[0] })),
+      follows, leaders, copies,
+      followers: followers.map((f) => ({ action: f.action, status: f.status, count: Number(f.n) })),
+      copyTotals: copyTotals.map((t) => ({ chainId: t.chainId, count: Number(t.count), charged: (t.charged ?? "0").split(".")[0] })),
+      followedBy: Number(followedBy[0]?.n ?? 0),
+      copyCounts: copyCounts.map((x) => ({ followKey: x.followKey, state: x.state, count: Number(x.n), today: Number(x.today) })),
     }),
     200,
     { "content-type": "application/json", "cache-control": "no-store" },
@@ -358,7 +400,22 @@ app.get("/watcher", async (c) => {
       call("eth_call", [{ to: watcher, data: "0x5c975abb" }, "latest"]).catch(() => 0n), // paused()
     ]);
     const last = (await db.select().from(schema.mirror).where(eq(schema.mirror.watcher, watcher)).orderBy(desc(schema.mirror.block)).limit(1))[0];
-    const body = { watcher, balance, debt, state: debt > 0n ? "in-debt" : paused !== 0n ? "paused" : "active", lastMirrorBlock: last?.block ?? null, readAt: Date.now() };
+    // copy trading's own reactive contract, with its own fuel: under its floor it stops sending copies (rules run on)
+    const copierAddr = deployments.copiers.at(-1);
+    let copier: Record<string, unknown> | null = null;
+    if (copierAddr && copierAddr !== "0x000000000000000000000000000000000000dead") {
+      const [cb, cd, cp, floor] = await Promise.all([
+        call("eth_getBalance", [copierAddr, "latest"]),
+        call("eth_call", [{ to: SYSTEM_CONTRACT, data: `0x9b6c56ec${copierAddr.slice(2).padStart(64, "0")}` }, "latest"]),
+        call("eth_call", [{ to: copierAddr, data: "0x5c975abb" }, "latest"]).catch(() => 0n), // paused()
+        call("eth_call", [{ to: copierAddr, data: "0xa3a8564a" }, "latest"]).catch(() => 0n), // fuelFloor()
+      ]);
+      copier = {
+        address: copierAddr, balance: cb, debt: cd, fuelFloor: floor,
+        state: cd > 0n ? "in-debt" : cp !== 0n ? "paused" : cb < floor ? "fuel-low" : "active",
+      };
+    }
+    const body = { watcher, balance, debt, state: debt > 0n ? "in-debt" : paused !== 0n ? "paused" : "active", lastMirrorBlock: last?.block ?? null, copier, readAt: Date.now() };
     watcherCache = { at: Date.now(), body };
     return c.body(json(body), 200, { "content-type": "application/json" });
   } catch {
@@ -379,6 +436,18 @@ app.get("/recent", async (c) => {
   const byKey = new Map(rules.map((r) => [r.id, r]));
   const out = (await withProofs(rows)).map((a) => ({ ...a, rule: a.ruleKey ? (byKey.get(a.ruleKey) ?? null) : null }));
   return c.body(json(out), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
+});
+
+/** The latest copies that reached their callback (any follower), newest first: the bot's copy alerts, every few seconds
+ *  (40, so one leader's trade fanned out to many followers fits in one read). */
+app.get("/recent-copies", async (c) => {
+  const rows = await db
+    .select()
+    .from(schema.copy)
+    .where(isNotNull(schema.copy.callbackTimeMs))
+    .orderBy(desc(schema.copy.callbackTimeMs), desc(schema.copy.id))
+    .limit(40);
+  return c.body(json(rows.map((r) => ({ ...r, links: copyLinks(r) }))), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
 });
 
 /** Older actions for an address (Activity's "Show older"): the next page before a callback time (ms; both chains
@@ -403,6 +472,102 @@ app.get("/account/:address/actions", async (c) => {
     .orderBy(desc(schema.action.callbackTimeMs), desc(schema.action.id))
     .limit(limit);
   return c.body(json(await withProofs(rows)), 200, { "content-type": "application/json" });
+});
+
+// ---------------------------------------------------------------- copy trading
+
+/** Older copies for an address (Following's history): the next page before a time ("ms:id"), newest first. */
+app.get("/account/:address/copies", async (c) => {
+  const address = c.req.param("address").toLowerCase() as `0x${string}`;
+  if (!isAddress(address)) return c.json({ error: "not an address" }, 400);
+  const [t, after] = (c.req.query("before") ?? "0").split(":");
+  const before = BigInt(/^\d+$/.test(t ?? "") ? t! : "0");
+  const limit = Math.min(Number(c.req.query("limit") ?? 40) || 40, 100);
+  const page =
+    before > 0n
+      ? after
+        ? or(lt(copyTime, before), and(eq(copyTime, before), lt(schema.copy.id, after)))
+        : lt(copyTime, before)
+      : undefined;
+  const rows = await db
+    .select()
+    .from(schema.copy)
+    .where(and(eq(schema.copy.owner, address), page))
+    .orderBy(desc(copyTime), desc(schema.copy.id))
+    .limit(limit);
+  return c.body(json(rows), 200, { "content-type": "application/json" });
+});
+
+/** One copy with its follow, the leader's event and the three links: the copy's proof sheet. */
+app.get("/copy/:id", async (c) => {
+  const id = c.req.param("id").toLowerCase();
+  const row = (await db.select().from(schema.copy).where(eq(schema.copy.id, id)))[0];
+  if (!row) return c.json({ error: "not indexed" }, 404);
+  const f = (await db.select().from(schema.follow).where(eq(schema.follow.id, row.followKey)))[0] ?? null;
+  const ev = (await db.select().from(schema.leaderEvent).where(eq(schema.leaderEvent.id, row.eventKey)))[0] ?? null;
+  // the protection rule the copy armed, if any (created in the copy's callback)
+  const armed = row.callbackTx
+    ? await db.select().from(schema.ledger).where(and(eq(schema.ledger.tx, row.callbackTx), eq(schema.ledger.kind, "copy-armed")))
+    : [];
+  return c.body(json({ copy: { ...row, links: copyLinks(row) }, follow: f, leaderEvent: ev, armed }), 200, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
+});
+
+/** A wallet as a leader: who follows it, whether the Copier watches it (or capped it today), its recent events and
+ *  how their copies went. */
+app.get("/leader/:address", async (c) => {
+  const address = c.req.param("address").toLowerCase() as `0x${string}`;
+  if (!isAddress(address)) return c.json({ error: "not an address" }, 400);
+  const watched = await db.select().from(schema.leader).where(eq(schema.leader.address, address));
+  const followers = await db
+    .select({ chainId: schema.follow.sourceChainId, action: schema.follow.action, status: schema.follow.status, listed: schema.follow.listed, n: count() })
+    .from(schema.follow)
+    .where(eq(schema.follow.leader, address))
+    .groupBy(schema.follow.sourceChainId, schema.follow.action, schema.follow.status, schema.follow.listed);
+  const events = await db
+    .select()
+    .from(schema.leaderEvent)
+    .where(eq(schema.leaderEvent.leader, address))
+    .orderBy(desc(schema.leaderEvent.block))
+    .limit(20);
+  const outcomes = events.length
+    ? await db
+        .select({ eventKey: schema.copy.eventKey, state: schema.copy.state, n: count() })
+        .from(schema.copy)
+        .where(inArray(schema.copy.eventKey, events.map((e) => e.id)))
+        .groupBy(schema.copy.eventKey, schema.copy.state)
+    : [];
+  const byEvent = new Map<string, Record<string, number>>();
+  for (const o of outcomes) byEvent.set(o.eventKey, { ...(byEvent.get(o.eventKey) ?? {}), [o.state]: Number(o.n) });
+  return c.body(
+    json({
+      address,
+      watched,
+      followers: followers.map((f) => ({ ...f, count: Number(f.n), n: undefined })),
+      events: events.map((e) => ({ ...e, copies: byEvent.get(e.id) ?? {} })),
+    }),
+    200,
+    { "content-type": "application/json", "cache-control": "max-age=10" },
+  );
+});
+
+/** Every copy that reached its callback, oldest first, for PROOFS.md: the leader's transaction, the Copier's reaction
+ *  and the copy, with the latency and outcome. */
+app.get("/copy-proofs", async (c) => {
+  const rows = await db
+    .select()
+    .from(schema.copy)
+    .where(isNotNull(schema.copy.callbackTx))
+    .orderBy(asc(schema.copy.callbackTimeMs), asc(schema.copy.id));
+  const out = rows.map((r) => ({
+    id: r.id, chainId: r.chainId, followId: r.followId, owner: r.owner, leader: r.leader, action: r.action,
+    closing: r.closing, status: r.status, reason: r.reason, queued: r.queued, originChainId: r.originChainId,
+    originTx: r.originTx, reactiveTx: r.reactiveTx, callbackTx: r.callbackTx, callbackTimeMs: r.callbackTimeMs,
+    latencyMs: r.latencyMs, precision: r.precision,
+  }));
+  return c.body(json(out), 200, { "content-type": "application/json", "cache-control": "max-age=30" });
 });
 
 /** A pool's price history from its indexed swaps (our pools only), oldest first: the latest 5,000 since `since`. */

@@ -7,6 +7,7 @@ import { type PriceFrame, priceAt, tickCondition } from "@/lib/price";
 import type { RuleRow } from "@/lib/indexer";
 import { ACTION, OPT, TRIGGER } from "@/lib/rules";
 import { price as fmtPrice } from "@/lib/format";
+import { chainById, poolOn } from "@/modes/testnet";
 
 /** A typed price: thousands separators allowed ("3,006.7"). */
 export const parsePrice = (s: string) => Number(s.replace(/,/g, ""));
@@ -50,7 +51,19 @@ export type Draft = {
   /** keep: also save a stop-loss with it (one transaction, two rules) */
   alsoExit: boolean;
   alsoExitAt: string;
+  /** exit: take it out in this many steps (1 = all at once), each `stepGapPct` further than the last; every step
+   *  takes an equal part of the position as it was (a third, then half of what's left, then the rest) */
+  steps: number;
+  stepGapPct: string;
+  /** exit: a saved step's share of what's left, in bps (0 = all), kept through an edit */
+  shareBps: number;
+  /** keep, exit, trailing: a second pool of the same pair on this chain that must agree before it acts ("" = none) */
+  agreeWith: string;
+  agreeKey: PoolKeyArg | null;
+  agreePct: string;
 };
+
+type PoolKeyArg = { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
 
 /** A price trigger on another pool: its chain, id, and the frame and tick spacing its levels are read in. */
 export type TriggerAt = { chainId: number; poolId: Hex; frame: PriceFrame; spacing: number } | null;
@@ -84,6 +97,12 @@ export function defaultDraft(kind: Kind, price: number | null): Draft {
     minFeesKeep: 0n,
     alsoExit: false,
     alsoExitAt: p ? seedPrice(p * 0.9) : "",
+    steps: 1,
+    stepGapPct: "5",
+    shareBps: 0,
+    agreeWith: "",
+    agreeKey: null,
+    agreePct: "1",
   };
 }
 
@@ -131,9 +150,22 @@ export type RuleInputArg = {
   driftBps: number;
   wait: number;
   maxGasPrice: bigint;
+  // generation 5
+  shareBps: number;
+  feeEdgeBps: number;
+  agreeTicks: number;
+  checkKey: { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
 };
 
 const ZERO32 = `0x${"0".repeat(64)}` as Hex;
+
+/** Generation 5's fields, off: no ladder share (an exit takes all), no fee edge, no second pool to agree. */
+export const GEN5_OFF = {
+  shareBps: 0,
+  feeEdgeBps: 0,
+  agreeTicks: 0,
+  checkKey: { currency0: zeroAddress, currency1: zeroAddress, fee: 0, tickSpacing: 0, hooks: zeroAddress },
+} as const satisfies Pick<RuleInputArg, "shareBps" | "feeEdgeBps" | "agreeTicks" | "checkKey">;
 
 export type Problem = { field: keyof Draft; text: string };
 
@@ -170,6 +202,11 @@ export function check(d: Draft, price: number | null): Problem[] {
   if (d.maxGasGwei.trim() && !(Number(d.maxGasGwei) > 0)) out.push({ field: "maxGasGwei", text: "A positive number, or empty for no ceiling" });
   if (d.kind === "trailing" && !(num(d.trailPct) >= 0.1 && num(d.trailPct) <= 50)) out.push({ field: "trailPct", text: "Between 0.1% and 50%" });
   if (d.kind === "fees" && d.intervalS < 60) out.push({ field: "intervalS", text: "At least a minute" });
+  if (d.kind === "exit" && d.steps > 1) {
+    const g = num(d.stepGapPct);
+    if (!(g >= 0.5 && g <= 50)) out.push({ field: "stepGapPct", text: "Between 0.5% and 50%" });
+  }
+  if (d.agreeWith && d.kind !== "fees" && !(num(d.agreePct) > 0 && num(d.agreePct) <= 50)) out.push({ field: "agreePct", text: "Above 0 and at most 50%" });
   return out;
 }
 
@@ -220,6 +257,9 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
     driftBps: 0,
     wait: Math.max(0, Math.min(86_400, Math.round(d.waitS))),
     maxGasPrice: d.maxGasGwei.trim() && Number(d.maxGasGwei) > 0 ? BigInt(Math.round(Number(d.maxGasGwei) * 1e9)) : 0n,
+    ...GEN5_OFF,
+    // a second pool that must agree: only on the position's own price (the contract's BadRule 41)
+    ...(d.agreeKey && d.agreeWith && !trigger && d.kind !== "fees" && { checkKey: d.agreeKey, agreeTicks: pctToTicks(Number(d.agreePct)) }),
   };
   switch (d.kind) {
     case "keep":
@@ -235,7 +275,7 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
       // a price trigger: the levels are the watched pool's ticks, read in its own frame and spacing
       const tf = trigger?.frame ?? frame;
       const ts = trigger?.spacing ?? spacing;
-      const out = { ...base, action: ACTION.EXIT, payout, ...(trigger && { triggerChainId: BigInt(trigger.chainId), triggerPool: trigger.poolId }) };
+      const out = { ...base, action: ACTION.EXIT, payout, shareBps: d.shareBps, ...(trigger && { triggerChainId: BigInt(trigger.chainId), triggerPool: trigger.poolId }) };
       if (d.exitMode === "either") {
         const a = tickCondition(tf, "falls", parsePrice(d.fallsTo), ts);
         const b = tickCondition(tf, "rises", parsePrice(d.risesTo), ts);
@@ -269,6 +309,24 @@ export function encode(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">
         minFees: d.minFeesQuote.trim() ? minFeesRaw(parsePrice(d.minFeesQuote), frame, price) : d.minFeesKeep,
       };
   }
+}
+
+/** An exit in steps: each step's level (the typed one first, then `stepGapPct` further each time) and its share of
+ *  what's left then, so every step takes an equal part of the position as it was. The last takes the rest. */
+export function ladderSteps(d: Draft): { at: number; shareBps: number }[] {
+  const first = exitLevel(d);
+  const g = Number(d.stepGapPct) / 100;
+  const n = Math.max(1, Math.min(4, d.steps));
+  return Array.from({ length: n }, (_, k) => ({
+    at: first * (d.exitMode === "falls" ? (1 - g) ** k : (1 + g) ** k),
+    shareBps: k === n - 1 ? 0 : Math.round(10_000 / (n - k)),
+  }));
+}
+
+/** The steps as rules, one transaction: each an exit at its level taking its share. */
+export function encodeLadder(d: Draft, live: Pick<LivePosition, "tokenId" | "poolKey">, frame: PriceFrame, expiresAt = 0, price: number | null = null): RuleInputArg[] {
+  const key = d.exitMode === "falls" ? "fallsTo" : "risesTo";
+  return ladderSteps(d).map((s) => ({ ...encode({ ...d, [key]: String(s.at), shareBps: s.shareBps }, live, frame, null, expiresAt, price), nextIndex: 0 }));
 }
 
 /** The token an exit pays out when it pays in one (the one a next step sells), and the one it buys. */
@@ -321,6 +379,7 @@ export function encodeThen(d: Draft, live: Pick<LivePosition, "poolKey">, frame:
     driftBps: 0,
     wait: 0,
     maxGasPrice: d.maxGasGwei.trim() && Number(d.maxGasGwei) > 0 ? BigInt(Math.round(Number(d.maxGasGwei) * 1e9)) : 0n,
+    ...GEN5_OFF,
   };
 }
 
@@ -337,8 +396,14 @@ export const emptyPermits = {
  *  Rebalance). */
 export function draftFrom(r: RuleRow, frame: PriceFrame, tf: PriceFrame = frame, spacing = 1): Draft | null {
   const pctOf = (ticks: number) => Number(((1.0001 ** ticks - 1) * 100).toPrecision(3)).toString();
+  const agree = r.checkPool && !/^0x0*$/.test(r.checkPool) ? r.checkPool : "";
+  const agreeChain = agree ? chainById(r.chainId) : undefined;
   const common = {
     ...defaultDraft("keep", null),
+    agreeWith: agree,
+    agreeKey: agree && agreeChain ? (poolOn(agreeChain, agree)?.key ?? null) : null,
+    agreePct: r.agreeTicks ? pctOf(r.agreeTicks) : "1",
+    shareBps: r.shareBps ?? 0,
     slippagePct: ((r.slippageBps ?? 50) / 100).toString(),
     maxDriftPct: pctOf(r.maxDrift ?? 100),
     maxPerDay: r.maxPerDay ?? 6,

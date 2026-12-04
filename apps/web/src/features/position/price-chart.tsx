@@ -53,7 +53,7 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
     const c = createChart(box.current, {
       height,
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: css("--ink-3"), fontFamily: "var(--font-instrument), sans-serif", attributionLogo: false },
+      layout: { background: { color: "transparent" }, textColor: css("--ink-3"), fontFamily: `${css("--font-plex-mono") || "ui-monospace"}, monospace`, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: css("--border") } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.12 } },
       timeScale: {
@@ -79,7 +79,9 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
       topColor: `color-mix(in oklab, ${signal} 14%, transparent)`,
       bottomColor: "transparent",
       priceLineVisible: false,
-      lastValueVisible: true,
+      // no last-value tag: the live price is printed large above the chart on every page that draws it, and the tag
+      // sat on top of the nearest axis label
+      lastValueVisible: false,
       priceFormat: { type: "price", precision: 2, minMove: 0.01 },
     });
     chart.current = c;
@@ -128,7 +130,11 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
         title: l.title,
       }),
     );
-    chart.current?.timeScale().fitContent();
+    const ts = chart.current?.timeScale();
+    ts?.fitContent();
+    // a little room on the left, so the first day's label ("2 Dec") isn't cut at the edge
+    const r = ts?.getVisibleLogicalRange();
+    if (ts && r) ts.setVisibleLogicalRange({ from: r.from - Math.max(2, (r.to - r.from) * 0.04), to: r.to });
     // the chart effect may already have disposed this series (unmount, theme change): only clean up a live one
     return () => {
       if (series.current === s) made.forEach((pl) => s.removePriceLine(pl));

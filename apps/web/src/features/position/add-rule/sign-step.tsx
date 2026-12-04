@@ -1,6 +1,7 @@
 "use client";
 // Add rule's last step and its result, as plain views of a state: the dialog drives them, and the /dev gallery
 // renders every state from the same code.
+import { Unit } from "@/components/marks/token-pair";
 import { CheckIcon, ExternalLinkIcon, EyeIcon, Loader2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import type { Hex } from "viem";
@@ -9,6 +10,7 @@ import { LiveDot } from "@/components/marks/status-chip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { amount as fmt, shortHash } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { type ChainId, explorerTx } from "@/modes/testnet";
 
 export type Phase =
@@ -87,16 +89,16 @@ export function SignStep(p: SignProps) {
         {p.then && (
           <p className="mt-1 text-sm">
             <span className="text-ink-3">Then · </span>
-            {p.then.words} <span className="text-ink-3 num">(up to {p.then.spend} {p.then.symbol}; it waits until the exit is done)</span>
+            {p.then.words} <span className="text-ink-3 num">(up to {p.then.spend} <Unit symbol={p.then.symbol} size={13} />; it waits until the exit is done)</span>
           </p>
         )}
         <p className="mt-1 text-xs text-ink-3">
           Testnet · on {p.chainName} · position #{p.tokenId} stays in {p.viewer === "owner" ? "your" : "the owner's"} wallet
-          {p.value > 0n ? ` · adds ${fmt(Number(formatEther(p.value)), 4)} ETH to the gas budget` : ""}
+          {p.value > 0n ? <> · adds {fmt(Number(formatEther(p.value)), 4)} <Unit symbol="ETH" size={11} /> to the gas budget</> : ""}
         </p>
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">
           <dt className="text-ink-3">Network fee</dt>
-          <dd className="num">{p.fee != null ? `≈ ${fmt(Number(formatEther(p.fee)), 3)} ETH, from your wallet` : "estimated when you sign"}</dd>
+          <dd className="num">{p.fee != null ? <>≈ {fmt(Number(formatEther(p.fee)), 3)} <Unit symbol="ETH" size={11} />, from your wallet</> : "estimated when you sign"}</dd>
           {p.active && (
             <>
               <dt className="text-ink-3">Active</dt>
@@ -107,16 +109,16 @@ export function SignStep(p: SignProps) {
       </div>
       <ol className="flex flex-col gap-2 text-sm">
         {[
-          p.needsAllow && { at: "allowing" as const, text: <>Allow Tsuneni to act on the owner&apos;s positions on {p.chainName} (once per chain; revoke it any time in Settings)</> },
-          p.then?.needsApprove && { at: "approving" as const, text: <>Let Permit2 move {p.then.symbol} for you (once per token; it moves nothing yet)</> },
-          p.then && { at: "signing" as const, text: <>Sign the next step&apos;s limit: up to {p.then.spend} {p.then.symbol}, for 90 days (a signature, no gas)</> },
-          { at: "saving" as const, text: <>Save {p.then ? "both steps" : "the rule"} on {p.chainName}</> },
+          p.needsAllow && { at: "allowing" as const, text: <>Allow Tsuneni on {p.chainName}</>, hint: "Lets the Executor act on the owner's positions on this chain. Once per chain; revoke it any time in Settings." },
+          p.then?.needsApprove && { at: "approving" as const, text: <>Let Permit2 move {p.then.symbol}</>, hint: "Once per token. It moves nothing yet." },
+          p.then && { at: "signing" as const, text: <>Sign a limit: up to {p.then.spend} <Unit symbol={p.then.symbol} size={13} /></>, hint: "For the next step, valid 90 days. A signature, no gas." },
+          { at: "saving" as const, text: <>Save {p.then ? "both steps" : "the rule"} on {p.chainName}</>, hint: undefined },
         ]
           .filter((x) => !!x)
           .map((x, i) => (
             <li key={x.at} className="flex items-center gap-3">
               <StepDot state={dot(phase, x.at)} n={i + 1} />
-              <span>{x.text}</span>
+              <span title={x.hint} className={cn(x.hint && "underline decoration-dotted decoration-ink-3 underline-offset-4")}>{x.text}</span>
             </li>
           ))}
       </ol>

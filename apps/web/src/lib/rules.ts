@@ -2,10 +2,22 @@
 // through lib/price.ts so a tick condition always reads in the direction people see the price move.
 import type { RuleRow } from "@/lib/indexer";
 import { chainById, poolOn } from "@/modes/testnet";
-import { type PriceFrame, directionOf, priceAt, rangeAt } from "@/lib/price";
+import { type PriceFrame, directionOf, frameFor, priceAt, rangeAt } from "@/lib/price";
 import { price as fmtPrice } from "@/lib/format";
 
-export const TRIGGER = { OUT_OF_RANGE: 1, BELOW: 2, ABOVE: 3, EITHER: 4, TRAILING: 5, SCHEDULE: 6 } as const;
+export const TRIGGER = { OUT_OF_RANGE: 1, BELOW: 2, ABOVE: 3, EITHER: 4, TRAILING: 5, SCHEDULE: 6, LEADER: 7, FEES: 8 } as const;
+
+/** An exit step's share of what's left ("33.3%"), or null for a whole exit (0 or 10,000 bps). */
+export const stepShare = (r: Pick<RuleRow, "action" | "shareBps">) =>
+  r.action === 2 && r.shareBps && r.shareBps > 0 && r.shareBps < 10_000 ? `${+(r.shareBps / 100).toFixed(1)}%` : null;
+
+/** The second pool a rule waits on to agree: "the 0.12% pool", or null. */
+export function agreePoolName(r: Pick<RuleRow, "chainId" | "checkPool">): string | null {
+  if (!r.checkPool || /^0x0*$/.test(r.checkPool)) return null;
+  const chain = chainById(r.chainId);
+  const pool = chain ? poolOn(chain, r.checkPool) : undefined;
+  return `the ${pool?.label ?? "other"} pool`;
+}
 export const ACTION = { RERANGE: 1, EXIT: 2, COLLECT: 3, COMPOUND: 4, SWAP: 5, MOVE: 6, REBALANCE: 7 } as const;
 
 /** Rules that act more than once (contracts/src/Types.sol `isRecurring`): only these have a daily cap; the rest
@@ -42,17 +54,32 @@ export type GlyphKind =
   | "trailing"
   | "fees"
   | "order"
+  | "order-rises"
   | "move"
   | "rebalance"
   | "price-trigger";
 
-export function glyphOf(r: Pick<RuleRow, "trigger" | "action" | "triggerPool" | "actionPool">, frame?: PriceFrame): GlyphKind {
+/** The rule's pool as the person reads it (base / quote), from its own chain and action pool. */
+export function ruleFrame(r: { chainId?: number; actionPool?: string | null }): PriceFrame | undefined {
+  const chain = r.chainId != null ? chainById(r.chainId) : undefined;
+  const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
+  return chain && pool ? frameFor(chain, pool.key.currency0, pool.key.currency1) : undefined;
+}
+
+/** A rule's glyph. An exit or an order is drawn falling or rising to its level, which needs the pool's frame: given,
+ *  or found from the rule's own chain and pool (Activity, the bell and the landing pass none). */
+export function glyphOf(r: Pick<RuleRow, "trigger" | "action" | "triggerPool" | "actionPool"> & { chainId?: number }, given?: PriceFrame): GlyphKind {
+  const frame = given ?? ruleFrame(r);
   if (r.action === ACTION.RERANGE) return "keep";
   if (r.action === ACTION.COLLECT || r.action === ACTION.COMPOUND) return "fees";
   if (r.action === ACTION.MOVE) return "move";
   if (r.action === ACTION.REBALANCE) return "rebalance";
   if (r.triggerPool && r.actionPool && r.triggerPool.toLowerCase() !== r.actionPool.toLowerCase()) return "price-trigger";
-  if (r.action === ACTION.SWAP) return "order";
+  if (r.action === ACTION.SWAP) {
+    // a token order fills when the price reaches its level: drawn falling to it or rising to it, as an exit is
+    const dir = frame ? directionOf(frame, r.trigger === TRIGGER.BELOW ? "BELOW" : "ABOVE") : "falls";
+    return dir === "falls" ? "order" : "order-rises";
+  }
   if (r.trigger === TRIGGER.EITHER) return "either";
   if (r.trigger === TRIGGER.TRAILING) return "trailing";
   if (r.trigger === TRIGGER.BELOW || r.trigger === TRIGGER.ABOVE) {
@@ -70,6 +97,7 @@ export const ruleName: Record<GlyphKind, string> = {
   trailing: "Trailing exit",
   fees: "Fees",
   order: "Token order",
+  "order-rises": "Token order",
   move: "Move",
   rebalance: "Rebalance",
   "price-trigger": "Price trigger",
@@ -99,8 +127,13 @@ function moveDestination(r: RuleRow): string {
 }
 
 export function describe(r: RuleRow, frame?: PriceFrame): string {
+  // a fees Move compares two pools' earnings on a clock: said from the target's side
+  if (r.action === ACTION.MOVE && r.trigger === TRIGGER.FEES) {
+    return `Moves${moveDestination(r)} once it earns ${+((r.feeEdgeBps ?? 0) / 100).toFixed(1)}% more in fees than this one, checked every ${every(r.interval ?? 0)}`;
+  }
   const text = describeTrigger(r, frame);
-  return r.action === ACTION.MOVE ? text + moveDestination(r) : text;
+  const agree = agreePoolName(r);
+  return (r.action === ACTION.MOVE ? text + moveDestination(r) : text) + (agree ? `, if ${agree} agrees` : "");
 }
 
 function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
@@ -108,9 +141,12 @@ function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
   const b = (frame?.base.symbol ?? "the price") + (watchesElsewhere(r) ? ` on ${watchedPoolName(r)}` : "");
   const p = (t: number | null) => (frame && t != null ? fmtPrice(priceAt(frame, t)) + q : `tick ${t}`);
   const sold = frame && r.tokenIn ? (r.tokenIn.toLowerCase() === frame.base.address.toLowerCase() ? [frame.base, frame.quote] : [frame.quote, frame.base]) : null;
+  const share = stepShare(r);
   const what =
     r.action === ACTION.EXIT
-      ? "Exits"
+      ? share
+        ? `Takes ${share} out`
+        : "Exits"
       : r.action === ACTION.SWAP
         ? // said from the base token's side, as the price is: an order spending the quote token buys the base
           sold && frame
@@ -293,7 +329,7 @@ export const reasonText: Record<number, string> = {
   5: "gas budget empty",
   6: "not the owner any more",
   7: "Tsuneni isn't allowed on this position",
-  8: "price moved past your bound",
+  8: "price moved past your limit",
   9: "price came back",
   10: "range invalid",
   11: "the action reverted · nothing moved",
@@ -317,12 +353,91 @@ export const reasonText: Record<number, string> = {
   29: "network gas above your ceiling",
   30: "price came back during the wait",
   31: "you left before it arrived (paid to your wallet)",
+  // generation 5
+  32: "no liquidity within its slippage; still armed",
+  33: "the second pool didn't agree; still armed",
+  34: "the leader's price was too far from this pool's",
+  35: "the other pool hasn't earned more yet",
+  36: "the leader closed it before the copy",
+  37: "not in a pool you copy into",
+  38: "Permit2 allowance spent or expired",
+  39: "you already closed the copy",
+  40: "a direction you don't copy",
+  41: "nothing to copy (caps spent or no balance)",
+  42: "sold all its cap allows of that token; paused until you raise it",
+  43: "worth less than your smallest copy",
+};
+
+/** Why the contract refused a rule (`BadRule(code)` in RuleBook, MoveBook and the CopyExecutor), in the product's
+ *  words: every refusal says what to change. Codes are the contracts' own; one list for the Executor and the
+ *  CopyExecutor (they share the numbers that mean the same). */
+export const badRuleText: Record<number, string> = {
+  1: "that trigger and action don't go together",
+  2: "slippage must be above 0 and at most 50%",
+  3: "the drift limit or buffer is out of bounds",
+  4: "the expiry has already passed",
+  5: "Keep in range acts only when the price leaves the range",
+  6: "the lower price must be below the upper one",
+  7: "a trailing exit needs a trail",
+  8: "the interval must be at least a minute",
+  9: "pick a position",
+  10: "a rule stays on its position: make a new one for another",
+  11: "that token isn't one of this pool's",
+  12: "a token order can't use Keep in range's trigger",
+  13: "an edit can't change the pool or the token",
+  14: "the cap is below what it has already sold",
+  15: "an edit can't change what the rule does",
+  16: "that pool has no price yet",
+  17: "an edit can't change the pool it watches",
+  18: "Keep in range watches its own pool",
+  19: "the pool it watches has no price yet",
+  20: "a next step must come after its first step, in the same batch",
+  21: "this rule has ended",
+  22: "only an active or paused rule can do that",
+  25: "a price is outside Uniswap's range",
+  26: "a Move can't use a trailing trigger",
+  27: "an edit can't change where a Move goes",
+  28: "pick another pool of the same two tokens",
+  29: "there's no Across route between these chains for this token yet",
+  30: "the bridge fee cap is out of bounds",
+  31: "the Move is missing its arrival id",
+  32: "the target share or drift is out of bounds",
+  33: "too little for the bridge's minimum",
+  34: "this Move's arrival is already registered",
+  35: "the arrival's pool, token, width or expiry is invalid",
+  36: "no range fits at this price",
+  37: "the v3 position's tokens aren't this pool's",
+  38: "the wait can be at most a day",
+  39: "a fees trigger moves a position to another pool on the same chain",
+  40: "a partial share (up to 100%) is for exits only",
+  41: "the second pool must be another fee tier of the same pair, and the rule must watch its own pool",
+  42: "follow a wallet that isn't yours",
+  43: "positions are copied on their own chain",
+  44: "that protection doesn't fit this follow",
+  45: "set a cap per copy (and a share of the leader's size for swaps)",
+};
+
+/** A contract refusal as one sentence: "The contract refused this rule: the wait can be at most a day." */
+export const refusal = (code: unknown) => {
+  const words = badRuleText[Number(code)];
+  return words ? `The contract refused this rule: ${words}.` : `The contract refused this rule (BadRule ${String(code)}).`;
 };
 
 /** An action's outcome. An owner call or an arrival with no acknowledgement still succeeded: a reverted transaction
- * leaves no events, so it is never indexed. */
-export const outcome = (status: number | null, kind?: string | null) =>
-  status === 0 ? "done" : status === 1 ? "skipped" : status === 2 ? "failed" : kind === "owner-run" || kind === "arrival" ? "done" : "unknown";
+ * leaves no events, so it is never indexed. A token order that met no liquidity within its slippage reports done with
+ * nothing swapped (the Executor sends the tokens back): no fill, so it reads as skipped. */
+export const outcome = (status: number | null, kind?: string | null, swappedIn?: string | null) =>
+  status === 0
+    ? swappedIn === "0"
+      ? "skipped"
+      : "done"
+    : status === 1
+      ? "skipped"
+      : status === 2
+        ? "failed"
+        : kind === "owner-run" || kind === "arrival"
+          ? "done"
+          : "unknown";
 
 /** The trigger level nearest the price now and how far it is (signed %, + = the price must rise), buffer included. */
 export function nextTrigger(r: RuleRow, frame: PriceFrame | undefined, now: number | null): { price: number; pct: number } | null {
@@ -333,26 +448,35 @@ export function nextTrigger(r: RuleRow, frame: PriceFrame | undefined, now: numb
   return { price, pct: ((price - now) / now) * 100 };
 }
 
-const signedPct = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%`;
+/** How far a trigger is from the price: "+7.9%", "−0.4%", or "0.0%" when it rounds to zero (never a signed "−0.0%"). */
+export const signedPct = (d: number) => (Math.abs(d) < 0.05 ? "0.0%" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%`);
 
 /** A rule in a few words for chips: "Keep in range", "Exit 3,415.2 · +7.9%", "Trail 3.0%", "Fees · 1 h". */
 export function shortLabel(r: RuleRow, frame: PriceFrame | undefined, now: number | null): string {
   const dist = (t: number) => {
     if (!frame || now == null) return "";
     const p = priceAt(frame, t);
-    const d = ((p - now) / now) * 100;
-    return ` · ${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}%`;
+    return ` · ${signedPct(((p - now) / now) * 100)}`;
   };
   const p = (t: number | null) => (frame && t != null ? fmtPrice(priceAt(frame, t)) : "");
+  // a token order is no exit: "Buy WETH ≥ 7,260.9", "Sell WETH ≤ 2,900", from the base token's side like the price
+  if (r.action === ACTION.SWAP && frame && (r.trigger === TRIGGER.BELOW || r.trigger === TRIGGER.ABOVE)) {
+    const t = r.trigger === TRIGGER.BELOW ? r.below : r.above;
+    const sells = r.tokenIn?.toLowerCase() === frame.base.address.toLowerCase();
+    const rises = directionOf(frame, r.trigger === TRIGGER.BELOW ? "BELOW" : "ABOVE") === "rises";
+    return `${sells ? "Sell" : "Buy"} ${frame.base.symbol} ${rises ? "≥" : "≤"} ${p(t)}${t != null ? dist(t) : ""}`;
+  }
   switch (r.trigger) {
     case TRIGGER.OUT_OF_RANGE: {
       const n = nextTrigger(r, frame, now);
-      return n ? `Keep · ${fmtPrice(n.price)} · ${signedPct(n.pct)}` : "Keep in range";
+      return n ? `Keep ${fmtPrice(n.price)} · ${signedPct(n.pct)}` : "Keep in range"; // one form with "Exit 3,904.9"
     }
     case TRIGGER.BELOW:
-      return `Exit ${p(r.below)}${r.below != null ? dist(r.below) : ""}`;
-    case TRIGGER.ABOVE:
-      return `Exit ${p(r.above)}${r.above != null ? dist(r.above) : ""}`;
+    case TRIGGER.ABOVE: {
+      const t = r.trigger === TRIGGER.BELOW ? r.below : r.above;
+      const share = stepShare(r);
+      return `Exit ${share ? `${share} at ` : ""}${p(t)}${t != null ? dist(t) : ""}`;
+    }
     case TRIGGER.EITHER: {
       if (!frame) return "Exit · either";
       const [lo, hi] = [priceAt(frame, r.below ?? 0), priceAt(frame, r.above ?? 0)].sort((a, b) => a - b);
@@ -366,6 +490,8 @@ export function shortLabel(r: RuleRow, frame: PriceFrame | undefined, now: numbe
     }
     case TRIGGER.SCHEDULE:
       return `${r.action === ACTION.COMPOUND ? "Compound" : "Collect"} · ${every(r.interval ?? 0)}`;
+    case TRIGGER.FEES:
+      return `Move · fees +${+((r.feeEdgeBps ?? 0) / 100).toFixed(1)}%`;
   }
   return ruleName[glyphOf(r, frame)];
 }

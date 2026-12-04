@@ -1,12 +1,13 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { copyExecutorAbi } from "@tsuneni/shared/abis/copyExecutor";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { ExternalLinkIcon, Loader2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type Address, formatEther, parseEther } from "viem";
 import { useAccount, useBalance, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
-import { ChainLogo } from "@/components/marks/token-pair";
+import { AmountText, ChainLogo, Unit } from "@/components/marks/token-pair";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -26,12 +27,14 @@ type Props = {
   perAction: bigint | null; // measured median charge on this chain, if known
   /** settle a debt: the top-up repays what's owed first, so it opens prefilled with that amount */
   owed?: bigint;
+  /** the chain's CopyExecutor: a follow's copy budget, charged per copy (its own contract, generation 5) */
+  copy?: boolean;
 };
 
 /** Leave this much ETH in the wallet for its own transactions (wallet-gas-low). */
 const GAS_RESERVE = parseEther("0.0003");
 
-export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balance, perAction, owed }: Props) {
+export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balance, perAction, owed, copy }: Props) {
   const { address, chainId } = useAccount();
   const wallet = useBalance({ address, chainId: chain.id, query: { enabled: open && !!address } });
   const { switchChain, isPending: switching } = useSwitchChain();
@@ -41,7 +44,10 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
   const [value, setValue] = useState(owed ? formatEther(owed) : "");
 
   useEffect(() => {
-    if (receipt.isSuccess) qc.invalidateQueries({ queryKey: ["budgets"] });
+    if (receipt.isSuccess) {
+      qc.invalidateQueries({ queryKey: ["budgets"] });
+      qc.invalidateQueries({ queryKey: ["copy-access"] });
+    }
   }, [receipt.isSuccess, qc]);
 
   const spendable = wallet.data ? (wallet.data.value > GAS_RESERVE ? wallet.data.value - GAS_RESERVE : 0n) : 0n;
@@ -67,13 +73,21 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
   const submit = async () => {
     if (!wei || !address) return;
     setGuard(null);
-    const call =
-      kind === "top-up"
-        ? ({ address: executor, abi: executorAbi, functionName: "topUp", value: wei, chainId: chain.id } as const)
-        : ({ address: executor, abi: executorAbi, functionName: "withdraw", args: [wei, address], chainId: chain.id } as const);
     try {
       // every Executor write through the gas helper (it also refuses an Executor that isn't deployed)
-      write.writeContract({ ...call, gas: await executorGas(call) });
+      if (copy && kind === "top-up") {
+        const call = { address: executor, abi: copyExecutorAbi, functionName: "topUp", value: wei, chainId: chain.id } as const;
+        write.writeContract({ ...call, gas: await executorGas(call) });
+      } else if (copy) {
+        const call = { address: executor, abi: copyExecutorAbi, functionName: "withdrawBudget", args: [wei], chainId: chain.id } as const;
+        write.writeContract({ ...call, gas: await executorGas(call) });
+      } else if (kind === "top-up") {
+        const call = { address: executor, abi: executorAbi, functionName: "topUp", value: wei, chainId: chain.id } as const;
+        write.writeContract({ ...call, gas: await executorGas(call) });
+      } else {
+        const call = { address: executor, abi: executorAbi, functionName: "withdraw", args: [wei, address], chainId: chain.id } as const;
+        write.writeContract({ ...call, gas: await executorGas(call) });
+      }
     } catch (e) {
       setGuard(e instanceof Error ? e.message.split("\n")[0]! : String(e));
     }
@@ -90,14 +104,18 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ChainLogo chain={chain} size={16} />
-            {owed ? "Settle what you owe" : kind === "top-up" ? "Top up your gas budget" : "Withdraw from your gas budget"}
+            {owed ? "Settle what you owe" : kind === "top-up" ? (copy ? "Top up your copy budget" : "Top up your gas budget") : copy ? "Withdraw from your copy budget" : "Withdraw from your gas budget"}
           </DialogTitle>
           <DialogDescription>
             {owed
-              ? `A skipped action on ${chain.name} was paid from the house float. A top-up repays it first; anything above goes to your budget.`
+              ? `A skip on ${chain.name} was paid from the house float. A top-up repays it first; the rest goes to your budget.`
               : kind === "top-up"
-              ? `Pays for your rules' actions on ${chain.name}. Skips are charged too.`
-              : `Sent back to your wallet on ${chain.name}. Rules on this chain stop when it's empty.`}
+              ? copy
+                ? `Pays for each copy of a wallet you follow on ${chain.name}, at cost. Skips are charged too.`
+                : `Pays for your rules' actions on ${chain.name}. Skips are charged too.`
+              : copy
+                ? `Sent back to your wallet on ${chain.name}. Follows there wait when it's empty.`
+                : `Sent back to your wallet on ${chain.name}. Rules on this chain stop when it's empty.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -134,7 +152,7 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
             >
               {presets.map((p) => (
                 <ToggleGroupItem key={p.label} value={p.label} className="flex-1 text-xs" disabled={busy}>
-                  {p.label}
+                  <AmountText text={p.label} size={12} />
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -144,8 +162,8 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
                   ? "More than your budget"
                   : "More than your wallet can spare (it keeps 0.0003 ETH for its own gas)"
                 : kind === "withdraw"
-                  ? `Budget ${fmt(Number(formatEther(balance)))} ETH`
-                  : `Wallet ${wallet.data ? fmt(Number(formatEther(wallet.data.value))) : "…"} ETH · keeps 0.0003 for gas`}
+                  ? <>Budget {fmt(Number(formatEther(balance)))} <Unit symbol="ETH" size={11} /></>
+                  : <>Wallet {wallet.data ? fmt(Number(formatEther(wallet.data.value))) : "…"} <Unit symbol="ETH" size={11} /> · keeps 0.0003 for gas</>}
             </FieldDescription>
           </Field>
         )}

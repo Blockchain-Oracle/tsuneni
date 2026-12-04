@@ -16,3 +16,17 @@ icon: Eye
 | **Wait times** | A rule with a wait (60 s for Keep in range added with Add rule) records when the price first crossed, then confirms on a cron or the next swap; if the price comes back, the wait clears. |
 
 It subscribes to each Executor's `RuleSaved`, `Ack`, `BudgetChanged` and `Charged`, and to each watched pool's `Swap` filtered by pool id. Its cron subscriptions (ack timeouts, schedules, wait times) are live only while something is waiting on them.
+
+## The Copier
+
+Copy trading has its own reactive contract beside the Watcher, with its own fuel, so a busy followed wallet can never slow a stop-loss down.
+
+| Kept | How |
+|---|---|
+| **Only who's followed** | It subscribes to a wallet's token `Transfer`s and position NFTs only while someone follows it, on the chains they asked for, and drops the subscription when the last follow ends. |
+| **A swap from its legs** | A swap is the first two token legs of one transaction (different tokens, one out to the pool or router, one in to the wallet): the amounts and the price the leader got, with no router decoding. A position is a mint to the wallet, a close is its NFT leaving. |
+| **Bounded fan-out** | At most 64 followers per wallet, chain and kind; 4 copies per reaction, the rest queued for the next reactions and dropped after 20 minutes (a close never is). |
+| **Daily limits** | 60 events a day per followed wallet (then its follows read **Paused today** until 00:00 UTC), 1,000 copies a day in all. |
+| **Listed when it can pay** | A follow is on its leader's list only while its copy budget covers a copy; the CopyExecutor's `BudgetChanged` puts it back. |
+| **Fuel floor** | Under its floor (0.25 lREACT on Testnet) it stops sending copies and says so on Status; rules keep running on the Watcher. |
+| **Gas per copy** | Swap 1.1M (the pull, the swap, the send and any protection rule it arms), position 1.6M, each set per callback like a rule's. |

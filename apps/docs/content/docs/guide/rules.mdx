@@ -4,7 +4,7 @@ description: Keep it in range, exit at a price or trailing, collect or compound 
 icon: ListChecks
 ---
 
-<Shot src="/shots/wide/add-rule-types.webp" alt="Add a rule, step 1 of 4: Keep in range, Exit, Trailing exit, Fees and Move" caption="Add rule: Type, Settings, Preview, Sign." />
+<Shot src="/shots/wide/add-rule-types.webp" alt="Add a rule, step 1 of 4, by what it does: Protect (Exit, Trailing exit), Earn (Keep in range, Fees) and Move, with the rules already on the position listed below" caption="Add rule: Type, Settings, Preview, Sign." />
 
 | Rule | What it does | Settings |
 |---|---|---|
@@ -15,6 +15,16 @@ icon: ListChecks
 | **Move** | Moves the position to another pool at a price. [Its own page](/docs/guide/move). | Destination · level · Across fee cap |
 
 **Limits:** slippage and how far the price may drift between the Watcher seeing it and the Executor acting, on every rule; actions per day (default 6) on the rules that act more than once (Keep in range, Fees, Rebalance). A **wait time** makes the price hold past the trigger before acting: Keep in range added with Add rule waits 60 s, so a brief poke doesn't re-range you; the one **Open a position with rules** sets acts at once, and you can set any rule's wait under **Limits and safety** (0 to 86,400 s). A **gas ceiling** (gwei, same place) skips an action while the network's gas price is above it. **Ends** (same place) sets how long it lasts: never, or 7, 30 or 90 days (a test wallet's rules renew weekly instead; an exit with a next step ends with that step's allowance). For a rule that acts again and again, the review shows the most it can cost in a day at its daily cap. **Edit** changes any of these later.
+
+## Exit in steps
+
+An Exit that falls to or rises to one price can **take it out in steps** instead: 2, 3 or 4 levels, each further than the last by your gap (0.5–50%). Each step takes an equal part of what's left (a third, then half of the rest, then the rest), so a take-profit sells into strength and a stop-loss eases out. The steps are saved together in one transaction as separate exits on the position; each shows **Exit 33.3% at …** in the list, and the last takes the rest and closes it. Before you sign, each step's level is shown where the pool will fire on it; steps that would land on the same tick are refused.
+
+<Shot src="/shots/wide/add-rule-ladder.webp" alt="Add rule, Exit settings: WETH falls to 2,080.2 USDC, both tokens paid out, Take it out in steps switched on, 3 steps each 5% further: a third at 2,084 (−4.8%), half of what's left at 1,982.3 (−9.5%), the rest at 1,885.6 (−13.9%)" caption="Add rule → Exit → Take it out in steps." />
+
+## Confirm on a second pool
+
+Under **Limits and safety**, any rule except Fees can **confirm on a second pool** of the same pair on the same chain: when it fires, the Executor reads that pool's price too, and acts only if it's within your band (1% by default) of this pool's. One pool pushed alone (a thin pool, a flash move) can't set it off; the rule is skipped and stays armed ("the second pool didn't agree"), and acts on the next crossing that both pools agree on.
 
 ## Then, trade it back
 

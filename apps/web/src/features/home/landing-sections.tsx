@@ -1,219 +1,261 @@
 "use client";
-// The landing below the hero (the app spec "Landing"): how the loop works, the latency measured live from the
-// blocks beside a polling bot, and why the position stays yours. Every number comes from the indexer.
+// The landing below the hero: live numbers, the rules you can set, what a second is worth against a bot, and why the
+// position stays yours. A title and at most one line per section; every number comes from the indexer or the recorded
+// replay, and every claim links to its evidence. How one loop runs lives in the hero's card (the three legs, each with
+// its transaction), not in a section of its own.
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightIcon, BlocksIcon, RadarIcon, ShieldCheckIcon, WalletIcon, ZapIcon } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
-import { Stopwatch } from "@/components/marks/stopwatch";
+import { ArrowRightIcon, ArrowUpRightIcon, FlaskConicalIcon, WalletIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { RuleGlyph } from "@/components/marks/rule-glyph";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useWayIn } from "@/features/try/way-in";
 import { indexer } from "@/lib/indexer";
-import { latency, versusBot } from "@/lib/format";
-import { DOCS_URL, testnet } from "@/modes/testnet";
+import type { GlyphKind } from "@/lib/rules";
+import { cn } from "@/lib/utils";
+import { DOCS_URL, IS_TESTNET, explorerAddress, testnet } from "@/modes/testnet";
 import replay from "@tsuneni/shared/latency/price-replay.json";
-import { LiveLoop } from "./live-loop";
-
-const STEPS = [
-  {
-    icon: BlocksIcon,
-    title: "A swap crosses your trigger",
-    line: "Anyone's swap on a Uniswap v4 pool on Base or Unichain moves the price past a level one of your rules watches.",
-  },
-  {
-    icon: RadarIcon,
-    title: "Reactive's Watcher sees it",
-    line: "Our Watcher contract on Reactive Network reads that swap's event, checks your rule, and calls back. No bot polls anything.",
-  },
-  {
-    icon: ZapIcon,
-    title: "Your Executor acts",
-    line: "On the position's chain, the Executor re-checks everything and acts: re-range, exit, trade or move. Charged to your own gas budget.",
-  },
-];
-
-const SAFE = [
-  { icon: WalletIcon, title: "Positions stay in your wallet", line: "You approve the Executor to act on them; nothing is deposited, and you can revoke or leave in one flow." },
-  { icon: ShieldCheckIcon, title: "No calldata anyone can steer", line: "Each action is fixed in the contract: no caller picks the router, the route or the amounts. Every callback re-checks the owner, the rule's version, the price drift and your budget." },
-  { icon: BlocksIcon, title: "Verified, and open to check", line: "Every contract is verified on Sourcify and listed on Status; every action links its three transactions. Testnet, unaudited." },
-];
 
 export function LandingSections() {
   const q = useQuery({ queryKey: ["latency"], queryFn: indexer.latency, refetchInterval: 60_000 });
-  const paired = q.data?.pairedWithBot;
   const base = q.data?.indexed.find((r) => r.pair.startsWith("84532->84532") && r.pair.includes("swap"));
+  const loops = q.data?.indexed.filter((r) => r.pair.includes("swap")).reduce((n, r) => n + r.samples, 0);
+  const cross = q.data?.indexed.filter((r) => r.pair.includes("swap") && r.pair.split(" ")[0].split("->")[0] !== r.pair.split(" ")[0].split("->")[1]).reduce((n, r) => n + r.samples, 0);
   return (
-    <div className="flex flex-col gap-16 pb-10">
-      <LiveLoop />
-      <section aria-labelledby="how" className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="label-micro">How it works</p>
-            <h2 id="how" className="mt-1 text-2xl font-semibold tracking-tight">From the swap to your position, in about a second</h2>
-          </div>
-          <a href={`${DOCS_URL}/docs/how-it-works`} className="inline-flex items-center gap-1 text-sm text-signal hover:underline">
-            The loop in detail <ArrowRightIcon className="size-3.5" />
-          </a>
-        </div>
-        <ol className="grid gap-3 md:grid-cols-3">
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="flex flex-col gap-2 rounded-xl border bg-card p-5">
-              <span className="flex items-center gap-2">
-                <span className="flex size-7 items-center justify-center rounded-md bg-signal-soft text-xs font-semibold text-signal num">{i + 1}</span>
-                <s.icon className="size-4 text-ink-3" aria-hidden />
-              </span>
-              <span className="font-medium">{s.title}</span>
-              <span className="text-sm text-ink-2">{s.line}</span>
-            </li>
-          ))}
-        </ol>
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3">
-          <Image src="/logos/reactive-mark.svg" alt="" width={14} height={14} /> {testnet.reactive.name}
-          <span aria-hidden>·</span>
-          <Image src="/logos/uniswap.svg" alt="" width={14} height={14} /> Uniswap v4
-          <span aria-hidden>·</span>
-          <Image src="/logos/base.svg" alt="" width={14} height={14} /> {testnet.chains.base.name}
-          <span aria-hidden>·</span>
-          <Image src="/logos/unichain.svg" alt="" width={14} height={14} /> {testnet.chains.unichain.name}
-        </p>
-      </section>
-
-      <section aria-labelledby="speed" className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="label-micro">Measured, from the blocks</p>
-            <h2 id="speed" className="mt-1 text-2xl font-semibold tracking-tight">About as fast as a bot that checks every second, with no bot</h2>
-            {paired && <p className="mt-1 text-sm text-ink-2">{versusBot(paired.reactive, paired.bot)} against a bot polling every {paired.botPollMs / 1000} s.</p>}
-          </div>
-          <Link href="/status" className="inline-flex items-center gap-1 text-sm text-signal hover:underline">
-            Every loop on Status <ArrowRightIcon className="size-3.5" />
-          </Link>
-        </div>
-        {paired ? (
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-xl border bg-card p-5">
-              <p className="label-micro">Reactive · median</p>
-              <Stopwatch ms={paired.reactive.medianMs} precision="ms" legs={[true, true, true]} names={["swap", "Reactive", "callback"]} size="lg" />
-              <p className="mt-2 text-sm text-ink-2 num">p90 {latency(paired.reactive.p90Ms, "ms")}</p>
-            </div>
-            <div className="rounded-xl border bg-card p-5">
-              <p className="label-micro">A bot polling every {paired.botPollMs / 1000} s · median</p>
-              <Stopwatch ms={paired.bot.medianMs} precision="ms" legs={[true, false, true]} names={["swap", "bot", "action"]} size="lg" />
-              <p className="mt-2 text-sm text-ink-2 num">p90 {latency(paired.bot.p90Ms, "ms")}</p>
-            </div>
-            <div className="rounded-xl border bg-card p-5 text-sm text-ink-2">
-              <p className="label-micro">How it&apos;s timed</p>
-              <p className="mt-2">
-                The swap&apos;s block time to the callback&apos;s block time, in milliseconds on Base Sepolia. {paired.reactive.samples} swaps each set off one Reactive order and one bot order on its own Executor
-                {base ? `; ${base.samples} loops of every kind so far, median ${latency(base.medianMs, base.precision)}.` : "."}
-              </p>
-            </div>
-          </div>
-        ) : q.isError ? (
-          <p className="rounded-xl border bg-card p-5 text-sm text-ink-2">
-            The numbers can&apos;t be read right now. They&apos;re on{" "}
-            <a href={`${DOCS_URL}/docs/how-it-works/latency`} className="text-signal hover:underline">
-              the latency page
-            </a>
-            , with every hash.
-          </p>
-        ) : (
-          <Skeleton className="h-36 w-full" />
-        )}
-      </section>
-
-      <WhatASecondBuys medianMs={base?.medianMs ?? null} />
-
-      <section aria-labelledby="safe" className="flex flex-col gap-6">
-        <div>
-          <p className="label-micro">Security</p>
-          <h2 id="safe" className="mt-1 text-2xl font-semibold tracking-tight">Nobody holds your position, and no server can be broken into</h2>
-        </div>
-        <ul className="grid gap-3 md:grid-cols-3">
-          {SAFE.map((s) => (
-            <li key={s.title} className="flex flex-col gap-2 rounded-xl border bg-card p-5">
-              <s.icon className="size-5 text-signal" aria-hidden />
-              <span className="font-medium">{s.title}</span>
-              <span className="text-sm text-ink-2">{s.line}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link href="/demo" className="text-signal hover:underline">
-            Watch the demo
-          </Link>
-          <a href={DOCS_URL} className="text-signal hover:underline">
-            Read the docs
-          </a>
-          <a href={`${DOCS_URL}/docs/how-it-works/safety`} className="text-signal hover:underline">
-            Every check, in order
-          </a>
-          <Link href="/status" className="text-signal hover:underline">
-            Contracts and their sources
-          </Link>
-        </p>
-      </section>
+    <div className="flex flex-col gap-24 pt-16 pb-8">
+      <Stats medianMs={base?.medianMs ?? null} p90Ms={base?.p90Ms ?? null} loops={loops ?? null} cross={cross ?? null} loading={q.isPending} />
+      <RuleMenu />
+      <AgainstTheClock paired={q.data?.pairedWithBot ?? null} loading={q.isPending} />
+      <Trust />
+      <Closing />
     </div>
   );
 }
 
-/** What the seconds are worth to a stop-loss, from a replay of 30 days of real one-second ETH prices
- *  (apps/baseline/src/replay.ts): in a fast drop, how much lower one stop in ten sold for acting that much later. */
-const DELAYS = [
-  { s: 1, who: "Tsuneni on Reactive Omni" },
-  { s: 7, who: "Reactive before Omni (7 s blocks)" },
-  { s: 12, who: "a keeper checking every 12 s" },
-  { s: 60, who: "a job that runs every minute" },
-] as const;
+/** A section's head: a mono label, a title, at most one line, and the page that has the rest. */
+function Head({ label, title, line, more }: { label: string; title: ReactNode; line?: ReactNode; more?: { href: string; text: string } }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="max-w-[60ch]">
+        <p className="label-micro">{label}</p>
+        <h2 className="display mt-3 text-[26px] md:text-[32px]">{title}</h2>
+        {line && <p className="mt-3 text-ink-2">{line}</p>}
+      </div>
+      {more && (
+        <a href={more.href} className="inline-flex items-center gap-1 text-sm text-ink-2 hover:text-signal">
+          {more.text} <ArrowRightIcon className="size-3.5" />
+        </a>
+      )}
+    </div>
+  );
+}
 
-function WhatASecondBuys({ medianMs }: { medianMs: number | null }) {
+/* ── Live numbers ─────────────────────────────────────────────────────────────────────────────────────────────── */
+
+function Stats({ medianMs, p90Ms, loops, cross, loading }: { medianMs: number | null; p90Ms: number | null; loops: number | null; cross: number | null; loading: boolean }) {
+  const sec = (ms: number | null) => (ms != null ? `${(ms / 1000).toFixed(1)} s` : "—");
+  // each cell opens where its number comes from: the latency on Status, the loops in the docs' proof list
+  const cell = (label: string, value: ReactNode, href: string) => (
+    <a href={href} className="group flex flex-col gap-3 bg-card p-5 hover:bg-muted/40 md:px-6">
+      <span className="label-micro flex items-center justify-between gap-2">
+        {label} <ArrowUpRightIcon className="size-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+      </span>
+      <span className="num-display text-[26px] leading-none md:text-[30px]">{loading ? <Skeleton className="h-8 w-20" /> : value}</span>
+    </a>
+  );
+  return (
+    <section aria-label="Measured on Testnet" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
+      {cell("Median loop", sec(medianMs), "/status")}
+      {cell("9 in 10 within", sec(p90Ms), "/status")}
+      {cell("Loops on Testnet", loops ?? "—", `${DOCS_URL}/docs/build/proof`)}
+      {cell("Cross-chain loops", cross ?? "—", `${DOCS_URL}/docs/build/proof`)}
+    </section>
+  );
+}
+
+/* ── What you can set ─────────────────────────────────────────────────────────────────────────────────────────── */
+
+const MENU: { group: string; rules: { kind: GlyphKind; name: string; hint: string; doc: string }[] }[] = [
+  {
+    group: "Protect",
+    rules: [
+      { kind: "exit-falls", name: "Exit", hint: "stop-loss, take-profit or both", doc: "rules" },
+      { kind: "trailing", name: "Trailing exit", hint: "follows the best price", doc: "rules" },
+    ],
+  },
+  {
+    group: "Earn",
+    rules: [
+      { kind: "keep", name: "Keep in range", hint: "re-ranges when it leaves", doc: "rules" },
+      { kind: "fees", name: "Fees", hint: "collect or compound on a schedule", doc: "rules" },
+    ],
+  },
+  {
+    group: "Trade",
+    rules: [
+      { kind: "order", name: "Token orders", hint: "buy or sell at a price", doc: "orders" },
+      { kind: "rebalance", name: "Rebalance", hint: "back to your weights", doc: "orders" },
+    ],
+  },
+  {
+    group: "Move",
+    rules: [
+      { kind: "move", name: "Move", hint: "to another pool or chain", doc: "move" },
+      { kind: "price-trigger", name: "Price trigger", hint: "on another chain's price", doc: "price-triggers" },
+    ],
+  },
+];
+
+function RuleMenu() {
+  return (
+    <section aria-labelledby="rules" className="flex flex-col gap-8">
+      <Head label="What you can set" title={<span id="rules">Protect, earn, trade, move.</span>} />
+      <div className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 lg:grid-cols-4">
+        {MENU.map((g) => (
+          <div key={g.group} className="bg-card py-2">
+            <p className="label-micro px-5 pt-3 pb-1.5">{g.group}</p>
+            <ul>
+              {g.rules.map((r) => (
+                <li key={r.name}>
+                  <a href={`${DOCS_URL}/docs/guide/${r.doc}`} className="group flex items-center gap-3 px-5 py-2 hover:bg-muted/40">
+                    <RuleGlyph kind={r.kind} className="text-ink-2 group-hover:text-signal" />
+                    <span className="min-w-0 text-sm">
+                      <span className="block font-medium">{r.name}</span>
+                      <span className="block text-xs text-ink-3">{r.hint}</span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ── What a second is worth ───────────────────────────────────────────────────────────────────────────────────── */
+
+/** From a replay of 30 days of real one-second ETH prices (apps/baseline/src/replay.ts): in a fast drop, how much
+ *  lower one stop in ten sold for acting that much later. */
+const DELAYS: { s: number; label: string; who: string; href?: string }[] = [
+  // Tsuneni's 9 in 10 land within 1.8 s, so its row reads the replay at 2 s, never rounded down to 1
+  { s: 2, label: "1–2 s", who: "Tsuneni" },
+  { s: 7, label: "7 s", who: "Reactive before Omni", href: `${DOCS_URL}/docs/reactive/why-omni` },
+  { s: 12, label: "12 s", who: "A keeper every 12 s" },
+  { s: 60, label: "60 s", who: "A job every minute" },
+];
+
+type Paired = { botPollMs: number; reactive: { medianMs: number; p90Ms: number; samples: number }; bot: { medianMs: number; p90Ms: number } } | null;
+
+/** One comparison: how much lower a stop sold for acting that much later (the replay), with what was measured on
+ *  Testnet, ours and a polling bot's, as the footnote. */
+function AgainstTheClock({ paired, loading }: { paired: Paired; loading: boolean }) {
   const per = replay.fastDrops.perL as unknown as Record<string, { p90Bps: number; p99Bps: number }>;
   const max = Math.max(...DELAYS.map((d) => per[d.s]?.p90Bps ?? 0));
-  // 1 bp of $10,000 is $1
-  // from the rounded figures the rows show, so the sentence and the table agree ($31 − $10 reads as $21, not $22)
-  const gap = Math.round(per[7]?.p90Bps ?? 0) - Math.round(per[1]?.p90Bps ?? 0);
+  const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
   return (
-    <section aria-labelledby="second" className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="label-micro">What a second is worth</p>
-          <h2 id="second" className="mt-1 text-2xl font-semibold tracking-tight">Why a stop-loss needs Reactive Omni</h2>
-          <p className="mt-1 max-w-[70ch] text-sm text-ink-2">
-            In {replay.fastDrops.n} fast ETH drops over 30 days of real one-second prices, a stop acting at 7 s sold ${gap} lower per $10,000 than at 1 s, one time in ten.
-          </p>
+    <section aria-labelledby="clock" className="flex flex-col gap-8">
+      <Head label="What a second is worth" title={<span id="clock">Bot speed, with no bot.</span>} more={{ href: `${DOCS_URL}/docs/reactive/why-omni`, text: "Method and every number" }} />
+      <div className="rounded-lg border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
+          <span className="label-micro">A stop that acts after</span>
+          <span className="label-micro" title={`${replay.fastDrops.n} fast ETH drops in 30 days of 1-second prices`}>
+            Sold lower per $10k · worst 1 in 10
+          </span>
         </div>
-        <a href={`${DOCS_URL}/docs/reactive/why-omni`} className="inline-flex items-center gap-1 text-sm text-signal hover:underline">
-          The method and every number <ArrowRightIcon className="size-3.5" />
-        </a>
-      </div>
-      <div className="rounded-xl border bg-card p-5">
-        <div className="mb-3 grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] gap-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_7rem]">
-          <span className="label-micro">Acting after</span>
-          <span />
-          <span className="label-micro text-right">Worst 1 in 10, per $10k</span>
-        </div>
-        <ul className="flex flex-col gap-3">
+        <ul className="divide-y">
           {DELAYS.map((d) => {
             const bps = per[d.s]?.p90Bps ?? 0;
+            const ours = d.who === "Tsuneni";
+            const who = d.href ? (
+              <a href={d.href} className="underline decoration-dotted underline-offset-4 hover:text-signal" title="Reactive's callbacks before Omni waited for more blocks">
+                {d.who}
+              </a>
+            ) : (
+              d.who
+            );
             return (
-              <li key={d.s} className="grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm sm:grid-cols-[4.5rem_minmax(0,1fr)_7rem]">
-                <span className="num font-medium">{d.s} s</span>
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span className="h-2.5 rounded-[2px] bg-muted">
-                    <span className={d.s === 1 ? "block h-full rounded-[2px] bg-signal" : "block h-full rounded-[2px] bg-down/70"} style={{ width: `${Math.max(4, (bps / max) * 100)}%` }} />
+              <li key={d.s} className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center gap-4 px-5 py-3.5 text-sm md:grid-cols-[4rem_12rem_minmax(0,1fr)_4rem]">
+                <span className="font-mono whitespace-nowrap num">{d.label}</span>
+                <span className={cn("hidden md:block", ours ? "font-medium" : "text-ink-3")}>{who}</span>
+                <span className="flex min-w-0 flex-col gap-1.5">
+                  <span className="h-1.5 rounded-full bg-muted">
+                    <span className={cn("block h-full rounded-full", ours ? "bg-signal" : "bg-ink-3/50")} style={{ width: `${Math.max(3, (bps / max) * 100)}%` }} />
                   </span>
-                  <span className="text-xs text-ink-3">
-                    {d.who}
-                    {d.s === 1 && medianMs != null ? ` · measured median ${(medianMs / 1000).toFixed(1)} s` : ""}
-                  </span>
+                  <span className={cn("text-xs md:hidden", ours ? "text-foreground" : "text-ink-3")}>{who}</span>
                 </span>
-                <span className="num text-right">${Math.round(bps)}</span>
+                <span className={cn("text-right font-mono num", ours && "font-medium")}>${Math.round(bps)}</span>
               </li>
             );
           })}
         </ul>
-        <p className="mt-4 text-xs text-ink-3">The average is near zero at every delay; the cost is the bad tail. A spot-price replay, not a modelled pool exit.</p>
+        <div className="border-t px-5 py-3 text-xs text-ink-3 num">
+          {loading ? (
+            <Skeleton className="h-3.5 w-80" />
+          ) : paired ? (
+            <>
+              A bot polling every {paired.botPollMs / 1000} s, measured beside it: {s(paired.bot.medianMs)} median, {s(paired.bot.p90Ms)} for 9 in 10
+            </>
+          ) : (
+            <>
+              <a href={`${DOCS_URL}/docs/how-it-works/latency`} className="text-ink-2 hover:text-signal">
+                Measured latency
+              </a>
+            </>
+          )}
+        </div>
       </div>
+    </section>
+  );
+}
+
+/* ── Trust ────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+function Trust() {
+  const base = testnet.chains.base;
+  const items = [
+    { title: "Stays in your wallet", line: "you approve, nothing is deposited", link: { href: `${DOCS_URL}/docs/how-it-works/safety`, text: "How approval works" } },
+    { title: "Fixed actions", line: "no caller's router or calldata, every swap price-bounded", link: { href: explorerAddress(base.id, base.executor), text: "Read the Executor" } },
+    { title: "Open to check", line: "three transactions for every action", link: { href: `${DOCS_URL}/docs/build/proof`, text: "Every loop" } },
+  ];
+  return (
+    <section aria-labelledby="trust" className="flex flex-col gap-8">
+      <Head label="Why it's safe" title={<span id="trust">Nobody holds your position.</span>} />
+      <ul className="flex flex-col gap-px overflow-hidden rounded-lg border bg-border">
+        {items.map((it) => (
+          <li key={it.title} className="flex flex-col gap-1 bg-card px-5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <span>
+              <span className="font-medium">{it.title}</span>
+              <span className="text-ink-3"> · {it.line}</span>
+            </span>
+            <a href={it.link.href} className="inline-flex shrink-0 items-center gap-1 text-ink-2 hover:text-signal">
+              {it.link.text} <ArrowRightIcon className="size-3.5" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ── Closing ──────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+function Closing() {
+  const wayIn = useWayIn();
+  return (
+    <section className="flex flex-col gap-6 border-t pt-16 sm:flex-row sm:items-center sm:justify-between">
+      <h2 className="display text-[30px] md:text-[40px]">Set it once. It&apos;s always on.</h2>
+      {IS_TESTNET ? (
+        <Button variant="signal" size="xl" onClick={() => wayIn.open()}>
+          <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
+        </Button>
+      ) : (
+        <Button variant="signal" size="xl" onClick={wayIn.connectOwn}>
+          <WalletIcon data-icon="inline-start" /> Connect your wallet
+        </Button>
+      )}
     </section>
   );
 }
