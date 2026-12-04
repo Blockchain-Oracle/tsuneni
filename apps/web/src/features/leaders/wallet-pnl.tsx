@@ -13,7 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMounted } from "@/hooks/use-mounted";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useQuery } from "@tanstack/react-query";
 import { useLeaders, useWalletPnl } from "@/features/data/hooks";
+import { indexer } from "@/lib/indexer";
 import type { LeaderKind, LeaderWindow, LpLeader, TraderLeader } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
 import { BOARD_KEY, WINDOW_LABEL, inLast } from "./leaders-screen";
@@ -52,14 +54,26 @@ export function WalletPnl({ address }: { address: string }) {
   const window: LeaderWindow = pickedWindow ?? (kind === "trader" ? "7d" : "all");
   const series = useWalletPnl(onLp || onTrader ? address : "", kind, window);
   const board = useLeaders(kind, { window: kind === "trader" ? window : undefined, me: address });
+  // where our history starts (the pools' first indexed event, the same query Pools reads): a window reaching past it
+  // draws from there, not a flat line over days the index never saw
+  const pools = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, staleTime: 60_000 });
   if (!onLp && !onTrader) return null;
+  const since = Math.min(...(pools.data?.pools ?? []).map((p) => (p.historySince ? Number(p.historySince) : Infinity)));
 
   const rows = (board.data?.rows ?? []) as (LpLeader | TraderLeader)[];
   const score = (r: LpLeader | TraderLeader) => ("pnl" in r ? r.pnl : r.result);
   const fig = boardFigure(rows.map(score));
   // the chart's scale keeps the board's decimals (read off the rule itself, so the two can't drift)
   const dp = fig(1).split(".")[1]?.length ?? 2;
-  const points = series.data?.points;
+  const raw = series.data?.points;
+  const points =
+    raw && Number.isFinite(since) && raw[0] && raw[0].t < since
+      ? (() => {
+          const before = raw.filter((p) => p.t < since).at(-1);
+          const kept = raw.filter((p) => p.t >= since);
+          return before ? [{ t: since, v: before.v }, ...kept] : kept;
+        })()
+      : raw;
   const empty = !!points && points.length === 0;
   const last = points?.at(-1)?.v ?? null;
   const failed = series.isError && !points;
