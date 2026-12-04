@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/marks/info-tip";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -202,10 +203,7 @@ export function MoneyPanel(p: Props) {
             <ChainLogo chain={b.chain} size={12} />
             {fmt(Number(formatEther(b.balance)), 4)} <Unit symbol="ETH" size={13} className="font-normal text-ink-3" />
           </span>
-          <span
-            className={`text-[11px] num ${blocking ? "text-wait" : "text-ink-3"} ${b.owed > 0n && !blocking ? "cursor-help underline decoration-dotted underline-offset-2" : ""}`}
-            title={b.owed > 0n && !blocking ? "An older contract with no rule left on it: this debt holds nothing back" : undefined}
-          >
+          <span className={`text-[11px] num ${blocking ? "text-wait" : "text-ink-3"}`}>
             {!b.current && (
               <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="text-ink-2 hover:text-signal hover:underline">
                 {shortHash(b.executor)}
@@ -213,6 +211,14 @@ export function MoneyPanel(p: Props) {
             )}
             {!b.current && note && " · "}
             <AmountText text={note} size={11} />
+            {b.owed > 0n && !blocking && (
+              <>
+                {" "}
+                <InfoTip label="Why this debt is harmless" className="size-3 align-[-1px]">
+                  An older contract with no rule left on it: this debt holds nothing back.
+                </InfoTip>
+              </>
+            )}
           </span>
         </span>
         {!b.current && b.balance === 0n ? null : p.mine ? (

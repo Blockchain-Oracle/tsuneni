@@ -495,7 +495,20 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
         {/* a Save that can't be pressed says why, with the fix */}
         {phase.at !== "done" && !owns && (
           <p className="text-xs text-ink-3">
-            {!address ? "Connect the owner's wallet to save." : <>Only the owner&apos;s wallet ({shortHash(live.owner ?? "")}) can save a rule on this position.</>}
+            {!address ? (
+              "Connect the owner's wallet to save."
+            ) : (
+              <>
+                Only the owner&apos;s wallet ({shortHash(live.owner ?? "")}) can save a rule on this position.{" "}
+                {isTestWallet(connector) ? (
+                  <button type="button" onClick={wayIn.connectOwn} className="text-signal hover:underline">
+                    Connect it
+                  </button>
+                ) : (
+                  "Switch to it in your wallet."
+                )}
+              </>
+            )}
           </p>
         )}
         <DialogFooter>
@@ -506,7 +519,8 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
               <Button variant="outline" onClick={onClose}>
                 Back
               </Button>
-              <Button onClick={() => (onClose(), wayIn.connectOwn())}>Connect</Button>
+              {/* the wallet list opens over this dialog, so the settings stay */}
+              <Button onClick={wayIn.connectOwn}>Connect</Button>
             </>
           ) : (
             <>

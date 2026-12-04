@@ -139,7 +139,7 @@ export function DemoTrade({ me }: { me?: string }) {
           ) : (
             <span className={cn("num-display text-[40px] leading-none whitespace-nowrap sm:text-[48px]", sinceS == null && "text-ink-3")}>{sinceS != null ? `${sinceS.toFixed(1)} s` : pressing ? "0.0 s" : "–.– s"}</span>
           )}
-          <span className="pb-1 text-right text-xs text-ink-3">
+          <span className="pb-1 text-right text-xs text-balance text-ink-3">
             {running || pressing ? "since you pressed" : `their swap to ${whose} copy`}
             {watchId == null && w?.trade.at ? <span className="block num">last trade · {ago(w.trade.at)}</span> : null}
           </span>
@@ -148,7 +148,7 @@ export function DemoTrade({ me }: { me?: string }) {
         <ol className="flex flex-col rounded-lg bg-sunken px-3 py-1.5">
           <Leg
             mark={<Image src="/logos/uniswap.svg" alt="" width={14} height={14} className="size-3.5" />}
-            label={side ? `They ${side === "buy" ? "bought" : "sold"} WETH` : "They swap"}
+            label={side ? `They ${side === "buy" ? "bought" : "sold"} WETH` : "Their trade"}
             where={base.name}
             href={w?.trade.tx ? explorerTx(base.id, w.trade.tx) : null}
             hash={w?.trade.tx ?? null}

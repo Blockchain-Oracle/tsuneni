@@ -5,6 +5,7 @@
 // a backtest condition, then rules (Keep in range, an Exit) saved in the same call. One `openWithRules` after the
 // approvals and signatures it needs; a test wallet signs in the page.
 
+import { TapTip } from "@/components/marks/info-tip";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { amountsForLiquidity } from "@tsuneni/shared";
 import { Loader2Icon, MinusIcon, PlusIcon } from "lucide-react";
@@ -403,9 +404,9 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                 <p className="text-xs text-ink-3">
                   Paid from your gas budget on {chain.name}
                   {topUp > 0n ? <> · adds {fmtAmount(Number(formatEther(topUp)), 4)} <Unit symbol="ETH" size={11} /></> : ""} ·{" "}
-                  <span title="Tsuneni gets permission over your positions on this chain; revoke it any time in Settings." className="underline decoration-dotted underline-offset-4">
+                  <TapTip tip="Tsuneni gets permission over your positions on this chain; revoke it any time in Settings." className="cursor-help underline decoration-dotted underline-offset-4">
                     one approval
-                  </span>
+                  </TapTip>
                 </p>
               )}
             </div>

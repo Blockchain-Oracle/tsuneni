@@ -19,14 +19,22 @@ export function swapWords(c: Pick<CopyRow, "chainId" | "tokenIn" | "tokenOut" | 
   return `${units(c.spent, tin.decimals, 4)} ${tin.symbol} → ${units(c.got ?? "0", tout.decimals, 4)} ${tout.symbol}`;
 }
 
-/** What the leader did, in a few words: "opened a position", "closed #812", "sold 10 USDC for 0.0031 WETH". */
-export function leaderWords(c: CopyRow) {
-  if (c.action === COPY_LP) return c.closing ? `closed position #${c.leaderTokenId ?? "?"}` : `opened position #${c.leaderTokenId ?? "?"}`;
+/** The leader's swap said for the token that isn't the stable one, as the trader page says it: "bought WETH". */
+export function leaderTrade(c: CopyRow) {
   const chain = chainById(c.chainId);
   const tin = chain && c.tokenIn ? tokenOf(chain, c.tokenIn) : undefined;
   const tout = chain && c.tokenOut ? tokenOf(chain, c.tokenOut) : undefined;
-  if (tin && tout && c.leaderIn && c.leaderOut) return `swapped ${units(c.leaderIn, tin.decimals, 4)} ${tin.symbol} for ${units(c.leaderOut, tout.decimals, 4)} ${tout.symbol}`;
-  return "swapped";
+  if (!tin || !tout) return null;
+  return tin.stable ? { verb: "bought", token: tout, paid: tin, amount: c.leaderOut, price: c.leaderIn } : { verb: "sold", token: tin, paid: tout, amount: c.leaderIn, price: c.leaderOut };
+}
+
+/** What the leader did, in a few words: "opened a position", "closed #812", "bought 0.0031 WETH for 10 USDC". */
+export function leaderWords(c: CopyRow) {
+  if (c.action === COPY_LP) return c.closing ? `closed position #${c.leaderTokenId ?? "?"}` : `opened position #${c.leaderTokenId ?? "?"}`;
+  const t = leaderTrade(c);
+  if (!t) return "traded";
+  if (!t.amount || !t.price) return `${t.verb} ${t.token.symbol}`;
+  return `${t.verb} ${units(t.amount, t.token.decimals, 4)} ${t.token.symbol} for ${units(t.price, t.paid.decimals, 4)} ${t.paid.symbol}`;
 }
 
 /** The row's title: the verb when it acted, else what it would have done. */

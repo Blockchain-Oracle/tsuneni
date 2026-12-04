@@ -3,6 +3,7 @@
 // a window, its price over time and its liquidity by price, the positions open in it (yours first), the live rules that
 // watch it, recent swaps, and Open a position (`?create=1` opens it straight away, so a link from Pools lands there).
 
+import { TapTip } from "@/components/marks/info-tip";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftIcon, CopyIcon, ExternalLinkIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
@@ -34,9 +35,13 @@ const WINDOWS: PoolWindowKey[] = ["1d", "1w", "1m"];
 function Kpi({ label, children, sub, hint }: { label: string; children: React.ReactNode; sub?: React.ReactNode; hint?: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className={hint ? "label-micro w-fit cursor-help underline decoration-dotted underline-offset-4" : "label-micro"} title={hint}>
-        {label}
-      </span>
+      {hint ? (
+        <TapTip className="label-micro w-fit cursor-help text-left underline decoration-dotted underline-offset-4" tip={hint}>
+          {label}
+        </TapTip>
+      ) : (
+        <span className="label-micro">{label}</span>
+      )}
       <span className="num-display text-xl leading-7">{children}</span>
       {sub && <span className="text-xs text-ink-3">{sub}</span>}
     </div>

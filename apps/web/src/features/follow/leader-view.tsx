@@ -3,6 +3,7 @@
 // figures (followers, trades today, copies landed, the median time to a copy) instead of an LP's zeros, and its Trades
 // tab lists each trade with the Copier's reaction and how the copies went, all from the indexer's `/leader`.
 
+import { TapTip } from "@/components/marks/info-tip";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
@@ -10,7 +11,6 @@ import { LiveDot } from "@/components/marks/status-chip";
 import { ChainLogo } from "@/components/marks/token-pair";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { copyReason } from "@/features/follow/copy-words";
 import { fmtSeconds } from "@/features/home/live-loop";
 import { ago, shortHash } from "@/lib/format";
@@ -91,21 +91,19 @@ function CopiesWords({ e }: { e: LeaderData["events"][number] }) {
     const why = Object.entries(e.skips ?? {}).filter(([r]) => r !== "-1");
     parts.push(
       why.length ? (
-        <Tooltip key="skip">
-          <TooltipTrigger asChild>
-            <span tabIndex={0} className="cursor-help text-wait underline decoration-dotted underline-offset-2">
-              {skipped} skipped
+        <TapTip
+          key="skip"
+          label={`Why ${skipped} skipped`}
+          className="cursor-help text-wait underline decoration-dotted underline-offset-2"
+          tip={why.map(([r, n]) => (
+            <span key={r} className="block">
+              {why.length > 1 || n > 1 ? `${n}: ` : ""}
+              {copyReason(Number(r))}
             </span>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-[280px]">
-            {why.map(([r, n]) => (
-              <span key={r} className="block">
-                {why.length > 1 || n > 1 ? `${n}: ` : ""}
-                {copyReason(Number(r))}
-              </span>
-            ))}
-          </TooltipContent>
-        </Tooltip>
+          ))}
+        >
+          {skipped} skipped
+        </TapTip>
       ) : (
         `${skipped} skipped`
       ),
@@ -175,12 +173,12 @@ export function LeaderTrades({ lead, loading, chainId }: { lead: LeaderData | un
                   </span>
                 </span>
                 {e.dropped && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="cursor-help text-wait underline decoration-dotted underline-offset-2">rest dropped</span>
-                    </TooltipTrigger>
-                    <TooltipContent>Followers past the first reaction waited in a queue, and the trade grew too old to copy.</TooltipContent>
-                  </Tooltip>
+                  <TapTip
+                    className="cursor-help text-wait underline decoration-dotted underline-offset-2"
+                    tip="Followers past the first reaction waited in a queue, and the trade grew too old to copy."
+                  >
+                    rest dropped
+                  </TapTip>
                 )}
                 <span className="whitespace-nowrap num">· {e.timeMs ? ago(Number(e.timeMs)) : "—"}</span>
               </p>

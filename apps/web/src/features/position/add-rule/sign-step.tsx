@@ -1,6 +1,7 @@
 "use client";
 // Add rule's last step and its result, as plain views of a state: the dialog drives them, and the /dev gallery
 // renders every state from the same code.
+import { TapTip } from "@/components/marks/info-tip";
 import { Unit } from "@/components/marks/token-pair";
 import { CheckIcon, ExternalLinkIcon, EyeIcon, Loader2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
@@ -118,7 +119,13 @@ export function SignStep(p: SignProps) {
           .map((x, i) => (
             <li key={x.at} className="flex items-center gap-3">
               <StepDot state={dot(phase, x.at)} n={i + 1} />
-              <span title={x.hint} className={cn(x.hint && "underline decoration-dotted decoration-ink-3 underline-offset-4")}>{x.text}</span>
+              {x.hint ? (
+                <TapTip tip={x.hint} className="cursor-help text-left underline decoration-dotted decoration-ink-3 underline-offset-4">
+                  {x.text}
+                </TapTip>
+              ) : (
+                <span>{x.text}</span>
+              )}
             </li>
           ))}
       </ol>

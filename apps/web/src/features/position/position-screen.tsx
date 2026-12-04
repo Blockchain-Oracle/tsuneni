@@ -1,5 +1,6 @@
 "use client";
 
+import { TapTip } from "@/components/marks/info-tip";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, CornerDownRightIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ArrowDownUpIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -57,9 +58,13 @@ function QuoteUnit({ frame }: { frame: { quote: { symbol: string; logo: string }
 function Kpi({ label, children, sub, hint }: { label: string; children: React.ReactNode; sub?: React.ReactNode; hint?: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className={hint ? "label-micro w-fit cursor-help underline decoration-dotted underline-offset-4" : "label-micro"} title={hint}>
-        {label}
-      </span>
+      {hint ? (
+        <TapTip className="label-micro w-fit cursor-help text-left underline decoration-dotted underline-offset-4" tip={hint}>
+          {label}
+        </TapTip>
+      ) : (
+        <span className="label-micro">{label}</span>
+      )}
       <span className="num-display text-[26px] leading-8 font-medium">{children}</span>
       {sub && <span className="text-xs text-ink-3 num">{sub}</span>}
     </div>

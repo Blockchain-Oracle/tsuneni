@@ -49,7 +49,17 @@ function TabsList({
   React.useEffect(() => {
     const list = ref.current
     if (!list) return
+    // a list cut at an edge fades there, so a part-shown tab reads as "more this way", not as a broken one
+    const fade = () => {
+      const over = list.scrollWidth > list.clientWidth + 1
+      const l = over && list.scrollLeft > 1
+      const r = over && list.scrollLeft + list.clientWidth < list.scrollWidth - 1
+      const mask = l || r ? `linear-gradient(to right, ${l ? "transparent, #000 28px" : "#000"}, ${r ? "#000 calc(100% - 28px), transparent" : "#000"})` : ""
+      list.style.maskImage = mask
+      list.style.webkitMaskImage = mask
+    }
     const show = () => {
+      fade()
       if (list.scrollWidth <= list.clientWidth) return
       const on = list.querySelector<HTMLElement>('[data-state="active"]')
       if (!on) return
@@ -63,9 +73,11 @@ function TabsList({
     const watch = new MutationObserver(show)
     watch.observe(list, { subtree: true, attributes: true, attributeFilter: ["data-state"], childList: true, characterData: true })
     window.addEventListener("resize", show)
+    list.addEventListener("scroll", fade, { passive: true })
     return () => {
       watch.disconnect()
       window.removeEventListener("resize", show)
+      list.removeEventListener("scroll", fade)
     }
   }, [])
   return (

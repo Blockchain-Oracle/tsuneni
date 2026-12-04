@@ -188,7 +188,7 @@ export function ladderWords(steps: RuleRow[], frame?: PriceFrame | null): string
     return f && t != null ? fmtPrice(priceAt(f, t)) : `tick ${t}`;
   });
   const q = f ? `\u00a0${f.quote.symbol}` : "";
-  return `Exit in ${steps.length} steps · ${levels.join(" / ")}${q}${trails ? `, the rest on a ${trailPct(last, f).toFixed(1)}% trail` : ""}`;
+  return `Exit in ${steps.length} steps · ${levels.join(" / ")}${q}${trails ? `, the rest on a ${+trailPct(last, f).toFixed(1)}% trail` : ""}`;
 }
 
 export function describe(r: RuleRow, frame?: PriceFrame): string {
@@ -242,7 +242,7 @@ function describeTrigger(r: RuleRow, frame?: PriceFrame): string {
     }
     case TRIGGER.TRAILING: {
       // the price falls when the tick does (trail > 0) in a plain frame, or rises in an inverted one
-      return `${what} if ${b} turns ${trailPct(r, frame).toFixed(1)}% from its best`;
+      return `${what} if ${b} turns ${+trailPct(r, frame).toFixed(1)}% from its best`;
     }
     case TRIGGER.SCHEDULE:
       if (r.action === ACTION.REBALANCE) {

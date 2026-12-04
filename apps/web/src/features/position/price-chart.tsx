@@ -151,9 +151,26 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
         .map((l) => ({ y: s.priceToCoordinate(l.price) as number | null, text: `${l.title ? `${l.title[0]!.toUpperCase()}${l.title.slice(1)} ` : ""}${fmtPrice(l.price)}`, tone: l.tone }))
         .filter((t): t is Tag => t.y != null)
         .sort((a, b) => a.y - b.y);
-      // two lines close together: push the lower tag down so both read
-      for (let i = 1; i < placed.length; i++) if (placed[i]!.y - placed[i - 1]!.y < TAG_GAP) placed[i]!.y = placed[i - 1]!.y + TAG_GAP;
-      setTags(placed);
+      // lines close together: their tags stack TAG_GAP apart, the stack centred on its lines (so no tag drifts a whole
+      // tag's height off its own line), each stack merged with the next while they still touch
+      const stacks: { at: number[]; tags: Tag[] }[] = [];
+      for (const t of placed) {
+        stacks.push({ at: [t.y], tags: [t] });
+        for (;;) {
+          const b = stacks[stacks.length - 1]!;
+          const centre = (k: typeof b) => k.at.reduce((x, y) => x + y, 0) / k.at.length;
+          const top = (k: typeof b) => centre(k) - ((k.tags.length - 1) * TAG_GAP) / 2;
+          const a = stacks[stacks.length - 2];
+          if (!a || top(b) - (top(a) + (a.tags.length - 1) * TAG_GAP) >= TAG_GAP) break;
+          stacks.splice(-2, 2, { at: [...a.at, ...b.at], tags: [...a.tags, ...b.tags] });
+        }
+      }
+      setTags(
+        stacks.flatMap((k) => {
+          const first = k.at.reduce((x, y) => x + y, 0) / k.at.length - ((k.tags.length - 1) * TAG_GAP) / 2;
+          return k.tags.map((t, i) => ({ ...t, y: first + i * TAG_GAP }));
+        }),
+      );
     };
     requestAnimationFrame(() => place.current());
     const ts = chart.current?.timeScale();

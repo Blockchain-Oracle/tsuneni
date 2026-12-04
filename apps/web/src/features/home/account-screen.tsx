@@ -1,5 +1,6 @@
 "use client";
 
+import { TapTip } from "@/components/marks/info-tip";
 import { useQueries } from "@tanstack/react-query";
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, CopyPlusIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ScaleIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
@@ -399,12 +400,12 @@ export function AccountScreen({ address }: { address: string }) {
               )}
               <Unit symbol="USDC" size={13} className={KPI_UNIT} />
               {pnlPartial && (
-                <span
-                  className="mt-0.5 block w-fit cursor-help font-sans text-[11px] font-normal tracking-normal text-ink-3 underline decoration-dotted underline-offset-2"
-                  title={`${open.length - pnlKnown.length} position${open.length - pnlKnown.length > 1 ? "s have" : " has"} no deposit on record, so ${open.length - pnlKnown.length > 1 ? "they're" : "it's"} left out`}
+                <TapTip
+                  className="mt-0.5 block w-fit cursor-help text-left font-sans text-[11px] font-normal tracking-normal text-ink-3 underline decoration-dotted underline-offset-2"
+                  tip={`${open.length - pnlKnown.length} position${open.length - pnlKnown.length > 1 ? "s have" : " has"} no deposit on record, so ${open.length - pnlKnown.length > 1 ? "they're" : "it's"} left out`}
                 >
                   {pnlKnown.length} of {open.length} positions
-                </span>
+                </TapTip>
               )}
             </dd>
           </div>

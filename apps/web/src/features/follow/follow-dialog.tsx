@@ -825,7 +825,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
                     <span className={cn("flex w-5 shrink-0 justify-center", on ? "text-signal" : "text-ink-3")}>
                       {o.glyph ? <RuleGlyph kind={o.glyph} className="text-current" /> : <MinusIcon className="size-4" />}
                     </span>
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 text-pretty">
                       <span className="font-medium">{o.title}</span>
                       <span className="text-ink-3"> · {o.line}</span>
                     </span>

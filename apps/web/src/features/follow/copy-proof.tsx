@@ -12,7 +12,7 @@ import { Leg } from "@/features/proof/proof-sheet";
 import { dateTime, latency, shortHash, units } from "@/lib/format";
 import type { CopyData } from "@/lib/indexer";
 import { chainById, poolOn, testnet } from "@/modes/testnet";
-import { copyChip, copyTitle, copyWhy, leaderWords, swapWords } from "./copy-words";
+import { copyChip, copyTitle, copyWhy, leaderTrade, leaderWords, swapWords } from "./copy-words";
 import { capsLine } from "./follow";
 
 /** Where a skipped copy's fix lives, by its reason. */
@@ -34,6 +34,7 @@ export function CopyBody({ data }: { data: CopyData }) {
   const why = copyWhy(c);
   const fix = c.state !== "done" ? fixFor(c.reason, c.owner) : null;
   const moved = swapWords(c);
+  const lt = leaderTrade(c);
   const mark = c.state === "skipped" ? "skipped" : c.state === "failed" ? "failed" : undefined;
   const step = c.callbackTx ? 4 : c.reactiveTx ? 3 : 2;
   const caps = f ? capsLine(chain, pool, f.cap0, f.cap1, (raw, d) => units(raw, d, 4)) : null;
@@ -95,7 +96,7 @@ export function CopyBody({ data }: { data: CopyData }) {
       </div>
 
       <Timeline value={step}>
-        <Leg step={1} title={c.action === 8 ? (c.closing ? "They closed a position" : "They opened a position") : "They swapped"} chainId={c.originChainId} hash={c.originTx} at={c.originTimeMs ? dateTime(Number(c.originTimeMs)) : null} />
+        <Leg step={1} title={c.action === 8 ? (c.closing ? "They closed a position" : "They opened a position") : lt ? `They ${lt.verb} ${lt.token.symbol}` : "They traded"} chainId={c.originChainId} hash={c.originTx} at={c.originTimeMs ? dateTime(Number(c.originTimeMs)) : null} />
         <Leg step={2} title="Copier reacted" chainId={testnet.reactive.id} hash={c.reactiveTx} />
         <Leg
           step={3}

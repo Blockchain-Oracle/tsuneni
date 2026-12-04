@@ -1,4 +1,5 @@
 "use client";
+import { TapTip } from "@/components/marks/info-tip";
 import { LReact } from "@/components/marks/lreact";
 // Status (S06 core; S07 completes it): everything that runs the rules, read live. The Watcher and its fuel, how
 // fast the loop is against a polling bot on the same swaps, Try's reserve, and every contract with its verified
@@ -143,9 +144,9 @@ function Watcher() {
             </div>
           </div>
           <div>
-            <div className="label-micro w-fit cursor-help underline decoration-dotted underline-offset-4" title="Our ETH that pays for callbacks no user can be charged for">
+            <TapTip className="label-micro block w-fit cursor-help text-left underline decoration-dotted underline-offset-4" tip="Our ETH that pays for callbacks no user can be charged for">
               House float
-            </div>
+            </TapTip>
             <div className="flex flex-wrap items-baseline gap-x-3 text-sm num">
               {chainList.map((c, i) => (
                 <span key={c.id} className={`inline-flex items-center gap-1 ${floats[i]?.data === 0n || (debts[i]?.data ?? 0n) > 0n ? "text-down" : ""}`}>
@@ -158,9 +159,9 @@ function Watcher() {
           {d.copier && (
             // the Copier sends follows' copies: its own fuel, so copy traffic never spends the rules' reactions
             <div>
-              <div className="label-micro w-fit cursor-help underline decoration-dotted underline-offset-4" title="Hears followed wallets and calls back each follower's copy; under its floor it stops sending copies and rules keep running">
+              <TapTip className="label-micro block w-fit cursor-help text-left underline decoration-dotted underline-offset-4" tip="Hears followed wallets and calls back each follower's copy; under its floor it stops sending copies and rules keep running">
                 Copier
-              </div>
+              </TapTip>
               <div className={cn("flex flex-wrap items-baseline gap-x-2 text-sm num", d.copier.state !== "active" && "text-wait", d.copier.state === "in-debt" && "text-down")}>
                 {d.copier.state === "active" ? "Copying" : d.copier.state === "fuel-low" ? "Fuel low · copies wait" : d.copier.state === "paused" ? "Paused" : "In debt · copies stopped"}
                 <span className="text-xs text-ink-3">
@@ -184,7 +185,7 @@ function Watcher() {
                 <li key={c.id} className="num inline-flex items-center gap-1.5">
                   <LiveDot tone={lag > 120 ? "wait" : "up"} />
                   <NetworkLogo chain={chain} size={12} />
-                  {chain?.name ?? testnet.reactive.name} · block {c.block.number.toLocaleString("en-US")} · indexed {lag < 5 ? "now" : `${lag} s ago`}
+                  {chain?.name ?? testnet.reactive.name} · block {c.block.number.toLocaleString("en-US")} · indexed {lag < 5 ? "now" : ago(c.block.timestamp * 1000, now)}
                 </li>
               );
             })
