@@ -1,7 +1,7 @@
 // The bot's cards, 1200×630 on washi: each one a screen of the bot or an alert, in the app's look and words. The card
 // carries the numbers; its caption adds at most a line the card lacks (context/product-fidelity/surfaces/telegram.md).
 import encodeQR from "qr";
-import type { ActionV, LoopData, PositionV, PositionsData, RuleRowV, WhyData } from "../data.ts";
+import type { ActionV, LeaderRowV, LoopData, PositionV, PositionsData, RuleRowV, WhyData } from "../data.ts";
 import { ago, date, money, pct, price, seconds, short, shortHash, signed } from "../format.ts";
 import { C, type El, MONO, SANS, type Style, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
 import { glyphUri } from "./glyph.ts";
@@ -394,6 +394,29 @@ export function activityCard(
                 title: a.title,
                 sub: a.sub,
                 right: [a.seconds ? box({ fontSize: 30, color: C.ink2 }, a.seconds) : null, a.outcome === "done" && !a.label ? null : chip(a.label ?? OUT[a.outcome][0], OUT[a.outcome][1], 26)],
+              },
+              1088,
+            ),
+          ),
+        )
+      : box({ fontSize: 34, color: C.ink2 }, empty),
+  );
+}
+
+/** The board's top five: rank, who (a Tsuneni label or the short address), a few facts, and the score in USDC. */
+export function leadersCard(rows: LeaderRowV[], title: string, empty: string): El {
+  return stage(
+    { title, testnet: TESTNET },
+    rows.length
+      ? box(
+          { flexDirection: "column", gap: 12, marginTop: 4 },
+          ...rows.map((r) =>
+            listRow(
+              {
+                mark: box({ width: 52, justifyContent: "center", fontSize: 34, fontWeight: 500, fontFamily: MONO, color: r.rank === 1 ? C.signal : C.ink3 }, String(r.rank)),
+                title: r.label ? `${r.label} · ${short(r.wallet)}` : short(r.wallet),
+                sub: r.short,
+                right: [box({ alignItems: "center", gap: 8, fontSize: 32, fontWeight: 600, color: pnlColor(r.score) }, signed(r.score), unit("USDC", 26, { color: C.ink2, fontSize: 26, fontWeight: 500 }))],
               },
               1088,
             ),

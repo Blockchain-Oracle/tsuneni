@@ -1,10 +1,10 @@
 // What the bot shows comes from the app's own connector (<app>/mcp, apps/web/src/mcp): the same positions, values,
 // PnL, rules, words and proof the app and the AI card show, built in one place. The bot reads; it never signs.
-import type { ActivityData, LoopData, PositionData, PositionsData, RulesData, WhyData } from "../../web/src/mcp/views.ts";
+import type { ActivityData, LeadersData, LoopData, PositionData, PositionsData, RulesData, WhyData } from "../../web/src/mcp/views.ts";
 import { tickPrice } from "./format.ts";
 import { APP_URL, INDEXER } from "./words.ts";
 
-export type { ActionV, ActivityData, LoopData, PositionData, PositionsData, PositionV, RuleRowV, RulesData, RuleV, WhyData } from "../../web/src/mcp/views.ts";
+export type { ActionV, ActivityData, LeaderRowV, LeadersData, LoopData, PositionData, PositionsData, PositionV, RuleRowV, RulesData, RuleV, WhyData } from "../../web/src/mcp/views.ts";
 
 export class DataError extends Error {}
 
@@ -39,6 +39,9 @@ export const position = (chain: string, tokenId: string, fresh = false) => cache
 export const loop = (fresh = false) => cached("loop", 4_000, () => call<LoopData>("tsuneni_live_loop", {}), fresh);
 export const why = () => cached("why", 60_000, () => call<WhyData>("tsuneni_why_omni", {}));
 export const rules = (address: string, fresh = false) => cached(`rules:${address.toLowerCase()}`, 15_000, () => call<RulesData>("tsuneni_rules", { address }), fresh);
+/** The board (top LPs by profit to date, top traders by a window), the same one the app and the AI card show. */
+export const leaders = (kind: "lp" | "trader", window: string, me: string | undefined, fresh = false) =>
+  cached(`lead:${kind}:${window}:${me ?? ""}`, 30_000, () => call<LeadersData>("tsuneni_leaders", { kind, window, ...(me ? { me } : {}) }), fresh);
 export const activity = (address: string, fresh = false) => cached(`act:${address.toLowerCase()}`, 15_000, () => call<ActivityData>("tsuneni_activity", { address }), fresh);
 
 // Straight from the indexer: what the connector doesn't carry (the Watcher's fuel, a pool's price history, budgets)

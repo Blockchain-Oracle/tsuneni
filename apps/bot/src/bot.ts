@@ -21,6 +21,7 @@ import {
   positionsPanel,
   rulePanel,
   rulesPanel,
+  leadersPanel,
   settingsPanel,
   statusPanel,
   trouble,
@@ -218,6 +219,8 @@ async function onTap(ctx: Context) {
       }
       case "rules":
         return reload(data, () => rulesPanel(chatId, Number(a) || 0, fresh(b)), fresh(b));
+      case "lead":
+        return reload(data, () => leadersPanel(chatId, a === "t" ? "t" : "l", b ?? "7d", fresh(c)), fresh(c));
       case "r":
         return load(ctx, data, () => rulePanel(chatId, a!, b!, c ?? "-"));
       case "act":
@@ -422,12 +425,14 @@ export function wire(bot: Bot) {
     if (payload === "demo") return void (await followAndShow(ctx, DEMO_WALLET, { label: "Demo wallet", note: "🧪 Watching the demo wallet" }));
     if (payload === "loop" && TESTNET) return panelCommand(ctx, "v1:loop", () => loopPanel(chatId, { fresh: true }));
     if (payload === "positions") return panelCommand(ctx, "v1:pos:0", () => positionsPanel(chatId, 0, true));
+    if (payload === "leaders") return panelCommand(ctx, "v1:lead:l", () => leadersPanel(chatId, "l", "7d", true));
     const pos = payload.match(/^p_([bu])_(\d{1,20})$/);
     if (pos) return panelCommand(ctx, `v1:p:${pos[1]}:${pos[2]}`, () => positionPanel(chatId, pos[1]!, pos[2]!));
     await homeAnew(ctx);
   });
   bot.command("positions", (ctx) => panelCommand(ctx, "v1:pos:0", () => positionsPanel(ctx.chat.id, 0, true)));
   bot.command("rules", (ctx) => panelCommand(ctx, "v1:rules:0", () => rulesPanel(ctx.chat.id, 0, true)));
+  bot.command("leaders", (ctx) => panelCommand(ctx, "v1:lead:l", () => leadersPanel(ctx.chat.id, "l", "7d", true)));
   bot.command("activity", (ctx) => panelCommand(ctx, "v1:act:0:a", () => activityPanel(ctx.chat.id, 0, "a", true)));
   bot.command("settings", (ctx) => panelCommand(ctx, "v1:set", () => settingsPanel(ctx.chat.id)));
   bot.command("mute", (ctx) => panelCommand(ctx, "v1:mute", () => mutePanel(ctx.chat.id)));

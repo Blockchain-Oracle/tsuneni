@@ -3,10 +3,10 @@
 // screen whose data no longer parses gets a fresh Home. Pictures carry the numbers; a caption adds at most a line they
 // lack, and links are buttons (the rules: context/product-fidelity/surfaces/telegram.md).
 import { InlineKeyboard } from "grammy";
-import { type ActionV, type PositionV, type RuleRowV, type RuleV, account, activity, loop, position, positions, rules, watcher, week, why } from "./data.ts";
+import { type ActionV, type PositionV, type RuleRowV, type RuleV, account, activity, leaders, loop, position, positions, rules, watcher, week, why } from "./data.ts";
 import { ALERT_KINDS, type AlertKind, type Chat, type Level, type Wallet, chat, mutedPositions, wallets } from "./db.ts";
 import { ago, date, esc, money, pct, price, seconds, short, signed } from "./format.ts";
-import { STRIP, activityCard, bannerCard, homeCard, loopCard, pnlCard, positionCard, positionsCard, rulesCard, statusCard, stripCard } from "./render/cards.ts";
+import { STRIP, activityCard, bannerCard, homeCard, leadersCard, loopCard, pnlCard, positionCard, positionsCard, rulesCard, statusCard, stripCard } from "./render/cards.ts";
 import type { Tone } from "./render/draw.ts";
 import { type Panel, type Pic, grid, pager, picKey } from "./ui.ts";
 import { APP_URL, DEMO_WALLET, DOCS_URL, MODE, TESTNET, chainName, startLink } from "./words.ts";
@@ -101,6 +101,7 @@ export async function welcome(): Promise<Panel> {
   // three ways in (the demo first: it works with nothing set up); watching any address is a paste, said in the line
   const kb = new InlineKeyboard().text("🧪 See the demo wallet", "v1:demo").primary().row().url("🔗 Link my wallet ↗", `${APP_URL}/settings#telegram`);
   if (TESTNET) kb.text("▶️ Live loop", "v1:loop");
+  kb.row().text("🏆 Top LPs and traders", "v1:lead:l");
   return {
     pic: { key: picKey("banner", median, MODE), draw: () => bannerCard(median) },
     text: "See the demo, link your wallet, or paste any 0x… address.",
@@ -137,7 +138,7 @@ export async function home(chatId: number, o: { fresh?: boolean; note?: string }
   if (!s.open && TESTNET) kb.url("🧪 Try it on Testnet ↗", ps.tryUrl).primary().row();
   kb.text(`📈 Positions · ${s.open}`, "v1:pos:0").text(`⚡ Rules · ${ruleCount}`, "v1:rules:0").row();
   kb.text("🧾 Activity", "v1:act:0:a").text(`⚙️ Settings${others > 0 ? ` · ${v.wallets.length} wallets` : ""}`, "v1:set").row();
-  kb.text("🔄 Refresh", "v1:home:r").url("Open Tsuneni ↗", ps.accountUrl);
+  kb.text("🏆 Leaders", "v1:lead:l").text("🔄 Refresh", "v1:home:r").url("Open Tsuneni ↗", ps.accountUrl);
 
   const shown = ps.positions.slice(0, 2);
   return {
@@ -597,6 +598,35 @@ export async function loopPanel(_chatId: number, o: { fresh?: boolean; note?: st
   kb.url("Demo position ↗", d.positionUrl).row();
   kb.text("🔄 Refresh", "v1:loop:r").text("🏠 Home", "v1:home");
   return { pic: { key: picKey("loop", d.last, d.median, d.position?.tokenId, d.position?.inRange), draw: () => loopCard(d, label) }, text, kb };
+}
+
+const WINDOWS = ["24h", "7d", "30d", "all"] as const;
+const WINDOW_LABEL: Record<(typeof WINDOWS)[number], string> = { "24h": "24 h", "7d": "7 days", "30d": "30 days", all: "All time" };
+
+/** The board: top LPs by profit to date, or top traders by a window's trades at today's price. A row opens the wallet's
+ *  page in Tsuneni, where Follow is (following is signed there); the chat's own wallet gets its place in the caption. */
+export async function leadersPanel(chatId: number, kind: "l" | "t", w: string, fresh = false): Promise<Panel> {
+  const window = (WINDOWS as readonly string[]).includes(w) ? (w as (typeof WINDOWS)[number]) : "7d";
+  const v = await viewer(chatId);
+  const d = await leaders(kind === "l" ? "lp" : "trader", window, v.active?.address, fresh);
+  const rows = d.rows.slice(0, 5);
+  const title = kind === "l" ? "Top LPs · profit to date" : `Top traders · ${WINDOW_LABEL[window].toLowerCase()}`;
+  const mine = d.me ? `\nYou (${esc(v.label)}): #${d.me.rank}, ${signed(d.me.score)} USDC` : "";
+  const text = `🏆 <b>${kind === "l" ? "Top LPs" : "Top traders"}</b> · ${d.total} on the board${mine}`;
+  const kb = new InlineKeyboard();
+  kb.text(kind === "l" ? "• LPs" : "LPs", "v1:lead:l").text(kind === "t" ? "• Traders" : "Traders", `v1:lead:t:${window}`).row();
+  if (kind === "t") {
+    for (const x of WINDOWS) kb.text(x === window ? `• ${WINDOW_LABEL[x]}` : WINDOW_LABEL[x], `v1:lead:t:${x}`);
+    kb.row();
+  }
+  // a row opens its wallet's page, where Follow is: following is signed in the app
+  rows.forEach((r, i) => {
+    kb.url(`${r.rank} · ${r.label ?? short(r.wallet)} ↗`, r.accountUrl);
+    if (i % 2 === 1 || i === rows.length - 1) kb.row();
+  });
+  kb.text("🔄 Refresh", `v1:lead:${kind}:${window}:r`).text("🏠 Home", "v1:home");
+  const empty = kind === "l" ? "No LP positions in Tsuneni's pools yet" : "No trades in this window";
+  return { pic: { key: picKey("leaders", kind, window, rows.map((r) => [r.wallet, r.score.toFixed(4), r.short])), draw: () => leadersCard(rows, title, empty) }, text, kb };
 }
 
 export function helpPanel(): Panel {

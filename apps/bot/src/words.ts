@@ -16,6 +16,7 @@ export const COMMANDS = [
   { command: "positions", description: "Your positions, in range or out" },
   { command: "rules", description: "Your rules, what needs you first" },
   { command: "activity", description: "What your rules did, with proof" },
+  { command: "leaders", description: "Top LPs and traders to follow" },
   { command: "settings", description: "Alerts, mute, quiet hours, wallets" },
   ...(TESTNET ? [{ command: "loop", description: "Run the live loop on Testnet" }] : []),
   { command: "status", description: "Measured latency and the Watcher" },

@@ -309,3 +309,35 @@ export type LeaderData = {
   /** opens Follow for this wallet inside Tsuneni, to review and sign there */
   followUrl: string;
 };
+
+/** One wallet on the board, in words ready to say. */
+export type LeaderRowV = {
+  rank: number;
+  wallet: string;
+  /** Tsuneni's own wallets on Testnet ("Demo trader") */
+  label: string | null;
+  /** LPs: profit to date; traders: the window's result at today's price (USDC) */
+  score: number;
+  /** "+12.40 USDC profit · 230.00 USDC open in 3 positions · 2 rules live" */
+  words: string;
+  /** the same in a few words, for a row: "3 open · 2 rules live" / "44 trades · 2.44 USDC traded" */
+  short: string;
+  followers: number;
+  accountUrl: string;
+  followUrl: string;
+};
+
+export type LeadersData = {
+  view: "leaders";
+  frame: Frame;
+  kind: "lp" | "trader";
+  /** traders only; LPs rank by profit to date */
+  window: "24h" | "7d" | "30d" | "all" | null;
+  chainName: string | null;
+  /** how the board scores, in one sentence */
+  scoring: string;
+  total: number;
+  rows: LeaderRowV[];
+  /** the asked-for wallet's own row, when it is on the board */
+  me: LeaderRowV | null;
+};

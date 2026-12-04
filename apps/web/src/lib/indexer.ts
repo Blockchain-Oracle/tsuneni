@@ -394,7 +394,27 @@ export type PoolData = {
   rules: RuleRow[];
 };
 
+export type LeaderKind = "lp" | "trader";
+export type LeaderWindow = "24h" | "7d" | "30d" | "all";
+/** An LP on the board: profit to date = today's value of open positions + uncollected fees + withdrawn − deposited
+ *  (USDC; each flow valued at its own block's price). `since` is the first deposit (unix s). */
+export type LpLeader = {
+  rank: number; wallet: string; label: string | null; pnl: number; value: number; fees: number; deposited: number; withdrawn: number;
+  open: number; positions: number; unpriced: number; since: number | null; rules: number; followers: number;
+};
+/** A trader on the board: the window's trades marked at today's price (USDC in − out + ETH net × ETH now). `last` in unix s. */
+export type TraderLeader = {
+  rank: number; wallet: string; label: string | null; result: number; volume: number; trades: number; buys: number; sells: number;
+  copied: number; orders: number; last: number; followers: number; copiesLanded: number;
+};
+export type LeadersData<R> = { now: number; kind: LeaderKind; window: LeaderWindow; chain: number | null; total: number; leftOut: number; rows: R[]; me: R | null };
+
 export const indexer = {
+  /** the board: LPs by profit to date, or traders by a window's result at today's price; `me` adds that wallet's row */
+  leaders: <K extends LeaderKind>(kind: K, o: { window?: LeaderWindow; chain?: number; me?: string } = {}) =>
+    get<LeadersData<K extends "lp" ? LpLeader : TraderLeader>>(
+      `/leaders?kind=${kind}&window=${o.window ?? "7d"}${o.chain ? `&chain=${o.chain}` : ""}${o.me ? `&me=${o.me.toLowerCase()}` : ""}`,
+    ),
   pools: () => get<PoolsData>(`/pools`),
   pool: (chainId: number, poolId: string) => get<PoolData>(`/pool/${chainId}/${poolId}`),
   account: (address: string) => get<AccountData>(`/account/${address}`),

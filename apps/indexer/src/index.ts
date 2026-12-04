@@ -6,11 +6,11 @@
 import { ponder } from "ponder:registry";
 import {
   action, budget, cashFlow, copierFuel, copy, copyTx, follow, followMirror, grant, leader, leaderEvent, ledger, mirror, move,
-  pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait, watcherFlag,
+  nftOwner, pool, poolPrice, poolRange, position, priceMove, proof, rule, ruleWait, watcherFlag,
 } from "ponder:schema";
 import { amountsForDelta } from "@tsuneni/shared";
 import { type Hex, decodeAbiParameters, decodeFunctionData, encodeAbiParameters, keccak256, toFunctionSelector } from "viem";
-import { CallbackDeliveryAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
+import { CallbackDeliveryAbi, PositionOwnerAbi, StateViewAbi, SystemTriggerAbi } from "../abis/events";
 import { blockTimeMs } from "./blocks";
 import {
   BASE,
@@ -953,13 +953,41 @@ ponder.on("CopyExecutor:BudgetChanged", ({ event, context }) => onBudgetChanged(
 
 // ---------------------------------------------------------------- our pools' prices
 
-/** A burned position is closed, unless a re-range already recorded what replaced it (Lineage, same transaction). */
+const ZERO = "0x0000000000000000000000000000000000000000";
+
+/** A position NFT moved. One in our pools keeps its holder (a burn keeps the last one, marked burned); a burned
+ *  position is closed, unless a re-range already recorded what replaced it (Lineage, same transaction). */
 ponder.on("PositionManager:Transfer", async ({ event, context }) => {
   const id = `${context.chain.id}-${event.args.id}`;
+  const burn = lower(event.args.to) === ZERO;
+  // a mint's Transfer comes before its first ModifyLiquidity, which reads the holder itself: only rows a flow made
+  if (await context.db.find(nftOwner, { id })) {
+    await context.db
+      .update(nftOwner, { id })
+      .set(burn ? { burned: true, updatedAt: event.block.timestamp } : { owner: lower(event.args.to), updatedAt: event.block.timestamp });
+  }
+  if (!burn) return;
   const p = await context.db.find(position, { id });
   if (!p || p.state !== "open") return;
   await context.db.update(position, { id }).set({ state: "closed", updatedAt: event.block.timestamp });
 });
+
+/** Whose money a flow is: a PositionManager position's holder (read once, at its first flow in our pools: a mint's
+ *  Transfer has already run by then), else the contract that holds the liquidity itself. */
+async function flowOwner(context: Ctx, event: { block: { number: bigint; timestamp: bigint }; transaction: { from: Hex } }, viaPm: boolean, tokenId: bigint, sender: Hex) {
+  if (!viaPm) return lower(sender);
+  const chainId = context.chain.id;
+  const id = `${chainId}-${tokenId}`;
+  const known = await context.db.find(nftOwner, { id });
+  if (known) return known.owner;
+  // burned in this same block (ownerOf reverts): the transaction's sender held it
+  const owner = await context.client
+    .readContract({ abi: PositionOwnerAbi, address: deployments.positionManager[chainId]!, functionName: "ownerOf", args: [tokenId], blockNumber: event.block.number })
+    .then((o) => lower(o))
+    .catch(() => lower(event.transaction.from));
+  await context.db.insert(nftOwner).values({ id, chainId, tokenId, owner, burned: false, updatedAt: event.block.timestamp }).onConflictDoNothing();
+  return owner;
+}
 
 ponder.on("PoolManager:Swap", async ({ event, context }) => {
   const chainId = context.chain.id;
@@ -982,6 +1010,8 @@ ponder.on("PoolManager:Swap", async ({ event, context }) => {
     amount0: event.args.amount0,
     amount1: event.args.amount1,
     fee: event.args.fee,
+    sender: lower(event.args.sender),
+    from: lower(event.transaction.from),
     tx: event.transaction.hash,
     block: event.block.number,
     time: event.block.timestamp,
@@ -1018,16 +1048,23 @@ ponder.on("PoolManager:ModifyLiquidity", async ({ event, context }) => {
     .insert(pool)
     .values({ id: `${chainId}-${poolId}`, chainId, poolId, ...poolValues })
     .onConflictDoUpdate(poolValues);
+  // the salt is a token id only for the PositionManager's own positions
+  const viaPm = lower(sender) === deployments.positionManager[chainId];
+  const tokenId = viaPm ? BigInt(salt) : 0n;
   await context.db.insert(cashFlow).values({
     id: event.id,
     chainId,
-    tokenId: BigInt(salt),
+    tokenId,
     poolId,
     sender: lower(sender),
     liquidityDelta,
     amount0,
     amount1,
     tick,
+    lower: tickLower,
+    upper: tickUpper,
+    owner: await flowOwner(context, event, viaPm, tokenId, sender),
+    viaPm,
     tx: event.transaction.hash,
     block: event.block.number,
     time: event.block.timestamp,

@@ -156,7 +156,7 @@ const testnetExplorers: ByChain<string> = {
 export const DEAD = "0x000000000000000000000000000000000000dead" as Hex;
 type BookChain = {
   executor: string; copyExecutor?: string; poolManager: string; positionManager: string; stateView: string; usdc?: string; weth?: string;
-  pools: { poolId: string }[]; startBlock?: number;
+  pools: { poolId: string; currency0: string; currency1: string }[]; startBlock?: number;
 };
 const mb = mainBook as unknown as { reactive: { watcher: string; copier?: string; startBlock?: number }; base: BookChain; unichain: BookChain };
 const lc = (a: string) => (a || DEAD).toLowerCase() as Hex;
@@ -193,6 +193,29 @@ const mainnetDeployments: typeof testnetDeployments = {
 };
 
 export const deployments = MAINNET ? mainnetDeployments : testnetDeployments;
+
+/** Wallets the leaderboard names (Tsuneni's own, real and public) or leaves out (machines that trade for a
+ *  measurement, not for profit), per mode. */
+export const WALLETS: { labels: Record<string, string>; leftOut: Record<string, string> } = MAINNET
+  ? { labels: {}, leftOut: {} }
+  : {
+      labels: {
+        "0xdad48fac1faf10815b48a6d460d279c929b9b178": "Demo trader",
+        "0xeb56cd93bbfe22bd410d638bf37bbee915cc3664": "Demo wallet",
+      },
+      leftOut: { "0xc61006dbbee4117e804485637da6cccf7608f7b7": "the bot baseline" },
+    };
+
+/** Which side of each pool is USDC (the other is WETH or native ETH, 18 decimals): Testnet's pools all sort USDC
+ *  first (0x036c…, 0x31d0… below WETH's 0x4200…); Mainnet's are read from the book. */
+export const USDC_IS_0: Record<string, boolean> = MAINNET
+  ? Object.fromEntries(
+      [...mb.base.pools, ...mb.unichain.pools].map((p) => {
+        const usdc = [mb.base.usdc, mb.unichain.usdc].map((a) => (a ?? "").toLowerCase());
+        return [p.poolId.toLowerCase(), usdc.includes(p.currency0.toLowerCase())];
+      }),
+    )
+  : Object.fromEntries(testnetPools.map((p) => [p, true]));
 /** Which CopyExecutor each Copier calls back, per action chain. */
 export const copyServedBy: Record<string, ByChain<Hex>> = Object.fromEntries(
   deployments.copiers.map((c) => [c, deployments.copyExecutors]),

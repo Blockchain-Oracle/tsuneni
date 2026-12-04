@@ -119,6 +119,9 @@ export const TestnetFunderAbi = parseAbi(["event Funded(address indexed wallet, 
 /** The PositionManager's ERC-721 Transfer: a transfer to the zero address is a burn (the position closed). */
 export const PositionManagerAbi = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 indexed id)"]);
 
+/** PositionManager reads: who holds a position NFT (an ERC-721 `ownerOf`). */
+export const PositionOwnerAbi = parseAbi(["function ownerOf(uint256 id) view returns (address)"]);
+
 export const PoolManagerAbi = parseAbi([
   "event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)",
   "event ModifyLiquidity(bytes32 indexed id, address indexed sender, int24 tickLower, int24 tickUpper, int256 liquidityDelta, bytes32 salt)",
@@ -128,6 +131,8 @@ export const PoolManagerAbi = parseAbi([
 export const StateViewAbi = parseAbi([
   "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
   "function getLiquidity(bytes32 poolId) view returns (uint128 liquidity)",
+  "function getPositionInfo(bytes32 poolId, address owner, int24 tickLower, int24 tickUpper, bytes32 salt) view returns (uint128 liquidity, uint256 feeGrowthInside0LastX128, uint256 feeGrowthInside1LastX128)",
+  "function getFeeGrowthInside(bytes32 poolId, int24 tickLower, int24 tickUpper) view returns (uint256 feeGrowthInside0X128, uint256 feeGrowthInside1X128)",
 ]);
 
 /**

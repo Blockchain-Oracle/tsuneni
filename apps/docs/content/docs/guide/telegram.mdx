@@ -22,12 +22,13 @@ Home is one message, pinned and edited in place as you tap: nothing piles up in 
 
 | Screen | Shows | Buttons |
 |---|---|---|
-| **Home** | Value and PnL, positions in and out of range, rules watching, the first two positions; the caption says what needs you first, or when a rule last acted and how fast | The fix for the first thing that needs you, Positions, Rules, Activity, Settings, Refresh, **Open Tsuneni** |
+| **Home** | Value and PnL, positions in and out of range, rules watching, the first two positions; the caption says what needs you first, or when a rule last acted and how fast | The fix for the first thing that needs you, Positions, Rules, Activity, Settings, **Leaders**, Refresh, **Open Tsuneni** |
 | **Positions** | Every open position, four to a page, what needs you first: range, value, PnL and the next trigger with its rule | One per position (🔕 when silenced), ◀ ▶ |
 | **A position** | Value, PnL since it opened, the price over 7 days with the range and every trigger drawn, its rules, the last action's time; the caption says how far the price is from an edge and the fees waiting, or what needs you | Each rule, **Add a rule** (or **Keep it in range** when nothing watches it), **Last proof**, **Share PnL**, **Silence** |
 | **Rules** | Five to a page, what needs you first: each with its next trigger, how far away it is, and its state | One per rule, a red **Fix** for the first that needs you |
 | **A rule** | Its words, its state, how far to its trigger, its gas budget on that chain in actions left, when it last acted | **Edit**, **Pause** or **Resume**, **Delete** (each opens that step in Tsuneni, where you sign), **Last proof** |
 | **Activity** | What the rules did, five to a page, newest first: what, which rule and chain, when, how fast | All, Acted, Skipped, Failed, and a proof per row |
+| **Leaders** | The top five LPs by profit to date, or traders by a window's result at today's price, each with a few facts (positions open, rules live, trades, followers); the caption gives your wallet's place | LPs, Traders, 24 h · 7 days · 30 days · All time, and one per wallet that opens its page in Tsuneni, where **Follow** is |
 
 <Shot src="/shots/telegram/activity.webp" alt="The bot's Activity picture for the demo wallet, page 1 of 6: Re-ranged #34623 to #34638 by Keep in range on Base in 1.0 s, two token orders not filled (no liquidity within their slippage, so the tokens went back) in 1.2 and 0.8 s, and two skipped because the price moved past the order's limit, each led by its rule's glyph and marked Done, Not filled or Skipped" caption="Activity: five to a page, what happened, its rule, chain and time, and how fast. Each row's proof is a button under the picture." />
 
@@ -76,6 +77,7 @@ A Keep in range set to re-range without a swap says **Beside the price**: the ne
 |---|---|
 | `/start` | Home (a link from Tsuneni links the wallet first) |
 | `/positions` · `/rules` · `/activity` | Those screens |
+| `/leaders` | Top LPs and traders to follow |
 | `/settings` | What it sends you, mute, quiet hours, your time, wallets |
 | `/mute` · `/unmute` | Mute for a while, or now |
 | `/status` | The measured latency and the Watcher |

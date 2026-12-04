@@ -155,14 +155,14 @@ export default createConfig({
         { event: "ModifyLiquidity", args: { id: POOLS } },
       ],
     },
-    // burns only (to = 0): an exit, a close from Manage, or a burn in any other app closes the position here
+    // every Transfer: a burn (to = 0) closes the position here, and a position in our pools keeps its holder (the
+    // leaderboard's LPs); the handler writes only for positions our pools' flows have named
     PositionManager: {
       abi: PositionManagerAbi,
       chain: {
         [B]: { address: deployments.positionManager[BASE], startBlock: deployments.start[BASE] },
         [U]: { address: deployments.positionManager[UNI], startBlock: deployments.start[UNI] },
       },
-      filter: { event: "Transfer", args: { to: "0x0000000000000000000000000000000000000000" } },
     },
   },
 });

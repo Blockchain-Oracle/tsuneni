@@ -120,7 +120,7 @@ export const action = onchainTable(
     callbackTimeMs: t.bigint(),
     gasUsed: t.bigint(),
   }),
-  (a) => ({ ownerIdx: index().on(a.owner), ruleIdx: index().on(a.ruleKey), timeIdx: index().on(a.callbackBlock) }),
+  (a) => ({ ownerIdx: index().on(a.owner), ruleIdx: index().on(a.ruleKey), timeIdx: index().on(a.callbackBlock), txIdx: index().on(a.callbackTx) }),
 );
 
 /** The three hashes of one Reactive loop and its latency, joined from both sides in whichever order they index. */
@@ -171,11 +171,32 @@ export const cashFlow = onchainTable(
     amount0: t.bigint().notNull(), // + into the pool, − out of it
     amount1: t.bigint().notNull(),
     tick: t.integer().notNull(), // the pool's tick at that block
+    lower: t.integer(), // the position's range
+    upper: t.integer(),
+    // whose money: a PositionManager position's holder at the time (a burn's withdrawal stays with the holder before
+    // the burn); any other caller (a contract holding liquidity itself) is its own owner
+    owner: t.hex(),
+    viaPm: t.boolean(), // the PositionManager's: only then is the salt a token id
     tx: t.hex().notNull(),
     block: t.bigint().notNull(),
     time: t.bigint().notNull(),
   }),
-  (c) => ({ positionIdx: index().on(c.chainId, c.tokenId) }),
+  (c) => ({ positionIdx: index().on(c.chainId, c.tokenId), ownerIdx: index().on(c.owner) }),
+);
+
+/** Who holds each position NFT that a flow in our pools has named (PositionManager Transfers after that); a burn
+ *  keeps the last holder and marks it burned. */
+export const nftOwner = onchainTable(
+  "nft_owner",
+  (t) => ({
+    id: t.text().primaryKey(), // chainId-tokenId
+    chainId: t.integer().notNull(),
+    tokenId: t.bigint().notNull(),
+    owner: t.hex().notNull(),
+    burned: t.boolean().notNull(),
+    updatedAt: t.bigint().notNull(),
+  }),
+  (o) => ({ ownerIdx: index().on(o.owner) }),
 );
 
 /** Positions that rules act on, and what replaced them (re-range, Move). */
@@ -249,11 +270,15 @@ export const poolPrice = onchainTable(
     amount0: t.bigint(),
     amount1: t.bigint(),
     fee: t.integer(), // the swap's fee rate in hundredths of a bip (pips), protocol fee included
+    // who swapped: the contract that called the PoolManager (a router, an Executor, a price mover) and the wallet
+    // that sent the transaction; the leaderboard resolves a rule's or a copy's swap to its owner through its callback
+    sender: t.hex(),
+    from: t.hex(),
     tx: t.hex().notNull(),
     block: t.bigint().notNull(),
     time: t.bigint().notNull(), // seconds
   }),
-  (p) => ({ poolTimeIdx: index().on(p.chainId, p.poolId, p.block) }),
+  (p) => ({ poolTimeIdx: index().on(p.chainId, p.poolId, p.block), fromIdx: index().on(p.from, p.time), txIdx: index().on(p.tx) }),
 );
 
 /** Net liquidity per range in a pool (every ModifyLiquidity, withdrawals subtracting): TVL and liquidity by price. */
@@ -431,7 +456,7 @@ export const copy = onchainTable(
     precision: t.text(),
     queued: t.boolean(), // sent after the first reaction (the leader had more followers than one reaction calls)
   }),
-  (c) => ({ ownerIdx: index().on(c.owner), followIdx: index().on(c.followKey), timeIdx: index().on(c.callbackTimeMs) }),
+  (c) => ({ ownerIdx: index().on(c.owner), followIdx: index().on(c.followKey), timeIdx: index().on(c.callbackTimeMs), txIdx: index().on(c.callbackTx) }),
 );
 
 /** A leader's event the Copier reacted to, read from its reaction's input: where and when the leader acted. */

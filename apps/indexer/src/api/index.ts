@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql, sum } from "ponder";
 import { LASNA, MAINNET, SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
+import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard } from "./leaders";
 import { startStallWatchdog } from "./watchdog";
 
 startStallWatchdog();
@@ -765,5 +766,30 @@ app.get("/pool/:chainId/:poolId", async (c) => {
 function json(value: unknown) {
   return JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));
 }
+
+/** The leaderboard: `kind` lp (PnL to date) or trader (`window` 24h · 7d · 30d · all), `chain` a chain id or all,
+ *  `me` a wallet to place even past the first 100. Built from the whole index (and one fee multicall a chain for
+ *  LPs), so each answer is kept a minute. */
+const boards = new Map<string, { at: number; body: string }>();
+app.get("/leaders", async (c) => {
+  const kind = c.req.query("kind") === "trader" ? "trader" : "lp";
+  const w = c.req.query("window") ?? "7d";
+  const window: LeaderWindow = w in WINDOW_S ? (w as LeaderWindow) : "7d";
+  const chainQ = Number(c.req.query("chain"));
+  const chain = Number.isInteger(chainQ) && chainQ > 0 ? chainQ : null;
+  const key = `${kind}-${kind === "trader" ? window : "all"}-${chain ?? "all"}`;
+  let hit = boards.get(key);
+  if (!hit || Date.now() - hit.at > 60_000) {
+    const now = Math.floor(Date.now() / 1000);
+    const data = kind === "lp" ? { rows: await lpBoard(chain), leftOut: 0 } : await traderBoard(chain, window).then((t) => ({ rows: t.board, leftOut: t.leftOut }));
+    const ranked = data.rows.map((r, i) => ({ rank: i + 1, ...r }));
+    hit = { at: Date.now(), body: json({ now, kind, window: kind === "trader" ? window : "all", chain, total: ranked.length, leftOut: data.leftOut, rows: ranked }) };
+    boards.set(key, hit);
+  }
+  const me = c.req.query("me")?.toLowerCase();
+  const parsed = JSON.parse(hit.body) as { rows: { wallet: string }[] } & Record<string, unknown>;
+  const mine = me ? parsed.rows.find((r) => r.wallet === me) ?? null : null;
+  return c.body(json({ ...parsed, rows: parsed.rows.slice(0, 100), me: mine }), 200, { "content-type": "application/json", "cache-control": "max-age=30" });
+});
 
 export default app;

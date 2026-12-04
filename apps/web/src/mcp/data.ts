@@ -6,16 +6,16 @@ import type { Address, Hex } from "viem";
 import { actionTitle, backLine, swapLine } from "@/lib/actions";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { type LivePosition, clientFor, ownedPositionIds, readPosition, readSlot0 } from "@/lib/chain";
-import { price as fmtPrice } from "@/lib/format";
+import { price as fmtPrice, quoteValue, signedQuote } from "@/lib/format";
 import { pnlOf } from "@/features/position/pnl";
-import { type ActionRow, type CashFlowRow, IndexerError, type PoolStats, type RuleRow, indexer } from "@/lib/indexer";
+import { type ActionRow, type CashFlowRow, IndexerError, type LeaderWindow, type LpLeader, type PoolStats, type RuleRow, type TraderLeader, indexer } from "@/lib/indexer";
 import { type PriceFrame, frameFor, priceAt } from "@/lib/price";
 import { ACTION, NEEDS_YOU, glyphOf, nextTrigger, describe, outcome, ruleFrame, ruleName, shortLabel, signedPct, stateLabel, stateOf, stateTone, stateRank, stopWhy, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { valued } from "@/lib/valued";
 import { mainnetLive } from "@/modes/mainnet";
 import { DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE, MODE_NAME, OTHER_MODE_URL, chainById, chainList, explorerTx, poolOn, testnet } from "@/modes/testnet";
 import { LOOP_LIMITS, type LoopRow, loopState } from "@/server/loop";
-import type { ActionV, ActivityData, CopyV, FollowingData, Frame, Hash, LeaderData, LoopData, LoopRowV, PositionData, PositionV, PositionsData, RuleRowV, RuleV, RulesData, WhyData } from "./views";
+import type { ActionV, ActivityData, CopyV, FollowingData, Frame, Hash, LeaderData, LeaderRowV, LeadersData, LoopData, LoopRowV, PositionData, PositionV, PositionsData, RuleRowV, RuleV, RulesData, WhyData } from "./views";
 import { COPY_LP, copyTitle, copyWhy, followWhere, leaderWords, swapWords } from "@/features/follow/copy-words";
 import { followState, followStateLabel } from "@/features/follow/follow";
 import type { CopyRow } from "@/lib/indexer";
@@ -549,5 +549,53 @@ export async function leaderData(address: string | undefined, app: string): Prom
       copies: e.copies,
     })),
     followUrl: `${app}/account/${who}?follow=1`,
+  };
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A signed USDC amount that never reads "−0.00": under a cent it keeps four decimals, and a true zero has no sign. */
+const signedUsdc = (x: number) => (Math.abs(x) < 0.00005 ? "0.00" : Math.abs(x) < 0.005 ? `${x > 0 ? "+" : "−"}${Math.abs(x).toFixed(4)}` : signedQuote(x));
+
+function lpRowV(r: LpLeader, app: string): LeaderRowV {
+  const parts = [
+    `${signedUsdc(r.pnl)} USDC profit to date`,
+    r.open ? `${quoteValue(r.value)} USDC open in ${plural(r.open, "position")}` : "no position open",
+    r.fees > 0.005 ? `${quoteValue(r.fees)} USDC fees uncollected` : "",
+    r.rules ? `${plural(r.rules, "rule")} live` : "",
+    r.unpriced ? `${plural(r.unpriced, "position")} not priced (no deposit on record)` : "",
+  ];
+  const short = [r.open ? `${r.open} open` : "none open", r.rules ? `${plural(r.rules, "rule")} live` : "", r.followers ? plural(r.followers, "follower") : ""];
+  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.pnl, words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
+}
+
+function traderRowV(r: TraderLeader, app: string): LeaderRowV {
+  const parts = [
+    `${signedUsdc(r.result)} USDC at today's price`,
+    `${plural(r.trades, "trade")} (${r.buys} bought, ${r.sells} sold)`,
+    `${quoteValue(r.volume)} USDC traded`,
+    r.copied ? `${r.copied} as copies of others` : "",
+    r.orders ? `${plural(r.orders, "token order")}` : "",
+    r.copiesLanded ? `${plural(r.copiesLanded, "copy", "copies")} of it landed so far` : "",
+  ];
+  const short = [plural(r.trades, "trade"), `${quoteValue(r.volume)} USDC traded`, r.followers ? plural(r.followers, "follower") : ""];
+  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.result, words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/account/${r.wallet}`, followUrl: `${app}/account/${r.wallet}?follow=1` };
+}
+
+/** The board: LPs by profit to date, or traders by a window's trades marked at today's price, from the indexer. */
+export async function leadersData(kind: "lp" | "trader", window: LeaderWindow, chainId: number | null, me: string | undefined, app: string): Promise<LeadersData> {
+  const o = { window, chain: chainId ?? undefined, me };
+  if (kind === "lp") {
+    const d = await indexer.leaders("lp", o);
+    return {
+      view: "leaders", frame: frameOf(app), kind, window: null, chainName: chainId ? chainById(chainId)?.name ?? null : null,
+      scoring: "Profit to date per wallet, in USDC: what its open positions are worth at today's price, plus fees not yet collected, plus everything it withdrew, minus everything it deposited (each deposit and withdrawal valued at the price of its own block). A re-range's withdraw and re-deposit in one transaction count as moving, not as profit.",
+      total: d.total, rows: d.rows.slice(0, 10).map((r) => lpRowV(r, app)), me: d.me ? lpRowV(d.me, app) : null,
+    };
+  }
+  const d = await indexer.leaders("trader", o);
+  return {
+    view: "leaders", frame: frameOf(app), kind, window, chainName: chainId ? chainById(chainId)?.name ?? null : null,
+    scoring: `Each wallet's swaps in the window, marked at today's price: USDC received minus USDC paid, plus the ETH it bought minus the ETH it sold, valued at ETH's price now. A copy counts for its follower and a token order for its owner; price movers, Tsuneni's funders and the polling bot are left out${d.leftOut ? ` (${plural(d.leftOut, "swap")} in this window)` : ""}, and so are the swaps inside a re-range or an exit.`,
+    total: d.total, rows: d.rows.slice(0, 10).map((r) => traderRowV(r, app)), me: d.me ? traderRowV(d.me, app) : null,
   };
 }
