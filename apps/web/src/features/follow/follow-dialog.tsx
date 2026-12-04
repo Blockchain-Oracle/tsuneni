@@ -35,7 +35,7 @@ import { signPermit2Batch } from "@/lib/permit2";
 import { frameFor, priceAt } from "@/lib/price";
 import { cn } from "@/lib/utils";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
-import { chainById, chainList, explorerTx } from "@/modes/testnet";
+import { chainById, chainList, explorerTx, IS_TESTNET } from "@/modes/testnet";
 import type { FollowRow } from "@/lib/indexer";
 import type { GlyphKind } from "@/lib/rules";
 import type { ChainConfig, Token } from "@/modes/types";
@@ -1012,10 +1012,10 @@ export function FollowDialog({ leader, leaderPools, onClose, edit }: { leader: A
                 <Button
                   onClick={() => {
                     onClose();
-                    wayIn.open({ action: "follow this wallet" });
+                    wayIn.open({ action: "copy this wallet" });
                   }}
                 >
-                  Try it, or connect
+                  {IS_TESTNET ? "Try it, or connect" : "Connect a wallet"}
                 </Button>
               ) : (
                 <Button onClick={run} disabled={busy || !access.data || problems.length > 0}>

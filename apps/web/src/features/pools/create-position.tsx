@@ -350,7 +350,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                 <FieldError><AmountText text={problems[0]!} /></FieldError>
               ) : (
                 <FieldDescription className="num">
-                  {address ? <AmountText text={`${fmtAmount(Number(formatUnits(balOf(typedToken.address), typedToken.decimals)))} ${typedToken.symbol} in your wallet`} /> : "Connect a wallet or try one to see your balances"}
+                  {address ? <AmountText text={`${fmtAmount(Number(formatUnits(balOf(typedToken.address), typedToken.decimals)))} ${typedToken.symbol} in your wallet`} /> : IS_TESTNET ? "Connect a wallet or try one to see your balances" : "Connect a wallet to see your balances"}
                   {mode === "both" && typed > 0n && <AmountText text={` · with ${fmtAmount(Number(formatUnits(other, quote.decimals)))} ${quote.symbol}, the range's ratio at today's price`} />}
                   {mode !== "both" && ` · the Executor swaps about half into ${mode === "base" ? quote.symbol : base.symbol} first, within 1% slippage, after checking the price hasn't moved more than 1%`}
                 </FieldDescription>
@@ -472,7 +472,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               )}
             </>
           ) : !address ? (
-            <Button onClick={() => (onClose(), wayIn.open({ action: "open a position" }))}>Try it, or connect</Button>
+            <Button onClick={() => (onClose(), wayIn.open({ action: "open a position" }))}>{IS_TESTNET ? "Try it, or connect" : "Connect a wallet"}</Button>
           ) : (
             <Button onClick={run} disabled={!ready || busy}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
