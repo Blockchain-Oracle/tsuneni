@@ -19,6 +19,7 @@ export function StatusBar() {
   const w = watcher.data;
   // about six reactions left: say so before it runs out (WATCHER_LOW in Status too)
   const low = !!w?.balance && BigInt(w.balance) < WATCHER_LOW;
+  const empty = !!w?.balance && BigInt(w.balance) === 0n;
   const now = useNow();
   const rows = data
     ? Object.values(data).map((c) => ({ id: c.id, block: c.block.number, lagS: now ? Math.max(0, Math.round(now / 1000 - c.block.timestamp)) : 0 }))
@@ -39,10 +40,10 @@ export function StatusBar() {
             target="_blank"
             rel="noreferrer"
             className={w.state === "in-debt" || w.state === "paused" ? "inline-flex items-center gap-1.5 text-down" : low ? "inline-flex items-center gap-1.5 text-wait" : "inline-flex items-center gap-1.5 hover:text-foreground"}
-            title={low ? `The Watcher's fuel is low: each reaction costs about 0.05 ${FUEL}` : undefined}
+            title={empty ? "The Watcher has no fuel yet: no rule can act until it's funded" : low ? `The Watcher's fuel is low: each reaction costs about 0.05 ${FUEL}` : undefined}
           >
             <LiveDot tone={w.state === "active" ? (low ? "wait" : "signal") : w.state === "in-debt" || w.state === "paused" ? "down" : "muted"} />
-            Watcher {w.state === "active" ? (low ? "active · fuel low" : "active") : w.state === "in-debt" ? "in debt · reactions stopped" : w.state === "paused" ? "paused · reactions stopped" : "status unknown"}
+            Watcher {w.state === "active" ? (empty ? "waiting for fuel" : low ? "active · fuel low" : "active") : w.state === "in-debt" ? "in debt · reactions stopped" : w.state === "paused" ? "paused · reactions stopped" : "status unknown"}
             {w.balance && (
               <span className="num">
                 · {(Number(w.balance) / 1e18).toFixed(2)} <LReact />

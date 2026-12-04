@@ -94,7 +94,9 @@ function Watcher() {
   const heads = useQuery({ queryKey: ["indexer-status"], queryFn: indexer.status, refetchInterval: 10_000 });
   const now = useNow();
   const d = w.data;
-  const tone = d?.state === "active" ? "up" : d?.state === "unknown" || !d ? "muted" : "down";
+  // an active Watcher with no fuel can't react yet (Mainnet before its first top-up): never shown as healthy
+  const empty = d?.balance != null && BigInt(d.balance) === 0n;
+  const tone = d?.state === "active" ? (empty ? "wait" : "up") : d?.state === "unknown" || !d ? "muted" : "down";
   return (
     <Card title="The Watcher on Reactive" line="Reacts to swaps and calls your Executor back.">
       {!d && w.isError ? (
@@ -108,8 +110,8 @@ function Watcher() {
         <Skeleton className="h-16 w-full" />
       ) : (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <StatusChip tone={tone} live={d.state === "active"}>
-            {d.state === "active" ? "Active" : d.state === "paused" ? "Paused · reactions stopped" : d.state === "in-debt" ? "In debt · reactions stopped" : "Status unknown"}
+          <StatusChip tone={tone} live={d.state === "active" && !empty}>
+            {d.state === "active" ? (empty ? "Waiting for fuel" : "Active") : d.state === "paused" ? "Paused · reactions stopped" : d.state === "in-debt" ? "In debt · reactions stopped" : "Status unknown"}
           </StatusChip>
           {d.balance != null && (
             <div>
@@ -119,7 +121,9 @@ function Watcher() {
               <div className="flex items-baseline gap-1 text-xs text-ink-3 num">
                 {units(d.balance, 18, 3)} <LReact />
               </div>
-              {BigInt(d.balance) < WATCHER_LOW && <p className="text-xs text-wait">Low: reactions stop for everyone at zero. The team tops it up.</p>}
+              {BigInt(d.balance) < WATCHER_LOW && (
+                <p className="text-xs text-wait">{empty ? "No fuel yet: no rule can act until the team funds it." : "Low: reactions stop for everyone at zero. The team tops it up."}</p>
+              )}
             </div>
           )}
           {d.debt != null && d.debt !== "0" && (
