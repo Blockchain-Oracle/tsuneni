@@ -64,10 +64,12 @@ export function TicketGallery() {
         </div>
       </Section>
 
-      <Section title="Amount card · typed · over the balance · all of it · no wallet">
+      <Section title="Amount card · typed · over the balance (with each way to get it) · all of it · no wallet">
         <div className="grid gap-4 lg:grid-cols-2">
           <AmountCard label="Sell" token={frame.base} value={amt} onChange={setAmt} balance={balance} valueInQuote={market ? Number(amt || 0) * market : null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(amt, 18), balance, frame.base)} />
-          <AmountCard label="Sell" token={frame.base} value={over} onChange={setOver} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(over, 18), balance, frame.base)} />
+          <AmountCard label="Sell" token={frame.base} value={over} onChange={setOver} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(over, 18), balance, frame.base)} fix={{ label: "Wrap ETH", onClick: () => {} }} />
+          <AmountCard label="Sell" token={frame.base} value={over} onChange={setOver} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(over, 18), balance, frame.base)} fix={{ label: `Swap ${frame.quote.symbol} for ${frame.base.symbol}`, href: "/trade?tab=swap&side=buy" }} />
+          <AmountCard label="Sell" token={frame.base} value={over} onChange={setOver} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(over, 18), balance, frame.base)} fix={{ label: "Get test funds", onClick: () => {} }} />
           <AmountCard label="Sell" token={frame.base} value="" onChange={() => {}} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} all={all} onAll={setAll} error={null} />
           <AmountCard label="Spend" token={frame.quote} value="" onChange={() => {}} balance={undefined} valueInQuote={null} quoteSymbol={frame.quote.symbol} connected={false} />
         </div>

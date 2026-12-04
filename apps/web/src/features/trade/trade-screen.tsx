@@ -130,7 +130,11 @@ export function TradeScreen() {
               <TooltipContent>Can&apos;t read today&apos;s price yet. Retrying…</TooltipContent>
             </Tooltip>
           ) : (
-            <Skeleton className="h-7 w-24 self-center" aria-hidden />
+            // an invisible price at the price's size holds the row's baseline, so "USDC" doesn't jump when it arrives
+            <span className="num relative text-2xl text-transparent select-none max-[640px]:text-xl" aria-hidden>
+              0,000.00
+              <Skeleton className="absolute inset-x-0 top-1/2 h-7 -translate-y-1/2" />
+            </span>
           )}
           <span className="text-sm text-neutral2">{frame.quote.symbol}</span>
           {market && dayAgo ? (
