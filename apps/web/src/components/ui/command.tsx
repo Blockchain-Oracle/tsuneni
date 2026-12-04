@@ -22,7 +22,7 @@ function CommandDialog({
   return (
     <Dialog {...props}>
       {/* near the top on a phone, where the on-screen keyboard leaves room for results; a third down on a desktop */}
-      <DialogContent className={cn("top-3 translate-y-0 overflow-hidden p-0 sm:top-1/3 sm:max-w-[520px]", className)} showCloseButton={false}>
+      <DialogContent className={cn("top-3 overflow-hidden p-0 before:mt-2 sm:top-1/3 sm:translate-y-0 sm:max-w-[520px]", className)} showCloseButton={false}>
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{description}</DialogDescription>
         {/* cmdk's parts read their store from this root: without it, the input and items crash on mount */}

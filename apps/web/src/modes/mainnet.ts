@@ -2,8 +2,8 @@
 // (packages/shared/addresses/mainnet.json, each checked for code); the Executors and the Watcher fill in at the deploy.
 // Its pools are the Watcher's allowlist: rules can only watch these.
 import book from "@tsuneni/shared/addresses/mainnet.json";
-import { indexers } from "@tsuneni/shared";
 import { type Address, type Hex, zeroAddress } from "viem";
+import { indexerFor } from "./env";
 import type { ModeConfig, Pool, PoolKey } from "./types";
 
 type BookPool = PoolKey & { poolId: string };
@@ -17,7 +17,7 @@ const usdc = (address: string) => ({ address: address as Address, symbol: "USDC"
 
 export const mainnetConfig: ModeConfig = {
   mode: "mainnet",
-  indexer: process.env.NEXT_PUBLIC_INDEXER_URL ?? indexers.mainnet ?? "",
+  indexer: indexerFor("mainnet"),
   reactive: { id: 1597, name: "Reactive Network", explorer: "https://reactscan.net", watcher: (book.reactive.watcher || zeroAddress) as Address, copier: ((book.reactive as { copier?: string }).copier || undefined) as Address | undefined },
   chains: {
     base: {

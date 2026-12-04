@@ -114,7 +114,7 @@ export function SendDialog({ onClose }: { onClose: () => void }) {
             <p className="font-medium text-up">
               {units(raw!, t.token.decimals, 6)} <Unit symbol={t.token.symbol} logo={t.token.logo} /> sent to <span className="font-mono">{shortHash(dest!)}</span> on {chain.name}.
             </p>
-            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
             </a>
           </div>

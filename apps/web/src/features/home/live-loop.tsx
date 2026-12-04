@@ -241,7 +241,7 @@ export function LiveLoopView(p: LiveLoopViewProps) {
             </>
           )}
         </span>
-        {p.loading ? <Skeleton className="h-3.5 w-20" /> : pressable && left != null && <span className="font-mono text-[11px] text-ink-3 num">{left} left today</span>}
+        {p.loading ? <Skeleton className="h-3.5 w-20" /> : pressable && left != null && <span className="font-mono text-xs text-ink-3 num">{left} left today</span>}
       </header>
 
       {p.loading && !s && !l ? (
@@ -253,7 +253,7 @@ export function LiveLoopView(p: LiveLoopViewProps) {
       ) : p.unreachable && !s && !l ? (
         <p className="p-5 text-sm text-ink-2">
           The loop can&apos;t be read right now ·{" "}
-          <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
+          <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal-ink hover:underline">
             every recorded loop
           </a>
         </p>
@@ -275,7 +275,7 @@ export function LiveLoopView(p: LiveLoopViewProps) {
           <div className="flex items-end justify-between gap-4">
             {latencyMs != null ? (
               proofHref ? (
-                <Link href={proofHref} className="num-display text-[48px] leading-none whitespace-nowrap hover:text-signal" title="Open this loop's proof">
+                <Link href={proofHref} className="num-display text-[48px] leading-none whitespace-nowrap hover:text-signal-ink" title="Open this loop's proof">
                   {fmtSeconds(latencyMs)}
                 </Link>
               ) : (
@@ -343,7 +343,7 @@ export function LiveLoopView(p: LiveLoopViewProps) {
                   </Link>
                 </Button>
               ) : (
-                <Link href={proofHref} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-2 hover:text-signal">
+                <Link href={proofHref} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-2 hover:text-signal-ink">
                   Open the proof <ArrowRightIcon className="size-4" />
                 </Link>
               ))}
@@ -363,7 +363,7 @@ export function fmtSeconds(ms: number) {
 /** Why the button is off, with the way forward: one line. */
 function ConditionLine({ condition, waitS, mine, onTry }: { condition: string; waitS: number; mine: boolean; onTry: () => void }) {
   const tryIt = (
-    <button type="button" onClick={onTry} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
+    <button type="button" onClick={onTry} className="text-ink-2 underline-offset-4 hover:text-signal-ink hover:underline">
       Try it on your own position
     </button>
   );
@@ -395,7 +395,7 @@ export function Leg({ mark, label, where, href, hash, running, last, market, lan
       <span
         className={cn(
           "relative z-10 flex size-[19px] shrink-0 items-center justify-center rounded-full",
-          done ? (market ? "bg-foreground text-background" : "bg-signal text-signal-foreground") : running ? "border border-signal text-signal" : "border bg-card",
+          done ? (market ? "bg-foreground text-background" : "bg-signal text-signal-foreground") : running ? "border border-signal text-signal-ink" : "border bg-card",
         )}
         aria-hidden
       >
@@ -409,7 +409,7 @@ export function Leg({ mark, label, where, href, hash, running, last, market, lan
         </span>
       </span>
       {href && hash ? (
-        <a href={href} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-ink-2 hover:text-signal">
+        <a href={href} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-ink-2 hover:text-signal-ink">
           {shortHash(hash)} <ExternalLinkIcon className="size-3" aria-hidden />
         </a>
       ) : (

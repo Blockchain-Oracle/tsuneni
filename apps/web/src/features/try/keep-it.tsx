@@ -194,10 +194,10 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
                 <span
                   className={
                     s.state === "done" || s.state === "skipped"
-                      ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-up text-[11px] text-white"
+                      ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-up text-xs text-white"
                       : s.state === "failed"
-                        ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-down text-[11px] text-white"
-                        : "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] text-ink-2"
+                        ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-down text-xs text-white"
+                        : "flex size-5 shrink-0 items-center justify-center rounded-full border text-xs text-ink-2"
                   }
                 >
                   {s.state === "done" || s.state === "skipped" ? <CheckIcon className="size-3" /> : s.state === "active" ? <Loader2Icon className="size-3 animate-spin" /> : i + 1}
@@ -208,7 +208,7 @@ export function KeepItDialog({ to, onClose }: { to: Address; onClose: () => void
                     {s.state === "skipped" && <span className="text-ink-3"> · nothing to send</span>}
                   </span>
                   {s.hash && (
-                    <a href={explorerTx(s.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+                    <a href={explorerTx(s.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
                       <span className="font-mono">{shortHash(s.hash)}</span> on {s.chain.name}&apos;s explorer
                     </a>
                   )}

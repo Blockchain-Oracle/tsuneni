@@ -322,13 +322,13 @@ export function ManageDialog({
             {kind === "close" && account.data && othersHere === 0 && (
               <p className="text-ink-2">
                 Nothing else on {live.chain.name} uses Tsuneni now. Take your gas budget back or revoke its permission in{" "}
-                <Link href="/settings" className="text-signal underline-offset-2 hover:underline" onClick={onClose}>
+                <Link href="/settings" className="text-signal-ink underline-offset-2 hover:underline" onClick={onClose}>
                   Settings
                 </Link>
                 .
               </p>
             )}
-            <a href={explorerTx(live.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
+            <a href={explorerTx(live.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal-ink hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {live.chain.name}&apos;s explorer
             </a>
           </div>
@@ -499,7 +499,7 @@ export function ManageDialog({
         {phase.at === "confirming" && (
           <p className="flex items-center gap-2 text-xs text-ink-2">
             <Loader2Icon className="size-3.5 animate-spin" /> Confirming on {live.chain.name} ·
-            <a href={explorerTx(live.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal">
+            <a href={explorerTx(live.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal-ink">
               {shortHash(phase.hash)}
             </a>
           </p>

@@ -14,7 +14,7 @@ import type { Abi, Address } from "viem";
 import { cookieStorage, createConfig, createStorage, http } from "wagmi";
 import { base as baseMainnet, baseSepolia, unichain as unichainMainnet, unichainSepolia } from "wagmi/chains";
 import { testWallet } from "@/lib/test-wallet";
-import { IS_TESTNET, testnet } from "@/modes/testnet";
+import { BUILD_MODE, mainnetConfig, modeOfChain, MODE, testnetConfig } from "@/modes/testnet";
 import { EXECUTOR_HEADROOM } from "@/lib/executor-gas";
 
 const projectId = process.env.NEXT_PUBLIC_WC_PROJECT_ID ?? "";
@@ -30,25 +30,31 @@ const connectors = connectorsForWallets(
 );
 
 /** Try on Testnet: the test wallet made in this browser (connected from "Try with a test wallet", not the modal). */
-const rpcFor = (chainId: number) => (chainId === unichainSepolia.id ? testnet.chains.unichain.rpc : testnet.chains.base.rpc);
+const rpcFor = (chainId: number) => (chainId === unichainSepolia.id ? testnetConfig.chains.unichain.rpc : testnetConfig.chains.base.rpc);
 
 // RainbowKit draws each chain's icon: ours, so a chain looks the same in the wallet button and on the page
 const icon = (logo: string) => ({ iconUrl: logo, iconBackground: "transparent" });
 const testChains = [{ ...baseSepolia, ...icon("/logos/base.svg") }, { ...unichainSepolia, ...icon("/logos/unichain.svg") }] as const;
 const mainChains = [{ ...baseMainnet, ...icon("/logos/base.svg") }, { ...unichainMainnet, ...icon("/logos/unichain.svg") }] as const;
-// one build serves one mode (Reactive forbids mixing): the wallet sees that mode's two chains. Typed as all four, so
-// code reading a ChainId compiles for either build.
-const modeChains = (IS_TESTNET ? testChains : mainChains) as unknown as readonly [(typeof testChains)[0], (typeof testChains)[1], (typeof mainChains)[0], (typeof mainChains)[1]];
+// One app, two worlds (Reactive forbids mixing them in one rule, not in one wallet): the wallet knows all four chains,
+// the build's own mode first (the chain a fresh connection lands on), and every write first checks its chain belongs
+// to the mode on screen (`onChain`).
+const modeChains = (BUILD_MODE === "testnet" ? [...testChains, ...mainChains] : [...mainChains, ...testChains]) as unknown as readonly [
+  (typeof testChains)[0],
+  (typeof testChains)[1],
+  (typeof mainChains)[0],
+  (typeof mainChains)[1],
+];
 
 export const wagmiConfig = createConfig({
   chains: modeChains,
-  // the test wallet is Testnet only (Try): Mainnet is your own wallet
-  connectors: IS_TESTNET ? [...connectors, testWallet(rpcFor)] : connectors,
+  // the test wallet is Testnet's (Try): the connect dialog offers it only there, and leaving Testnet disconnects it
+  connectors: [...connectors, testWallet(rpcFor)],
   transports: {
-    [baseSepolia.id]: http(IS_TESTNET ? testnet.chains.base.rpc : undefined),
-    [unichainSepolia.id]: http(IS_TESTNET ? testnet.chains.unichain.rpc : undefined),
-    [baseMainnet.id]: http(IS_TESTNET ? undefined : testnet.chains.base.rpc),
-    [unichainMainnet.id]: http(IS_TESTNET ? undefined : testnet.chains.unichain.rpc),
+    [baseSepolia.id]: http(testnetConfig.chains.base.rpc),
+    [unichainSepolia.id]: http(testnetConfig.chains.unichain.rpc),
+    [baseMainnet.id]: http(mainnetConfig.chains.base.rpc),
+    [unichainMainnet.id]: http(mainnetConfig.chains.unichain.rpc),
   },
   ssr: true,
   storage: createStorage({ storage: cookieStorage }),
@@ -62,6 +68,8 @@ declare module "wagmi" {
 
 /** Before a write: the wallet on the chain it targets (silent for a test wallet; your own wallet asks to switch). */
 export async function onChain(chainId: number) {
+  // a screen left over from the other mode (a dialog open across a switch) never writes to the wrong world
+  if (modeOfChain(chainId) !== MODE) throw new Error(`This is a ${modeOfChain(chainId) === "testnet" ? "Testnet" : "Mainnet"} chain; switch modes in Settings first.`);
   const { getAccount, switchChain } = await import("wagmi/actions");
   if (getAccount(wagmiConfig).chainId !== chainId) await switchChain(wagmiConfig, { chainId: chainId as (typeof wagmiConfig)["chains"][number]["id"] });
 }

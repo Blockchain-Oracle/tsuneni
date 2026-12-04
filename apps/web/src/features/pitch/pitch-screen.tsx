@@ -109,7 +109,7 @@ export function PitchScreen() {
             ["The Executor acts", "re-checks owner, version, drift and budget, then acts in one atomic call"],
           ].map(([t, l], i) => (
             <li key={t} className="rounded-xl border bg-card p-5">
-              <span className="num text-sm text-signal">{i + 1}</span>
+              <span className="num text-sm text-signal-ink">{i + 1}</span>
               <p className="mt-1 font-medium">{t}</p>
               <p className="mt-1 text-sm text-ink-2">{l}</p>
             </li>
@@ -161,7 +161,7 @@ export function PitchScreen() {
             </div>
             <p className="text-sm text-ink-3 md:col-span-2">
               <span className="text-foreground">{versusBot(paired.reactive, paired.bot).replace(/^./, (c) => c.toUpperCase())}.</span> Swap block time to callback block time, in milliseconds on Base Sepolia; {paired.reactive.samples} swaps each set off one of each{loops ? `; ${loops} loops on record` : ""}.{" "}
-              <Link href="/status" className="text-signal hover:underline">
+              <Link href="/status" className="text-signal-ink hover:underline">
                 Every loop
               </Link>
             </p>
@@ -169,7 +169,7 @@ export function PitchScreen() {
         ) : (
           <p className="text-ink-2">
             Read live from our indexer:{" "}
-            <Link href="/status" className="text-signal hover:underline">
+            <Link href="/status" className="text-signal-ink hover:underline">
               see Status
             </Link>
             .
@@ -182,7 +182,7 @@ export function PitchScreen() {
         {recent.data && recent.data.length > 0 && (
           <p className="text-sm text-ink-3">
             The latest: {recent.data.length} reactions, the newest {recent.data[0]?.proof?.latencyMs ? latency(Number(recent.data[0].proof.latencyMs), recent.data[0].proof.precision) : ""} after its swap.{" "}
-            <Link href="/status" className="text-signal hover:underline">
+            <Link href="/status" className="text-signal-ink hover:underline">
               Open them
             </Link>
           </p>

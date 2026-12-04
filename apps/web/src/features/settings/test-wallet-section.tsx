@@ -322,12 +322,12 @@ export function TestWalletSection() {
             </Popover>
             <span className="flex items-center gap-3">
               {chainList.map((c) => (
-                <a key={c.id} href={explorerAddress(c.id, wallet)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
+                <a key={c.id} href={explorerAddress(c.id, wallet)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal-ink hover:underline">
                   <ChainLogo chain={c} size={12} /> {c.name.replace(" Sepolia", "")} <ExternalLinkIcon className="size-3" />
                 </a>
               ))}
             </span>
-            {inUse && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">In use</span>}
+            {inUse && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-xs font-medium text-signal-ink">In use</span>}
           </div>
           {funded.data && funded.data.length > 0 && (
             <p className="text-xs text-ink-3">

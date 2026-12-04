@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DOCS_URL, IS_TESTNET, MODE_NAME, testnet } from "@/modes/testnet";
 import { otherModeHref } from "@/lib/mode-href";
 import { mainnetLive } from "@/modes/mainnet";
+import { useMode } from "@/modes/mode-root";
 import { cn } from "@/lib/utils";
 import { useMounted } from "@/hooks/use-mounted";
 import { usePalette } from "@/features/palette/command-palette";
@@ -29,7 +30,7 @@ export function TestnetStrip() {
     <div className="flex h-7 items-center justify-center gap-2 border-b border-testnet/25 bg-testnet-soft px-3 text-xs text-testnet-ink max-lg:justify-between">
       <span className="flex min-w-0 items-center gap-2">
         <span className="size-1.5 shrink-0 rounded-full bg-testnet" aria-hidden />
-        <span className="font-mono text-[11px] uppercase tracking-[0.08em] whitespace-nowrap">{MODE_NAME}</span>
+        <span className="font-mono text-xs uppercase tracking-[0.08em] whitespace-nowrap">{MODE_NAME}</span>
         <span aria-hidden>·</span>
         {IS_TESTNET ? (
           <>
@@ -54,24 +55,18 @@ export function TestnetStrip() {
   );
 }
 
-/** The phone's way to the other mode (the bar's two-segment switch is hidden under sm), on the same page. */
+/** The phone's way to the other mode (the bar's two-segment switch is hidden under lg), in place. */
 function StripSwitch() {
-  const pathname = usePathname();
-  const { address } = useConnectedWallet();
-  const href = otherModeHref(pathname, !!address);
-  const other = IS_TESTNET ? "Mainnet" : "Testnet";
-  if (!href) return null;
+  const { mode, switchTo } = useMode();
+  const other = mode === "testnet" ? "Mainnet" : "Testnet";
   return (
-    <a
-      href={href}
-      onClick={(e) => {
-        e.currentTarget.href = otherModeHref(pathname, !!address, window.location.search) ?? href;
-      }}
+    <button
+      type="button"
+      onClick={() => switchTo(mode === "testnet" ? "mainnet" : "testnet")}
       className="shrink-0 font-medium whitespace-nowrap underline decoration-testnet/40 underline-offset-2 lg:hidden"
-      title={`Open this page on ${other}`}
     >
       Switch to {other} ›
-    </a>
+    </button>
   );
 }
 
@@ -197,7 +192,7 @@ export function TopBar() {
         <div className="ml-auto flex items-center gap-2">
           <PaletteTrigger />
           {/* the mode switch: both modes side by side, the other one opens this same page in the other app */}
-          <ModeSwitch pathname={pathname} connected={!!address} />
+          <ModeSwitch />
           <ThemeToggle />
           <HelpMenu />
           {address && <NotificationBell address={address} />}
@@ -209,43 +204,30 @@ export function TopBar() {
   );
 }
 
-export const demoHref = `/account/${testnet.demoWallet}`;
 
-/** Mainnet and Testnet as one two-segment switch: the current mode is pressed, the other opens the same page there. */
-function ModeSwitch({ pathname, connected }: { pathname: string; connected: boolean }) {
-  const href = otherModeHref(pathname, connected);
+/** Mainnet and Testnet as one two-segment switch, in place: the current mode is pressed. (Moves into the account
+ *  drawer's Settings with the new shell.) */
+function ModeSwitch() {
+  const { mode, switchTo } = useMode();
   const seg = "inline-flex h-6 items-center gap-1.5 rounded-[5px] px-2 text-xs font-medium";
   const modes = [
-    { name: "Mainnet", on: !IS_TESTNET },
-    { name: "Testnet", on: IS_TESTNET },
+    { name: "Mainnet", m: "mainnet" as const },
+    { name: "Testnet", m: "testnet" as const },
   ];
   return (
     <div role="group" aria-label="Mode" className="hidden h-7 items-center gap-0.5 rounded-md border bg-muted p-0.5 lg:inline-flex">
-      {modes.map((m) =>
-        m.on ? (
-          <span key={m.name} aria-current="true" className={cn(seg, "bg-background text-foreground shadow-sm")}>
-            <span className={cn("size-1.5 rounded-full", m.name === "Testnet" ? "bg-testnet" : "bg-up")} aria-hidden />
-            {m.name}
-          </span>
-        ) : href ? (
-          <a
-            key={m.name}
-            href={href}
-            // the query (a tab, a window, a sort) is read when pressed, so the bar never waits on search params
-            onClick={(e) => {
-              e.currentTarget.href = otherModeHref(pathname, connected, window.location.search) ?? href;
-            }}
-            className={cn(seg, "text-ink-2 hover:text-foreground")}
-            title={`Open this page on ${m.name}`}
-          >
-            {m.name}
-          </a>
-        ) : (
-          <span key={m.name} className={cn(seg, "text-ink-3")} title={`${m.name} isn't deployed`}>
-            {m.name}
-          </span>
-        ),
-      )}
+      {modes.map((x) => (
+        <button
+          key={x.name}
+          type="button"
+          aria-pressed={mode === x.m}
+          onClick={() => switchTo(x.m)}
+          className={cn(seg, mode === x.m ? "bg-background text-foreground shadow-sm" : "text-ink-2 hover:text-foreground")}
+        >
+          {mode === x.m && <span className={cn("size-1.5 rounded-full", x.m === "testnet" ? "bg-testnet" : "bg-up")} aria-hidden />}
+          {x.name}
+        </button>
+      ))}
     </div>
   );
 }

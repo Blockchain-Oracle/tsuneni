@@ -127,13 +127,13 @@ export function DemoTrade({ me }: { me?: string }) {
         <span id="demo-trade" className="label-micro flex items-center gap-2 text-foreground">
           <LiveDot /> Make it trade · {base.name}
         </span>
-        {left != null && <span className="font-mono text-[11px] text-ink-3 num">{left} left today</span>}
+        {left != null && <span className="font-mono text-xs text-ink-3 num">{left} left today</span>}
       </header>
       {/* phones: time, legs, button; wider: the legs beside the time and the button (the legs say what happens) */}
       <div className="grid gap-5 p-5 md:grid-cols-2 md:gap-x-10">
         <div className="flex items-end justify-between gap-4 md:col-start-1">
           {copy?.latencyMs != null ? (
-            <Link href={`/account/${watcher}?action=copy:${copy.id}`} className="num-display text-[40px] leading-none whitespace-nowrap hover:text-signal sm:text-[48px]" title={`Open ${whose} copy's proof`}>
+            <Link href={`/account/${watcher}?action=copy:${copy.id}`} className="num-display text-[40px] leading-none whitespace-nowrap hover:text-signal-ink sm:text-[48px]" title={`Open ${whose} copy's proof`}>
               {fmtSeconds(copy.latencyMs)}
             </Link>
           ) : (
@@ -207,7 +207,7 @@ export function DemoTrade({ me }: { me?: string }) {
                       ? (
                           <>
                             Paused: the Copier&apos;s fuel on Lasna is low, and trades resume once it&apos;s topped up.{" "}
-                            <Link href="/status" className="text-signal hover:underline">
+                            <Link href="/status" className="text-signal-ink hover:underline">
                               See its fuel
                             </Link>
                           </>
@@ -216,7 +216,7 @@ export function DemoTrade({ me }: { me?: string }) {
                         ? (
                             <>
                               Paused: the demo trader is out of tokens until it&apos;s refilled.{" "}
-                              <Link href="/status" className="text-signal hover:underline">
+                              <Link href="/status" className="text-signal-ink hover:underline">
                                 Status
                               </Link>
                             </>

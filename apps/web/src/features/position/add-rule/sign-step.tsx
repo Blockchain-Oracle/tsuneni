@@ -30,7 +30,7 @@ export type Viewer = "none" | "owner" | "other";
 export function StepDot({ state, n }: { state: "todo" | "active" | "done" | "failed"; n: number }) {
   return (
     <span
-      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${state === "done" ? "bg-signal text-signal-foreground" : state === "active" ? "bg-signal-soft text-signal" : state === "failed" ? "bg-down-soft text-down" : "border text-ink-3"}`}
+      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${state === "done" ? "bg-signal text-signal-foreground" : state === "active" ? "bg-signal-soft text-signal-ink" : state === "failed" ? "bg-down-soft text-down" : "border text-ink-3"}`}
     >
       {state === "done" ? <CheckIcon className="size-3.5" /> : state === "active" ? <Loader2Icon className="size-3.5 animate-spin" /> : state === "failed" ? <XIcon className="size-3.5" /> : n}
     </span>
@@ -78,7 +78,7 @@ export function SignStep(p: SignProps) {
             {p.ownerIsDemo ? "The demo wallet's position · read only" : `${shortHash(p.owner)}'s position · only its owner can sign`}
           </span>
           {p.homeHref && (
-            <Link href={p.homeHref} className="text-signal hover:underline">
+            <Link href={p.homeHref} className="text-signal-ink hover:underline">
               Use one of yours
             </Link>
           )}
@@ -137,7 +137,7 @@ export function SignStep(p: SignProps) {
       {(phase.at === "allowing" || phase.at === "saving") && phase.hash && (
         <p className="flex items-center gap-2 text-xs text-ink-2">
           <Loader2Icon className="size-3.5 animate-spin" /> Confirming ·
-          <a href={explorerTx(p.chainId, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal">
+          <a href={explorerTx(p.chainId, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal-ink">
             {shortHash(phase.hash)}
           </a>
         </p>
@@ -190,7 +190,7 @@ export function SavedView(p: SavedProps) {
           {p.then} · starts when this one acts
         </p>
       )}
-      <a href={explorerTx(p.chainId, p.hash)} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 font-mono text-xs text-signal hover:underline">
+      <a href={explorerTx(p.chainId, p.hash)} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 font-mono text-xs text-signal-ink hover:underline">
         Saved in {shortHash(p.hash)} <ExternalLinkIcon className="size-3" />
       </a>
       {p.slow && (

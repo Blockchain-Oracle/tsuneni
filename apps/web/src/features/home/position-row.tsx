@@ -50,7 +50,7 @@ function RuleChips({ rules, v, mine, inline = false }: { rules: RuleRow[] | null
       {active.slice(0, 2).map((r) => (
         <RuleChip key={r.id} r={r} v={v} compact={!inline} />
       ))}
-      {active.length > 2 && <span className="text-[11px] text-ink-3">+{active.length - 2} more</span>}
+      {active.length > 2 && <span className="text-xs text-ink-3">+{active.length - 2} more</span>}
     </span>
   );
 }
@@ -73,7 +73,7 @@ export function RuleChip({ r, v, className, compact = false }: { r: RuleRow; v: 
   const head = dist ? parts.slice(0, -1) : parts;
   const where = elsewhere && tc && tp ? `Watches ${tc.name}'s ${tp.label} pool` : "";
   return (
-    <span className={cn("inline-flex max-w-full items-center gap-1.5 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal", className)} title={[full, where].filter(Boolean).join(" · ") || undefined}>
+    <span className={cn("inline-flex max-w-full items-center gap-1.5 rounded-sm bg-signal-soft px-1.5 py-0.5 text-xs font-medium text-signal-ink", className)} title={[full, where].filter(Boolean).join(" · ") || undefined}>
       <RuleGlyph kind={glyphOf(r, v.frame)} className="scale-90" />
       <span className="flex flex-col items-end text-right num">
         <span className="flex flex-wrap justify-end gap-x-1">
@@ -135,7 +135,7 @@ export function PositionRow({ v, rules, pnl, href, mine }: { v: Valued; rules: R
         {pnl ? (
           <>
             {Math.abs(pnl.pnl) < 0.005 ? "0.00" : signedQuote(pnl.pnl)}
-            {pnl.deposited > 0 && Math.abs(pnl.pnl) >= 0.005 && <span className="block text-[11px]">{pct((pnl.pnl / pnl.deposited) * 100, true)}</span>}
+            {pnl.deposited > 0 && Math.abs(pnl.pnl) >= 0.005 && <span className="block text-xs">{pct((pnl.pnl / pnl.deposited) * 100, true)}</span>}
           </>
         ) : (
           <span className="cursor-help text-ink-3 underline decoration-dotted underline-offset-4" title="No deposit on record for this position, so its PnL can't be worked out">
@@ -150,7 +150,7 @@ export function PositionRow({ v, rules, pnl, href, mine }: { v: Valued; rules: R
             {v.value != null ? quoteValue(v.value) : "—"} {frame && <Unit symbol={frame.quote.symbol} logo={frame.quote.logo} size={10} className="text-[10px] font-normal text-ink-3" />}
           </span>
           {pnl && (
-            <span className={cn("block text-[11px] num", pnlTone || "text-ink-3")}>
+            <span className={cn("block text-xs num", pnlTone || "text-ink-3")}>
               {Math.abs(pnl.pnl) < 0.005 ? "0.00" : signedQuote(pnl.pnl)} PnL
             </span>
           )}
@@ -173,7 +173,7 @@ export function ReplacedRow({ p, chain }: { p: IndexedPosition; chain: ChainConf
     >
       <span className="font-mono">#{p.tokenId}</span>
       <span className="flex items-center gap-1.5">
-        Re-ranged into <span className="font-mono text-signal">#{p.replacedBy}</span> <ArrowRightIcon className="size-3.5" />
+        Re-ranged into <span className="font-mono text-signal-ink">#{p.replacedBy}</span> <ArrowRightIcon className="size-3.5" />
       </span>
     </Link>
   );

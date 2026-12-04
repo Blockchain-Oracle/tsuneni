@@ -98,7 +98,7 @@ export function PoolsScreen() {
       )}
 
       <div className="overflow-hidden rounded-lg border bg-card">
-        <div className={cn("hidden gap-x-4 border-b px-4 py-2.5 text-[11px] font-medium tracking-wide text-ink-3 uppercase lg:grid", POOL_GRID)}>
+        <div className={cn("hidden gap-x-4 border-b bg-surface2 px-4 py-3 text-sm text-neutral2 lg:grid", POOL_GRID)}>
           <span>Pool</span>
           <span className="text-right">Price</span>
           <span className="text-right">TVL</span>
@@ -113,7 +113,7 @@ export function PoolsScreen() {
             <EmptyHeader>
               <EmptyTitle>No pools match</EmptyTitle>
               <EmptyDescription>
-                <button type="button" className="text-signal hover:underline" onClick={() => router.replace(pathname)}>
+                <button type="button" className="text-signal-ink hover:underline" onClick={() => router.replace(pathname)}>
                   Clear filters
                 </button>
               </EmptyDescription>
@@ -165,9 +165,9 @@ function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain:
         </span>
       </Link>
       <span className="text-right text-sm num">
-        <span className="text-[11px] text-ink-3 lg:hidden">Price </span>
+        <span className="text-xs text-ink-3 lg:hidden">Price </span>
         {v.price != null ? fmtPrice(v.price) : dash}
-        <span className="block text-[11px] text-ink-3 lg:hidden">TVL {v.tvl != null ? quoteValue(v.tvl) : "—"}</span>
+        <span className="block text-xs text-ink-3 lg:hidden">TVL {v.tvl != null ? quoteValue(v.tvl) : "—"}</span>
       </span>
       <span className="hidden text-right text-sm num lg:block">{cell(v.tvl)}</span>
       <span className="hidden text-right text-sm num lg:block">{cell(v.volume)}</span>
@@ -184,7 +184,7 @@ function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain:
           // the reason in words, not only on hover ("under a day of history"), hung under the dash so the dash sits on
           // the row's line with the other figures
           <span className="relative text-ink-3">
-            —<span className="absolute top-full right-0 text-[11px] leading-tight whitespace-nowrap">{v.aprWhy}</span>
+            —<span className="absolute top-full right-0 text-xs leading-tight whitespace-nowrap">{v.aprWhy}</span>
           </span>
         )}
       </span>

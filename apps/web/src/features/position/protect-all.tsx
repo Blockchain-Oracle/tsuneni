@@ -11,9 +11,7 @@ import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { CheckIcon, Loader2Icon, ShieldIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { type Abi, type Address, type Hex, createPublicClient, formatEther, http, parseEther, parseEventLogs } from "viem";
-import { reactiveTestnet } from "viem/chains";
-import { reactiveMainnet } from "@tsuneni/shared";
+import { type Abi, type Address, type Hex, formatEther, parseEther, parseEventLogs } from "viem";
 import { watcherAbi } from "@tsuneni/shared/abis/watcher";
 import { useAccount } from "wagmi";
 import { simulateContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
@@ -30,7 +28,7 @@ import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { type Draft, type RuleInputArg, type TriggerAt, defaultDraft, emptyPermits, encode, parsePrice, seedPrice } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
 import { type Approval, sendApprovals } from "@/lib/batch";
-import { type LivePosition, poolLoad, positionManagerAbi, readSlot0 } from "@/lib/chain";
+import { type LivePosition, poolLoad, positionManagerAbi, reactiveClient, readSlot0 } from "@/lib/chain";
 import { amount as fmt, price as fmtPrice, shortHash } from "@/lib/format";
 import { type RuleRow, indexer } from "@/lib/indexer";
 import { type PriceFrame, directionOf, frameFor, priceAt, tickCondition } from "@/lib/price";
@@ -65,12 +63,9 @@ function isStopLoss(r: RuleRow, own: PriceFrame | undefined): boolean {
   return !!frame && directionOf(frame, r.trigger === TRIGGER.BELOW ? "BELOW" : "ABOVE") === "falls";
 }
 
-// the Watcher's chain in this mode (Lasna on Testnet, Reactive mainnet on Mainnet)
-const reactiveChain = IS_TESTNET ? reactiveTestnet : reactiveMainnet;
-const lasna = createPublicClient({ chain: reactiveChain, transport: http(reactiveChain.rpcUrls.default.http[0]) });
 /** Whether the Watcher lists a rule on its trigger pool (it watches every swap there). */
 async function listed(chainId: number, ruleId: bigint): Promise<boolean> {
-  const m = (await lasna.readContract({ address: testnet.reactive.watcher, abi: watcherAbi, functionName: "rule", args: [BigInt(chainId), ruleId] })) as { listed: boolean };
+  const m = (await reactiveClient().readContract({ address: testnet.reactive.watcher, abi: watcherAbi, functionName: "rule", args: [BigInt(chainId), ruleId] })) as { listed: boolean };
   return m.listed;
 }
 
@@ -282,10 +277,10 @@ export function ProtectAllDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && !running && onClose()}>
       {/* no field takes focus on open: a phone would raise its keyboard over the read-back */}
-      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[520px]" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent className="max-h-[92vh] sm:top-[8vh] sm:max-h-[84vh] sm:translate-y-0 sm:max-w-[520px]" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ShieldIcon className="size-4 text-signal" aria-hidden /> {finished ? `${savedCount} position${savedCount === 1 ? "" : "s"} protected` : "Protect all"}
+            <ShieldIcon className="size-4 text-signal-ink" aria-hidden /> {finished ? `${savedCount} position${savedCount === 1 ? "" : "s"} protected` : "Protect all"}
           </DialogTitle>
           <DialogDescription>
             {finished
@@ -305,7 +300,7 @@ export function ProtectAllDialog({
                   <span className="text-xs text-ink-2 num">
                     {s.ids?.length && s.listed === s.ids.length ? `Watching ${s.ids.length} of ${s.ids.length}` : `Watching ${s.listed ?? 0} of ${s.ids?.length || s.saved}…`}
                   </span>
-                  <a href={explorerTx(s.chain.id, s.hash!)} target="_blank" rel="noreferrer" className="ml-auto font-mono text-xs text-signal hover:underline">
+                  <a href={explorerTx(s.chain.id, s.hash!)} target="_blank" rel="noreferrer" className="ml-auto font-mono text-xs text-signal-ink hover:underline">
                     {shortHash(s.hash!)}
                   </a>
                 </p>
@@ -313,7 +308,7 @@ export function ProtectAllDialog({
                   {chosen
                     .filter((r) => r.l.chain.id === s.chain.id)
                     .map((r) => (
-                      <Link key={keyOf(r.l)} href={`/position/${r.l.chain.key}/${r.l.tokenId}`} className="font-mono text-signal hover:underline" onClick={onClose}>
+                      <Link key={keyOf(r.l)} href={`/position/${r.l.chain.key}/${r.l.tokenId}`} className="font-mono text-signal-ink hover:underline" onClick={onClose}>
                         #{r.l.tokenId.toString()}
                       </Link>
                     ))}
@@ -327,7 +322,7 @@ export function ProtectAllDialog({
             )}
             <p className="text-ink-2">
               They show under{" "}
-              <Link href={`/account/${owner}?tab=rules`} className="text-signal hover:underline" onClick={onClose}>
+              <Link href={`/account/${owner}?tab=rules`} className="text-signal-ink hover:underline" onClick={onClose}>
                 Rules
               </Link>
               ; if one isn&apos;t watching after a minute, its Resend there lists it again.
@@ -423,7 +418,7 @@ export function ProtectAllDialog({
                         {cross && frame && !guarded && <span className="shrink-0 rounded-[3px] border px-1 text-[10px] text-ink-3">cross-chain</span>}
                       </label>
                       {guarded ? (
-                        <Link href={`/position/${l.chain.key}/${l.tokenId}`} className="shrink-0 text-xs text-signal hover:underline" onClick={onClose}>
+                        <Link href={`/position/${l.chain.key}/${l.tokenId}`} className="shrink-0 text-xs text-signal-ink hover:underline" onClick={onClose}>
                           Has a stop-loss
                         </Link>
                       ) : !frame ? (
@@ -464,7 +459,7 @@ export function ProtectAllDialog({
                       return (
                         <li key={`${p.chain.id}-${kind}`} className="flex items-start gap-2">
                           <span className="flex size-5 shrink-0 items-center justify-center rounded-[4px] border text-[10px] font-semibold num">
-                            {state === "active" ? <Loader2Icon className="size-3 animate-spin text-signal" /> : state === "done" ? <CheckIcon className="size-3 text-up" /> : i + 1}
+                            {state === "active" ? <Loader2Icon className="size-3 animate-spin text-signal-ink" /> : state === "done" ? <CheckIcon className="size-3 text-up" /> : i + 1}
                           </span>
                           <span className="flex-1">
                             {kind === "allow" ? (
@@ -482,7 +477,7 @@ export function ProtectAllDialog({
                             {state === "failed" && <span className="text-down"> · didn&apos;t go through</span>}
                           </span>
                           {kind === "save" && st?.hash && (
-                            <a href={explorerTx(p.chain.id, st.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
+                            <a href={explorerTx(p.chain.id, st.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal-ink hover:underline">
                               {shortHash(st.hash)}
                             </a>
                           )}

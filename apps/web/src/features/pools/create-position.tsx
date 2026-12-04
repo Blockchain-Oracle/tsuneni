@@ -225,7 +225,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[600px]">
+      <DialogContent className="max-h-[92vh] sm:top-[8vh] sm:max-h-[84vh] sm:translate-y-0 sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>{phase.at === "done" ? "Position open" : "Add liquidity"}</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">
@@ -276,7 +276,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                 </dl>
               );
             })()}
-            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="w-fit font-mono text-xs text-signal hover:underline">
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="w-fit font-mono text-xs text-signal-ink hover:underline">
               Opened in {shortHash(phase.hash)}
             </a>
           </div>
@@ -298,9 +298,9 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                     {(["low", "high"] as const).map((side) => (
                       <div key={side} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
                         <span>
-                          <span className="block text-[11px] text-ink-3 uppercase">{side === "low" ? "Low" : "High"}</span>
+                          <span className="block text-xs text-neutral2">{side === "low" ? "Low" : "High"}</span>
                           <span className="block text-sm font-medium num">{width === "full" ? (side === "low" ? "0" : "∞") : fmtPrice(side === "low" ? range.low : range.high)}</span>
-                          {width !== "full" && <span className="block text-[11px] text-ink-3 num">{side === "low" ? `−${edge.low}%` : `+${edge.high}%`}</span>}
+                          {width !== "full" && <span className="block text-xs text-ink-3 num">{side === "low" ? `−${edge.low}%` : `+${edge.high}%`}</span>}
                         </span>
                         <span className="flex gap-1">
                           <Button type="button" size="icon-xs" variant="outline" aria-label={`${side === "low" ? "Low" : "High"} edge 1% lower`} onClick={() => nudge(side, side === "low" ? 1 : -1)} disabled={busy}>

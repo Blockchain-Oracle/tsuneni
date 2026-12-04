@@ -310,7 +310,7 @@ export function LeadersScreen() {
             <BoardError onRetry={() => board.refetch()} />
           ) : (
             <div className="overflow-hidden rounded-lg border bg-card">
-              <div className={cn("hidden items-center gap-x-3 border-b px-4 py-2.5 text-[11px] font-medium tracking-wide text-ink-3 uppercase lg:grid", grid)}>
+              <div className={cn("hidden items-center gap-x-3 border-b bg-surface2 px-4 py-3 text-sm text-neutral2 lg:grid", grid)}>
                 <span>#</span>
                 <span>Wallet</span>
                 <span className="flex items-center justify-end gap-1">
@@ -361,11 +361,11 @@ export function LeadersScreen() {
                     <EmptyTitle>No wallet on this board matches</EmptyTitle>
                     <EmptyDescription>
                       {pasted ? (
-                        <Link href={`/account/${pasted}?from=leaders`} className="text-signal hover:underline">
+                        <Link href={`/account/${pasted}?from=leaders`} className="text-signal-ink hover:underline">
                           Open {shortHash(pasted)}&apos;s page
                         </Link>
                       ) : (
-                        <button type="button" className="text-signal hover:underline" onClick={() => setParam("q", null)}>
+                        <button type="button" className="text-signal-ink hover:underline" onClick={() => setParam("q", null)}>
                           Clear the search
                         </button>
                       )}
@@ -508,7 +508,7 @@ function SortHead({ on, dir, onClick, children }: { on: boolean; dir: "asc" | "d
       onClick={onClick}
       aria-pressed={on}
       title={on ? (dir === "asc" ? "Lowest first: press for highest first" : "Highest first: press for lowest first") : "Sort by this, highest first"}
-      className={cn("inline-flex items-center justify-end gap-1 text-right leading-tight whitespace-nowrap uppercase hover:text-foreground", on && "text-foreground")}
+      className={cn("inline-flex items-center justify-end gap-1 text-right leading-tight whitespace-nowrap hover:text-foreground", on && "text-foreground")}
     >
       {children}
       {on ? dir === "asc" ? <ArrowUpIcon className="size-3" aria-label="lowest first" /> : <ArrowDownIcon className="size-3" aria-label="highest first" /> : <ArrowUpDownIcon className="size-3 opacity-40" aria-hidden />}
@@ -546,10 +546,10 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
         <WalletPicture address={r.wallet} size={30} />
         <span className="min-w-0">
           <span className="flex items-center gap-2">
-            <span className={cn("truncate leading-5 font-medium", r.label ? "text-[15px]" : "font-mono text-[13px]")}>
+            <span className={cn("truncate leading-5 font-medium", r.label ? "text-base" : "text-sm")}>
                             {r.label ?? shortHash(getAddress(r.wallet))}
             </span>
-            {you && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">You</span>}
+            {you && <span className="rounded-sm bg-signal-soft px-1.5 py-0.5 text-xs font-medium text-signal-ink">You</span>}
           </span>
           {/* a named wallet's address sits on this line, so the name keeps the first line whole beside Copy trades */}
           <span className="line-clamp-2 block text-xs text-ink-3 lg:hidden">
@@ -564,7 +564,7 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
       </Link>
       <span className={cn("text-right text-sm font-medium num max-sm:col-start-3 max-sm:row-start-1 max-sm:self-end", tone)}>
         {r.figure}
-        <Unit symbol="USDC" size={11} className="ml-1 text-[11px] font-normal text-ink-3 max-sm:hidden" />
+        <Unit symbol="USDC" size={11} className="ml-1 text-xs font-normal text-ink-3 max-sm:hidden" />
       </span>
       {lp ? (
         <>
@@ -632,8 +632,8 @@ function LatestActions({ chainId }: { chainId?: number }) {
                   <Link href={`/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="flex items-center gap-2.5 rounded-md px-2 py-2 hover:bg-muted/50">
                     <RuleGlyph kind={rule ? glyphOf(rule) : "keep"} />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] leading-snug">{actionTitle(a, rule).replace("your order", "its order") /* anyone's rule, not yours */}</span>
-                      <span className="block truncate text-[11px] text-ink-3 num">
+                      <span className="block text-sm leading-snug">{actionTitle(a, rule).replace("your order", "its order") /* anyone's rule, not yours */}</span>
+                      <span className="block truncate text-xs text-ink-3 num">
                         {[chain?.name.replace(" Sepolia", ""), a.owner ? shortHash(getAddress(a.owner)) : null, a.callbackTimeMs && now ? ago(Number(a.callbackTimeMs), now) : null].filter(Boolean).join(" · ")}
                       </span>
                     </span>

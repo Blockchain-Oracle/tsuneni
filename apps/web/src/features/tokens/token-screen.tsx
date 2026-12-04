@@ -107,7 +107,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
     return parent ? (
       <>
         After{" "}
-        <Link href={`/position/${chain.key}/${parent.tokenId}`} className="text-signal hover:underline">
+        <Link href={`/position/${chain.key}/${parent.tokenId}`} className="text-signal-ink hover:underline">
           #{parent.tokenId}
         </Link>{" "}
         exits{lvl != null && pFrame ? ` at ${fmtPrice(priceAt(pFrame, lvl))}` : ""} → {said.charAt(0).toLowerCase() + said.slice(1)}
@@ -155,7 +155,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
         <Alert>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             Orders and our pools trade WETH, not ETH: wrap it first, one for one.
-            <Link href={tokenHref({ chain, key: w.address.toLowerCase() })} className="inline-flex items-center gap-1 text-signal hover:underline">
+            <Link href={tokenHref({ chain, key: w.address.toLowerCase() })} className="inline-flex items-center gap-1 text-signal-ink hover:underline">
               WETH on {chain.name} <ArrowRightIcon className="size-3.5" />
             </Link>
           </AlertDescription>
@@ -173,7 +173,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                 {chartPool && (
                   <>
                     {" · "}
-                    <Link href={`/pool/${chain.key}/${chartPool.id}`} className="whitespace-nowrap text-signal hover:underline">
+                    <Link href={`/pool/${chain.key}/${chartPool.id}`} className="whitespace-nowrap text-signal-ink hover:underline">
                       {chartPool.label}
                     </Link>
                   </>
@@ -263,7 +263,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                         </div>
                         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 pl-10 text-xs text-ink-3 num">
                           {next && (
-                            <span className="text-signal">
+                            <span className="text-signal-ink">
                               acts at {fmtPrice(next.price)} · {pct(next.pct, true)} from now
                             </span>
                           )}
@@ -308,7 +308,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
                   <TriangleAlertIcon className="size-4" /> Ends within 3 days: place the order again to extend it.
                 </p>
               )}
-              <Link href="/settings" className="text-xs text-signal hover:underline">
+              <Link href="/settings" className="text-xs text-signal-ink hover:underline">
                 Revoke in Settings
               </Link>
             </section>

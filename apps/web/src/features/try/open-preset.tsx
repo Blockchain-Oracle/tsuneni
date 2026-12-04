@@ -169,7 +169,7 @@ type ViewProps = {
 };
 
 function AtOnce() {
-  return <span className="shrink-0 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal">At once</span>;
+  return <span className="shrink-0 rounded-sm bg-signal-soft px-1.5 py-0.5 text-xs font-medium text-signal-ink">At once</span>;
 }
 
 /** The pool card and two rule rows, as they will be: the layout is known before the pool answers. */
@@ -211,7 +211,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, unreadable,
           )}
         </p>
         <p className="mt-1 text-ink-2">Next: move the price past an edge and watch a rule act.</p>
-        <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-signal underline-offset-2 hover:underline">
+        <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-signal-ink underline-offset-2 hover:underline">
           {shortHash(phase.hash)}
         </a>
       </div>
@@ -305,7 +305,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, unreadable,
           ) : plan.blocked && phase.at === "idle" && (
             <div className="flex items-start justify-between gap-3 rounded-md bg-muted/60 px-3 py-2.5 text-sm">
               <span className="flex min-w-0 flex-1 items-center gap-2 pt-0.5 text-ink-2" aria-live="polite">
-                {funds?.pending && <Loader2Icon className="size-3.5 shrink-0 animate-spin text-signal" />}
+                {funds?.pending && <Loader2Icon className="size-3.5 shrink-0 animate-spin text-signal-ink" />}
                 {funds?.pending ? `Test funds on their way${funds.secs != null ? `… ${funds.secs} s` : "…"}` : plan.blocked}
               </span>
               {funds && !funds.pending && (
@@ -354,7 +354,7 @@ export function PresetView({ chain, onChain, pool, load, plan, full, unreadable,
       {phase.at === "running" && phase.hash && (
         <p className="flex items-center gap-2 text-xs text-ink-2">
           <Loader2Icon className="size-3.5 animate-spin" /> Confirming on {chain.name} ·
-          <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal">
+          <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal-ink">
             {shortHash(phase.hash)}
           </a>
         </p>
@@ -476,7 +476,7 @@ export function OpenPresetDialog({ onOpenChange, testWallet }: { onOpenChange: (
   const busy = phase.at === "running";
   return (
     <Dialog open onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[520px]">
+      <DialogContent className="max-h-[92vh] sm:top-[8vh] sm:max-h-[84vh] sm:translate-y-0 sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>{presetTitle(phase)}</DialogTitle>
           <DialogDescription className="sr-only">{presetLine(phase)}</DialogDescription>

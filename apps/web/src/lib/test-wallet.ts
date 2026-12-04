@@ -16,6 +16,7 @@ import {
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { createConnector } from "wagmi";
+import { MODE } from "@/modes/testnet";
 
 const STORE = "tsuneni.testWallet.v1";
 const CONNECTED = "tsuneni.testWallet.connected";
@@ -181,7 +182,8 @@ export function testWallet(rpcFor: (chainId: number) => string) {
         return { request };
       },
       async isAuthorized() {
-        return typeof window !== "undefined" && !!readTestWallet() && localStorage.getItem(CONNECTED) === "1";
+        // Testnet's own: a page opened in Mainnet mode never reconnects it (the mode is set before wagmi reconnects)
+        return typeof window !== "undefined" && MODE === "testnet" && !!readTestWallet() && localStorage.getItem(CONNECTED) === "1";
       },
       async switchChain({ chainId: id }) {
         const chain = chainOf(id);

@@ -400,7 +400,7 @@ function SimpleTxDialog({
           <DialogDescription>{phase.at === "done" ? chain.name : what}</DialogDescription>
         </DialogHeader>
         {phase.at === "done" ? (
-          <a href={explorerTx(chainId, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+          <a href={explorerTx(chainId, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
             <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
           </a>
         ) : (
@@ -466,7 +466,7 @@ function RevokeDialog({ line, rules, singles, onClose }: { line: BudgetLine; rul
           </DialogDescription>
         </DialogHeader>
         {phase.at === "done" ? (
-          <a href={explorerTx(line.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+          <a href={explorerTx(line.chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
             <span className="font-mono">{shortHash(phase.hash)}</span> on {line.chain.name}&apos;s explorer
           </a>
         ) : (
@@ -647,10 +647,10 @@ function LeaveDialog({
               <span
                 className={
                   s.state === "done"
-                    ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-up text-[11px] text-white"
+                    ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-up text-xs text-white"
                     : s.state === "failed"
-                      ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-down text-[11px] text-white"
-                      : "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] text-ink-2"
+                      ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-down text-xs text-white"
+                      : "flex size-5 shrink-0 items-center justify-center rounded-full border text-xs text-ink-2"
                 }
               >
                 {s.state === "done" ? <CheckIcon className="size-3" /> : s.state === "active" ? <Loader2Icon className="size-3 animate-spin" /> : i + 1}
@@ -660,7 +660,7 @@ function LeaveDialog({
                   <NetworkLogo chain={s.line.chain} size={12} /> <AmountText text={s.state === "done" ? pastTense(s.label) : s.label} size={12} />
                 </span>
                 {s.hash && (
-                  <a href={explorerTx(s.line.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+                  <a href={explorerTx(s.line.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
                     <span className="font-mono">{shortHash(s.hash)}</span> on {s.line.chain.name}&apos;s explorer
                   </a>
                 )}

@@ -87,7 +87,7 @@ function LoopCard({ f, broke }: { f: Frame; broke?: boolean }) {
     : f.phase === "out"
       ? { text: "Out of range", cls: "bg-wait-soft text-wait" }
       : f.phase === "react"
-        ? { text: "Re-ranging", cls: "bg-signal-soft text-signal" }
+        ? { text: "Re-ranging", cls: "bg-signal-soft text-signal-ink" }
         : { text: "Re-ranged", cls: "bg-up-soft text-up" }; // the real time is the footnote's, with its proof
   return (
     <div className="w-full rounded-xl border bg-card px-5 pt-4 pb-4 sm:px-7" aria-hidden>
@@ -109,7 +109,7 @@ function LoopCard({ f, broke }: { f: Frame; broke?: boolean }) {
         </div>
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <span className="flex items-center gap-x-3 text-[11px] text-ink-3">
+        <span className="flex items-center gap-x-3 text-xs text-ink-3">
           {names.map((name, i) => {
             const failed = broke && i === 2;
             const lit = broke ? i < 2 : f.legs > i;
@@ -126,7 +126,7 @@ function LoopCard({ f, broke }: { f: Frame; broke?: boolean }) {
             );
           })}
         </span>
-        <span className={cn("num rounded-sm px-1.5 py-0.5 text-[11px] font-medium transition-colors duration-300", chip.cls)}>{chip.text}</span>
+        <span className={cn("num rounded-sm px-1.5 py-0.5 text-xs font-medium transition-colors duration-300", chip.cls)}>{chip.text}</span>
       </div>
     </div>
   );
@@ -151,7 +151,7 @@ function RealLoop() {
       {/* the link never wraps away from its dot */}
       <span className="whitespace-nowrap">
         ·{" "}
-        <Link href={`/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="text-signal underline-offset-2 hover:underline">
+        <Link href={`/account/${a.owner ?? testnet.demoWallet}?action=${a.id}`} className="text-signal-ink underline-offset-2 hover:underline">
           See its proof
         </Link>
       </span>

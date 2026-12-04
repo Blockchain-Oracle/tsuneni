@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { knownPools } from "@/features/pools/pool-stats";
-import { PoolScreen } from "@/features/pools/pool-screen";
-import { chainList } from "@/modes/testnet";
+import { PoolRoute } from "@/modes/object-routes";
+import { type ChainKey, configFor } from "@/modes/testnet";
 
 export const metadata: Metadata = { title: "Pool" };
 
@@ -16,11 +16,13 @@ export default function Page({ params }: PageProps<"/pool/[chain]/[id]">) {
   );
 }
 
-/** Only pools Tsuneni watches have a home (`pool-not-listed` otherwise: the not-found page). */
+/** Only pools Tsuneni watches have a home, in either mode (`pool-not-listed` otherwise: the not-found page). */
 async function PoolPage({ params }: { params: PageProps<"/pool/[chain]/[id]">["params"] }) {
   const { chain, id } = await params;
-  const c = chainList.find((x) => x.key === chain);
-  const pool = c && knownPools(c).find((p) => p.id.toLowerCase() === id.toLowerCase());
-  if (!c || !pool) notFound();
-  return <PoolScreen chain={c} pool={pool} />;
+  const known = (["testnet", "mainnet"] as const).some((m) => {
+    const c = configFor(m).chains[chain as ChainKey];
+    return !!c && knownPools(c).some((p) => p.id.toLowerCase() === id.toLowerCase());
+  });
+  if (!known) notFound();
+  return <PoolRoute chainKey={chain as ChainKey} id={id} />;
 }

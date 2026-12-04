@@ -115,7 +115,7 @@ export function RuleGlyph({ kind, className, title }: { kind: GlyphKind; classNa
       strokeWidth={1.4}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cn("shrink-0 text-signal", className)}
+      className={cn("shrink-0 text-signal-ink", className)}
       role={title ? "img" : undefined}
       aria-hidden={title ? undefined : true}
       aria-label={title}

@@ -1,23 +1,30 @@
 // Everything the app needs to know about Testnet, in one place: chains, contracts, tokens, explorers, the indexer.
 // Contract addresses come from the deploy scripts' address book (packages/shared/addresses/testnet.json).
 import book from "@tsuneni/shared/addresses/testnet.json";
-import { indexers } from "@tsuneni/shared";
+import { reactiveMainnet } from "@tsuneni/shared";
 import type { Address, Hex } from "viem";
 import { mainnetConfig } from "./mainnet";
+import { BUILD_MODE, indexerFor, type Mode } from "./env";
 import type { ChainConfig, ModeConfig, Pool, PoolKey, Token } from "./types";
-import { base, baseSepolia, unichain, unichainSepolia } from "viem/chains";
+import { base, baseSepolia, reactiveTestnet, unichain, unichainSepolia } from "viem/chains";
 
 export type { ChainConfig, ChainId, ChainKey, ModeConfig, Pool, PoolKey, Token } from "./types";
+export { BUILD_MODE, MODE_COOKIE, type Mode } from "./env";
 
-/** Which world this build serves (NEXT_PUBLIC_MODE, read at build time): Testnet unless it says "mainnet". Reactive
- *  forbids mixing the two, so each is its own build; the mode pill links to the other. */
-export const MODE: "testnet" | "mainnet" = process.env.NEXT_PUBLIC_MODE === "mainnet" ? "mainnet" : "testnet";
-export const IS_TESTNET = MODE === "testnet";
+/*
+ * Two worlds, Testnet and Mainnet (Reactive forbids mixing them), in one app. The values below are live bindings:
+ * `setMode()` reassigns them in the browser, and every module reading them at call time sees the new mode. The server
+ * never reassigns them (one module graph serves every request), so it always renders the build's own mode; the
+ * browser switches after hydration (ModeRoot). Anything computed from them once, at load, would go stale: compute
+ * it in a function or a component instead.
+ */
+export let MODE: Mode = BUILD_MODE;
+export let IS_TESTNET = BUILD_MODE === "testnet";
 /** the mode as people read it, and the Watcher's fuel */
-export const MODE_NAME = IS_TESTNET ? "Testnet" : "Mainnet beta";
-export const FUEL = IS_TESTNET ? "lREACT" : "REACT";
+export let MODE_NAME = IS_TESTNET ? "Testnet" : "Mainnet beta";
+export let FUEL = IS_TESTNET ? "lREACT" : "REACT";
 /** where prices come from, as the UI names it */
-export const POOL_TAG = IS_TESTNET ? "Testnet pool" : "Mainnet pool";
+export let POOL_TAG = IS_TESTNET ? "Testnet pool" : "Mainnet pool";
 /** the other mode's app (the pill's link), when deployed */
 export const OTHER_MODE_URL = process.env.NEXT_PUBLIC_OTHER_MODE_URL ?? "";
 
@@ -39,9 +46,9 @@ function tryPoolsOf(entry: object, fallback: Pool[]): Pool[] {
 const usdcLogo = "/logos/usdc.png";
 const wethLogo = "/logos/weth.png";
 
-const testnetConfig = {
+export const testnetConfig = {
   mode: "testnet" as const,
-  indexer: process.env.NEXT_PUBLIC_INDEXER_URL ?? indexers.testnet!,
+  indexer: indexerFor("testnet"),
   reactive: {
     id: 5318007,
     name: "Reactive Lasna",
@@ -124,13 +131,26 @@ const testnetConfig = {
   demoLeader: (book as { demoLeader?: string }).demoLeader as Address | undefined,
 } satisfies ModeConfig;
 
+export { mainnetConfig };
+export const configFor = (m: Mode): ModeConfig => (m === "testnet" ? testnetConfig : mainnetConfig);
+
 /** The active mode's config (the name stays `testnet`, as every import has it). */
-export const testnet: ModeConfig = IS_TESTNET ? testnetConfig : mainnetConfig;
+export let testnet: ModeConfig = configFor(BUILD_MODE);
+export let chainList: ChainConfig[] = [testnet.chains.base, testnet.chains.unichain];
 
-export const chainList: ChainConfig[] = [testnet.chains.base, testnet.chains.unichain];
+/** All four chains, both modes: for anything keyed by a chain id that may come from either (explorer links, clients). */
+export const allChains: ChainConfig[] = [testnetConfig.chains.base, testnetConfig.chains.unichain, mainnetConfig.chains.base, mainnetConfig.chains.unichain];
+const TESTNET_IDS = new Set<number>([testnetConfig.chains.base.id, testnetConfig.chains.unichain.id, testnetConfig.reactive.id]);
+/** Which mode a chain id belongs to (Reactive's two chains included). */
+export const modeOfChain = (id: number): Mode => (TESTNET_IDS.has(id) ? "testnet" : "mainnet");
 
+/** One of the active mode's chains, by id (undefined for the other mode's). */
 export function chainById(id: number): ChainConfig | undefined {
   return chainList.find((c) => c.id === id);
+}
+/** Any of the four chains, by id. */
+export function anyChainById(id: number): ChainConfig | undefined {
+  return allChains.find((c) => c.id === id);
 }
 
 export function tokenOn(chain: ChainConfig, address: string): Token | undefined {
@@ -146,7 +166,7 @@ export function poolOn(chain: ChainConfig, poolId: string) {
  *  the tick it started from (SeedLoop.s.sol writes it). Absent until seeded, and on Mainnet. */
 type BookLoop = PoolKey & { poolId: string; ruleId: number; tokenId: number; home: number };
 const bookLoop = (book.baseSepolia as { loop?: BookLoop }).loop;
-export const LIVE_LOOP = IS_TESTNET && bookLoop
+const TESTNET_LOOP = bookLoop
   ? {
       chainId: baseSepolia.id,
       poolId: bookLoop.poolId as Hex,
@@ -155,16 +175,38 @@ export const LIVE_LOOP = IS_TESTNET && bookLoop
       home: bookLoop.home,
     }
   : null;
+export let LIVE_LOOP = IS_TESTNET ? TESTNET_LOOP : null;
+
+const listeners = new Set<() => void>();
+/** Switch the browser to the other world. A no-op on the server, which always serves the build's own mode. */
+export function setMode(m: Mode) {
+  if (typeof window === "undefined" || m === MODE) return;
+  MODE = m;
+  IS_TESTNET = m === "testnet";
+  MODE_NAME = IS_TESTNET ? "Testnet" : "Mainnet beta";
+  FUEL = IS_TESTNET ? "lREACT" : "REACT";
+  POOL_TAG = IS_TESTNET ? "Testnet pool" : "Mainnet pool";
+  testnet = configFor(m);
+  chainList = [testnet.chains.base, testnet.chains.unichain];
+  LIVE_LOOP = IS_TESTNET ? TESTNET_LOOP : null;
+  for (const f of listeners) f();
+}
+export function onModeChange(f: () => void) {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+}
 
 /** The documentation site (apps/docs). */
 export const DOCS_URL = "https://docs.tsuneni.84.46.247.92.sslip.io";
 
-export const explorerTx = (chainId: number, hash: string) =>
-  chainId === testnet.reactive.id ? `${testnet.reactive.explorer}/tx/${hash}` : `${chainById(chainId)?.explorer}/tx/${hash}`;
-export const explorerAddress = (chainId: number, address: string) =>
-  chainId === testnet.reactive.id
-    ? `${testnet.reactive.explorer}/address/${address}`
-    : `${chainById(chainId)?.explorer}/address/${address}`;
+/** An explorer page on any of the six chains (both modes' action chains and both Reactive chains). */
+const explorerOf = (chainId: number) =>
+  chainId === testnetConfig.reactive.id ? testnetConfig.reactive.explorer : chainId === mainnetConfig.reactive.id ? mainnetConfig.reactive.explorer : anyChainById(chainId)?.explorer;
+export const explorerTx = (chainId: number, hash: string) => `${explorerOf(chainId)}/tx/${hash}`;
+export const explorerAddress = (chainId: number, address: string) => `${explorerOf(chainId)}/address/${address}`;
+
+/** viem's chain for Reactive in a mode: Lasna (Testnet) or Reactive mainnet. */
+export const reactiveViemChain = (m: Mode = MODE) => (m === "testnet" ? reactiveTestnet : reactiveMainnet);
 
 /** Below this the Watcher has about six reactions of fuel left (≈ 0.05 lREACT each on Lasna): the footer and Status
  * say "fuel low" before it runs out and reactions stop for everyone. (The same on Mainnet: REACT, same gas price.) */

@@ -103,10 +103,10 @@ export function CollectAllDialog({ positions, onClose }: { positions: LivePositi
                 <span
                   className={
                     s.state === "done"
-                      ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-up text-[11px] text-white"
+                      ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-up text-xs text-white"
                       : s.state === "failed"
-                        ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-down text-[11px] text-white"
-                        : "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] text-ink-2"
+                        ? "flex size-5 shrink-0 items-center justify-center rounded-full bg-down text-xs text-white"
+                        : "flex size-5 shrink-0 items-center justify-center rounded-full border text-xs text-ink-2"
                   }
                 >
                   {s.state === "done" ? <CheckIcon className="size-3" /> : s.state === "active" ? <Loader2Icon className="size-3 animate-spin" /> : i + 1}
@@ -124,7 +124,7 @@ export function CollectAllDialog({ positions, onClose }: { positions: LivePositi
                       .join(" + ")}
                   </span>
                   {s.hash && (
-                    <a href={explorerTx(s.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+                    <a href={explorerTx(s.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
                       <span className="font-mono">{shortHash(s.hash)}</span> on {s.chain.name}&apos;s explorer
                     </a>
                   )}

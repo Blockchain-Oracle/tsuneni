@@ -122,7 +122,7 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
         {done ? (
           <div className="rounded-md bg-up-soft p-4 text-sm">
             <p className="font-medium text-up">{owed ? "Settled" : kind === "top-up" ? "Budget topped up" : "Withdrawn to your wallet"}</p>
-            <a href={explorerTx(chain.id, write.data!)} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-signal underline-offset-2 hover:underline">
+            <a href={explorerTx(chain.id, write.data!)} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-signal-ink underline-offset-2 hover:underline">
               {shortHash(write.data!)} <ExternalLinkIcon className="size-3" />
             </a>
           </div>
@@ -173,7 +173,7 @@ export function BudgetDialog({ open, onOpenChange, kind, chain, executor, balanc
         {busy && write.data && (
           <p className="flex items-center gap-2 text-sm text-ink-2">
             <Loader2Icon className="size-4 animate-spin" /> Confirming on {chain.name} ·
-            <a href={explorerTx(chain.id, write.data)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal">
+            <a href={explorerTx(chain.id, write.data)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal-ink">
               {shortHash(write.data)}
             </a>
           </p>

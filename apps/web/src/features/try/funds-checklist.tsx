@@ -26,7 +26,7 @@ function LineMark({ state }: { state: FundLine["state"] }) {
         <CheckIcon className="size-3" strokeWidth={3} />
       </span>
     );
-  if (state === "pending") return <Loader2Icon className="size-4 animate-spin text-signal" aria-label="Funding" />;
+  if (state === "pending") return <Loader2Icon className="size-4 animate-spin text-signal-ink" aria-label="Funding" />;
   if (state === "unknown") return <MinusIcon className="size-4 text-ink-3" aria-label="Couldn't read" />;
   return <CircleDashedIcon className="size-4 text-ink-3" aria-label="Not funded yet" />;
 }
@@ -165,7 +165,7 @@ export function ChecklistView({ address, testWallet, chains, loaded, done, pendi
       {(done || pending || !loaded || (!testWallet && anyShort)) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 text-sm text-ink-2" aria-live="polite">
-            {pending && <Loader2Icon className="size-3.5 animate-spin text-signal" />}
+            {pending && <Loader2Icon className="size-3.5 animate-spin text-signal-ink" />}
             {done ? "Funded on both chains." : pending ? `Funding${secs != null ? `… ${secs} s` : "…"}` : !loaded ? "Reading balances…" : "From our faucet, within today's limits."}
           </p>
           {!testWallet && !done && !pending && loaded && anyShort && (

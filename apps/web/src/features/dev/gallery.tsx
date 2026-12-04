@@ -35,13 +35,14 @@ import { IS_TESTNET, testnet } from "@/modes/testnet";
 import { TryGallery } from "@/features/dev/try-gallery";
 import { LeadersGallery } from "@/features/dev/leaders-gallery";
 import { LiveLoopGallery } from "@/features/dev/live-loop-gallery";
+import { DesignGallery } from "@/features/dev/design-gallery";
 
 const KINDS: GlyphKind[] = ["keep", "exit-falls", "exit-rises", "either", "trailing", "fees", "order", "order-rises", "move", "rebalance", "price-trigger"];
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 border-t pt-6">
-      <h2 className="label-micro">{title}</h2>
+    <section className="flex flex-col gap-4 border-t border-surface3 pt-6">
+      <h2 className="text-sm text-neutral2">{title}</h2>
       {children}
     </section>
   );
@@ -49,8 +50,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export function Gallery() {
   const [open, setOpen] = useState(false);
-  // the three toast kinds, drawn on screen from the start (ids keep a second mount from doubling them)
+  // the three toast kinds, pinned on screen for a capture with ?toasts=1 (ids keep a second mount from doubling them)
   useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("toasts")) return;
     toast.success("Rule saved · waiting for the Watcher", { id: "g-ok", duration: Infinity });
     toast.error("The transaction failed. Nothing moved; try again.", { id: "g-err", duration: Infinity });
     toast.loading("Confirming on Base Sepolia…", { id: "g-wait", duration: Infinity });
@@ -79,15 +81,17 @@ export function Gallery() {
         </div>
       </div>
 
+      <DesignGallery />
+
       <Section title="Rule glyphs">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {KINDS.map((k) => (
-            <div key={k} className="flex items-center gap-2 rounded-md border bg-card p-3 text-sm">
+            <div key={k} className="flex min-w-0 items-center gap-2 rounded-md border bg-card p-3 text-sm">
               <span className="flex size-8 items-center justify-center rounded-md bg-signal-soft">
                 <RuleGlyph kind={k} />
               </span>
               {ruleName[k]}
-              <span className="text-[11px] text-ink-3">{k}</span>
+              <span className="ml-auto truncate text-xs text-neutral3">{k}</span>
             </div>
           ))}
         </div>
@@ -150,7 +154,7 @@ export function Gallery() {
           ].map((x) => (
             <div key={x.t} className="flex flex-col items-start gap-2">
               {x.el}
-              <span className="text-[11px] text-ink-3">{x.t}</span>
+              <span className="text-xs text-ink-3">{x.t}</span>
             </div>
           ))}
         </div>
@@ -251,7 +255,7 @@ export function Gallery() {
         </Alert>
       </Section>
 
-      <Section title="Toasts (drawn at the bottom right; the buttons fire them again)">
+      <Section title="Toasts (top right, 10 s; the buttons fire them again)">
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => toast.success("Rule saved · waiting for the Watcher")}>Success</Button>
           <Button variant="outline" onClick={() => toast.error("The transaction failed. Nothing moved; try again.")}>Error</Button>

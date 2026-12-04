@@ -91,7 +91,7 @@ export function WrapDialog({ chain, direction, onClose }: { chain: ChainConfig; 
             <p className="font-medium text-up">
               {units(phase.wei, 18, 6)} {from} is now {units(phase.wei, 18, 6)} {to} in your wallet.
             </p>
-            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
             </a>
           </div>

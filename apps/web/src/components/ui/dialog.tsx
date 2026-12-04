@@ -39,7 +39,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/35 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-scrim duration-300 ease-in-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -61,7 +61,8 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // under 640 px a bottom sheet with a handle; from 640 a centred modal, 420 wide unless the caller widens it
+          "fixed inset-x-0 bottom-0 z-50 grid max-h-[calc(100dvh-24px)] w-full gap-4 overflow-y-auto rounded-t-lg border border-b-0 border-surface3 bg-surface1 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-neutral1 shadow-short outline-none before:mx-auto before:block before:h-1 before:w-8 before:rounded-full before:bg-neutral3 data-open:animate-in data-open:slide-in-from-bottom data-open:duration-200 data-closed:animate-out data-closed:slide-out-to-bottom data-closed:duration-150 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[calc(100dvh-32px)] sm:w-[calc(100vw-32px)] sm:max-w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg sm:border-b sm:px-6 sm:py-4 sm:before:hidden sm:data-open:fade-in-0 sm:data-open:slide-in-from-bottom-3 sm:data-open:duration-100 sm:data-open:ease-fast sm:data-closed:fade-out-0 sm:data-closed:slide-out-to-bottom-2.5 sm:data-closed:duration-80",
           className
         )}
         {...props}
@@ -71,7 +72,7 @@ function DialogContent({
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
               variant="ghost"
-              className="absolute top-2 right-2"
+              className="absolute top-3 right-3 text-neutral2 hover:text-neutral1 sm:top-3.5 sm:right-5"
               size="icon-sm"
             >
               <XIcon
@@ -107,18 +108,19 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        // sticky and opaque: in a dialog that scrolls (a phone), the action stays in view
-        "sticky -bottom-4 z-10 -mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-[color-mix(in_oklab,var(--muted)_50%,var(--popover))] p-4 sm:flex-row sm:justify-end",
+        // sticky and opaque: in a dialog that scrolls, the actions stay in view; side by side, each filling its half
+        "sticky -bottom-4 z-10 -mx-4 -mb-4 flex gap-2 bg-surface1 px-4 pt-2 pb-4 sm:-mx-6 sm:px-6 [&>[data-slot=button]]:h-10 [&>[data-slot=button]]:flex-1",
         className
       )}
       {...props}
     >
-      {children}
+      {/* the way out on the left, the action on the right */}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="secondary">Close</Button>
         </DialogPrimitive.Close>
       )}
+      {children}
     </div>
   )
 }
@@ -131,7 +133,7 @@ function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        "pr-8 text-lg leading-6 font-normal",
         className
       )}
       {...props}
@@ -147,7 +149,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-sm text-neutral2 *:[a]:text-accent1-ink *:[a]:hover:text-accent1-ink",
         className
       )}
       {...props}

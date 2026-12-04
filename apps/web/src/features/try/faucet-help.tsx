@@ -57,7 +57,7 @@ export function FaucetHelp({ address, faucets = true, addressQr = true }: { addr
         {addressQr && address && (
           <>
             <CopyAddress address={address} />
-            <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-2">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
               <span className="size-1.5 shrink-0 rounded-full bg-testnet" aria-hidden /> Testnet only · never send real funds here
             </p>
           </>
@@ -66,7 +66,7 @@ export function FaucetHelp({ address, faucets = true, addressQr = true }: { addr
           <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
             {PUBLIC_FAUCETS.map((f) => (
               <li key={f.href}>
-                <a href={f.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-signal underline-offset-2 hover:underline">
+                <a href={f.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-signal-ink underline-offset-2 hover:underline">
                   {f.label} <ExternalLinkIcon className="size-3" />
                 </a>
               </li>

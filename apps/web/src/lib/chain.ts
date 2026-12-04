@@ -4,9 +4,7 @@ import { PERMIT2, permit2Abi } from "@/lib/permit2-abi";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { amountsForLiquidity, feesOwed } from "@tsuneni/shared";
 import { type Address, type Hex, createPublicClient, encodeAbiParameters, erc20Abi, http, keccak256, pad, parseAbi, toHex, zeroAddress } from "viem";
-import { reactiveTestnet } from "viem/chains";
-import { reactiveMainnet } from "@tsuneni/shared";
-import { type ChainConfig, chainById, chainList, IS_TESTNET, testnet, viemChain } from "@/modes/testnet";
+import { type ChainConfig, anyChainById, chainById, MODE, reactiveViemChain, testnet, viemChain } from "@/modes/testnet";
 
 export const positionManagerAbi = parseAbi([
   "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
@@ -26,29 +24,39 @@ export const stateViewAbi = parseAbi([
   "function getLiquidity(bytes32 poolId) view returns (uint128)",
 ]);
 
-// this mode's two chains (Testnet or Mainnet), by id
-const clients = Object.fromEntries(
-  chainList.map((c) => [c.id, createPublicClient({ chain: viemChain(c.id), transport: http(c.rpc), batch: { multicall: true } })]),
-) as Record<number, ReturnType<typeof createPublicClient>>;
+// one client per chain, made on first use: either mode's two chains (the mode can switch in place), by id
+const clients = new Map<number, ReturnType<typeof createPublicClient>>();
 
 /** The Reactive chain, for the Watcher's views (Lasna on Testnet, Reactive mainnet on Mainnet). Its RPC has answered
  *  403 after bursts: read on demand, never on a timer. */
-const reactiveChain = IS_TESTNET ? reactiveTestnet : reactiveMainnet;
-const lasna = createPublicClient({ chain: reactiveChain, transport: http(reactiveChain.rpcUrls.default.http[0]) });
+const reactiveClients = new Map<string, ReturnType<typeof createPublicClient>>();
+export function reactiveClient(): ReturnType<typeof createPublicClient> {
+  const had = reactiveClients.get(MODE);
+  if (had) return had;
+  const chain = reactiveViemChain(MODE);
+  const c = createPublicClient({ chain, transport: http(chain.rpcUrls.default.http[0]) }) as ReturnType<typeof createPublicClient>;
+  reactiveClients.set(MODE, c);
+  return c;
+}
 const watcherAbi = parseAbi(["function poolRules(uint256 chainId, bytes32 poolId) view returns (bytes32[])", "function MAX_RULES_PER_POOL() view returns (uint256)"]);
 
 /** How many rules the Watcher lists on a pool now, and its cap (`pool-rule-cap`). */
 export async function poolLoad(chainId: number, poolId: Hex): Promise<{ rules: number; cap: number }> {
   const [list, cap] = await Promise.all([
-    lasna.readContract({ address: testnet.reactive.watcher, abi: watcherAbi, functionName: "poolRules", args: [BigInt(chainId), poolId] }),
-    lasna.readContract({ address: testnet.reactive.watcher, abi: watcherAbi, functionName: "MAX_RULES_PER_POOL" }).catch(() => 24n),
+    reactiveClient().readContract({ address: testnet.reactive.watcher, abi: watcherAbi, functionName: "poolRules", args: [BigInt(chainId), poolId] }),
+    reactiveClient().readContract({ address: testnet.reactive.watcher, abi: watcherAbi, functionName: "MAX_RULES_PER_POOL" }).catch(() => 24n),
   ]);
   return { rules: list.length, cap: Number(cap) };
 }
 
-export function clientFor(chainId: number) {
-  const c = clients[chainId as keyof typeof clients];
-  if (!c) throw new Error(`no client for chain ${chainId}`);
+type Client = ReturnType<typeof createPublicClient>;
+export function clientFor(chainId: number): Client {
+  const had = clients.get(chainId);
+  if (had) return had;
+  const cfg = anyChainById(chainId);
+  if (!cfg) throw new Error(`no client for chain ${chainId}`);
+  const c = createPublicClient({ chain: viemChain(chainId), transport: http(cfg.rpc), batch: { multicall: true } }) as Client;
+  clients.set(chainId, c);
   return c;
 }
 

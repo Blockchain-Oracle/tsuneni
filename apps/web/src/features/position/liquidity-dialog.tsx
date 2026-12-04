@@ -228,7 +228,7 @@ export function LiquidityDialog({ kind, live, frame, onClose }: { kind: "add" | 
             )}
             <dt className="text-ink-3">Transaction</dt>
             <dd>
-              <a href={explorerTx(chainId, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
+              <a href={explorerTx(chainId, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal-ink hover:underline">
                 {shortHash(phase.hash)}
               </a>
             </dd>

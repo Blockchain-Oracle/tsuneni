@@ -78,7 +78,7 @@ export function Choice({ icon, title, tag, body, onClick, busy, primary, hint }:
         primary ? "border-signal/40 bg-signal-soft/40 hover:bg-signal-soft" : "bg-card hover:bg-muted/60",
       )}
     >
-      <span className={cn("mt-0.5 inline-flex w-5 shrink-0 justify-center", primary ? "text-signal" : "text-ink-2")}>
+      <span className={cn("mt-0.5 inline-flex w-5 shrink-0 justify-center", primary ? "text-signal-ink" : "text-ink-2")}>
         {busy ? <Loader2Icon className="size-4 animate-spin" /> : icon}
       </span>
       <span className="min-w-0 flex-1">

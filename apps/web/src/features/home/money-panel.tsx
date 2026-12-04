@@ -71,7 +71,7 @@ function TransitLine({ m }: { m: MoveRow }) {
           {m.sentTimeMs ? ` · sent ${ago(Number(m.sentTimeMs))}` : ""}
         </span>
         {from && m.sentTx && (
-          <a href={explorerTx(from.id, m.sentTx as `0x${string}`)} target="_blank" rel="noreferrer" className="ml-auto font-mono text-signal hover:underline">
+          <a href={explorerTx(from.id, m.sentTx as `0x${string}`)} target="_blank" rel="noreferrer" className="ml-auto font-mono text-signal-ink hover:underline">
             {shortHash(m.sentTx)}
           </a>
         )}
@@ -115,7 +115,7 @@ function WalletTable({ wallets, failed }: { wallets: WalletLine[]; failed: Chain
   return (
     <table className="w-full text-sm num">
       <thead>
-        <tr className="text-[11px] text-ink-3">
+        <tr className="text-xs text-ink-3">
           <th className="pb-1 text-left font-normal">Chain</th>
           <th className="pb-1 text-right font-normal">
             <span className="inline-flex items-center gap-1">
@@ -206,9 +206,9 @@ export function MoneyPanel(p: Props) {
             <ChainLogo chain={b.chain} size={12} />
             {fmt(Number(formatEther(b.balance)), 4)} <Unit symbol="ETH" size={13} className="font-normal text-ink-3" />
           </span>
-          <span className={`text-[11px] num ${blocking ? "text-wait" : "text-ink-3"}`}>
+          <span className={`text-xs num ${blocking ? "text-wait" : "text-ink-3"}`}>
             {!b.current && (
-              <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="text-ink-2 hover:text-signal hover:underline">
+              <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="text-ink-2 hover:text-signal-ink hover:underline">
                 {shortHash(b.executor)}
               </a>
             )}
@@ -232,7 +232,7 @@ export function MoneyPanel(p: Props) {
         ) : (
           // someone else's wallet: the actions are named but plainly locked, not buttons that only look pressable
           <Locked>
-            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-3">
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-3">
               <LockIcon className="size-3" aria-hidden />
               {b.current && b.balance > 0n ? "Top up · Withdraw" : b.current ? "Top up" : "Withdraw"}
             </span>
@@ -322,7 +322,7 @@ export function MoneyPanel(p: Props) {
                     <ChainLogo chain={l.chain} size={12} />
                     {fmt(Number(formatEther(l.balance)), 5)} <Unit symbol="ETH" size={13} className="font-normal text-ink-3" />
                   </span>
-                  <span className={`text-[11px] num ${l.owed > 0n ? "text-wait" : "text-ink-3"}`}>
+                  <span className={`text-xs num ${l.owed > 0n ? "text-wait" : "text-ink-3"}`}>
                     {l.owed > 0n ? `${p.mine ? "you owe" : "owes"} ${fmt(Number(formatEther(l.owed)), 5)} ETH` : "pays each copy of a wallet you follow"}
                   </span>
                 </span>
@@ -339,7 +339,7 @@ export function MoneyPanel(p: Props) {
                   </span>
                 ) : (
                   <Locked>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-3">
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-3">
                       <LockIcon className="size-3" aria-hidden />
                       Top up · Withdraw
                     </span>
@@ -370,7 +370,7 @@ export function MoneyPanel(p: Props) {
         {p.mine && p.budgets.some((b) => b?.some((l) => l.kept.length > 0)) ? (
           <>
             Tsuneni holds your gas budget and a payout your wallet couldn&apos;t take ·{" "}
-            <Link href="/settings" className="text-signal hover:underline">
+            <Link href="/settings" className="text-signal-ink hover:underline">
               Claim it
             </Link>
             {" · withdraw any time"}

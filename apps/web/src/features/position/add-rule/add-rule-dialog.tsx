@@ -540,7 +540,7 @@ export function AddRuleDialog({
       }}
     >
       <DialogContent
-        className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[600px]"
+        className="max-h-[92vh] sm:top-[8vh] sm:max-h-[84vh] sm:translate-y-0 sm:max-w-[600px]"
         // start on the chosen rule type, where the choice is made, not on the stepper
         onOpenAutoFocus={(e) => {
           const chosen = (e.target as HTMLElement).querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
@@ -733,7 +733,7 @@ export function AddRuleDialog({
                     <label className="flex items-center justify-between gap-3">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="text-sm font-medium">Take it out in steps</span>
-                        <span className="text-[11px] text-ink-3">a ladder: an equal part at each level</span>
+                        <span className="text-xs text-ink-3">a ladder: an equal part at each level</span>
                       </span>
                       <Switch aria-label="Take it out in steps" checked={draft.steps > 1} onCheckedChange={(on) => setDraft((d) => ({ ...d, steps: on ? 3 : 1, then: on ? false : d.then }))} />
                     </label>
@@ -762,7 +762,7 @@ export function AddRuleDialog({
                             <label className="flex items-center justify-between gap-3">
                               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <span className="text-sm">The last step trails</span>
-                                <span className="text-[11px] text-ink-3">the rest exits on a turn from its best</span>
+                                <span className="text-xs text-ink-3">the rest exits on a turn from its best</span>
                               </span>
                               <Switch aria-label="The last step trails" checked={draft.trailRest} onCheckedChange={(on) => set("trailRest", on)} />
                             </label>
@@ -813,7 +813,7 @@ export function AddRuleDialog({
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-sm font-medium">Then, trade it back</span>
                       {/* the chain, drawn: this exit first, then the order it starts */}
-                      <span className="inline-flex items-center gap-1 text-[11px] text-ink-3 num" aria-hidden>
+                      <span className="inline-flex items-center gap-1 text-xs text-ink-3 num" aria-hidden>
                         <span className="rounded-sm bg-muted px-1.5 py-0.5">1 Exit</span>→<span className="rounded-sm bg-muted px-1.5 py-0.5">2 {draft.payout === "base" ? `Sell ${frame.base.symbol}` : `Buy ${frame.base.symbol} back`}</span>
                       </span>
                     </span>

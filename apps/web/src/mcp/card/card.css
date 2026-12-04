@@ -25,8 +25,7 @@
 
 /* The app loads these through next/font; the card loads the same families from Google Fonts (card.html). */
 :root {
-  --font-plex-sans: "IBM Plex Sans";
-  --font-plex-mono: "IBM Plex Mono";
+  --font-inter: "Inter";
 }
 
 /* The chat app draws the page behind the card. Every control here is styled by Tailwind, so the browser's own dark

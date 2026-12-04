@@ -1,15 +1,105 @@
 /* Tsuneni's theme: tokens, base and utilities. The app reads it through globals.css; the AI connector's card
-   (src/mcp/card/card.css) compiles the same file, so the card in a chat looks like the app. */
+   (src/mcp/card/card.css) compiles the same file, so the card in a chat looks like the app.
+
+   The palette follows the interface Tsuneni is built to feel at home beside: white
+   page, translucent ink for text, filled grey panels, 1 px translucent borders, and one brand colour in both modes.
+   The brand colour is Tsuneni's vermilion (朱 shu). Our older role names (card, muted, ink-2, signal, up, …) point at
+   these tokens, so every screen reads the same palette. */
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
-  --font-heading: var(--font-plex-sans), ui-sans-serif, sans-serif;
-  --font-display: var(--font-plex-mono), ui-monospace, monospace;
+  --font-sans: var(--font-inter), -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* figures, addresses and hashes stay in the sans with tabular numerals; real code uses .font-code */
+  --font-mono: var(--font-inter), -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-heading: var(--font-inter), -apple-system, system-ui, sans-serif;
+  --font-display: var(--font-inter), -apple-system, system-ui, sans-serif;
+  --font-weight-normal: 485;
+  --font-weight-medium: 535;
+  --font-weight-semibold: 535;
+  --font-weight-bold: 535;
+
+  /* the type scale as it renders (size / line height) */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 18px;
+  --text-base: 16px;
+  --text-base--line-height: 22px;
+  --text-lg: 18px;
+  --text-lg--line-height: 24px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 28px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-heading-1: 52px;
+  --text-heading-1--line-height: 50px;
+  --text-heading-2: 36px;
+  --text-heading-2--line-height: 40px;
+  --text-heading-3: 24px;
+  --text-heading-3--line-height: 28px;
+  --text-subheading-1: 18px;
+  --text-subheading-1--line-height: 24px;
+  --text-subheading-2: 16px;
+  --text-subheading-2--line-height: 20px;
+  --text-body-1: 18px;
+  --text-body-1--line-height: 24px;
+  --text-body-2: 16px;
+  --text-body-2--line-height: 22px;
+  --text-body-3: 14px;
+  --text-body-3--line-height: 18px;
+  --text-body-4: 12px;
+  --text-body-4--line-height: 16px;
+  --text-button-1: 18px;
+  --text-button-1--line-height: 20.7px;
+  --text-button-2: 16px;
+  --text-button-2--line-height: 18.4px;
+  --text-button-3: 14px;
+  --text-button-3--line-height: 16.1px;
+  --text-button-4: 12px;
+  --text-button-4--line-height: 13.8px;
+  --text-display: 52px;
+  --text-display--line-height: 50px;
+  --text-micro: 12px;
+  --text-micro--line-height: 16px;
+
+  /* the palette under its own names: bg-surface2, text-neutral2, border-surface3, bg-accent2, … */
+  --color-neutral1: var(--neutral1);
+  --color-neutral1-hovered: var(--neutral1-hovered);
+  --color-neutral2: var(--neutral2);
+  --color-neutral2-hovered: var(--neutral2-hovered);
+  --color-neutral3: var(--neutral3);
+  --color-neutral3-hovered: var(--neutral3-hovered);
+  --color-surface1: var(--surface1);
+  --color-surface1-hovered: var(--surface1-hovered);
+  --color-surface2: var(--surface2);
+  --color-surface2-hovered: var(--surface2-hovered);
+  --color-surface3: var(--surface3);
+  --color-surface3-hovered: var(--surface3-hovered);
+  --color-surface3-solid: var(--surface3-solid);
+  --color-surface4: var(--surface4);
+  --color-surface5: var(--surface5);
+  --color-accent1: var(--accent1);
+  --color-accent1-hovered: var(--accent1-hovered);
+  --color-accent2: var(--accent2);
+  --color-accent2-hovered: var(--accent2-hovered);
+  --color-accent2-solid: var(--accent2-solid);
+  --color-success: var(--success);
+  --color-success-hovered: var(--success-hovered);
+  --color-success-secondary: var(--success-secondary);
+  --color-warning: var(--warning);
+  --color-warning-hovered: var(--warning-hovered);
+  --color-warning-secondary: var(--warning-secondary);
+  --color-critical: var(--critical);
+  --color-critical-hovered: var(--critical-hovered);
+  --color-critical-secondary: var(--critical-secondary);
+  --color-scrim: var(--scrim);
+  --color-network-base: #0052ff;
+  --color-network-unichain: #fc0fa4;
+
+  /* shadcn's roles */
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -31,13 +121,15 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  /* Tsuneni roles */
+  /* Tsuneni's older roles, pointed at the palette above */
   --color-sunken: var(--sunken);
   --color-raised: var(--raised);
   --color-line-strong: var(--line-strong);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-signal: var(--signal);
+  --color-signal-ink: var(--accent1-ink);
+  --color-accent1-ink: var(--accent1-ink);
   --color-signal-soft: var(--signal-soft);
   --color-signal-foreground: var(--signal-foreground);
   --color-up: var(--up);
@@ -50,174 +142,246 @@
   --color-seal: var(--seal);
   --color-testnet-ink: var(--testnet-ink);
   --color-testnet-soft: var(--testnet-soft);
-  --radius-sm: 6px; /* chips */
-  --radius-md: 8px; /* controls */
-  --radius-lg: 12px; /* cards */
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
-  --radius-3xl: 24px;
-  --radius-4xl: 28px;
-  --text-display: 2.75rem;
-  --text-display--line-height: 3rem;
-  --text-micro: 0.6875rem;
-  --text-micro--line-height: 0.875rem;
-  --shadow-overlay: var(--overlay-shadow);
+
+  /* radii: chips 6, rows / menu items / small buttons 12, medium buttons / modals 16, cards / panels / menus 20 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-3xl: 28px;
+  --radius-4xl: 32px;
+
+  --shadow-short: var(--elev-short);
+  --shadow-medium: var(--elev-medium);
+  --shadow-large: var(--elev-large);
+  --shadow-overlay: var(--elev-short);
+
+  --ease-fast: cubic-bezier(0.17, 0.67, 0.45, 1);
+  --ease-quick: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --animate-breathe: breathe 2.4s ease-in-out infinite;
+  --animate-load-sweep: load-sweep 1s linear infinite;
+  --animate-spin-soft: spin 1s cubic-bezier(0.83, 0, 0.17, 1) infinite;
   @keyframes breathe {
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.35; transform: scale(0.8); }
   }
+  @keyframes load-sweep {
+    from { mask-position: 150%; }
+    to { mask-position: -50%; }
+  }
 }
 
 :root {
-  /* washi: white paper, ink, and one brand colour (朱 shu, vermilion) for everything Tsuneni does. Surfaces alternate
-     so every layer reads: a near-white page, grey cards on it (card), white wells inside a card (sunken: inputs,
-     read-backs, code), white menus and dialogs above everything (popover), grey chips and hovers (muted). */
-  --background: #fcfcfb;
-  --foreground: #0c0c0e;
-  --card: #efefeb;
-  --card-foreground: #0c0c0e;
-  --popover: #ffffff;
-  --popover-foreground: #0c0c0e;
-  --primary: #0c0c0e;
-  --primary-foreground: #fcfcfb;
-  --secondary: #e3e3de;
-  --secondary-foreground: #0c0c0e;
-  --muted: #e3e3de;
-  --muted-foreground: #52525b;
-  --accent: #e3e3de;
-  --accent-foreground: #0c0c0e;
-  --destructive: #b8155f;
-  --border: #e0e0db;
-  --input: #cfcfc9;
-  --ring: #b8330e;
-  --chart-1: #b8330e;
-  --chart-2: #0a6e43;
-  --chart-3: #b8155f;
-  --chart-4: #865500;
-  --chart-5: #52525b;
-  --sunken: #ffffff;
-  --raised: #ffffff;
-  --line-strong: #cfcfc9;
-  --ink-2: #52525b;
-  --ink-3: #5f5f67;
-  --signal: #b8330e;
-  --signal-soft: #fef3ee;
-  --signal-foreground: #ffffff;
-  --up: #0a6e43;
-  --up-soft: #e2f3ea;
-  --down: #b8155f;
-  --down-soft: #fbe5ef;
-  --wait: #865500;
-  --wait-soft: #f8eed9;
-  --testnet: #f5b53d;
-  --testnet-ink: #7a4e00;
-  --testnet-soft: #fbf1da;
-  --seal: #c93a12;
-  --overlay-shadow: 0 16px 48px rgb(12 12 14 / 0.14);
+  --neutral1: #131313;
+  --neutral1-hovered: rgba(19, 19, 19, 0.83);
+  --neutral2: rgba(19, 19, 19, 0.63);
+  --neutral2-hovered: rgba(19, 19, 19, 0.83);
+  --neutral3: rgba(19, 19, 19, 0.35);
+  --neutral3-hovered: rgba(19, 19, 19, 0.55);
+  --surface1: #ffffff;
+  --surface1-hovered: #fcfcfc;
+  --surface2: #f9f9f9;
+  --surface2-hovered: #f2f2f2;
+  --surface3: rgba(19, 19, 19, 0.08);
+  --surface3-hovered: rgba(19, 19, 19, 0.1);
+  --surface3-solid: #f2f2f2;
+  --surface4: rgba(255, 255, 255, 0.64);
+  --surface5: rgba(0, 0, 0, 0.04);
+  /* the brand colour, one value in both modes, with its derivatives computed the same way */
+  --accent1: #ff5b2e;
+  --accent1-hovered: #e8461e;
+  --accent2: rgba(255, 91, 46, 0.08);
+  --accent2-hovered: rgba(255, 91, 46, 0.12);
+  --accent2-solid: #fff2ee;
+  /* the brand as text: vermilion itself is 3.1:1 on white, so links and labels take a deeper shade (5.2:1) */
+  --accent1-ink: #c43d14;
+  --success: #0c8911;
+  --success-hovered: #06742c;
+  --success-secondary: rgba(15, 194, 68, 0.06);
+  --warning: #996f01;
+  --warning-hovered: #7a5801;
+  --warning-secondary: rgba(255, 191, 23, 0.1);
+  /* a rose red, so an error never reads as the brand's text shade (#c43d14) on a light surface */
+  --critical: #d61f45;
+  --critical-hovered: #b81a3b;
+  --critical-secondary: rgba(214, 31, 69, 0.06);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --elev-short: 0 1px 6px 2px rgba(0, 0, 0, 0.03), 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+  --elev-medium: 0 6px 12px -3px rgba(19, 19, 19, 0.04), 0 2px 5px -2px rgba(19, 19, 19, 0.03);
+  --elev-large: 0 10px 20px -5px rgba(19, 19, 19, 0.05), 0 4px 12px -3px rgba(19, 19, 19, 0.04);
   color-scheme: light;
 }
 
 .dark {
-  /* sumi: cold ink black, the same vermilion, brighter. Surfaces alternate: a near-black page, grey cards on it,
-     dark wells inside a card (sunken), lighter grey menus and dialogs (popover), and chips and hovers a step above
-     those (muted) so a highlighted row shows on any of them. */
-  --background: #09090b;
-  --foreground: #f4f4f5;
-  --card: #18181c;
-  --card-foreground: #f4f4f5;
-  --popover: #1f1f24;
-  --popover-foreground: #f4f4f5;
-  --primary: #f4f4f5;
-  --primary-foreground: #09090b;
-  --secondary: #232328;
-  --secondary-foreground: #f4f4f5;
-  /* one step above raised/popover: a highlighted row (⌘K, menus, selects, the bell) must show on a raised surface */
-  --muted: #2a2a30;
-  --muted-foreground: #a1a1aa;
-  --accent: #2a2a30;
-  --accent-foreground: #f4f4f5;
-  --destructive: #f0569b;
-  --border: #27272c;
-  --input: #35353c;
-  --ring: #ff5b2e;
-  --chart-1: #ff5b2e;
-  --chart-2: #3dd68c;
-  --chart-3: #f0569b;
-  --chart-4: #f5b53d;
-  --chart-5: #a1a1aa;
-  --sunken: #0e0e11;
-  --raised: #1f1f24;
-  --line-strong: #35353c;
-  --ink-2: #a1a1aa;
-  --ink-3: #9696a0;
-  --signal: #ff5b2e;
-  --signal-soft: #2a130b;
-  --signal-foreground: #09090b;
-  --up: #3dd68c;
-  --up-soft: #0e2a1d;
-  --down: #f0569b;
-  --down-soft: #2e1121;
-  --wait: #f5b53d;
-  --wait-soft: #2a2010;
-  --testnet: #f5b53d;
-  --testnet-ink: #f5b53d;
-  --testnet-soft: #121214;
-  --seal: #ff5b2e;
-  --overlay-shadow: 0 16px 48px rgb(0 0 0 / 0.6);
+  --neutral1: #ffffff;
+  --neutral1-hovered: rgba(255, 255, 255, 0.85);
+  --neutral2: rgba(255, 255, 255, 0.65);
+  --neutral2-hovered: rgba(255, 255, 255, 0.85);
+  --neutral3: rgba(255, 255, 255, 0.38);
+  --neutral3-hovered: rgba(255, 255, 255, 0.58);
+  --surface1: #131313;
+  --surface1-hovered: #1a1a1a;
+  --surface2: #1f1f1f;
+  --surface2-hovered: #242424;
+  --surface3: rgba(255, 255, 255, 0.12);
+  --surface3-hovered: rgba(255, 255, 255, 0.16);
+  --surface3-solid: #393939;
+  --surface4: rgba(255, 255, 255, 0.2);
+  --surface5: rgba(0, 0, 0, 0.04);
+  --accent1: #ff5b2e;
+  --accent1-hovered: #e8461e;
+  --accent2: rgba(255, 91, 46, 0.08);
+  --accent2-hovered: rgba(255, 91, 46, 0.12);
+  --accent2-solid: #261915;
+  --accent1-ink: #ff5b2e;
+  --success: #21c95e;
+  --success-hovered: #15863c;
+  --success-secondary: rgba(33, 201, 94, 0.12);
+  --warning: #ffbf17;
+  --warning-hovered: #ffdd0d;
+  --warning-secondary: rgba(255, 191, 23, 0.08);
+  /* a rose red, so an error never reads as the vermilion brand on a dark surface */
+  --critical: #ff4f6e;
+  --critical-hovered: #ff3358;
+  --critical-secondary: rgba(255, 79, 110, 0.12);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --elev-short: 0 1px 3px 0 rgba(0, 0, 0, 0.12), 0 1px 2px 0 rgba(0, 0, 0, 0.24);
+  --elev-medium: 0 10px 15px -3px rgba(19, 19, 19, 0.54), 0 4px 6px -2px rgba(19, 19, 19, 0.4);
+  --elev-large: 0 16px 24px -6px rgba(0, 0, 0, 0.6), 0 8px 12px -4px rgba(0, 0, 0, 0.48);
   color-scheme: dark;
+}
+
+/* Every older role reads the palette, in both modes. */
+:root,
+.dark {
+  --background: var(--surface1);
+  --foreground: var(--neutral1);
+  /* a filled panel (stats, amount inputs, read-backs) */
+  --card: var(--surface2);
+  --card-foreground: var(--neutral1);
+  /* menus, dialogs, wells inside a panel */
+  --popover: var(--surface1);
+  --popover-foreground: var(--neutral1);
+  --sunken: var(--surface1);
+  --raised: var(--surface1);
+  --primary: var(--neutral1);
+  --primary-foreground: var(--surface1);
+  --secondary: var(--surface3);
+  --secondary-foreground: var(--neutral1);
+  /* chips and hovers: translucent, so they read on any surface */
+  --muted: var(--surface3);
+  --muted-foreground: var(--neutral2);
+  --accent: var(--surface3);
+  --accent-foreground: var(--neutral1);
+  --destructive: var(--critical);
+  --border: var(--surface3);
+  --input: var(--surface3);
+  --line-strong: var(--surface3-hovered);
+  --ring: var(--neutral3-hovered);
+  --chart-1: var(--accent1);
+  --chart-2: var(--success);
+  --chart-3: var(--critical);
+  --chart-4: var(--warning);
+  --chart-5: var(--neutral2);
+  /* text: neutral2 for every secondary line (neutral3 is for placeholders and icons, not reading) */
+  --ink-2: var(--neutral2);
+  --ink-3: var(--neutral2);
+  --signal: var(--accent1);
+  --signal-soft: var(--accent2);
+  --signal-foreground: #ffffff;
+  --up: var(--success);
+  --up-soft: var(--success-secondary);
+  --down: var(--critical);
+  --down-soft: var(--critical-secondary);
+  --wait: var(--warning);
+  --wait-soft: var(--warning-secondary);
+  /* Testnet mode reads green with a wrench, as the reference marks it */
+  --testnet: var(--success);
+  --testnet-ink: var(--success);
+  /* opaque: the strip sits over scrolled content */
+  --testnet-soft: color-mix(in srgb, var(--success) 8%, var(--surface1));
+  --seal: var(--accent1);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    font-weight: 485;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   body {
     @apply bg-background text-foreground;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  html {
-    @apply font-sans;
-  }
-  code,
-  kbd,
   .font-mono {
-    font-feature-settings: "zero" on;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  ::selection {
+    background: var(--accent2-hovered);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface3-hovered) transparent;
   }
 }
 
 @layer utilities {
   /* Every number that can change. */
   .num {
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
   }
-  /* Big display numerals: Plex Mono, set tight. */
+  /* Big figures: the sans, tabular. */
   .num-display {
-    font-family: var(--font-plex-mono), ui-monospace, monospace;
-    font-variant-numeric: tabular-nums;
-    font-weight: 400;
-    letter-spacing: -0.04em;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-weight: 485;
+    letter-spacing: -0.01em;
   }
-  /* labels read like an instrument's: mono, uppercase, small */
+  /* small labels: body4 in neutral2, sentence case */
   .label-micro {
-    font-family: var(--font-plex-mono), ui-monospace, monospace;
-    font-size: var(--text-micro);
-    line-height: var(--text-micro--line-height);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    font-weight: 400;
-    color: var(--ink-3);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 485;
+    color: var(--neutral2);
   }
-  /* headlines: Plex Mono, set tight, lines balanced so a mono headline never strands a word */
   .display {
-    font-family: var(--font-plex-mono), ui-monospace, monospace;
-    font-weight: 500;
-    letter-spacing: -0.045em;
+    font-weight: 485;
+    letter-spacing: -0.02em;
     line-height: 1.08;
     text-wrap: balance;
+  }
+  /* real code (config snippets, keys): a system monospace */
+  .font-code {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, "Cascadia Mono", "Roboto Mono", monospace;
+  }
+  /* the loading sweep over a skeleton */
+  .load-sweep {
+    mask-image: linear-gradient(-75deg, rgba(0, 0, 0, 0.5) 30%, #000 50%, rgba(0, 0, 0, 0.5) 70%);
+    mask-size: 200%;
+    animation: var(--animate-load-sweep);
+  }
+  /* a pressable control: the reference's press */
+  .press {
+    transition: transform 100ms var(--ease-fast);
+  }
+  .press:active:not(:disabled) {
+    transform: scale(0.98);
   }
 }
 
@@ -229,4 +393,9 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* the browser wants the other mode: nothing shows until it is applied (src/modes/mode-script.ts) */
+html[data-mode-pending] body {
+  visibility: hidden;
 }

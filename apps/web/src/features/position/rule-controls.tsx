@@ -375,7 +375,7 @@ export function RuleTxDialog({
         {phase.at === "done" ? (
           <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
             <p className="font-medium text-up">{phase.text}</p>
-            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-signal-ink hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
             </a>
           </div>
@@ -430,7 +430,7 @@ export function RuleTxDialog({
         {phase.at === "confirming" && (
           <p className="flex items-center gap-2 text-xs text-ink-2">
             <Loader2Icon className="size-3.5 animate-spin" /> Confirming on {chain.name} ·
-            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal">
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal-ink">
               {shortHash(phase.hash)}
             </a>
           </p>
@@ -440,7 +440,7 @@ export function RuleTxDialog({
             <AlertDescription>
               {phase.text}
               {phase.hash && (
-                <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="ml-1 font-mono text-signal hover:underline">
+                <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="ml-1 font-mono text-signal-ink hover:underline">
                   {shortHash(phase.hash)}
                 </a>
               )}

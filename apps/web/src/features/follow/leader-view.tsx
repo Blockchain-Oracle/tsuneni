@@ -34,7 +34,7 @@ export function isLeaderView(o: { mine: boolean; openPositions: number; position
 }
 
 const FIG = "num-display text-xl font-medium md:text-2xl";
-const SUB = "mt-0.5 block text-[11px] text-ink-3";
+const SUB = "mt-0.5 block text-xs text-ink-3";
 
 /** The leader's four figures, in the account header's place for an LP's. */
 export function LeaderFigures({ followedBy, lead, down }: { followedBy: number; lead: LeaderData | undefined; down: boolean }) {
@@ -191,7 +191,7 @@ export function LeaderTrades({ lead, loading, chainId }: { lead: LeaderData | un
                 href={explorerTx(e.chainId, e.tx)}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-ink-2 hover:text-signal"
+                className="inline-flex items-center gap-1.5 text-ink-2 hover:text-signal-ink"
                 title={`The trade on ${chain?.name ?? "its chain"}`}
               >
                 <Image src="/logos/uniswap.svg" alt="" width={12} height={12} className="size-3" />
@@ -201,7 +201,7 @@ export function LeaderTrades({ lead, loading, chainId }: { lead: LeaderData | un
                 href={`${testnet.reactive.explorer}/tx/${e.reactiveTx}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-ink-2 hover:text-signal"
+                className="inline-flex items-center gap-1.5 text-ink-2 hover:text-signal-ink"
                 title={`The Copier's reaction on ${testnet.reactive.name}`}
               >
                 <Image src="/logos/reactive-mark.svg" alt="" width={12} height={12} className="size-3" />

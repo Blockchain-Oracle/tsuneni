@@ -29,7 +29,7 @@ import { chainById, explorerTx, testnet, tokenOn, poolOn } from "@/modes/testnet
 function Hash({ chainId, hash }: { chainId: number; hash: string }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <a href={explorerTx(chainId, hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal underline-offset-2 hover:underline">
+      <a href={explorerTx(chainId, hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal-ink underline-offset-2 hover:underline">
         {shortHash(hash)}
       </a>
       <Button variant="ghost" size="icon-xs" aria-label="Copy hash" onClick={() => navigator.clipboard.writeText(hash).then(() => toast.success("Hash copied"))}>
@@ -164,11 +164,11 @@ function Body({ data }: { data: ActionData }) {
           <p className="text-sm text-ink-2">
             {after && before ? (
               <>
-                <Link href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal hover:underline">#{before.tokenId}</Link>
+                <Link href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal-ink hover:underline">#{before.tokenId}</Link>
                 {r0 && <span className="whitespace-nowrap num"> · {fmtPrice(r0[0])}–{fmtPrice(r0[1])}</span>}{" "}
                 <span className="whitespace-nowrap">
                   →{" "}
-                  <Link href={`/position/${chain.key}/${after.tokenId}`} className="font-mono text-signal hover:underline">#{after.tokenId}</Link>
+                  <Link href={`/position/${chain.key}/${after.tokenId}`} className="font-mono text-signal-ink hover:underline">#{after.tokenId}</Link>
                   {r1 && <span className="num"> · {fmtPrice(r1[0])}–{fmtPrice(r1[1])}</span>}
                 </span>
                 {/* the default re-range needs no swap: the new range sits just beside the price, all in one token */}
@@ -182,7 +182,7 @@ function Body({ data }: { data: ActionData }) {
                 {arrival.opened && arrival.newTokenId ? (
                   <>
                     opened{"\u00a0"}
-                    <Link href={`/position/${chain.key}/${arrival.newTokenId}`} className="font-mono text-signal hover:underline">
+                    <Link href={`/position/${chain.key}/${arrival.newTokenId}`} className="font-mono text-signal-ink hover:underline">
                       #{arrival.newTokenId}
                     </Link>
                   </>
@@ -195,7 +195,7 @@ function Body({ data }: { data: ActionData }) {
             ) : (
               [
                 before && (
-                  <Link key="pos" href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal hover:underline">
+                  <Link key="pos" href={`/position/${chain.key}/${before.tokenId}`} className="font-mono text-signal-ink hover:underline">
                     #{before.tokenId}
                   </Link>
                 ),
@@ -260,7 +260,7 @@ function Body({ data }: { data: ActionData }) {
             )}
           </Leg>
           <Leg step={2} title="Bot polled, then acted" chainId={a.chainId} hash={a.callbackTx} at={`${later(bot.bot.latencyMs, "ms")} after the swap`}>
-            <Link href={proofHref(`${a.chainId}-${bot.reactive.tx}`)} className="text-xs text-signal hover:underline">
+            <Link href={proofHref(`${a.chainId}-${bot.reactive.tx}`)} className="text-xs text-signal-ink hover:underline">
               Same swap through Reactive: {latency(bot.reactive.latencyMs, "ms")} →
             </Link>
           </Leg>
@@ -269,7 +269,7 @@ function Body({ data }: { data: ActionData }) {
         <Timeline value={3}>
           <Leg step={1} title="Sent through Across" chainId={arrival.fromChainId} hash={arrival.sentTx} at={arrival.sentTimeMs ? dateTime(Number(arrival.sentTimeMs)) : null}>
             {arrival.sentTx && arrival.fromChainId && (
-              <Link href={proofHref(`${arrival.fromChainId}-${arrival.sentTx}`)} className="text-xs text-signal hover:underline">
+              <Link href={proofHref(`${arrival.fromChainId}-${arrival.sentTx}`)} className="text-xs text-signal-ink hover:underline">
                 Its loop on {from?.name ?? "the origin chain"} →
               </Link>
             )}
@@ -304,7 +304,7 @@ function Body({ data }: { data: ActionData }) {
               {a.reason === 5 && owner && (
                 <>
                   {" · "}
-                  <Link href={`/account/${owner}`} className="text-signal hover:underline">
+                  <Link href={`/account/${owner}`} className="text-signal-ink hover:underline">
                     Top up
                   </Link>
                 </>
@@ -322,7 +322,7 @@ function Body({ data }: { data: ActionData }) {
                   {moveMs(sent) != null ? ` in ${latency(moveMs(sent)!, "s")}` : ""}
                   {sent.opened && sent.newTokenId ? ` · opened #${sent.newTokenId}` : " · tokens to the wallet"}
                   {" · "}
-                  <Link href={proofHref(`${sent.toChainId}-${sent.arrivedTx}`)} className="text-signal hover:underline">
+                  <Link href={proofHref(`${sent.toChainId}-${sent.arrivedTx}`)} className="text-signal-ink hover:underline">
                     Its arrival
                   </Link>
                 </>
@@ -351,7 +351,7 @@ function Body({ data }: { data: ActionData }) {
               {owner && (
                 <>
                   {" · "}
-                  <Link href={`/account/${owner}?tab=tokens`} className="text-signal hover:underline">
+                  <Link href={`/account/${owner}?tab=tokens`} className="text-signal-ink hover:underline">
                     See the wallet
                   </Link>
                 </>
@@ -370,7 +370,7 @@ function Body({ data }: { data: ActionData }) {
                   {owner && (
                     <>
                       {" · "}
-                      <Link href={`/account/${owner}`} className="text-signal hover:underline">
+                      <Link href={`/account/${owner}`} className="text-signal-ink hover:underline">
                         Settle
                       </Link>
                     </>

@@ -211,7 +211,7 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[480px]">
+      <DialogContent className="max-h-[92vh] sm:top-[8vh] sm:max-h-[84vh] sm:translate-y-0 sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{phase.at === "done" ? "Rebalance saved" : "Rebalance"}</DialogTitle>
           <DialogDescription>
@@ -222,7 +222,7 @@ export function RebalanceDialog({ owner, onClose }: { owner: Address; onClose: (
         {phase.at === "done" ? (
           <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
             <p className="font-medium text-up">Checked from the next swap of {chain.name}&apos;s {pool?.label} pool</p>
-            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
             </a>
           </div>

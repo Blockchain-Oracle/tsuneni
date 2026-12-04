@@ -173,7 +173,7 @@ function StepperTrigger({
   return (
     <button
       className={cn(
-        "inline-flex items-center gap-3 rounded-full outline-none focus-visible:z-10 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex items-center gap-3 rounded-full outline-none focus-visible:z-10 focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-neutral2 disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
       data-slot="stepper-trigger"

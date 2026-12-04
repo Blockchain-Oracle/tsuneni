@@ -56,7 +56,7 @@ export function LiquidityBars({
         <div className="pointer-events-none absolute inset-y-0 w-px bg-foreground" style={{ left: at(price) }} />
         {empty && <p className="absolute inset-0 flex items-center justify-center text-xs text-ink-3">No liquidity indexed in this window yet</p>}
       </div>
-      <figcaption className="flex justify-between text-[11px] text-ink-3 num">
+      <figcaption className="flex justify-between text-xs text-ink-3 num">
         <span>{fmtPrice(lo)}</span>
         <span className="text-foreground">{fmtPrice(price)}</span>
         <span>{fmtPrice(hi)}</span>

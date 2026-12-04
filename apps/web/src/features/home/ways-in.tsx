@@ -83,13 +83,13 @@ export function WaysIn() {
           {IS_TESTNET ? "No wallet needed" : "Unaudited beta · use small amounts"}
           {IS_TESTNET || !demoEmpty ? " · " : ""}
           {IS_TESTNET ? (
-            <button type="button" onClick={wayIn.connectOwn} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
+            <button type="button" onClick={wayIn.connectOwn} className="text-ink-2 underline-offset-4 hover:text-signal-ink hover:underline">
               Connect your own
             </button>
           ) : (
             OTHER_MODE_URL &&
             !demoEmpty && (
-              <a href={OTHER_MODE_URL} className="text-ink-2 underline-offset-4 hover:text-signal hover:underline">
+              <a href={OTHER_MODE_URL} className="text-ink-2 underline-offset-4 hover:text-signal-ink hover:underline">
                 Try it on Testnet
               </a>
             )
@@ -152,7 +152,7 @@ function DemoPosition() {
               <LiveDot tone={demoDown ? "wait" : "signal"} /> {demoDown ? MODE_NAME : `Live on ${MODE_NAME}`} · {poolsCard ? "pools your rules can watch" : "demo wallet"}
             </span>
             {watched && (
-              <Link href={`/position/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
+              <Link href={`/position/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal-ink hover:underline">
                 #{watched.tokenId} <ChevronRightIcon className="size-3.5" />
               </Link>
             )}
@@ -186,7 +186,7 @@ function DemoPosition() {
               {demoDown && (
                 <p className="mt-3 text-xs text-ink-3">
                   Our index isn&apos;t answering, so TVL waits; prices read from the chain.{" "}
-                  <Link href="/status" className="text-signal hover:underline">
+                  <Link href="/status" className="text-signal-ink hover:underline">
                     See status
                   </Link>
                 </p>
@@ -196,7 +196,7 @@ function DemoPosition() {
           ) : demoDown || live.isError ? (
             <p className="mt-4 rounded-md bg-muted px-4 py-6 text-sm text-ink-2">
               The live demo can&apos;t be read right now (our index or the chain didn&apos;t answer).{" "}
-              <Link href="/status" className="text-signal hover:underline">
+              <Link href="/status" className="text-signal-ink hover:underline">
                 See status
               </Link>
               {/* the proofs on record are Testnet's loops */}
@@ -204,7 +204,7 @@ function DemoPosition() {
                 <>
                   {" "}
                   or{" "}
-                  <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
+                  <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal-ink hover:underline">
                     the recorded proofs
                   </a>
                 </>
@@ -214,7 +214,7 @@ function DemoPosition() {
           ) : demo.data && !watched ? (
             <p className="mt-4 rounded-md bg-muted px-4 py-6 text-sm text-ink-2">
               No demo position is on watch this minute.{" "}
-              <Link href={`/account/${testnet.demoWallet}`} className="text-signal hover:underline">
+              <Link href={`/account/${testnet.demoWallet}`} className="text-signal-ink hover:underline">
                 See the demo wallet
               </Link>{" "}
               {IS_TESTNET ? "or press Try it now to watch your own." : "or connect your wallet to add rules to yours."}
@@ -251,7 +251,7 @@ function DemoPosition() {
                   ? [
                       <li key="none" className="px-5 py-4 text-sm text-ink-2">
                         {demoDown ? "The latest loops can't be read right now." : "No loops yet on the demo wallet."}{" "}
-                        <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal hover:underline">
+                        <a href={`${DOCS_URL}/docs/build/proof`} className="text-signal-ink hover:underline">
                           Every recorded loop, with its three hashes
                         </a>
                       </li>,

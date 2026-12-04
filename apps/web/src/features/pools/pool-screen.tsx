@@ -183,10 +183,10 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
                   const [lo, hi] = p.lower != null && p.upper != null ? rangeAt(frame, p.lower, p.upper) : [null, null];
                   return (
                     <li key={p.tokenId}>
-                      <Link href={`/position/${chain.key}/${p.tokenId}`} className="flex items-center justify-between gap-3 py-2 hover:text-signal">
+                      <Link href={`/position/${chain.key}/${p.tokenId}`} className="flex items-center justify-between gap-3 py-2 hover:text-signal-ink">
                         <span className="font-mono">#{p.tokenId}</span>
                         <span className="text-xs text-ink-3 num">{lo != null && hi != null ? `${fmtPrice(lo)} – ${fmtPrice(hi)}` : ""}</span>
-                        <span className="text-xs">{p.mine ? <span className="font-medium text-signal">yours</span> : <span className="font-mono text-ink-3">{shortHash(p.owner ?? "")}</span>}</span>
+                        <span className="text-xs">{p.mine ? <span className="font-medium text-signal-ink">yours</span> : <span className="font-mono text-ink-3">{shortHash(p.owner ?? "")}</span>}</span>
                       </Link>
                     </li>
                   );
@@ -198,7 +198,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
                   <EmptyTitle>{IS_TESTNET ? "No positions here yet" : since ? `None opened since our index began ${since}` : "None opened since our index began"}</EmptyTitle>
                   <EmptyDescription>
                     {IS_TESTNET ? null : "Older positions are in the TVL and the chart, read from the chain. "}
-                    <button type="button" onClick={() => setCreating(true)} className="text-signal hover:underline">
+                    <button type="button" onClick={() => setCreating(true)} className="text-signal-ink hover:underline">
                       {IS_TESTNET ? "Add the first liquidity, with rules" : "Add liquidity with rules"}
                     </button>
                   </EmptyDescription>
@@ -214,7 +214,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             ) : byKind.length ? (
               <ul className="flex flex-wrap gap-2">
                 {byKind.map(([k, n]) => (
-                  <li key={k} className="inline-flex items-center gap-1.5 rounded-md bg-signal-soft px-2 py-1 text-xs font-medium text-signal">
+                  <li key={k} className="inline-flex items-center gap-1.5 rounded-md bg-signal-soft px-2 py-1 text-xs font-medium text-signal-ink">
                     <RuleGlyph kind={k as Parameters<typeof RuleGlyph>[0]["kind"]} /> {ruleName[k as keyof typeof ruleName]} <span className="num">× {n}</span>
                   </li>
                 ))}
@@ -244,7 +244,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
                       <span className="text-xs text-ink-2 num">
                         {fmtAmount(Number(abs(b)) / 10 ** frame.base.decimals)} <Unit symbol={frame.base.symbol} logo={frame.base.logo} size={11} /> · {fmtAmount(Number(abs(q)) / 10 ** frame.quote.decimals)} <Unit symbol={frame.quote.symbol} logo={frame.quote.logo} size={11} />
                       </span>
-                      <a href={explorerTx(chain.id, s.tx as `0x${string}`)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-signal">
+                      <a href={explorerTx(chain.id, s.tx as `0x${string}`)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-signal-ink">
                         {ago(Number(s.time) * 1000, (detail.data?.now ?? 0) * 1000)} <ExternalLinkIcon className="size-3" />
                       </a>
                     </li>

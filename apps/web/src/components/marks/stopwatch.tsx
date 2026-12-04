@@ -29,7 +29,7 @@ export function Stopwatch({ ms, precision, legs, names = legNames(), size = "sm"
       </span>
       {size === "lg" ? (
         // large: each dot named, so the dots carry their own key (a hollow one is a leg with no transaction)
-        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-ink-3" aria-label={`legs known: ${names.filter((_, i) => legs[i]).join(", ") || "none"}`}>
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-3" aria-label={`legs known: ${names.filter((_, i) => legs[i]).join(", ") || "none"}`}>
           {legs.map((on, i) => (
             <span key={i} className="inline-flex items-center gap-1" aria-hidden>
               <span className={cn("size-2 rounded-full", on ? "bg-signal" : "border border-ink-3")} />

@@ -15,18 +15,18 @@ import { DOCS_URL, IS_TESTNET, MODE_NAME, OTHER_MODE_URL, testnet } from "@/mode
 type AiApp = { id: string; name: string; logo: string; mono?: boolean; shows: "card" | "text"; how: string; add?: (url: string) => string; command?: (url: string) => string; paste?: boolean };
 
 const b64 = (s: string) => (typeof btoa === "function" ? btoa(s) : s);
-const name = IS_TESTNET ? "Tsuneni" : "Tsuneni Mainnet";
-const slug = IS_TESTNET ? "tsuneni" : "tsuneni-mainnet";
+const name = () => (IS_TESTNET ? "Tsuneni" : "Tsuneni Mainnet");
+const slug = () => (IS_TESTNET ? "tsuneni" : "tsuneni-mainnet");
 
 const APPS: AiApp[] = [
-  { id: "claude", name: "Claude", logo: "/logos/ai/claude.svg", shows: "card", how: "A custom connector, on the web and the desktop app", add: (u) => `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(name)}&connectorUrl=${encodeURIComponent(u)}` },
+  { id: "claude", name: "Claude", logo: "/logos/ai/claude.svg", shows: "card", how: "A custom connector, on the web and the desktop app", add: (u) => `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(name())}&connectorUrl=${encodeURIComponent(u)}` },
   { id: "chatgpt", name: "ChatGPT", logo: "/logos/ai/chatgpt.svg", mono: true, shows: "card", how: "Business, Enterprise or Edu plans, on the web: Settings → Apps → Create, then paste the address", paste: true },
-  { id: "vscode", name: "VS Code", logo: "/logos/ai/vscode.png", shows: "card", how: "Copilot Chat, one click", add: (u) => `https://vscode.dev/redirect/mcp/install?name=${slug}&config=${encodeURIComponent(JSON.stringify({ type: "http", url: u }))}` },
-  { id: "cursor", name: "Cursor", logo: "/logos/ai/cursor.svg", mono: true, shows: "card", how: "One click", add: (u) => `cursor://anysphere.cursor-deeplink/mcp/install?name=${slug}&config=${encodeURIComponent(b64(JSON.stringify({ url: u })))}` },
+  { id: "vscode", name: "VS Code", logo: "/logos/ai/vscode.png", shows: "card", how: "Copilot Chat, one click", add: (u) => `https://vscode.dev/redirect/mcp/install?name=${slug()}&config=${encodeURIComponent(JSON.stringify({ type: "http", url: u }))}` },
+  { id: "cursor", name: "Cursor", logo: "/logos/ai/cursor.svg", mono: true, shows: "card", how: "One click", add: (u) => `cursor://anysphere.cursor-deeplink/mcp/install?name=${slug()}&config=${encodeURIComponent(b64(JSON.stringify({ url: u })))}` },
   { id: "goose", name: "Goose", logo: "/logos/ai/goose.svg", mono: true, shows: "card", how: "Extensions → Add → Remote (Streamable HTTP), then paste the address", paste: true },
-  { id: "claude-code", name: "Claude Code", logo: "/logos/ai/claude-code.svg", shows: "text", how: "One command", command: (u) => `claude mcp add --transport http ${slug} ${u}` },
-  { id: "codex", name: "Codex", logo: "/logos/ai/codex.svg", shows: "text", how: "One command", command: (u) => `codex mcp add ${slug} --url ${u}` },
-  { id: "gemini-cli", name: "Gemini CLI", logo: "/logos/ai/gemini-cli.svg", shows: "text", how: "One command", command: (u) => `gemini mcp add --transport http ${slug} ${u}` },
+  { id: "claude-code", name: "Claude Code", logo: "/logos/ai/claude-code.svg", shows: "text", how: "One command", command: (u) => `claude mcp add --transport http ${slug()} ${u}` },
+  { id: "codex", name: "Codex", logo: "/logos/ai/codex.svg", shows: "text", how: "One command", command: (u) => `codex mcp add ${slug()} --url ${u}` },
+  { id: "gemini-cli", name: "Gemini CLI", logo: "/logos/ai/gemini-cli.svg", shows: "text", how: "One command", command: (u) => `gemini mcp add --transport http ${slug()} ${u}` },
 ];
 
 const ASKS = [
@@ -83,7 +83,7 @@ export function AiScreen() {
                 <>
                   {" "}
                   The {IS_TESTNET ? "Mainnet beta" : "Testnet"} has{" "}
-                  <a href={`${OTHER_MODE_URL}/ai`} className="text-signal hover:underline">
+                  <a href={`${OTHER_MODE_URL}/ai`} className="text-signal-ink hover:underline">
                     its own address
                   </a>
                   .
@@ -113,7 +113,7 @@ export function AiScreen() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={a.logo} alt="" width={22} height={22} className={cn("size-[22px] object-contain", a.mono && "dark:invert")} />
                 <span className="font-medium">{a.name}</span>
-                <StatusChip tone={a.shows === "card" ? "signal" : "muted"} className="ml-auto h-5 text-[11px]">
+                <StatusChip tone={a.shows === "card" ? "signal" : "muted"} className="ml-auto h-5 text-xs">
                   {a.shows === "card" ? "Shows cards" : "Text answers"}
                 </StatusChip>
               </span>
@@ -162,7 +162,7 @@ export function AiScreen() {
         </ul>
         <p className="text-xs text-ink-3">
           The connector sets up Keep in range, Exit (stop-loss, take-profit or both), Trailing exit and Fees. Token orders, Move and Rebalance are set up in the app.{" "}
-          <a href={`${DOCS_URL}/docs/guide/ai`} className="text-signal hover:underline">
+          <a href={`${DOCS_URL}/docs/guide/ai`} className="text-signal-ink hover:underline">
             How it works
           </a>
         </p>

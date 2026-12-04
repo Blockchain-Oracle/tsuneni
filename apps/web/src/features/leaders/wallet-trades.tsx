@@ -25,7 +25,7 @@ export function useWalletTrades(address: string, enabled: boolean) {
 }
 
 const FIG = "num-display text-xl font-medium md:text-2xl";
-const SUB = "mt-0.5 block text-[11px] text-ink-3";
+const SUB = "mt-0.5 block text-xs text-ink-3";
 
 /** A trader's board figures over all time, in the header's place for an LP's four. */
 export function TraderFigures({ row }: { row: TraderLeader | null | undefined }) {
@@ -48,7 +48,7 @@ export function TraderFigures({ row }: { row: TraderLeader | null | undefined })
         <dd className={FIG}>
           {row ? quoteValue(row.volume) : dash}
           {/* on a phone the unit is the figure's second line, level with Trades' buys and sells beside it */}
-          <Unit symbol="USDC" size={11} className="mt-0.5 block font-sans text-[11px] font-normal tracking-normal text-ink-3 md:mt-0 md:ml-1.5 md:inline md:text-sm" />
+          <Unit symbol="USDC" size={11} className="mt-0.5 block font-sans text-xs font-normal tracking-normal text-ink-3 md:mt-0 md:ml-1.5 md:inline md:text-sm" />
         </dd>
       </div>
       <div>
@@ -83,7 +83,7 @@ export function WalletTrades({ address, chainId }: { address: string; chainId?: 
         <EmptyHeader>
           <EmptyTitle>The index isn&apos;t answering</EmptyTitle>
           <EmptyDescription>
-            <button type="button" className="text-signal hover:underline" onClick={() => q.refetch()}>
+            <button type="button" className="text-signal-ink hover:underline" onClick={() => q.refetch()}>
               Try again
             </button>
           </EmptyDescription>
@@ -136,7 +136,7 @@ export function WalletTrades({ address, chainId }: { address: string; chainId?: 
               href={explorerTx(t.chainId, t.tx)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs text-ink-2 hover:text-signal"
+              className="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs text-ink-2 hover:text-signal-ink"
               title={`The swap on ${chain?.name ?? "its chain"}`}
             >
               <Image src="/logos/uniswap.svg" alt="" width={12} height={12} className="size-3" />

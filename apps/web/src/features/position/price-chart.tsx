@@ -62,7 +62,7 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
     const c = createChart(box.current, {
       height,
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: css("--ink-3"), fontFamily: `${css("--font-plex-mono") || "ui-monospace"}, monospace`, attributionLogo: false },
+      layout: { background: { color: "transparent" }, textColor: css("--ink-3"), fontFamily: `${css("--font-inter") || "Inter"}, ui-sans-serif, system-ui, sans-serif`, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: css("--border") } },
       // entireTextOnly: an axis label that would be cut at the top or bottom edge isn't drawn
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.12 }, entireTextOnly: true },

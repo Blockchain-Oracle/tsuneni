@@ -227,7 +227,7 @@ export function NotificationBell({ address }: { address: string }) {
             })}
           </ul>
         )}
-        <Link href={`/account/${address}?tab=activity`} className="block border-t px-4 py-2.5 text-sm text-signal hover:bg-muted/50">
+        <Link href={`/account/${address}?tab=activity`} className="block border-t px-4 py-2.5 text-sm text-signal-ink hover:bg-muted/50">
           All activity →
         </Link>
       </PopoverContent>

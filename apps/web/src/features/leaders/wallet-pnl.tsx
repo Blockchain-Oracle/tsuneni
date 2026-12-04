@@ -171,7 +171,7 @@ function PnlChart({ points, dp }: { points: { t: number; v: number }[]; dp: numb
     const short = rows.at(-1)![0] - start <= 36 * 3600;
     const day = (t: number) => new Date(t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
     const hhmm = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
-    const font = `${css("--font-plex-mono") || "ui-monospace"}, monospace`;
+    const font = `${css("--font-inter") || "Inter"}, ui-sans-serif, system-ui, sans-serif`;
     const pen = document.createElement("canvas").getContext("2d");
     if (pen) pen.font = `12px ${font}`; // the chart's default label size
     const width = (text: string) => pen?.measureText(text).width ?? text.length * 7.2;

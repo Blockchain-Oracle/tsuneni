@@ -102,7 +102,7 @@ function Watcher() {
       {!d && w.isError ? (
         <p className="rounded-md bg-muted px-4 py-3 text-sm text-ink-2">
           Can&apos;t read the Watcher right now (our index didn&apos;t answer).{" "}
-          <button type="button" onClick={() => void w.refetch()} className="text-signal underline-offset-2 hover:underline">
+          <button type="button" onClick={() => void w.refetch()} className="text-signal-ink underline-offset-2 hover:underline">
             Try again
           </button>
         </p>
@@ -174,7 +174,7 @@ function Watcher() {
               </div>
             </div>
           )}
-          <a href={`${testnet.reactive.explorer}/address/${d.watcher}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-ink-2 hover:text-signal">
+          <a href={`${testnet.reactive.explorer}/address/${d.watcher}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-ink-2 hover:text-signal-ink">
             <NetworkLogo size={14} />
             <span className="font-mono">{shortHash(getAddress(d.watcher))}</span> on {testnet.reactive.name} <ExternalLinkIcon className="size-3" />
           </a>
@@ -268,7 +268,7 @@ function Latency() {
       line={
         <>
           Swap to action, timed by the blocks ·{" "}
-          <a href={`${DOCS_URL}/docs/how-it-works/latency`} className="text-signal hover:underline">
+          <a href={`${DOCS_URL}/docs/how-it-works/latency`} className="text-signal-ink hover:underline">
             the method
           </a>
         </>
@@ -317,7 +317,7 @@ function Latency() {
       {q.data && q.data.indexed.length > 0 && (
         <div>
           <ul className="flex flex-col divide-y text-sm sm:hidden">
-            <li className="pb-1.5 text-[11px] uppercase tracking-wide text-ink-3">Every loop</li>
+            <li className="pb-1.5 text-xs text-neutral2">Every loop</li>
             {q.data.indexed.map((r) => (
               <li key={r.pair} className="flex flex-col gap-0.5 py-2">
                 <span>
@@ -332,7 +332,7 @@ function Latency() {
           </ul>
           <table className="hidden w-full text-sm sm:table">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-ink-3">
+              <tr className="text-left text-sm text-neutral2">
                 <th className="py-1.5 pr-4 font-normal">Every loop</th>
                 <th className="py-1.5 pr-4 text-right font-normal">Loops</th>
                 <th className="py-1.5 pr-4 text-right font-normal">Median</th>
@@ -444,7 +444,7 @@ function Contracts() {
                 <NetworkLogo chain={chain} size={14} />
                 {r.name}
               </span>
-              <a href={explorerAddress(r.chainId, r.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-ink-2 hover:text-signal">
+              <a href={explorerAddress(r.chainId, r.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-ink-2 hover:text-signal-ink">
                 {shortHash(r.address)} <ExternalLinkIcon className="size-3" />
               </a>
               <a href={sourcify(r.chainId, r.address)} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-ink-2 underline decoration-dotted underline-offset-2 hover:text-foreground">
@@ -550,7 +550,7 @@ function MoverReserve() {
                 ) : (
                   <Skeleton className="mt-2 h-10 w-full" />
                 )}
-                <a href={explorerAddress(c.id, c.priceMover!)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-ink-2 hover:text-signal">
+                <a href={explorerAddress(c.id, c.priceMover!)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-mono text-xs text-ink-2 hover:text-signal-ink">
                   {shortHash(c.priceMover!)}
                 </a>
               </div>

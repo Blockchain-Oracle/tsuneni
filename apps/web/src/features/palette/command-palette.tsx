@@ -76,7 +76,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
         onValueChange={setQ}
         placeholder="Search, or paste an address or a position id"
         aside={
-          <button type="button" onClick={onClose} className="shrink-0 text-sm text-signal sm:hidden">
+          <button type="button" onClick={onClose} className="shrink-0 text-sm text-signal-ink sm:hidden">
             Cancel
           </button>
         }

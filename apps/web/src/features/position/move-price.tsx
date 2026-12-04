@@ -157,7 +157,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
             {!acted?.latencyMs && <Loader2Icon className="size-3.5 animate-spin" />}
             {acted?.latencyMs ? "Swap to action, on-chain, measured from the blocks" : acted ? "Acted · measuring the loop from its blocks" : "Waiting for the Watcher's callback"}
           </p>
-          <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal hover:underline">
+          <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal-ink hover:underline">
             swap {shortHash(phase.hash)}
           </a>
           {!acted && waitedS > 60 && <p className="text-xs text-ink-3">Slower than usual · it shows in Activity when it lands</p>}
@@ -203,7 +203,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
         <Alert>
           <AlertDescription className="flex items-start justify-between gap-3">
             <span className="flex min-w-0 flex-1 items-center gap-2">
-              {blocked === "rule-mirroring" && <Loader2Icon className="size-3.5 shrink-0 animate-spin text-signal" />}
+              {blocked === "rule-mirroring" && <Loader2Icon className="size-3.5 shrink-0 animate-spin text-signal-ink" />}
               {cond.copy}
             </span>
             {cond.fix?.kind === "place" && (
@@ -228,7 +228,7 @@ export function MoveView({ chain, frame, tick, targets, target, onPick, phase, b
       {phase.at === "confirming" && (
         <p className="flex items-center gap-2 text-xs text-ink-2">
           <Loader2Icon className="size-3.5 animate-spin" /> Confirming on {chain.name} ·
-          <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal">
+          <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-signal-ink">
             {shortHash(phase.hash)}
           </a>
         </p>

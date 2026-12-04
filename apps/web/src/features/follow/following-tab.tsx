@@ -185,7 +185,7 @@ export function FollowingTab({ address, mine, data, loading }: { address: Addres
                 </Link>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link href={`/account/${g.leader}`} className="font-mono text-sm font-medium hover:text-signal hover:underline">
+                    <Link href={`/account/${g.leader}`} className="font-mono text-sm font-medium hover:text-signal-ink hover:underline">
                       {shortHash(getAddress(g.leader))}
                     </Link>
                     {g.leader === testnet.demoLeader?.toLowerCase() && <StatusChip tone="muted">Demo trader</StatusChip>}
@@ -217,7 +217,7 @@ export function FollowingTab({ address, mine, data, loading }: { address: Addres
                             {" · "}
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <Link href={href(`copy:${lastSkip.id}`)} scroll={false} className="text-ink-3 underline decoration-dotted underline-offset-2 hover:text-signal">
+                                <Link href={href(`copy:${lastSkip.id}`)} scroll={false} className="text-ink-3 underline decoration-dotted underline-offset-2 hover:text-signal-ink">
                                   {skips} skipped
                                 </Link>
                               </TooltipTrigger>
@@ -230,7 +230,7 @@ export function FollowingTab({ address, mine, data, loading }: { address: Addres
                     </span>
                     {last && (
                       // phones: the trade on one line, its time and stopwatch on the next, never cut
-                      <Link href={href(`copy:${last.id}`)} scroll={false} className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 hover:text-signal">
+                      <Link href={href(`copy:${last.id}`)} scroll={false} className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 hover:text-signal-ink">
                         <span className="whitespace-nowrap">
                           Last: <AmountText text={swapWords(last) ?? copyTitle(last)} size={11} />
                         </span>
@@ -244,7 +244,7 @@ export function FollowingTab({ address, mine, data, loading }: { address: Addres
                   {lastSkip && lastSkip === last && <p className="mt-1 text-xs text-wait">Skipped: {copyWhy(lastSkip)}</p>}
                   {why && <p className={cn("mt-1 text-xs", g.state === "budget-empty" ? "text-down" : "text-ink-3")}>{why}</p>}
                   {mine && g.leader === testnet.demoLeader?.toLowerCase() && g.state === "following" && (
-                    <Link href={`/account/${testnet.demoLeader}`} className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-signal hover:underline">
+                    <Link href={`/account/${testnet.demoLeader}`} className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-signal-ink hover:underline">
                       Make it trade and watch your copy land <ArrowRightIcon className="size-3" />
                     </Link>
                   )}

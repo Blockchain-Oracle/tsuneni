@@ -341,12 +341,12 @@ export function AccountScreen({ address }: { address: string }) {
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="label-micro">{mine ? "Your portfolio" : isDemo ? "Demo wallet" : isDemoTrader ? "Demo trader" : "Address"}</span>
             {!mine && (
-              <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
+              <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-ink-2">
                 <EyeIcon className="size-3" /> Not your wallet · view only
               </span>
             )}
             {followedBy > 0 && !leaderView && (
-              <span className="inline-flex items-center gap-1 rounded-sm bg-signal-soft px-1.5 py-0.5 text-[11px] font-medium text-signal" title="Wallets copying this one through Tsuneni now">
+              <span className="inline-flex items-center gap-1 rounded-sm bg-signal-soft px-1.5 py-0.5 text-xs font-medium text-signal-ink" title="Wallets copying this one through Tsuneni now">
                 <UsersIcon className="size-3" /> Copied by {followedBy}
                 <span className="hidden sm:inline">on Tsuneni</span>
               </span>
@@ -411,7 +411,7 @@ export function AccountScreen({ address }: { address: string }) {
               {figure(value)}
               <Unit symbol="USDC" size={13} className={KPI_UNIT} />
             </dd>
-            {unpriced > 0 && <dd className="text-[11px] text-ink-3">{unpriced} without a {POOL_TAG} price</dd>}
+            {unpriced > 0 && <dd className="text-xs text-ink-3">{unpriced} without a {POOL_TAG} price</dd>}
           </div>
           <div>
             <dt className="label-micro">
@@ -442,7 +442,7 @@ export function AccountScreen({ address }: { address: string }) {
                 <Unit symbol="USDC" size={13} className={KPI_UNIT} />
                 {pnlPartial && (
                   <TapTip
-                    className="mt-0.5 block w-fit cursor-help text-left font-sans text-[11px] font-normal tracking-normal text-ink-3 underline decoration-dotted underline-offset-2"
+                    className="mt-0.5 block w-fit cursor-help text-left font-sans text-xs font-normal tracking-normal text-ink-3 underline decoration-dotted underline-offset-2"
                     tip={`${open.length - pnlKnown.length} position${open.length - pnlKnown.length > 1 ? "s have" : " has"} no deposit on record, so ${open.length - pnlKnown.length > 1 ? "they're" : "it's"} left out`}
                   >
                     {pnlKnown.length} of {open.length} positions
@@ -541,7 +541,7 @@ export function AccountScreen({ address }: { address: string }) {
           {away.length > 0 && (
             <button
               type="button"
-              className="order-last basis-full text-left text-ink-2 underline-offset-4 hover:text-signal hover:underline sm:order-none sm:basis-auto"
+              className="order-last basis-full text-left text-ink-2 underline-offset-4 hover:text-signal-ink hover:underline sm:order-none sm:basis-auto"
               onClick={() => {
                 pickTab("activity");
                 markSeen(Math.max(...away.map((a) => Number(a.callbackTimeMs ?? 0))));
@@ -616,7 +616,7 @@ export function AccountScreen({ address }: { address: string }) {
                             <ChainLogo chain={b.chain} size={12} />
                             <span className="flex min-w-0 flex-col">
                               <span className="num">{fmt(Number(formatEther(b.owed)), 3)} <Unit symbol="ETH" size={13} /></span>
-                              <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="truncate text-xs text-ink-3 hover:text-signal">
+                              <a href={explorerAddress(b.chain.id, b.executor)} target="_blank" rel="noreferrer" className="truncate text-xs text-ink-3 hover:text-signal-ink">
                                 {b.current ? "gas budget" : "older contract"} · <span className="font-mono">{shortHash(b.executor)}</span>
                               </a>
                             </span>
@@ -693,7 +693,7 @@ export function AccountScreen({ address }: { address: string }) {
                 <TabsTrigger value="positions">
                   Positions{" "}
                   <span className={cn("ml-1 text-ink-3 num", !open.length && !lookupError.length && "max-sm:hidden")}>{lookupError.length && !open.length ? "—" : open.length}</span>
-                  {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-wait-soft px-1 text-[11px] text-wait num">{outOfRange.length} out</span>}
+                  {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-wait-soft px-1 text-xs text-wait num">{outOfRange.length} out</span>}
                 </TabsTrigger>
                 <TabsTrigger value="tokens">
                   Tokens <span className="ml-1 text-ink-3 num">{chainList.length * 3}</span>
@@ -771,7 +771,7 @@ export function AccountScreen({ address }: { address: string }) {
             )}
             <TabsContent value="positions" className="mt-4 flex flex-col gap-3">
               <div className="overflow-hidden rounded-lg border bg-card">
-                <div className={cn("hidden gap-x-4 border-b px-4 py-2 text-[11px] uppercase tracking-wide text-ink-3", ROW_GRID, (shown.length || positionsLoading) && "lg:grid")}>
+                <div className={cn("hidden gap-x-4 border-b bg-surface2 px-4 py-3 text-sm text-neutral2", ROW_GRID, (shown.length || positionsLoading) && "lg:grid")}>
                   <span />
                   <span>Pool</span>
                   <span title="Each position's range, and the prices its rules act at">Range</span>
@@ -1053,7 +1053,7 @@ function RulesList({ rules, mine, capSpent, onPick }: { rules: RuleRow[]; mine: 
                   {chain && <ChainLogo chain={chain} size={12} />}
                   {chain?.name} · {pool?.label ?? "pool"} ·{" "}
                   {before?.tokenId && before.tokenId !== "0" ? (
-                    <Link href={`/position/${chainKeyOf(r.chainId)}/${before.tokenId}`} className="text-signal hover:underline">
+                    <Link href={`/position/${chainKeyOf(r.chainId)}/${before.tokenId}`} className="text-signal-ink hover:underline">
                       next step after #{before.tokenId}
                     </Link>
                   ) : (

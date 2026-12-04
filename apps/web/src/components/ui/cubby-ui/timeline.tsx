@@ -25,7 +25,7 @@ const timelineIndicatorVariants = cva(
     variants: {
       state: {
         pending: "bg-secondary text-secondary-foreground",
-        current: "bg-signal-soft text-signal",
+        current: "bg-signal-soft text-signal-ink",
         completed: "bg-signal text-signal-foreground",
       },
     },

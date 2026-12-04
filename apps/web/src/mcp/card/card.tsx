@@ -129,7 +129,7 @@ const open = (url: string) => {
 // ── small pieces ──
 function Ext({ url, children, className }: { url: string; children: ReactNode; className?: string }) {
   return (
-    <button type="button" onClick={() => open(url)} className={cn("inline-flex items-center gap-1 text-signal hover:underline", className)}>
+    <button type="button" onClick={() => open(url)} className={cn("inline-flex items-center gap-1 text-signal-ink hover:underline", className)}>
       {children}
       <ArrowUpRightIcon className="size-3" aria-hidden />
     </button>
@@ -193,7 +193,7 @@ function Pair({ p, size = 26 }: { p: PositionV; size?: number }) {
 
 function RangeChip({ p }: { p: PositionV }) {
   if (p.closed) return <StatusChip tone="muted">Closed</StatusChip>;
-  return <StatusChip tone={p.inRange ? "up" : "wait"}>{p.inRange ? "In range" : "Out of range"}</StatusChip>;
+  return <StatusChip tone={p.inRange ? "up" : "wait"} live>{p.inRange ? "In range" : "Out of range"}</StatusChip>;
 }
 
 /** The app's watch line for a position: its range, the price, and where its rules fire (on a position's own card, Keep
@@ -227,13 +227,13 @@ function PriceNow({ p }: { p: PositionV }) {
 function HashPill({ label, h, pending }: { label: string; h: Hash | null; pending?: boolean }) {
   if (!h)
     return (
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md border border-dashed px-2 py-1.5 text-[11px] text-ink-3">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md border border-dashed px-2 py-1.5 text-xs text-ink-3">
         <span>{label}</span>
         <span className="flex items-center gap-1 font-mono">{pending ? <Loader2Icon className="size-3 animate-spin" aria-label="waiting" /> : "—"}</span>
       </span>
     );
   return (
-    <button type="button" onClick={() => open(h.url)} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md border bg-card px-2 py-1.5 text-left text-[11px] hover:bg-muted/60">
+    <button type="button" onClick={() => open(h.url)} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md border bg-card px-2 py-1.5 text-left text-xs hover:bg-muted/60">
       <span className="flex items-center gap-1 text-ink-2">
         <img src={h.logo} alt="" width={11} height={11} className="rounded-[2px]" />
         {h.label}
@@ -270,7 +270,7 @@ function ModeSwitch({ d }: { d: CardData }) {
     void ask({ name: next.name, args: { ...next.args, mode: m } }, "push", "mode");
   };
   return (
-    <div className="inline-flex rounded-md bg-muted p-0.5 text-[11px] font-medium" role="group" aria-label="Network">
+    <div className="inline-flex rounded-md bg-muted p-0.5 text-xs font-medium" role="group" aria-label="Network">
       {(["testnet", "mainnet"] as const).map((m) => {
         const on = f.mode === m;
         const later = m === f.other.mode && soon;
@@ -312,7 +312,7 @@ function Frame({ d, title, children, footer }: { d: CardData; title: ReactNode; 
         <p className={cn("flex flex-wrap items-center gap-x-2 text-xs", s.error ? "text-down" : "text-ink-2")}>
           {s.error ?? s.note}
           {s.error && call && canCall() && (
-            <button type="button" className="text-signal hover:underline" onClick={() => void ask(call, "replace", "refresh")}>
+            <button type="button" className="text-signal-ink hover:underline" onClick={() => void ask(call, "replace", "refresh")}>
               Retry
             </button>
           )}
@@ -410,17 +410,17 @@ function PositionsView({ d }: { d: PositionsData }) {
                   <Line p={p} size="row" />
                 </span>
                 <span className="flex flex-wrap gap-1 pl-[54px]">
-                  {p.needsYou && <span className="text-[11px] font-medium text-wait">Nothing watching it</span>}
+                  {p.needsYou && <span className="text-xs font-medium text-wait">Nothing watching it</span>}
                   {p.rules.length
                     ? p.rules.slice(0, 3).map((r) => (
-                        <StatusChip key={r.key} tone={TONE[r.tone] ?? "muted"} className="h-5 gap-1 text-[11px]">
+                        <StatusChip key={r.key} tone={TONE[r.tone] ?? "muted"} className="h-5 gap-1 text-xs">
                           <RuleGlyph kind={r.glyph} className="size-3" />
                           {/* the app's list line while it watches (its trigger and distance), else its state */}
                           {r.state === "Watching" && r.short ? r.short : `${r.name} · ${r.state}`}
                         </StatusChip>
                       ))
-                    : !p.needsYou && <span className="text-[11px] text-ink-3">No rules</span>}
-                  {p.rules.length > 3 && <span className="text-[11px] text-ink-3">+{p.rules.length - 3}</span>}
+                    : !p.needsYou && <span className="text-xs text-ink-3">No rules</span>}
+                  {p.rules.length > 3 && <span className="text-xs text-ink-3">+{p.rules.length - 3}</span>}
                 </span>
               </button>
             </li>
@@ -458,7 +458,7 @@ function ActionLineV({ a }: { a: ActionV }) {
         {a.latencyMs != null && <span className="num"> · {(a.latencyMs / 1000).toFixed(1)} s</span>}
         {a.at ? <span className="num"> · {ago(a.at)}</span> : null}
       </span>
-      <Ext url={a.proofUrl} className="shrink-0 text-[11px]">
+      <Ext url={a.proofUrl} className="shrink-0 text-xs">
         Proof
       </Ext>
     </li>
@@ -480,7 +480,7 @@ function ActionRowV({ a, app }: { a: ActionV; app: string }) {
               <span className="text-sm font-medium">{a.title}</span>
             ) : (
               <>
-                <StatusChip tone={tone} className="h-5 text-[11px]">
+                <StatusChip tone={tone} className="h-5 text-xs">
                   {head}
                 </StatusChip>
                 {why.length > 0 && <span className="text-xs text-ink-2">{why.join(" · ")}</span>}
@@ -499,7 +499,7 @@ function ActionRowV({ a, app }: { a: ActionV; app: string }) {
         )}
       </span>
       <Legs swap={a.swap} reaction={a.reaction} callback={a.callback} />
-      <span className="flex justify-between text-[11px] text-ink-3">
+      <span className="flex justify-between text-xs text-ink-3">
         <span className="num">{a.at ? ago(a.at) : ""}</span>
         <Ext url={a.proofUrl}>Open the proof</Ext>
       </span>
@@ -548,7 +548,7 @@ function PositionView({ d }: { d: PositionData }) {
         <PriceNow p={p} />
       </div>
       {d.from && (
-        <p className="rounded-md bg-signal-soft px-2.5 py-1.5 text-xs text-signal">
+        <p className="rounded-md bg-signal-soft px-2.5 py-1.5 text-xs text-signal-ink">
           Re-ranged from{" "}
           <button type="button" className="font-mono underline-offset-2 hover:underline" onClick={() => open(p.url.replace(/\/[^/]+$/, `/${d.from}`))}>
             #{d.from}
@@ -568,12 +568,12 @@ function PositionView({ d }: { d: PositionData }) {
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="flex items-center gap-2">
                     <span className="text-sm font-medium">{r.name}</span>
-                    <StatusChip tone={TONE[r.tone] ?? "muted"} live={r.tone === "signal"} className="h-5 text-[11px]">
+                    <StatusChip tone={TONE[r.tone] ?? "muted"} live={r.tone === "signal"} className="h-5 text-xs">
                       {r.state}
                     </StatusChip>
                   </span>
                   <span className="text-xs text-ink-2">{r.words}</span>
-                  {r.next && <span className="text-[11px] text-ink-3 num">Next trigger {r.next}</span>}
+                  {r.next && <span className="text-xs text-ink-3 num">Next trigger {r.next}</span>}
                   {r.needsYou && <span className="text-xs text-down">{r.needsYou}</span>}
                 </span>
               </li>
@@ -599,7 +599,7 @@ function PositionView({ d }: { d: PositionData }) {
                       {k.name}
                       {s.busy === `kind:${k.kind}` && <Loader2Icon className="size-3 animate-spin" />}
                     </span>
-                    <span className="text-[11px] text-ink-3">{k.hint}</span>
+                    <span className="text-xs text-ink-3">{k.hint}</span>
                   </span>
                 </button>
               ))}
@@ -732,7 +732,7 @@ function Following({ d }: { d: RuleData }) {
       </span>
     );
   return (
-    <StatusChip tone={TONE[st.tone] ?? "muted"} live={st.state === "Watching"} className="h-5 self-start text-[11px]">
+    <StatusChip tone={TONE[st.tone] ?? "muted"} live={st.state === "Watching"} className="h-5 self-start text-xs">
       {st.state}
     </StatusChip>
   );
@@ -809,7 +809,7 @@ function SignHere({ d, args }: { d: RuleData; args: () => Record<string, unknown
           <Following d={d} />
           <span className="flex flex-wrap gap-3 text-xs">
             <Ext url={txUrl(phase.hash)}>The transaction</Ext>
-            <button type="button" className="text-signal hover:underline" onClick={() => void ask({ name: "tsuneni_position", args: { chain: p.chainKey, tokenId: p.tokenId } }, "push", "open")}>
+            <button type="button" className="text-signal-ink hover:underline" onClick={() => void ask({ name: "tsuneni_position", args: { chain: p.chainKey, tokenId: p.tokenId } }, "push", "open")}>
               See it on the position
             </button>
           </span>
@@ -872,19 +872,19 @@ function PriceField({
       </FieldLabel>
       <span className="relative">
         <Input id={id} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} inputMode="decimal" aria-invalid={!!error || undefined} className={cn("h-8 num", suffix && "pr-7")} />
-        {suffix && <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] text-ink-3">{suffix}</span>}
+        {suffix && <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-xs text-ink-3">{suffix}</span>}
       </span>
       {error ? (
-        <FieldError className="text-[11px]">{error}</FieldError>
+        <FieldError className="text-xs">{error}</FieldError>
       ) : level ? (
-        <FieldDescription className="text-[11px] num">
+        <FieldDescription className="text-xs num">
           {pctText(level.pct)} from now ·{" "}
           <span title="The nearest level the pool can trigger on" className="cursor-help underline decoration-dotted underline-offset-2">
             fires at {fmtPrice(level.fires)}
           </span>
         </FieldDescription>
       ) : hint ? (
-        <FieldDescription className="text-[11px] num">{hint}</FieldDescription>
+        <FieldDescription className="text-xs num">{hint}</FieldDescription>
       ) : null}
     </Field>
   );
@@ -1053,7 +1053,7 @@ function RuleView({ d }: { d: RuleData }) {
           <h3 className="label-micro">Unsigned steps for {shortHash(d.owner ?? "")}</h3>
           {d.steps.map((step, i) => (
             <div key={i} className="flex items-start gap-2 rounded-lg border px-3 py-2">
-              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] num">{i + 1}</span>
+              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs num">{i + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">{step.title}</span>
                 <span className="block text-xs text-ink-2">{step.why}</span>
@@ -1214,7 +1214,7 @@ function LoopView({ d }: { d: LoopData }) {
           <span className="label-micro">{done ? `Swap → callback${mine ? "" : ` · last press, ${ago(last!.at)}`}` : "Swap → callback, measured median"}</span>
           <Stopwatch ms={done ? last!.latencyMs : (d.median?.ms ?? null)} precision="ms" legs={done ? [!!last!.swap, !!last!.reaction, !!last!.callback] : [true, true, true]} names={["swap", "Reactive", "callback"]} size="lg" />
           {d.median && (
-            <span className="text-[11px] text-ink-3 num">
+            <span className="text-xs text-ink-3 num">
               {done ? `median ${d.median.ms.toLocaleString("en-US")} ms · ` : ""}p90 {d.median.p90.toLocaleString("en-US")} ms · {d.median.samples} loops measured
             </span>
           )}
@@ -1228,7 +1228,7 @@ function LoopView({ d }: { d: LoopData }) {
         <div className="flex flex-col gap-1">
           <p className="text-sm text-ink-2">
             One press: a real swap on Base Sepolia pushes{" "}
-            <button type="button" className="font-mono text-signal hover:underline" onClick={() => open(pos.url)}>
+            <button type="button" className="font-mono text-signal-ink hover:underline" onClick={() => open(pos.url)}>
               #{pos.tokenId}
             </button>{" "}
             out of range; its rule re&#8209;ranges it.

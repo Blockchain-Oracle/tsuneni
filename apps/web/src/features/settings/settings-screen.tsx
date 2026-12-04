@@ -51,7 +51,7 @@ function Mode() {
           {OTHER_MODE_URL ? (
             <>
               {" "}
-              <a href={OTHER_MODE_URL} className="text-signal hover:underline">
+              <a href={OTHER_MODE_URL} className="text-signal-ink hover:underline">
                 {IS_TESTNET ? "Open the Mainnet beta" : "Open Testnet"}
               </a>
             </>
@@ -95,13 +95,13 @@ function AboutData() {
         </li>
       </ul>
       <p className="flex flex-wrap gap-x-4 gap-y-1">
-        <Link href="/status#contracts" className="text-signal hover:underline">
+        <Link href="/status#contracts" className="text-signal-ink hover:underline">
           Every contract, with its verified source
         </Link>
-        <Link href="/privacy" className="text-signal hover:underline">
+        <Link href="/privacy" className="text-signal-ink hover:underline">
           Privacy
         </Link>
-        <Link href="/terms" className="text-signal hover:underline">
+        <Link href="/terms" className="text-signal-ink hover:underline">
           Terms
         </Link>
       </p>

@@ -21,7 +21,7 @@ export function TokenLogo({
     return (
       <span
         className={cn(
-          "inline-flex items-center justify-center rounded-sm bg-muted font-semibold text-ink-2",
+          "inline-flex items-center justify-center rounded-full bg-surface3 font-medium text-neutral2",
           size <= 28 ? "text-[8px]" : "text-[9px]",
           className,
         )}
@@ -81,8 +81,19 @@ export function AmountText({ text, size = 12 }: { text: string; size?: number })
   return <>{out}</>;
 }
 
+/** A network's logo as a squircle (corners at 30 % of its size), the shape every chain badge takes. */
 export function ChainLogo({ chain, size = 14, className }: { chain: Pick<ChainConfig, "logo" | "name">; size?: number; className?: string }) {
-  return <Image src={chain.logo} alt={chain.name} width={size} height={size} className={cn("rounded-[4px]", className)} />;
+  return <Image src={chain.logo} alt={chain.name} width={size} height={size} className={cn("shrink-0", className)} style={{ borderRadius: size * 0.3 }} />;
+}
+
+/** The chain badge on a token or pair: 40 % of the logo, bottom right, edged with the page's colour. */
+function ChainBadge({ chain, size }: { chain: ChainConfig; size: number }) {
+  const s = Math.max(10, Math.round(size * 0.4));
+  return (
+    <span className="absolute -right-1 -bottom-0.5 z-[2] inline-flex bg-surface1 p-[1.5px]" style={{ borderRadius: s * 0.3 + 1.5 }}>
+      <ChainLogo chain={chain} size={s} />
+    </span>
+  );
 }
 
 /** Any network the loop touches: an action chain's logo, or Reactive's mark for Lasna (where the Watcher runs). */
@@ -111,30 +122,22 @@ export function TokenPair({
       <span className="relative inline-flex shrink-0 items-center gap-0.5" style={{ width: size * 1.66, height: size }}>
         <TokenLogo token={{ symbol: symbols[0], logo: "" }} size={m} />
         <TokenLogo token={{ symbol: symbols[1], logo: "" }} size={m} />
-        {chain && (
-          <span className="absolute -right-1.5 -bottom-1 z-[2] rounded-[4px] bg-card p-px">
-            <ChainLogo chain={chain} size={Math.round(size * 0.4)} />
-          </span>
-        )}
+        {chain && <ChainBadge chain={chain} size={size} />}
       </span>
     );
   }
   if (!base || !quote)
     return (
       <span className="relative inline-flex shrink-0" style={{ width: size * 1.66, height: size }} aria-hidden>
-        <span className="absolute right-0 animate-pulse rounded-full bg-muted" style={{ width: size, height: size }} />
-        <span className="absolute left-0 animate-pulse rounded-full bg-muted ring-2 ring-card" style={{ width: size, height: size }} />
+        <span className="load-sweep absolute right-0 rounded-full bg-neutral3" style={{ width: size, height: size }} />
+        <span className="load-sweep absolute left-0 rounded-full bg-neutral3 ring-2 ring-surface1" style={{ width: size, height: size }} />
       </span>
     );
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size * 1.66, height: size }}>
-      <TokenLogo token={quote} size={size} className="absolute right-0 ring-2 ring-card" />
-      <TokenLogo token={base} size={size} className="absolute left-0 z-[1] ring-2 ring-card" />
-      {chain && (
-        <span className="absolute -right-1.5 -bottom-1 z-[2] rounded-[4px] bg-card p-px">
-          <ChainLogo chain={chain} size={Math.round(size * 0.4)} />
-        </span>
-      )}
+      <TokenLogo token={quote} size={size} className="absolute right-0 ring-2 ring-surface1" />
+      <TokenLogo token={base} size={size} className="absolute left-0 z-[1] ring-2 ring-surface1" />
+      {chain && <ChainBadge chain={chain} size={size} />}
     </span>
   );
 }

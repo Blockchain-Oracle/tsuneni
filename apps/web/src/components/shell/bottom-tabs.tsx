@@ -21,19 +21,19 @@ export function BottomTabs() {
   return (
     <nav aria-label="Places" className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       <div className="mx-auto grid max-w-xl grid-cols-5">
-        <Link href={home} aria-current={onHome ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", onHome ? "text-foreground" : "text-ink-3")}>
+        <Link href={home} aria-current={onHome ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-xs", onHome ? "text-foreground" : "text-ink-3")}>
           <WalletIcon className="size-5" /> Portfolio
         </Link>
-        <Link href="/pools" aria-current={pathname.startsWith("/pool") ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", pathname.startsWith("/pool") ? "text-foreground" : "text-ink-3")}>
+        <Link href="/pools" aria-current={pathname.startsWith("/pool") ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-xs", pathname.startsWith("/pool") ? "text-foreground" : "text-ink-3")}>
           <LayersIcon className="size-5" /> Pools
         </Link>
-        <Link href="/leaders" aria-current={onLeaders ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", onLeaders ? "text-foreground" : "text-ink-3")}>
+        <Link href="/leaders" aria-current={onLeaders ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-xs", onLeaders ? "text-foreground" : "text-ink-3")}>
           <TrophyIcon className="size-5" /> Leaders
         </Link>
-        <Link href="/status" aria-current={pathname === "/status" ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", pathname === "/status" ? "text-foreground" : "text-ink-3")}>
+        <Link href="/status" aria-current={pathname === "/status" ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-xs", pathname === "/status" ? "text-foreground" : "text-ink-3")}>
           <ActivityIcon className="size-5" /> Status
         </Link>
-        <button type="button" onClick={palette.open} className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-ink-3">
+        <button type="button" onClick={palette.open} className="flex flex-col items-center gap-0.5 py-2 text-xs text-ink-3">
           <SearchIcon className="size-5" /> Find
         </button>
       </div>

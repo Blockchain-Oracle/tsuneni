@@ -96,7 +96,7 @@ type Draft = {
  *  refuses a pool whose currency0 is native ETH (BadRule 16). */
 const copyable = (p: Pool) => p.key.currency0 !== zeroAddress;
 /** Whether any chain of this mode has a pool a copy can run in (every Mainnet pool is native ETH/USDC today). */
-const anyCopyable = chainList.some((c) => c.copyExecutor && followPools(c).some(copyable));
+const anyCopyable = () => chainList.some((c) => c.copyExecutor && followPools(c).some(copyable));
 
 /** What a copy starts on: what the leader does. A wallet with open positions is copied as an LP, one with none (or
  *  opened from the traders' board) by its swaps. */
@@ -536,7 +536,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
   };
 
   const stepBlocked =
-    step === 1 ? !anyCopyable || (!d.positions && !d.swaps) : step === 2 ? (d.positions && !lpPools.length) || (d.swaps && !copyable(swapPool)) || !chain.copyExecutor : step === 3 ? Object.keys(sizeProblems).length > 0 : step === 4 ? !!protectProblem : false;
+    step === 1 ? !anyCopyable() || (!d.positions && !d.swaps) : step === 2 ? (d.positions && !lpPools.length) || (d.swaps && !copyable(swapPool)) || !chain.copyExecutor : step === 3 ? Object.keys(sizeProblems).length > 0 : step === 4 ? !!protectProblem : false;
   const busy = running;
   // what's left to sign, and an upper bound on its network gas at today's fees (gas ceilings from real calls, plus the
   // chain's own bound on each transaction's L1 data fee)
@@ -571,7 +571,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent
-        className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[560px]"
+        className="max-h-[92vh] sm:top-[8vh] sm:max-h-[84vh] sm:translate-y-0 sm:max-w-[560px]"
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           bodyRef.current?.focus({ preventScroll: true });
@@ -609,14 +609,14 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
             <p className="font-medium text-up">
               {saved.n} follow{saved.n === 1 ? "" : "s"} saved on {chain.name}
             </p>
-            <a href={explorerTx(chain.id, saved.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+            <a href={explorerTx(chain.id, saved.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
               <span className="font-mono">{shortHash(saved.hash)}</span> on {chain.name}&apos;s explorer
             </a>
           </div>
         ) : step === 1 ? (
           <div className="flex flex-col gap-2.5">
             {/* the wall before the choice: no pool here takes a copy yet (every Mainnet pool holds native ETH) */}
-            {!anyCopyable && (
+            {!anyCopyable() && (
               <Alert>
                 <AlertTitle>Copies can&apos;t run on {IS_TESTNET ? "Testnet" : "Mainnet"} yet</AlertTitle>
                 <AlertDescription>
@@ -624,11 +624,11 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                   <p>Every pool here is native&nbsp;ETH, and copies need&nbsp;WETH.</p>
                   <p className="flex flex-wrap gap-x-3">
                     {OTHER_MODE_URL && (
-                      <a href={`${OTHER_MODE_URL.replace(/\/$/, "")}/leaders?kind=traders`} className="text-signal hover:underline">
+                      <a href={`${OTHER_MODE_URL.replace(/\/$/, "")}/leaders?kind=traders`} className="text-signal-ink hover:underline">
                         Copy a trader on Testnet
                       </a>
                     )}
-                    <a href={`${DOCS_URL}/docs/guide/follow`} target="_blank" rel="noreferrer" className="text-signal hover:underline">
+                    <a href={`${DOCS_URL}/docs/guide/follow`} target="_blank" rel="noreferrer" className="text-signal-ink hover:underline">
                       How copying works ↗
                     </a>
                   </p>
@@ -638,7 +638,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
             <KindCard
               on={d.positions}
               onChange={(v) => set({ positions: v, protect: !v && d.protect === "keep" ? "none" : d.protect })}
-              disabled={!anyCopyable}
+              disabled={!anyCopyable()}
               icon={<RuleGlyph kind="copy-lp" className="text-current" />}
               title="Their positions"
               line="When they open a position, the same range opens in your wallet. When they close it, yours closes."
@@ -647,7 +647,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
             <KindCard
               on={d.swaps}
               onChange={(v) => set({ swaps: v })}
-              disabled={!anyCopyable}
+              disabled={!anyCopyable()}
               icon={<RuleGlyph kind="copy-swap" className="text-current" />}
               title="Their swaps"
               line="When they buy or sell, you trade a share of it in a pool you pick, never far from the price they got."
@@ -700,7 +700,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                           on ? "border-signal/60 bg-signal-soft" : ok && "hover:bg-muted",
                         )}
                       >
-                        {on && <CheckIcon className="size-3 text-signal" />}
+                        {on && <CheckIcon className="size-3 text-signal-ink" />}
                         {p.label}
                         {n > 0 && <span className="text-ink-3">· they hold {n}</span>}
                         {!ok && <span className="text-ink-3">· can&apos;t copy yet (ETH)</span>}
@@ -828,7 +828,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                 ))}
               </ToggleGroup>
             </Field>
-            <button type="button" onClick={() => setMore(!more)} className="self-start text-sm text-signal hover:underline">
+            <button type="button" onClick={() => setMore(!more)} className="self-start text-sm text-signal-ink hover:underline">
               {more ? "Fewer options" : "More options"}
             </button>
             {more && (
@@ -903,7 +903,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                     onClick={() => set({ protect: o.v })}
                     className={cn("flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-signal-soft ring-1 ring-signal/40" : "hover:bg-muted")}
                   >
-                    <span className={cn("flex w-5 shrink-0 justify-center", on ? "text-signal" : "text-ink-3")}>
+                    <span className={cn("flex w-5 shrink-0 justify-center", on ? "text-signal-ink" : "text-ink-3")}>
                       {o.glyph ? <RuleGlyph kind={o.glyph} className="text-current" /> : <MinusIcon className="size-4" />}
                     </span>
                     <span className="min-w-0 flex-1 text-pretty">
@@ -986,7 +986,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                   <li key={s.key} className="flex items-start gap-3">
                     <span
                       className={cn(
-                        "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px]",
+                        "flex size-5 shrink-0 items-center justify-center rounded-full text-xs",
                         s.state === "done" ? "bg-up text-white" : s.state === "failed" ? "bg-down text-white" : "border text-ink-2",
                       )}
                     >
@@ -1000,7 +1000,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                         </span>
                       </span>
                       {s.hash && (
-                        <a href={explorerTx(s.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+                        <a href={explorerTx(s.chain.id, s.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
                           <span className="font-mono">{shortHash(s.hash)}</span> on {s.chain.name}&apos;s explorer
                         </a>
                       )}
@@ -1050,7 +1050,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
                   Back
                 </Button>
               )}
-              {step === 1 && !anyCopyable ? (
+              {step === 1 && !anyCopyable() ? (
                 // nothing to continue to: the wall's links are the way on
                 <Button variant="outline" onClick={close}>
                   Close

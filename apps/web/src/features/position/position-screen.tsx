@@ -256,7 +256,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
               </a>
             </span>
             {live?.owner && !mine && (
-              <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
+              <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-ink-2">
                 <EyeIcon className="size-3" /> Not your wallet · view only
               </span>
             )}
@@ -264,7 +264,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           {from && (
             <div className="mt-1 text-xs text-ink-3">
               Re-ranged from{" "}
-              <Link href={`/position/${chain.key}/${from.tokenId}`} className="font-mono text-signal hover:underline">
+              <Link href={`/position/${chain.key}/${from.tokenId}`} className="font-mono text-signal-ink hover:underline">
                 #{from.tokenId}
               </Link>
               {at > 1 && ` · ${at} re-ranges so far`}
@@ -320,7 +320,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           into ? (
             <>
               across the lineage, on{" "}
-              <Link href={`/position/${chain.key}/${into}`} className="font-mono text-signal hover:underline">
+              <Link href={`/position/${chain.key}/${into}`} className="font-mono text-signal-ink hover:underline">
                 #{into}
               </Link>
             </>
@@ -395,7 +395,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
                   onClick={() => (me ? setMoving(true) : wayIn.open({ action: "move the price" }))}
                   disabled={!online}
                   title={online ? "A real swap from Tsuneni's Testnet reserve, a few ticks past a rule's trigger" : "Needs a connection"}
-                  className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-signal underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:text-ink-3 disabled:no-underline"
+                  className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-signal-ink underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:text-ink-3 disabled:no-underline"
                 >
                   <ArrowDownUpIcon className="size-3" /> Move the price <span className="font-normal text-ink-3">· Testnet</span>
                 </button>
@@ -497,7 +497,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             {into && (
               <EmptyDescription>
                 {older.length ? "Its rule was on an older contract and stopped · " : "A re-range takes its rules along · "}
-                <Link href={`/position/${chain.key}/${into}${older.length ? "?add=1" : ""}`} className="text-signal hover:underline">
+                <Link href={`/position/${chain.key}/${into}${older.length ? "?add=1" : ""}`} className="text-signal-ink hover:underline">
                   {older.length ? `Add it again on #${into}` : `Open #${into}`}
                 </Link>
               </EmptyDescription>
@@ -511,7 +511,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           {live?.owner && !empty && (
             <>
               {" · "}
-              <button type="button" onClick={() => setAdding(true)} className="text-signal hover:underline">
+              <button type="button" onClick={() => setAdding(true)} className="text-signal-ink hover:underline">
                 Add it again
               </button>
             </>
@@ -568,7 +568,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           <AlertTitle>{into ? `Re-ranged into #${into}` : "This position is empty"}</AlertTitle>
           <AlertDescription className="flex items-center gap-2">
             {into ? (
-              <Link href={`/position/${chain.key}/${into}`} className="inline-flex items-center gap-1 text-signal hover:underline">
+              <Link href={`/position/${chain.key}/${into}`} className="inline-flex items-center gap-1 text-signal-ink hover:underline">
                 Open #{into} <ArrowRightIcon className="size-3.5" />
               </Link>
             ) : (
@@ -741,8 +741,8 @@ function LadderCard({
                 <li key={r.id} className="flex items-start gap-2.5 border-t py-2 first:border-t-0 first:pt-0 last:pb-0">
                   <span
                     className={cn(
-                      "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] num",
-                      st === "completed" ? "bg-up text-white" : st === "watching" ? "border border-signal text-signal" : "border text-ink-3",
+                      "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-xs num",
+                      st === "completed" ? "bg-up text-white" : st === "watching" ? "border border-signal text-signal-ink" : "border text-ink-3",
                     )}
                     aria-label={`Step ${i + 1}`}
                   >
@@ -758,7 +758,7 @@ function LadderCard({
                         : describe(r, frame)}
                     </p>
                     {next && (
-                      <p className="mt-0.5 text-xs text-signal num">
+                      <p className="mt-0.5 text-xs text-signal-ink num">
                         acts at {fmtPrice(next.price)} · {pct(next.pct, true)} from now
                       </p>
                     )}
@@ -839,7 +839,7 @@ function RuleCard({
           <StoppedNote r={r} mine={!!mine && tick != null} onRenew={() => onPick("renew")} />
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3 num">
             {dist != null && st === "watching" && (
-              <span className="text-signal">
+              <span className="text-signal-ink">
                 {r.trigger === TRIGGER.OUT_OF_RANGE ? "re-ranges at" : "acts at"} {fmtPrice(next!.price)} · {pct(dist, true)} from now
               </span>
             )}
@@ -849,7 +849,7 @@ function RuleCard({
                 {mine && tick != null && (
                   <>
                     {" · "}
-                    <button type="button" className="text-signal hover:underline" onClick={() => onPick("resend")}>
+                    <button type="button" className="text-signal-ink hover:underline" onClick={() => onPick("resend")}>
                       Resend
                     </button>
                   </>

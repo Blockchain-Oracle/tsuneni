@@ -45,7 +45,7 @@ function Head({ label, title, line, more }: { label: string; title: ReactNode; l
         {line && <p className="mt-3 text-ink-2">{line}</p>}
       </div>
       {more && (
-        <a href={more.href} className="inline-flex items-center gap-1 text-sm text-ink-2 hover:text-signal">
+        <a href={more.href} className="inline-flex items-center gap-1 text-sm text-ink-2 hover:text-signal-ink">
           {more.text} <ArrowRightIcon className="size-3.5" />
         </a>
       )}
@@ -126,7 +126,7 @@ function RuleMenu() {
               {g.rules.map((r) => (
                 <li key={r.name}>
                   <a href={`${DOCS_URL}/docs/guide/${r.doc}`} className="group flex items-center gap-3 px-5 py-2 hover:bg-muted/40">
-                    <RuleGlyph kind={r.kind} className="text-ink-2 group-hover:text-signal" />
+                    <RuleGlyph kind={r.kind} className="text-ink-2 group-hover:text-signal-ink" />
                     <span className="min-w-0 text-sm">
                       <span className="block font-medium">{r.name}</span>
                       <span className="block text-xs text-ink-3">{r.hint}</span>
@@ -177,7 +177,7 @@ function AgainstTheClock({ paired, loading }: { paired: Paired; loading: boolean
             const bps = per[d.s]?.p90Bps ?? 0;
             const ours = d.who === "Tsuneni";
             const who = d.href ? (
-              <a href={d.href} className="underline decoration-dotted underline-offset-4 hover:text-signal" title="Reactive's callbacks before Omni waited for more blocks">
+              <a href={d.href} className="underline decoration-dotted underline-offset-4 hover:text-signal-ink" title="Reactive's callbacks before Omni waited for more blocks">
                 {d.who}
               </a>
             ) : (
@@ -207,7 +207,7 @@ function AgainstTheClock({ paired, loading }: { paired: Paired; loading: boolean
             </>
           ) : (
             <>
-              <a href={`${DOCS_URL}/docs/how-it-works/latency`} className="text-ink-2 hover:text-signal">
+              <a href={`${DOCS_URL}/docs/how-it-works/latency`} className="text-ink-2 hover:text-signal-ink">
                 Measured latency
               </a>
             </>
@@ -237,7 +237,7 @@ function Trust() {
               <span className="font-medium">{it.title}</span>
               <span className="text-ink-3"> · {it.line}</span>
             </span>
-            <a href={it.link.href} className="inline-flex shrink-0 items-center gap-1 text-ink-2 hover:text-signal">
+            <a href={it.link.href} className="inline-flex shrink-0 items-center gap-1 text-ink-2 hover:text-signal-ink">
               {it.link.text} <ArrowRightIcon className="size-3.5" />
             </a>
           </li>

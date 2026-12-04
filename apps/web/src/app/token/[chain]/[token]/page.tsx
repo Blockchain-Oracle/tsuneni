@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TokenScreen } from "@/features/tokens/token-screen";
 import { findToken } from "@/features/tokens/tokens";
-import { chainList } from "@/modes/testnet";
+import { TokenRoute } from "@/modes/object-routes";
+import { type ChainKey, configFor } from "@/modes/testnet";
 
 export const metadata: Metadata = { title: "Token" };
 
@@ -16,11 +16,13 @@ export default function Page({ params }: PageProps<"/token/[chain]/[token]">) {
   );
 }
 
-/** ETH, WETH and USDC on each Testnet chain have a home; anything else is the not-found page. */
+/** ETH, WETH and USDC on each chain of either mode have a home; anything else is the not-found page. */
 async function TokenPage({ params }: { params: PageProps<"/token/[chain]/[token]">["params"] }) {
   const { chain, token } = await params;
-  const c = chainList.find((x) => x.key === chain);
-  const t = c && findToken(c, token);
-  if (!c || !t) notFound();
-  return <TokenScreen chain={c} t={t} />;
+  const known = (["testnet", "mainnet"] as const).some((m) => {
+    const c = configFor(m).chains[chain as ChainKey];
+    return !!c && !!findToken(c, token);
+  });
+  if (!known) notFound();
+  return <TokenRoute chainKey={chain as ChainKey} token={token} />;
 }

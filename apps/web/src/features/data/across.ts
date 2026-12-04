@@ -5,7 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { IS_TESTNET } from "@/modes/testnet";
 
-const ACROSS_API = IS_TESTNET ? "https://testnet.across.to/api" : "https://app.across.to/api";
+const acrossApi = () => (IS_TESTNET ? "https://testnet.across.to/api" : "https://app.across.to/api");
 
 export type AcrossStatus = {
   status: "filled" | "pending" | "expired" | "refunded" | "slowFillRequested" | string;
@@ -21,7 +21,7 @@ export function useAcrossStatus(originChainId: number | null | undefined, deposi
     refetchInterval: 15_000,
     retry: 1,
     queryFn: async () => {
-      const r = await fetch(`${ACROSS_API}/deposit/status?originChainId=${originChainId}&depositId=${depositId}`, { cache: "no-store" });
+      const r = await fetch(`${acrossApi()}/deposit/status?originChainId=${originChainId}&depositId=${depositId}`, { cache: "no-store" });
       if (r.status === 404) return null; // not indexed by Across yet
       if (!r.ok) throw new Error(`across ${r.status}`);
       return (await r.json()) as AcrossStatus;

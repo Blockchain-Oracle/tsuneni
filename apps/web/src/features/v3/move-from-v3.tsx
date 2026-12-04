@@ -145,7 +145,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[520px]">
+      <DialogContent className="max-h-[92vh] sm:top-[8vh] sm:max-h-[84vh] sm:translate-y-0 sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>{phase.at === "done" ? "Moved to Uniswap v4" : `Move v3 #${p.tokenId} to v4`}</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">
@@ -159,7 +159,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
               v3 #{p.tokenId.toString()} is now v4 {phase.tokenId != null ? `#${phase.tokenId}` : "a new position"} in your wallet
               {keep || exit ? ", with its rules saved: the Watcher picks them up in a few seconds" : ""}.
             </p>
-            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
               <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
             </a>
           </div>
@@ -236,7 +236,7 @@ export function MoveFromV3Dialog({ p, onClose }: { p: V3Position; onClose: () =>
               <p className="flex items-center gap-2 text-sm text-ink-2">
                 <Loader2Icon className="size-4 animate-spin" /> {stepText[phase.step] ?? "Working"}…
                 {phase.hash && (
-                  <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal">
+                  <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="font-mono text-xs text-signal-ink">
                     {shortHash(phase.hash)}
                   </a>
                 )}
@@ -307,7 +307,7 @@ export function V3List({ positions, mine }: { positions: V3Position[]; mine: boo
               {f && <TokenPair base={f.base} quote={f.quote} chain={p.chain} size={28} />}
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">
-                  {f ? `${f.base.symbol}/${f.quote.symbol}` : "v3 position"} <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-[11px] text-ink-2">v3 · {(p.fee / 10_000).toFixed(2)}%</span>
+                  {f ? `${f.base.symbol}/${f.quote.symbol}` : "v3 position"} <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs text-ink-2">v3 · {(p.fee / 10_000).toFixed(2)}%</span>
                 </span>
                 <span className="block text-xs text-ink-3 num">
                   {p.chain.name} · #{p.tokenId.toString()} · {units(p.amount0, t0?.decimals ?? 18, 4)} {t0?.symbol} + {units(p.amount1, t1?.decimals ?? 18, 4)} {t1?.symbol}

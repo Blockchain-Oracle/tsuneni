@@ -56,7 +56,7 @@ export function CopyBody({ data }: { data: CopyData }) {
           size="lg"
         />
         <p className="text-sm text-ink-2">
-          <Link href={`/account/${c.leader}`} className="font-mono text-signal hover:underline">
+          <Link href={`/account/${c.leader}`} className="font-mono text-signal-ink hover:underline">
             {c.leader ? shortHash(c.leader) : "The wallet"}
           </Link>{" "}
           <AmountText text={leaderWords(c)} size={13} />
@@ -67,7 +67,7 @@ export function CopyBody({ data }: { data: CopyData }) {
                 <>
                   {" "}
                   · your copy{c.closing ? " closed: " : ": "}
-                  <Link href={`/position/${chain.key}/${c.tokenId}`} className="font-mono text-signal hover:underline">
+                  <Link href={`/position/${chain.key}/${c.tokenId}`} className="font-mono text-signal-ink hover:underline">
                     #{c.tokenId}
                   </Link>
                 </>
@@ -86,7 +86,7 @@ export function CopyBody({ data }: { data: CopyData }) {
             {fix && (
               <>
                 {" · "}
-                <Link href={fix.href} className="text-signal hover:underline">
+                <Link href={fix.href} className="text-signal-ink hover:underline">
                   {fix.text}
                 </Link>
               </>

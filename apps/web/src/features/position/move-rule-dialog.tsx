@@ -276,7 +276,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="top-[4vh] max-h-[92vh] translate-y-0 overflow-y-auto sm:top-[8vh] sm:max-h-[84vh] sm:max-w-[520px]">
+      <DialogContent className="max-h-[92vh] sm:top-[8vh] sm:max-h-[84vh] sm:translate-y-0 sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>{phase.at === "done" ? "Move rule saved" : fees ? "Move the position when another pool earns more" : "Move the position at a price"}</DialogTitle>
           <DialogDescription>{phase.at === "done" ? `${sentence}.` : fees ? `Between two pools of this pair on ${chain.name}.` : "To another pool here, or to the other chain through Across."}</DialogDescription>
@@ -286,11 +286,11 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
           <div className="flex flex-col gap-2 rounded-md bg-up-soft p-4 text-sm">
             <p className="font-medium text-up">Watching from the next swap of this pool</p>
             {phase.registerHash && (
-              <a href={explorerTx(target.chain.id, phase.registerHash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+              <a href={explorerTx(target.chain.id, phase.registerHash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
                 Arrival registered · <span className="font-mono">{shortHash(phase.registerHash)}</span> on {target.chain.name}&apos;s explorer
               </a>
             )}
-            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal hover:underline">
+            <a href={explorerTx(chain.id, phase.hash)} target="_blank" rel="noreferrer" className="text-xs text-signal-ink hover:underline">
               Rule saved · <span className="font-mono">{shortHash(phase.hash)}</span> on {chain.name}&apos;s explorer
             </a>
           </div>
@@ -474,7 +474,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
                   const st = stepState(s.step);
                   return (
                     <li key={s.step} className="flex items-center gap-3">
-                      <span className={st === "done" ? "flex size-5 items-center justify-center rounded-full bg-up text-white" : "flex size-5 items-center justify-center rounded-full border text-[11px] text-ink-2"}>
+                      <span className={st === "done" ? "flex size-5 items-center justify-center rounded-full bg-up text-white" : "flex size-5 items-center justify-center rounded-full border text-xs text-ink-2"}>
                         {st === "done" ? <CheckIcon className="size-3" /> : st === "active" ? <Loader2Icon className="size-3 animate-spin" /> : i + 1}
                       </span>
                       {s.label}
@@ -501,7 +501,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
               <>
                 Only the owner&apos;s wallet ({shortHash(live.owner ?? "")}) can save a rule on this position.{" "}
                 {isTestWallet(connector) ? (
-                  <button type="button" onClick={wayIn.connectOwn} className="text-signal hover:underline">
+                  <button type="button" onClick={wayIn.connectOwn} className="text-signal-ink hover:underline">
                     Connect it
                   </button>
                 ) : (

@@ -12,7 +12,7 @@ import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useMounted } from "@/hooks/use-mounted";
 import { shortHash } from "@/lib/format";
 import { useWayIn } from "@/features/try/way-in";
-import { IS_TESTNET, MODE_NAME } from "@/modes/testnet";
+import { BUILD_MODE, IS_TESTNET, MODE, MODE_NAME } from "@/modes/testnet";
 
 type Link = { state: "ready"; code: string; url: string; bot: string; expiresAt: number };
 type Phase = { at: "idle" } | { at: "making" } | { at: "ready"; link: Link } | { at: "linked"; bot: string } | { at: "off" } | { at: "error"; text: string };
@@ -29,7 +29,9 @@ export function TelegramSection() {
   // each mode runs its own bot: say up front when this app has none, rather than after a press
   const probe = useQuery({
     queryKey: ["telegram-probe"],
-    queryFn: () => fetch("/api/telegram/link?probe=1", { cache: "no-store" }).then((r) => r.json() as Promise<{ state: "on" | "off" }>),
+    // this deployment's bot follows its own mode only: the other mode, switched in place, has none here
+    queryFn: () =>
+      MODE !== BUILD_MODE ? Promise.resolve({ state: "off" as const }) : fetch("/api/telegram/link?probe=1", { cache: "no-store" }).then((r) => r.json() as Promise<{ state: "on" | "off" }>),
     staleTime: 5 * 60_000,
   });
   const off = probe.data?.state === "off";
@@ -83,7 +85,7 @@ export function TelegramSection() {
         ) : phase.at === "linked" || (linkedBot && phase.at === "idle") ? (
           <span className="flex items-center gap-2 text-sm text-up">
             <CheckIcon className="size-4" /> On for {shortHash(address)} ·{" "}
-            <a href={`https://t.me/${phase.at === "linked" ? phase.bot : linkedBot}?start=settings`} target="_blank" rel="noreferrer" className="text-signal hover:underline">
+            <a href={`https://t.me/${phase.at === "linked" ? phase.bot : linkedBot}?start=settings`} target="_blank" rel="noreferrer" className="text-signal-ink hover:underline">
               Manage it in Telegram
             </a>
           </span>
