@@ -3,7 +3,7 @@
 // never guessed. Plan and review: context/acceptance/S17-leaderboard.md.
 import { db, publicClients } from "ponder:api";
 import schema from "ponder:schema";
-import { and, asc, eq, gte, inArray, or } from "ponder";
+import { and, asc, desc, eq, gte, inArray, or } from "ponder";
 import { amountsForLiquidity, feesOwed, priceAtTick, sqrtPriceAtTick } from "@tsuneni/shared";
 import { type Hex, toHex } from "viem";
 import { StateViewAbi } from "../../abis/events";
@@ -360,10 +360,18 @@ async function pricePaths(keys: string[]) {
   };
 }
 
+/** The steps a series is sampled at: round times, so a chart's axis reads 09:00 and 09:30, not 09:34 and 10:03. */
+const STEPS = [60, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200, 86_400, 172_800, 345_600, 604_800];
 function samples(start: bigint, end: bigint) {
   if (end <= start) return [end];
-  const span = end - start;
-  return Array.from({ length: POINTS }, (_, i) => start + (span * BigInt(i)) / BigInt(POINTS - 1));
+  const s = Number(start);
+  const e = Number(end);
+  const step = STEPS.find((x) => (e - s) / x <= POINTS - 2) ?? Math.ceil((e - s) / (POINTS - 2));
+  // the window's own start and now, and every round step between them
+  const out = [start];
+  for (let t = Math.ceil(s / step) * step; t < e; t += step) if (t > s) out.push(BigInt(t));
+  out.push(end);
+  return out;
 }
 
 export type Series = { kind: LeaderKind; window: LeaderWindow; points: { t: number; v: number }[]; change: number | null };
@@ -378,7 +386,11 @@ export async function walletSeries(wallet: string, kind: LeaderKind, window: Lea
   const w = wallet.toLowerCase() as Hex;
   const now = BigInt(Math.floor(Date.now() / 1000));
   const secs = WINDOW_S[window];
-  const from = secs ? now - BigInt(secs) : null;
+  // a window reaching back past the index's first swap starts there: its 60 points span the hours the index holds,
+  // not a flat line over days it never saw (Mainnet's index began 4 Dec)
+  const [first] = await db.select({ time: schema.poolPrice.time }).from(schema.poolPrice).orderBy(asc(schema.poolPrice.block)).limit(1);
+  const asked = secs ? now - BigInt(secs) : null;
+  const from = asked != null && first && asked < first.time ? first.time : asked;
   const pools = await db.select().from(schema.pool);
   const poolOf = new Map(pools.map((p) => [`${p.chainId}-${p.poolId}`, p]));
 
@@ -485,4 +497,40 @@ export async function walletSeries(wallet: string, kind: LeaderKind, window: Lea
     return { t: Number(t), v };
   });
   return { kind, window, points, change: points.length > 1 ? points.at(-1)!.v - points[0]!.v : null };
+}
+
+/** One of a wallet's trades on its page: what it bought or sold in USDC and ETH (its own side: + received, − paid),
+ *  at the price the swap left, and how it was made (its own swap, a copy, a token order). */
+export type WalletTrade = { chainId: number; poolId: string; time: number; tx: string; side: "buy" | "sell"; usdc: number; eth: number; price: number; via: Via };
+
+/** A wallet's latest trades in our pools, newest first: the same swaps, attributed the same way, the traders board ranks. */
+export async function walletTrades(wallet: string, limit = 50): Promise<{ trades: WalletTrade[] }> {
+  const w = wallet.toLowerCase() as Hex;
+  const [orders, copies] = await Promise.all([
+    db.select({ tx: schema.action.callbackTx }).from(schema.action).where(eq(schema.action.owner, w)).limit(50_000),
+    db.select({ tx: schema.copy.callbackTx }).from(schema.copy).where(eq(schema.copy.owner, w)).limit(50_000),
+  ]);
+  const txs = [...new Set([...orders, ...copies].map((x) => x.tx).filter((x): x is Hex => !!x))];
+  const mine = or(eq(schema.poolPrice.from, w), ...(txs.length ? [inArray(schema.poolPrice.tx, txs)] : []))!;
+  const swaps = await db.select().from(schema.poolPrice).where(mine).orderBy(desc(schema.poolPrice.block)).limit(Math.max(limit * 4, 200));
+  const whose = await attribution(swaps);
+  const trades: WalletTrade[] = [];
+  for (const s of swaps) {
+    const a = whose(s);
+    if (a === "skip" || a.who !== w) continue;
+    const [usdc, eth] = legs(s);
+    trades.push({
+      chainId: s.chainId,
+      poolId: s.poolId,
+      time: Number(s.time),
+      tx: s.tx,
+      side: eth > 0n ? "buy" : "sell",
+      usdc: Number(usdc) / 1e6,
+      eth: Number(eth) / 1e18,
+      price: ethPrice(s.poolId, s.tick),
+      via: a.via,
+    });
+    if (trades.length >= limit) break;
+  }
+  return { trades };
 }

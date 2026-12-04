@@ -13,9 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMounted } from "@/hooks/use-mounted";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useQuery } from "@tanstack/react-query";
-import { useLeaders, useWalletPnl } from "@/features/data/hooks";
-import { indexer } from "@/lib/indexer";
+import { useIndexStart, useLeaders, useWalletPnl } from "@/features/data/hooks";
+import { indexStart } from "@/lib/format";
+import { IS_TESTNET } from "@/modes/testnet";
 import type { LeaderKind, LeaderWindow, LpLeader, TraderLeader } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
 import { BOARD_KEY, WINDOW_LABEL, inLast } from "./leaders-screen";
@@ -56,9 +56,12 @@ export function WalletPnl({ address }: { address: string }) {
   const board = useLeaders(kind, { window: kind === "trader" ? window : undefined, me: address });
   // where our history starts (the pools' first indexed event, the same query Pools reads): a window reaching past it
   // draws from there, not a flat line over days the index never saw
-  const pools = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, staleTime: 60_000 });
+  const indexBegan = useIndexStart();
   if (!onLp && !onTrader) return null;
-  const since = Math.min(...(pools.data?.pools ?? []).map((p) => (p.historySince ? Number(p.historySince) : Infinity)));
+  const since = indexBegan ?? Infinity;
+  const WINDOW_SECONDS: Record<LeaderWindow, number> = { "24h": 86_400, "7d": 7 * 86_400, "30d": 30 * 86_400, all: Infinity };
+  // the window reaches back past the index's start: the chart says where it begins
+  const startsLate = indexBegan != null && (window === "all" ? !IS_TESTNET : Date.now() / 1000 - WINDOW_SECONDS[window] < indexBegan);
 
   const rows = (board.data?.rows ?? []) as (LpLeader | TraderLeader)[];
   const score = (r: LpLeader | TraderLeader) => ("pnl" in r ? r.pnl : r.result);
@@ -125,7 +128,10 @@ export function WalletPnl({ address }: { address: string }) {
         ) : null}
       </div>
       {points && points.length > 1 ? (
-        <PnlChart points={points} dp={dp} />
+        <>
+          <PnlChart points={points} dp={dp} />
+          {startsLate && <p className="text-xs text-ink-3">Our index began {indexStart(indexBegan!)}: nothing before it is counted.</p>}
+        </>
       ) : empty || (points && points.length === 1) ? (
         <div className="flex h-[150px] flex-col items-center justify-center gap-2 rounded-md border border-dashed text-sm text-ink-2">
           {kind === "trader" ? `No trades ${inLast(window) || "in Tsuneni's pools yet"}` : "No positions in this window"}

@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql, sum } from "ponder";
 import { LASNA, MAINNET, SYSTEM_CONTRACT, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
-import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard, walletSeries } from "./leaders";
+import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard, walletSeries, walletTrades } from "./leaders";
 import { startStallWatchdog } from "./watchdog";
 import { chainPool, lpRate } from "./chain-pools";
 
@@ -208,6 +208,15 @@ app.get("/account/:address", async (c) => {
     .select({ chainId: schema.nftOwner.chainId, tokenId: schema.nftOwner.tokenId })
     .from(schema.nftOwner)
     .where(and(eq(schema.nftOwner.owner, address), eq(schema.nftOwner.burned, false)));
+  // each held position's pool, from the flows that named it (the Copy dialog starts on the pools a leader holds)
+  const heldFlows = held.length
+    ? await db
+        .select({ chainId: schema.cashFlow.chainId, tokenId: schema.cashFlow.tokenId, poolId: schema.cashFlow.poolId })
+        .from(schema.cashFlow)
+        .where(inArray(schema.cashFlow.tokenId, held.map((h) => h.tokenId)))
+        .limit(2000)
+    : [];
+  const heldPool = new Map(heldFlows.map((f) => [`${f.chainId}-${f.tokenId}`, f.poolId]));
   // copy trading: whom this address follows, who follows it, and its latest copies
   const follows = await db.select().from(schema.follow).where(eq(schema.follow.owner, address));
   const followers = await db
@@ -241,7 +250,7 @@ app.get("/account/:address", async (c) => {
   return c.body(
     json({
       address, rules, mirrors, positions, actions: await withProofs(actions), budgets, moves, waits, ledger: ledgerRows,
-      held: held.map((h) => ({ chainId: h.chainId, tokenId: h.tokenId.toString() })),
+      held: held.map((h) => ({ chainId: h.chainId, tokenId: h.tokenId.toString(), poolId: heldPool.get(`${h.chainId}-${h.tokenId}`) ?? null })),
       totals: totals.map((t) => ({ chainId: t.chainId, count: Number(t.count), charged: (t.charged ?? "0").split(".")[0] })),
       follows, leaders, copies,
       followers: followers.map((f) => ({ action: f.action, status: f.status, count: Number(f.n) })),
@@ -830,6 +839,20 @@ app.get("/wallet/:address/pnl", async (c) => {
     if (series.size > 2_000) for (const [k, v] of series) if (Date.now() - v.at > 60_000) series.delete(k);
   }
   return c.body(hit.body, 200, { "content-type": "application/json", "cache-control": "max-age=30" });
+});
+
+/** A wallet's latest trades in our pools (newest first), for its page: the swaps the traders board ranks it on. */
+const tradeLists = new Map<string, { at: number; body: string }>();
+app.get("/wallet/:address/trades", async (c) => {
+  const address = c.req.param("address").toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(address)) return c.json({ error: "address" }, 400);
+  let hit = tradeLists.get(address);
+  if (!hit || Date.now() - hit.at > 20_000) {
+    hit = { at: Date.now(), body: json(await walletTrades(address)) };
+    tradeLists.set(address, hit);
+    if (tradeLists.size > 2_000) for (const [k, v] of tradeLists) if (Date.now() - v.at > 20_000) tradeLists.delete(k);
+  }
+  return c.body(hit.body, 200, { "content-type": "application/json", "cache-control": "max-age=15" });
 });
 
 export default app;

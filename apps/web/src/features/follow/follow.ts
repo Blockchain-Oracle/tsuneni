@@ -7,7 +7,7 @@
 import { copyExecutorAbi } from "@tsuneni/shared/abis/copyExecutor";
 import { type Address, type Hex, erc20Abi, parseEther, zeroAddress } from "viem";
 import { clientFor, positionManagerAbi } from "@/lib/chain";
-import type { FollowRow, LeaderRow } from "@/lib/indexer";
+import type { AccountData, FollowRow, LeaderRow } from "@/lib/indexer";
 import { PERMIT2, permit2Abi } from "@/lib/permit2-abi";
 import type { ChainConfig, Pool, Token } from "@/modes/types";
 
@@ -188,3 +188,16 @@ export type FollowStep =
 export type StepState = "todo" | "active" | "done" | "failed";
 
 export const zeroHex = `0x${"0".repeat(64)}` as Hex;
+
+/** The pools a wallet holds open positions in, with how many (lower-case pool id → count): the Copy dialog ticks them
+ *  first. The index's positions, the position NFTs it knows the wallet holds (one opened before the index began has no
+ *  open row but a holder), and `extra` (positions the page read on chain), each position counted once. */
+export function heldPools(idx: AccountData | undefined, extra: { chainId: number; tokenId: bigint | string; poolId: string }[] = []): Map<string, number> {
+  const seen = new Map<string, string>();
+  for (const p of idx?.positions ?? []) if (p.state === "open" && p.pool) seen.set(`${p.chainId}-${p.tokenId}`, p.pool.toLowerCase());
+  for (const h of idx?.held ?? []) if (h.poolId) seen.set(`${h.chainId}-${h.tokenId}`, h.poolId.toLowerCase());
+  for (const e of extra) seen.set(`${e.chainId}-${e.tokenId}`, e.poolId.toLowerCase());
+  const m = new Map<string, number>();
+  for (const pool of seen.values()) m.set(pool, (m.get(pool) ?? 0) + 1);
+  return m;
+}

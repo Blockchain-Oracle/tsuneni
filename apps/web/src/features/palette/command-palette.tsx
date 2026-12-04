@@ -53,7 +53,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const wayIn = useWayIn();
   const { address } = useConnectedWallet();
-  const otherMode = otherModeHref(pathname, !!address);
+  const otherMode = otherModeHref(pathname, !!address, typeof window === "undefined" ? "" : window.location.search);
   const [q, setQ] = useState("");
   const idx = useAccountIndex(address ?? "");
   const typedAddress = asAddress(q.trim());
@@ -135,7 +135,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
         <CommandGroup heading="Actions">
           {address ? (
             <CommandItem value="open a position with rules new" onSelect={() => go(IS_TESTNET ? `/account/${address}?open=1` : "/pools")}>
-              <PlusIcon /> Open a position with rules
+              <PlusIcon /> {IS_TESTNET ? "Open a position with rules" : "Add liquidity with rules"}
             </CommandItem>
           ) : (
             <CommandItem

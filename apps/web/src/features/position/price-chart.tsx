@@ -3,7 +3,7 @@
 import { AreaSeries, type IChartApi, type ISeriesApi, LineStyle, type Time, TickMarkType, type UTCTimestamp, createChart } from "lightweight-charts";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
-import { price as fmtPrice } from "@/lib/format";
+import { indexStart, price as fmtPrice } from "@/lib/format";
 
 export type ChartLine = { price: number; tone: "signal" | "wait" | "up" | "down" | "muted"; title: string; dashed?: boolean };
 
@@ -206,8 +206,7 @@ export function PriceChart({ points, live, lines, height = 300, windowStart }: P
       </div>
       {short && (
         <p className="text-xs text-ink-3">
-          This pool&apos;s history starts{" "}
-          {new Date(first * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}: nothing earlier to show.
+          This pool&apos;s history in our index starts {indexStart(first)}: nothing earlier to show.
         </p>
       )}
     </div>

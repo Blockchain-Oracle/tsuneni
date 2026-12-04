@@ -19,7 +19,7 @@ import { usePoolPrice, usePrices } from "@/features/data/hooks";
 import { PriceChart } from "@/features/position/price-chart";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useQueryFlag } from "@/hooks/use-query-flag";
-import { ago, amount as fmtAmount, pct, price as fmtPrice, quoteValue, shortHash } from "@/lib/format";
+import { ago, amount as fmtAmount, indexStart, pct, price as fmtPrice, quoteValue, shortHash } from "@/lib/format";
 import { indexer, type PoolWindowKey } from "@/lib/indexer";
 import { priceAt, rangeAt } from "@/lib/price";
 import { glyphOf, ruleName } from "@/lib/rules";
@@ -58,7 +58,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
   const v = poolView(chain, pool, detail.data?.pool ?? null, window, detail.data?.now ?? 0, slot.data?.tick);
   // Mainnet's pools are older than our index: we list only positions opened since it starts (TVL reads the chain)
   const first = detail.data?.pool.historySince;
-  const since = first ? new Date(Number(first) * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : null;
+  const since = first ? indexStart(Number(first)) : null;
   const { frame } = v;
   const loading = detail.isLoading;
   const dash = <span className="text-ink-3">—</span>;
@@ -171,7 +171,7 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
         <div className="flex flex-col gap-6">
           <section className="flex flex-col gap-3 rounded-lg border bg-card p-5">
             <h2 className="text-base font-semibold">
-              {IS_TESTNET ? "Open positions" : `Opened since ${since ?? "our history starts"}`}
+              {IS_TESTNET ? "Open positions" : `Opened since ${since ?? "our index began"}`}
               {/* the count apart from a date ("Dec 4 · 0", never "Dec 4 0") */}
               {!loading && <span className="font-normal text-ink-3 num"> · {positions.length}</span>}
             </h2>
@@ -195,11 +195,11 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             ) : (
               <Empty className="py-6">
                 <EmptyHeader>
-                  <EmptyTitle>{IS_TESTNET ? "No positions here yet" : "None opened since our history starts"}</EmptyTitle>
+                  <EmptyTitle>{IS_TESTNET ? "No positions here yet" : since ? `None opened since our index began ${since}` : "None opened since our index began"}</EmptyTitle>
                   <EmptyDescription>
                     {IS_TESTNET ? null : "Older positions are in the TVL and the chart, read from the chain. "}
                     <button type="button" onClick={() => setCreating(true)} className="text-signal hover:underline">
-                      {IS_TESTNET ? "Open the first one, with rules" : "Open one with rules"}
+                      {IS_TESTNET ? "Add the first liquidity, with rules" : "Add liquidity with rules"}
                     </button>
                   </EmptyDescription>
                 </EmptyHeader>

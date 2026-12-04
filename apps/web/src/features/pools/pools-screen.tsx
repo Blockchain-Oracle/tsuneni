@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRightIcon, PlusIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { TokenPair } from "@/components/marks/token-pair";
+import { ChainLogo, TokenPair } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -62,7 +62,8 @@ export function PoolsScreen() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Pools</h1>
           <p className="mt-1 max-w-[62ch] text-sm text-ink-2">
-            Uniswap v4 pools on {chainList.map((c) => c.name).join(" and ")}, the chains Tsuneni runs on, valued in USDC. Add liquidity with rules, and they keep it in range or exit at your price for you.
+            The Uniswap v4 pools Tsuneni&apos;s rules watch on {chainList.map((c) => c.name).join(" and ")}, with figures in USDC. Add liquidity with rules that keep it
+            in range or exit at your price.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -70,15 +71,15 @@ export function PoolsScreen() {
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
             <Input aria-label="Search pools" placeholder="Token, fee or chain" value={q} onChange={(e) => setParam("q", e.target.value)} className="h-8 w-full pl-8 text-sm sm:w-44" />
           </div>
-          <ToggleGroup type="single" variant="outline" size="sm" value={net} onValueChange={(v) => v && setParam("chain", v)} aria-label="Network">
+          <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={net} onValueChange={(v) => v && setParam("chain", v)} aria-label="Network">
             <ToggleGroupItem value="all">All chains</ToggleGroupItem>
             {chainList.map((c) => (
-              <ToggleGroupItem key={c.key} value={c.key}>
-                {c.name.replace(" Sepolia", "")}
+              <ToggleGroupItem key={c.key} value={c.key} className="gap-1.5">
+                <ChainLogo chain={c} size={12} /> {c.name.replace(" Sepolia", "")}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <ToggleGroup type="single" variant="outline" size="sm" value={window} onValueChange={(v) => v && setParam("w", v)} aria-label="Window">
+          <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={window} onValueChange={(v) => v && setParam("w", v)} aria-label="Window">
             {WINDOWS.map((w) => (
               <ToggleGroupItem key={w} value={w}>
                 {WINDOW_LABEL[w]}
@@ -125,9 +126,8 @@ export function PoolsScreen() {
           </ul>
         )}
       </div>
-      {/* how the figures are counted: in full from 1024 px, one tap away on a phone (the same words) */}
-      <p className="hidden text-xs text-ink-3 lg:block">{HOW}</p>
-      <p className="text-xs text-ink-3 lg:hidden">
+      {/* how the figures are counted: one tap away at every width */}
+      <p className="text-xs text-ink-3">
         <TapTip label="How these figures are counted" tip={HOW} className="underline decoration-dotted underline-offset-4">
           How these figures are counted
         </TapTip>
@@ -164,12 +164,13 @@ function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain:
         </span>
       </Link>
       <span className="text-right text-sm num">
+        <span className="text-[11px] text-ink-3 lg:hidden">Price </span>
         {v.price != null ? fmtPrice(v.price) : dash}
         <span className="block text-[11px] text-ink-3 lg:hidden">TVL {v.tvl != null ? quoteValue(v.tvl) : "—"}</span>
       </span>
       <span className="hidden text-right text-sm num lg:block">{cell(v.tvl)}</span>
       <span className="hidden text-right text-sm num lg:block">{cell(v.volume)}</span>
-      <span className="hidden text-right text-sm text-ink-2 num lg:block">{cell(v.fees)}</span>
+      <span className="hidden text-right text-sm num lg:block">{cell(v.fees)}</span>
       <span className="hidden text-right text-sm num lg:block">
         {loading ? (
           <Skeleton className="ml-auto h-4 w-10" />
@@ -179,9 +180,10 @@ function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain:
             <TooltipContent>Estimated from {span(v.covered)} of fees</TooltipContent>
           </Tooltip>
         ) : (
-          // the reason in words, not only on hover: "under a day of history"
-          <span className="text-ink-3">
-            —<span className="block text-[11px] leading-tight">{v.aprWhy}</span>
+          // the reason in words, not only on hover ("under a day of history"), hung under the dash so the dash sits on
+          // the row's line with the other figures
+          <span className="relative text-ink-3">
+            —<span className="absolute top-full right-0 text-[11px] leading-tight whitespace-nowrap">{v.aprWhy}</span>
           </span>
         )}
       </span>
@@ -193,13 +195,8 @@ function PoolRow({ chain, pool, stats, loading, window, now, covered }: { chain:
           {v.rules ? ` · ${v.rules} rule${v.rules === 1 ? "" : "s"}` : ""}
         </span>
         <span className="flex items-center gap-2">
-          {/* one button per row is a wall of them on a desktop: it shows on the row you point at (always on touch) */}
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="relative z-10 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 [@media(hover:hover)]:lg:group-focus-within:opacity-100"
-          >
+          {/* the page's main action, on every row at rest: a pool is where you add liquidity */}
+          <Button asChild size="sm" variant="outline" className="relative z-10">
             <Link href={`${href}?create=1`}>
               <PlusIcon data-icon="inline-start" /> Add liquidity
             </Link>

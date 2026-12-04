@@ -191,7 +191,7 @@ export type AccountData = {
   budgets: BudgetRow[];
   moves: MoveRow[];
   /** position NFTs it holds in our pools (the index follows their Transfers): the list when an explorer won't answer */
-  held?: { chainId: number; tokenId: string }[];
+  held?: { chainId: number; tokenId: string; poolId?: string | null }[];
   /** every action's count and cost per chain (the actions above are only the latest 40) */
   totals?: { chainId: number; count: number; charged: string }[];
   /** crossings the Watcher is holding before acting (a rule's wait) */
@@ -412,6 +412,8 @@ export type TraderLeader = {
 };
 /** One wallet's figure over time (USDC): an LP's PnL to date, or a trader's window at each moment's price. `change` is
  *  the last point minus the first (the window's move). `t` in unix s. */
+/** One of a wallet's trades: its own side (+ received, − paid) in USDC and ETH, at the price the swap left. */
+export type WalletTrade = { chainId: number; poolId: string; time: number; tx: string; side: "buy" | "sell"; usdc: number; eth: number; price: number; via: "wallet" | "copy" | "order" };
 export type WalletPnl = { kind: LeaderKind; window: LeaderWindow; points: { t: number; v: number }[]; change: number | null };
 export type LeadersData<R> = { now: number; kind: LeaderKind; window: LeaderWindow; chain: number | null; total: number; leftOut: number; rows: R[]; me: R | null };
 
@@ -422,6 +424,8 @@ export const indexer = {
       `/leaders?kind=${kind}&window=${o.window ?? "7d"}${o.chain ? `&chain=${o.chain}` : ""}${o.me ? `&me=${o.me.toLowerCase()}` : ""}`,
     ),
   walletPnl: (address: string, kind: LeaderKind, window: LeaderWindow) => get<WalletPnl>(`/wallet/${address.toLowerCase()}/pnl?kind=${kind}&window=${window}`),
+  /** a wallet's latest trades in our pools, newest first (its page's Trades tab) */
+  walletTrades: (address: string) => get<{ trades: WalletTrade[] }>(`/wallet/${address.toLowerCase()}/trades`),
   pools: () => get<PoolsData>(`/pools`),
   pool: (chainId: number, poolId: string) => get<PoolData>(`/pool/${chainId}/${poolId}`),
   account: (address: string) => get<AccountData>(`/account/${address}`),

@@ -177,3 +177,10 @@ export { type Valued, valued } from "@/lib/valued";
 
 export const chainKeyOf = (chainId: number) => chainById(chainId)?.key ?? "base";
 export const chainFromKey = (key: string): ChainConfig | undefined => chainList.find((c) => c.key === key);
+
+/** When our index began (unix s): the pools' first indexed swap, from the same query Pools reads. Null until known. */
+export function useIndexStart(): number | null {
+  const pools = useQuery({ queryKey: ["pools"], queryFn: indexer.pools, staleTime: 60_000 });
+  const first = Math.min(...(pools.data?.pools ?? []).map((p) => (p.historySince ? Number(p.historySince) : Infinity)));
+  return Number.isFinite(first) ? first : null;
+}

@@ -2,7 +2,7 @@
 
 import { TapTip } from "@/components/marks/info-tip";
 import { useQueries } from "@tanstack/react-query";
-import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, CopyPlusIcon, ExternalLinkIcon, EyeIcon, PlusIcon, ScaleIcon, ShieldIcon, UsersIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon, Repeat2Icon, ScaleIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
@@ -42,8 +42,10 @@ import { MoneyPanel } from "@/features/home/money-panel";
 import { TokensTab } from "@/features/tokens/tokens-tab";
 import { DemoTrade } from "@/features/follow/demo-trade";
 import { FollowDialog } from "@/features/follow/follow-dialog";
+import { heldPools } from "@/features/follow/follow";
 import { FollowingTab } from "@/features/follow/following-tab";
 import { LeaderFigures, LeaderTrades, isLeaderView, useLeader } from "@/features/follow/leader-view";
+import { TraderFigures, WalletTrades } from "@/features/leaders/wallet-trades";
 import { BackToLeaders, WalletPnl } from "@/features/leaders/wallet-pnl";
 import { V3List } from "@/features/v3/move-from-v3";
 import { readV3Positions } from "@/features/v3/v3";
@@ -52,15 +54,16 @@ import { PositionRow, PositionRowSkeleton, ROW_GRID, ReplacedRow } from "@/featu
 import { pnlOf } from "@/features/position/pnl";
 import type { BudgetLine } from "@/lib/chain";
 import { chargePerAction, amount as fmt, quoteValue, shortHash, signedQuote } from "@/lib/format";
-import { type ActionRow, indexer, type RuleRow } from "@/lib/indexer";
+import { type ActionRow, indexer, type RuleRow, type TraderLeader } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
 import { describe, glyphOf, groupLadders, NEEDS_YOU, outcome, stateLabel, stateOf, stateRank, stateTone, stopWhy } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { useMoreRight } from "@/hooks/use-more-right";
 import { chainById, chainList, explorerAddress, IS_TESTNET, POOL_TAG, poolOn, testnet } from "@/modes/testnet";
 
-/** "Not seeing a position?": open any position by its id on either chain. */
-function Lookup() {
+/** "Not seeing a position?": show any position by its id on either chain. `unlisted` names the chains whose explorer
+ *  refuses to list a wallet's positions (Base's sits behind a bot check): there only the pools Tsuneni watches are listed. */
+function Lookup({ unlisted }: { unlisted: string[] }) {
   const router = useRouter();
   const [chain, setChain] = useState<string>(testnet.chains.base.key);
   const [id, setId] = useState("");
@@ -73,8 +76,11 @@ function Lookup() {
         if (ok) router.push(`/position/${chain}/${id.trim()}`);
       }}
     >
-      <span className="text-ink-3">Not seeing a position?</span>
-      <ToggleGroup type="single" size="sm" variant="outline" value={chain} onValueChange={(v) => v && setChain(v)} aria-label="Chain">
+      <span className="text-ink-3">
+        Not seeing a position?
+        {unlisted.length > 0 && <> One outside the pools Tsuneni watches on {unlisted.join(" or ")} isn&apos;t listed: show it by its id.</>}
+      </span>
+      <ToggleGroup type="single" size="sm" variant="outline" spacing={0} value={chain} onValueChange={(v) => v && setChain(v)} aria-label="Chain">
         {chainList.map((c) => (
           <ToggleGroupItem key={c.key} value={c.key} className="gap-1.5 px-2 text-xs" aria-label={c.name}>
             <ChainLogo chain={c} size={12} /> {c.name.replace(" Sepolia", "")}
@@ -83,7 +89,7 @@ function Lookup() {
       </ToggleGroup>
       <Input value={id} onChange={(e) => setId(e.target.value)} inputMode="numeric" placeholder="Position id" aria-label="Position id" className="h-7 w-32 font-mono text-xs" />
       <Button type="submit" size="sm" variant="outline" disabled={!ok}>
-        Open
+        Show
       </Button>
     </form>
   );
@@ -112,7 +118,7 @@ export function AccountScreen({ address }: { address: string }) {
   // opened from the Leaders board: a way back to it
   const fromLeaders = search.get("from") === "leaders";
   // no ?tab: the page's own default (Positions, or Trades for a leader's page, known once its data is in)
-  const tabFor = (p: string | null) => (p === "positions" || p === "rules" || p === "activity" || p === "tokens" || p === "following" || p === "trades" ? p : null);
+  const tabFor = (p: string | null) => (p === "positions" || p === "rules" || p === "activity" || p === "tokens" || p === "following" || p === "trades" || p === "swaps" ? p : null);
   const [tab, setTab] = useState(tabFor(tabParam));
   // a link to this page with another ?tab (the bell, ⌘K) switches it while the page stays open
   const [tabFrom, setTabFrom] = useState(tabParam);
@@ -171,8 +177,10 @@ export function AccountScreen({ address }: { address: string }) {
   const replaced = (idx.data?.positions ?? []).filter((p) => p.state === "replaced" && p.replacedBy);
   // which chains' explorers didn't answer (Base's Blockscout refuses browsers behind its bot check): the index's list
   // of positions in our pools stands in (partial), or with the index down too, the lookup failed
-  const lookupDown = chainList.filter((_, i) => owned[i]?.isError || owned[i]?.data?.partial).map((c) => c.name);
+  const lookupDown = chainList.filter((_, i) => owned[i]?.data?.partial).map((c) => c.name);
   const lookupFailed = lookupDown.length > 0;
+  // neither the explorer nor the index answered: the list is unknown for now, said as a passing outage
+  const lookupError = chainList.filter((_, i) => owned[i]?.isError && !owned[i]?.data).map((c) => c.name);
   // positions whose live read failed (an RPC down or rate-limited): named by chain, never silently missing
   const unreadable = chainList
     .map((c) => ({ chain: c, n: lives.filter((q, i) => q.isError && !q.data && keys[i]?.chainId === c.id).length }))
@@ -276,8 +284,10 @@ export function AccountScreen({ address }: { address: string }) {
   };
   const perAction = Object.fromEntries(chainList.map((c) => [c.id, chargePerAction(actions, c.id)]));
   // copy trading: the pools this wallet holds positions in (the Follow modal starts there), who follows it, whom it follows
-  const leaderPools = new Map<string, number>();
-  for (const p of idx.data?.positions ?? []) if (p.state === "open" && p.pool) leaderPools.set(p.pool.toLowerCase(), (leaderPools.get(p.pool.toLowerCase()) ?? 0) + 1);
+  const leaderPools = heldPools(
+    idx.data,
+    open.map((v) => ({ chainId: v.live.chain.id, tokenId: v.live.tokenId, poolId: v.live.poolId })),
+  );
   const followedBy = idx.data?.followedBy ?? 0;
   const liveLeaders = new Set((idx.data?.follows ?? []).filter((f) => f.status !== 5).map((f) => f.leader.toLowerCase())).size;
   const canFollow = !mine && chainList.some((c) => c.copyExecutor);
@@ -289,10 +299,15 @@ export function AccountScreen({ address }: { address: string }) {
   const lead = useLeader(address, !mine);
   const onLpBoard = !!useLeaders("lp", { me: address }).data?.me;
   // the same query WalletPnl reads (shared cache): a trader's card below carries its PnL
-  const onTraderBoard = !!useLeaders("trader", { window: "all", me: address }).data?.me;
+  const traderRow = useLeaders("trader", { window: "all", me: address }).data?.me as TraderLeader | null | undefined;
+  const onTraderBoard = !!traderRow;
   const leaderView = isLeaderView({ mine, openPositions: open.length, positionsLoading, followedBy, lead: lead.data });
   const showTrades = !mine && (leaderView || (lead.data?.events.length ?? 0) > 0);
-  const defaultTab = leaderView ? "trades" : "positions";
+  // a trader's own swaps (what put it on the traders board): a tab of their own, and the page's first for someone
+  // else's wallet that holds no position, with its board figures in place of an LP's zeros
+  const showSwaps = onTraderBoard && !showTrades;
+  const traderPage = showSwaps && !mine && !positionsLoading && open.length === 0;
+  const defaultTab = leaderView ? "trades" : traderPage ? "swaps" : "positions";
   const shownTab = tab ?? defaultTab;
   // a phone scrolls the tab row sideways: its right edge fades while more tabs sit past it
   const tabRow = useRef<HTMLDivElement>(null);
@@ -370,13 +385,15 @@ export function AccountScreen({ address }: { address: string }) {
                 </Button>
               ) : (
                 <Button size="sm" variant="signal" className="font-sans" onClick={() => setFollowing(true)}>
-                  <CopyPlusIcon data-icon="inline-start" /> Copy trades
+                  <Repeat2Icon data-icon="inline-start" /> Copy trades
                 </Button>
               ))}
           </div>
         </div>
         {leaderView ? (
           <LeaderFigures followedBy={followedBy} lead={lead.data} down={indexDown} />
+        ) : traderPage ? (
+          <TraderFigures row={traderRow} />
         ) : (
         <dl className="grid w-full grid-cols-3 gap-x-4 gap-y-3 md:flex md:w-auto md:gap-x-8">
           <div>
@@ -639,12 +656,11 @@ export function AccountScreen({ address }: { address: string }) {
           <AlertDescription>The rest are current. Totals leave the unread ones out until they answer.</AlertDescription>
         </Alert>
       )}
-      {lookupFailed && (
+
+      {lookupError.length > 0 && (
         <Alert>
-          <AlertTitle>{lookupDown.join(" and ")}&apos;s explorer isn&apos;t answering</AlertTitle>
-          <AlertDescription>
-            Every position in Tsuneni&apos;s pools shows. One in another pool on {lookupDown.join(" and ")} shows once the explorer answers, or open it by its id below.
-          </AlertDescription>
+          <AlertTitle>Can&apos;t list positions on {lookupError.join(" and ")} right now · retrying</AlertTitle>
+          <AlertDescription>The rest are current. Show one by its id below meanwhile.</AlertDescription>
         </Alert>
       )}
 
@@ -657,6 +673,11 @@ export function AccountScreen({ address }: { address: string }) {
                 {showTrades && (
                   <TabsTrigger value="trades">
                     History <span className="ml-1 text-ink-3 num">{lead.data?.stats?.trades ?? lead.data?.events.length ?? "—"}</span>
+                  </TabsTrigger>
+                )}
+                {showSwaps && (
+                  <TabsTrigger value="swaps">
+                    Trades <span className="ml-1 text-ink-3 num">{traderRow?.trades ?? "—"}</span>
                   </TabsTrigger>
                 )}
                 <TabsTrigger value="positions">
@@ -713,7 +734,7 @@ export function AccountScreen({ address }: { address: string }) {
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              <ToggleGroup type="single" size="sm" variant="outline" value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain">
+              <ToggleGroup type="single" size="sm" variant="outline" spacing={0} value={chainFilter} onValueChange={(v) => v && setChainFilter(v)} aria-label="Chain">
                 <ToggleGroupItem value="all" className="px-2.5 text-xs">
                   All chains
                 </ToggleGroupItem>
@@ -727,6 +748,11 @@ export function AccountScreen({ address }: { address: string }) {
               </div>
             </div>
 
+            {showSwaps && (
+              <TabsContent value="swaps" className="mt-4">
+                <WalletTrades address={address} chainId={tradesChain} />
+              </TabsContent>
+            )}
             {showTrades && (
               <TabsContent value="trades" className="mt-4">
                 <LeaderTrades lead={lead.data} loading={lead.isLoading} chainId={tradesChain} />
@@ -774,7 +800,15 @@ export function AccountScreen({ address }: { address: string }) {
                 ) : (
                   <Empty className="py-12">
                     <EmptyHeader>
-                      <EmptyTitle>{open.length ? "None on this chain" : mine ? "No open positions yet" : `No open v4 positions on ${IS_TESTNET ? "Testnet" : "Mainnet"}`}</EmptyTitle>
+                      <EmptyTitle>
+                        {open.length
+                          ? "None on this chain"
+                          : lookupFailed
+                            ? "No positions in the pools Tsuneni watches"
+                            : mine
+                              ? "No open positions yet"
+                              : `No open v4 positions on ${IS_TESTNET ? "Testnet" : "Mainnet"}`}
+                      </EmptyTitle>
                     </EmptyHeader>
                     {mine && !open.length && <EmptyDescription>Open one with its rules in a single step, centred on the price.</EmptyDescription>}
                     {!isDemo && !open.length && (
@@ -787,7 +821,7 @@ export function AccountScreen({ address }: { address: string }) {
                           ) : (
                             <Button asChild>
                               <Link href="/pools">
-                                <PlusIcon data-icon="inline-start" /> Pick a pool and open a position
+                                <PlusIcon data-icon="inline-start" /> Pick a pool and add liquidity
                               </Link>
                             </Button>
                           ))}
@@ -803,7 +837,7 @@ export function AccountScreen({ address }: { address: string }) {
               </div>
               <V3List positions={v3.flatMap((q) => q.data ?? [])} mine={mine} />
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <Lookup />
+                <Lookup unlisted={lookupDown} />
                 {outOfRange.length > 0 && (
                   <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
                     <Switch checked={outOnly} onCheckedChange={setOutOnly} />

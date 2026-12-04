@@ -6,7 +6,7 @@
 
 import { boardFigure, tiedRanks } from "@tsuneni/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, CheckIcon, ChevronRightIcon, CopyPlusIcon, Loader2Icon, SearchIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, CheckIcon, ChevronRightIcon, Loader2Icon, Repeat2Icon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -15,7 +15,7 @@ import type { Address } from "viem";
 import { InfoTip } from "@/components/marks/info-tip";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { Stopwatch } from "@/components/marks/stopwatch";
-import { Unit } from "@/components/marks/token-pair";
+import { ChainLogo, Unit } from "@/components/marks/token-pair";
 import { WalletPicture } from "@/components/marks/wallet-picture";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -25,12 +25,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { actionTitle } from "@/features/activity/activity-list";
-import { useAccountIndex, useLeaders } from "@/features/data/hooks";
+import { useAccountIndex, useIndexStart, useLeaders } from "@/features/data/hooks";
 import { FollowDialog } from "@/features/follow/follow-dialog";
+import { heldPools } from "@/features/follow/follow";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useNow } from "@/hooks/use-now";
 import { asAddress } from "@/lib/address";
-import { ago, quoteValue, shortHash } from "@/lib/format";
+import { ago, indexStart, quoteValue, shortHash } from "@/lib/format";
 import { type LeaderKind, type LeaderWindow, type LpLeader, type TraderLeader, indexer } from "@/lib/indexer";
 import { glyphOf } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ export const WINDOW_LABEL: Record<LeaderWindow, string> = { "24h": "24 h", "7d":
 /** the board's last filters, so a wallet's "Back to Leaders" returns to the same board */
 export const BOARD_KEY = "tsuneni:leaders-q";
 /** "in the last 7 days", or nothing for all time: one wording for the board, its empty state and the wallet card */
+const WINDOW_SECONDS: Record<LeaderWindow, number> = { "24h": 86_400, "7d": 7 * 86_400, "30d": 30 * 86_400, all: Infinity };
 export const inLast = (w: LeaderWindow) => (w === "all" ? "" : `in the last ${WINDOW_LABEL[w].toLowerCase()}`);
 
 const scoreOf = (r: LpLeader | TraderLeader) => ("pnl" in r ? r.pnl : r.result);
@@ -49,9 +51,9 @@ type Sort = "pnl" | "value" | "fees" | "volume" | "trades";
 export type Row = { wallet: string; label: string | null; score: number; figure: string; rank: number; followers: number; lp?: LpLeader; trader?: TraderLeader };
 
 // one template for the header and every row; the rank and Follow columns are fixed, the wallet takes the rest
-export const LP_GRID = "lg:grid-cols-[1.75rem_minmax(0,1fr)_7.5rem_5.5rem_4.5rem_4.5rem_6.5rem]";
+export const LP_GRID = "lg:grid-cols-[1.75rem_minmax(0,1fr)_7.5rem_5.5rem_4.5rem_4.5rem_8rem]";
 // the trader figure's header ("PnL at today's price") keeps one line, so the header is as tall as the LP board's
-export const TRADER_GRID = "lg:grid-cols-[1.75rem_minmax(0,1fr)_10.5rem_5.5rem_4rem_4.5rem_6.5rem]";
+export const TRADER_GRID = "lg:grid-cols-[1.75rem_minmax(0,1fr)_10.5rem_5.5rem_4rem_4.5rem_8rem]";
 
 /** A board's rows with their figures and tied ranks, as every surface shows them (`@tsuneni/shared` board.ts). */
 export function rankBoard(raw: (LpLeader | TraderLeader)[]): { ranked: Row[]; fig: (x: number) => string } {
@@ -161,11 +163,7 @@ export function LeadersScreen() {
     }
   };
   const leaderIdx = useAccountIndex(following ?? "");
-  const leaderPools = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const p of leaderIdx.data?.positions ?? []) if (p.state === "open" && p.pool) m.set(p.pool.toLowerCase(), (m.get(p.pool.toLowerCase()) ?? 0) + 1);
-    return m;
-  }, [leaderIdx.data]);
+  const leaderPools = useMemo(() => heldPools(leaderIdx.data), [leaderIdx.data]);
   const myIdx = useAccountIndex(me ?? "");
   const followed = new Set((myIdx.data?.follows ?? []).filter((f) => f.status !== 5).map((f) => f.leader.toLowerCase()));
   const canFollow = chainList.some((c) => c.copyExecutor);
@@ -181,6 +179,20 @@ export function LeadersScreen() {
   const asOf = behind ? Math.min(...lastBlocks) * 1000 : d ? d.now * 1000 : 0;
   const grid = kind === "lp" ? LP_GRID : TRADER_GRID;
   const measure = kind === "lp" ? "PnL to date" : "PnL at today's price";
+  // the index's first swap: Mainnet's began 4 Dec, so positions opened before it have no deposit on record (not ranked),
+  // and every trader window that reaches past it counts from there
+  const since = useIndexStart();
+  const reachesBack = since != null && (window === "all" || Date.now() / 1000 - WINDOW_SECONDS[window] < since);
+  const indexNote =
+    since == null
+      ? null
+      : kind === "lp"
+        ? IS_TESTNET
+          ? null
+          : `Our index began ${indexStart(since)}: positions opened before it aren't ranked yet.`
+        : reachesBack
+          ? `Our index began ${indexStart(since)}: ${window === "all" ? "all time" : `the last ${WINDOW_LABEL[window].toLowerCase()}`} counts from then.`
+          : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -196,9 +208,11 @@ export function LeadersScreen() {
         {/* what each board is and what Copy does, in one line: LPs and traders are different people doing different things */}
         <p className="max-w-[72ch] text-sm text-ink-2">
           {kind === "lp"
-            ? "LPs provide liquidity in Tsuneni's pools, ranked by profit to date: value and fees against what they put in. Copy one, and your wallet opens the same ranges, at your size."
-            : "Traders swap in Tsuneni's pools, ranked by how their swaps did at today's price. Copy one, and your wallet makes the same swaps about a second after them, at your size."}
+            ? "LPs provide liquidity in the pools Tsuneni watches, ranked by profit to date: value and fees against what they put in. Copy one, and your wallet opens the same ranges, at your size."
+            : "Traders swap in the pools Tsuneni watches, ranked by how their swaps did at today's price. Copy one, and your wallet makes the same swaps about a second after them, at your size."}
         </p>
+        {/* where the figures start, above the fold: a window reaching past the index's start shows the same hours */}
+        {indexNote && <p className="text-xs text-ink-3">{indexNote}</p>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -255,8 +269,8 @@ export function LeadersScreen() {
         <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={chainKey} onValueChange={(v) => v && setParam("chain", v)} aria-label="Network" className="max-sm:hidden">
           <ToggleGroupItem value="all">All chains</ToggleGroupItem>
           {chainList.map((c) => (
-            <ToggleGroupItem key={c.key} value={c.key}>
-              {c.name.replace(" Sepolia", "")}
+            <ToggleGroupItem key={c.key} value={c.key} className="gap-1.5">
+              <ChainLogo chain={c} size={12} /> {c.name.replace(" Sepolia", "")}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -272,7 +286,7 @@ export function LeadersScreen() {
           address={me}
           place={mine ? { rank: mine.rank, total: d.total, figure: mine.figure } : null}
           measure={`${measure}${kind === "trader" ? ` · ${WINDOW_LABEL[window].toLowerCase()}` : ""}`}
-          off={kind === "lp" ? "You're not on this board yet: open a position in a Tsuneni pool." : `No trades from you ${inLast(window) || "yet"}: make one in a Tsuneni pool.`}
+          off={kind === "lp" ? "You're not on this board yet: add liquidity in a pool Tsuneni watches." : `No trades from you ${inLast(window) || "yet"}: swap in a pool Tsuneni watches.`}
         />
       ) : null}
 
@@ -292,7 +306,7 @@ export function LeadersScreen() {
                   <InfoTip label="How it's worked out" className="normal-case">
                     {kind === "lp"
                       ? "What the wallet's open positions are worth at today's price, plus fees not yet collected, plus everything it withdrew, minus everything it deposited. Each deposit and withdrawal is valued at its own block's price; a re-range's withdraw and re-deposit count as moving, not profit."
-                      : `Each wallet's swaps in the window, marked at today's price: USDC received minus USDC paid, plus the ETH it bought minus the ETH it sold at ETH's price now. A copy counts for its follower and a token order for its owner; price movers, Try's funders and the polling bot are left out${d?.leftOut ? ` (${d.leftOut} swaps)` : ""}.`}
+                      : `Each wallet's swaps in the window, marked at today's price: USDC received minus USDC paid, plus the ETH it bought minus the ETH it sold at ETH's price now. A copy counts for its copier and a token order for its owner; price movers, Try's funders and the polling bot are left out${d?.leftOut ? ` (${d.leftOut} swaps)` : ""}.`}
                   </InfoTip>
                 </span>
                 {kind === "lp" ? (
@@ -379,9 +393,7 @@ export function LeadersScreen() {
 export function BoardFooter({ kind, window, canFollow }: { kind: LeaderKind; window: LeaderWindow; canFollow: boolean }) {
   return (
     <p className="text-xs text-ink-3">
-      {kind === "lp" ? "PnL to date in USDC, over each wallet's positions in Tsuneni's pools" : `PnL at today's price in USDC, over each wallet's swaps in Tsuneni's pools${window === "all" ? ", all time" : ` ${inLast(window)}`}`} · tied figures share a rank
-      {/* Mainnet's index starts at its deploy: a position opened before then has no deposit on record, so it isn't ranked */}
-      {!IS_TESTNET && " · counted from 4 Dec 2026, when our Mainnet index began: positions opened before then aren't ranked yet"}
+      {kind === "lp" ? "PnL to date in USDC, over each wallet's positions in the pools Tsuneni watches" : `PnL at today's price in USDC, over each wallet's swaps in the pools Tsuneni watches${window === "all" ? ", all time" : ` ${inLast(window)}`}`} · tied figures share a rank
       {!canFollow && " · Copy opens here once copy trading reaches this network"}
     </p>
   );
@@ -454,10 +466,10 @@ export function BoardEmpty({ kind, window, chainName, wider, onWider }: { kind: 
         <EmptyTitle>{kind === "lp" ? "No LPs yet" : window === "all" ? "No trades yet" : `No trades ${inLast(window)}`}</EmptyTitle>
         <EmptyDescription>
           {kind === "lp"
-            ? `Nobody holds a position in Tsuneni's pools on ${chainName} yet.`
+            ? `Nobody holds a position in the pools Tsuneni watches on ${chainName} yet.`
             : wider
               ? `${wider.total} trader${wider.total === 1 ? "" : "s"} ${inLast(wider.window) || "in all"}.`
-              : "No swaps in Tsuneni's pools in this window."}
+              : "No swaps in the pools Tsuneni watches in this window."}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
@@ -503,7 +515,7 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
   const wide = lp
     ? [lp.open ? n(lp.open, "open position") : "no open positions", lp.rules ? `${n(lp.rules, "rule")} live` : null]
     : t
-      ? [[t.buys ? `${t.buys} bought` : null, t.sells ? `${t.sells} sold` : null].filter(Boolean).join(", "), t.copiesLanded ? `${n(t.copiesLanded, "copy", "copies")} landed` : null]
+      ? [[t.buys ? n(t.buys, "buy") : null, t.sells ? n(t.sells, "sell") : null].filter(Boolean).join(" · "), t.copiesLanded ? `${n(t.copiesLanded, "copy", "copies")} landed` : null]
       : [];
   // a phone's line is short: positions, rules and followers for an LP, trades and followers for a trader (value, fees
   // and volume are on the wallet's page)
@@ -539,12 +551,12 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
       ) : t ? (
         <>
           <span className="hidden text-right text-sm num lg:block">{quoteValue(t.volume)}</span>
-          <span className="hidden text-right text-sm num lg:block" title={`${t.buys} bought, ${t.sells} sold`}>
+          <span className="hidden text-right text-sm num lg:block" title={`${t.buys} buys · ${t.sells} sells`}>
             {t.trades}
           </span>
         </>
       ) : null}
-      <span className="hidden text-right text-sm num lg:block">{r.followers || <span className="text-ink-3">—</span>}</span>
+      <span className={cn("hidden text-right text-sm num lg:block", !r.followers && "text-ink-3")}>{r.followers}</span>
       <span className="flex justify-end">
         {follow?.state === "following" ? (
           <Button asChild size="sm" variant="ghost" className="relative z-10 text-ink-2">
@@ -554,7 +566,7 @@ export function BoardRow({ r, grid, you, follow }: { r: Row; grid: string; you: 
           </Button>
         ) : follow ? (
           <Button size="sm" variant="outline" className="relative z-10" onClick={follow.onClick} disabled={follow.state === "opening"}>
-            {follow.state === "opening" ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <CopyPlusIcon data-icon="inline-start" />} Copy
+            {follow.state === "opening" ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <Repeat2Icon data-icon="inline-start" />} Copy trades
           </Button>
         ) : null}
       </span>

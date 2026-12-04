@@ -117,3 +117,9 @@ export function chargePerAction(actions: { chainId: number; charged: string | nu
   xs.sort((a, b) => (a < b ? -1 : 1));
   return xs[Math.floor(xs.length / 2)]!;
 }
+
+/** "4 Dec, 08:42" (local time): when our index began, the one way every surface says it ("Our index began …"). */
+export function indexStart(sec: number): string {
+  const d = new Date(sec * 1000);
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+}

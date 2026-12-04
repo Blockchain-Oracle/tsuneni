@@ -14,7 +14,7 @@ import { useState } from "react";
 import { type Address, formatEther, formatUnits, parseEther, parseUnits } from "viem";
 import { useAccount } from "wagmi";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
-import { ChainLogo, TokenPair, AmountText, Unit } from "@/components/marks/token-pair";
+import { ChainLogo, TokenLogo, TokenPair, AmountText, Unit } from "@/components/marks/token-pair";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,7 +29,7 @@ import { StepDot } from "@/features/position/add-rule/sign-step";
 import { type Moved, type OpenStep, openWithRules } from "@/features/try/open-with-rules";
 import { isTestWallet, useWayIn } from "@/features/try/way-in";
 import { poolLoad } from "@/lib/chain";
-import { amount as fmtAmount, price as fmtPrice, shortHash } from "@/lib/format";
+import { amount as fmtAmount, indexStart, price as fmtPrice, shortHash } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import { txError } from "@/lib/tx-error";
 import { frameFor, priceAt, rangeAt, tickAt } from "@/lib/price";
@@ -235,7 +235,8 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
         {/* what adding liquidity is, before any field asks for a number */}
         {phase.at !== "done" && (
           <p className="-mt-2 text-sm text-ink-2">
-            Your {base.symbol} and {quote.symbol} go into this pool between two prices, and earn {feeTier(pool.key.fee)} of every swap there while the price stays between them. The rules below keep it there, or close it at your price. It stays in your wallet.
+            Your {base.symbol} and {quote.symbol} go into this pool between two prices, and earn a share of the {feeTier(pool.key.fee)} fee on every swap while
+            the price stays between them. The position stays in your wallet; the rules below keep it in range or close it at your price.
           </p>
         )}
 
@@ -341,7 +342,13 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
                 </ToggleGroupItem>
               </ToggleGroup>
               <div className="flex gap-2">
-                <Input id="create-amount" inputMode="decimal" placeholder="0.0" value={amountStr} onChange={(e) => setAmountStr(e.target.value)} className="num" disabled={busy} aria-label={`Amount in ${typedToken.symbol}`} />
+                {/* the token you type in sits inside the field: "0.0" alone can't say ETH or USDC */}
+                <div className="relative flex-1">
+                  <Input id="create-amount" inputMode="decimal" placeholder="0.0" value={amountStr} onChange={(e) => setAmountStr(e.target.value)} className="num pr-20" disabled={busy} aria-label={`Amount in ${typedToken.symbol}`} />
+                  <span className="pointer-events-none absolute top-1/2 right-2.5 flex -translate-y-1/2 items-center gap-1.5 text-sm text-ink-2">
+                    <TokenLogo token={typedToken} size={16} /> {typedToken.symbol}
+                  </span>
+                </div>
                 <Button type="button" variant="outline" size="sm" className="h-9" disabled={busy || !address} onClick={() => setAmountStr(formatUnits(balOf(typedToken.address), typedToken.decimals))}>
                   Max
                 </Button>
@@ -351,7 +358,12 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               ) : (
                 <FieldDescription className="num">
                   {address ? <AmountText text={`${fmtAmount(Number(formatUnits(balOf(typedToken.address), typedToken.decimals)))} ${typedToken.symbol} in your wallet`} /> : IS_TESTNET ? "Connect a wallet or try one to see your balances" : "Connect a wallet to see your balances"}
-                  {mode === "both" && typed > 0n && <AmountText text={` · with ${fmtAmount(Number(formatUnits(other, quote.decimals)))} ${quote.symbol}, the range's ratio at today's price`} />}
+                  {mode === "both" &&
+                    (typed > 0n ? (
+                      <AmountText text={` · with ${fmtAmount(Number(formatUnits(other, quote.decimals)))} ${quote.symbol}, the range's ratio at today's price`} />
+                    ) : (
+                      ` · ${quote.symbol} goes in beside it, at the range's ratio`
+                    ))}
                   {mode !== "both" && ` · the Executor swaps about half into ${mode === "base" ? quote.symbol : base.symbol} first, within 1% slippage, after checking the price hasn't moved more than 1%`}
                 </FieldDescription>
               )}
@@ -378,7 +390,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               ) : prices.isLoading || !detail.data ? (
                 "Reading the pool's history…"
               ) : (
-                `Not enough pool history to replay (${span(Math.max(0, historyDays * 86_400))}, at least a day and 20 swaps needed). ${IS_TESTNET ? "Testnet pools are new." : "Our Mainnet history starts at our deploy."}`
+                `Not enough pool history to replay (${span(Math.max(0, historyDays * 86_400))}, at least a day and 20 swaps needed). ${IS_TESTNET ? "Testnet pools are new." : detail.data?.pool.historySince ? `Our index began ${indexStart(Number(detail.data.pool.historySince))}.` : ""}`
               )}
             </div>
 
@@ -472,7 +484,7 @@ export function CreatePositionDialog({ chain, pool, onClose }: { chain: ChainCon
               )}
             </>
           ) : !address ? (
-            <Button onClick={() => (onClose(), wayIn.open({ action: "open a position" }))}>{IS_TESTNET ? "Try it, or connect" : "Connect a wallet"}</Button>
+            <Button onClick={() => (onClose(), wayIn.open({ action: "add liquidity" }))}>{IS_TESTNET ? "Try it, or connect" : "Connect a wallet"}</Button>
           ) : (
             <Button onClick={run} disabled={!ready || busy}>
               {busy && <Loader2Icon className="animate-spin" data-icon="inline-start" />}

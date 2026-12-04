@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { type ChainConfig, chainById, poolOn } from "@/modes/testnet";
 
 /** One template for the header and every row, from 1024 px; below that a row is a compact card. */
-export const ROW_GRID = "lg:grid-cols-[42px_minmax(9.5rem,1fr)_minmax(0,1.3fr)_4.5rem_5rem_3.5rem_minmax(0,10.5rem)]";
+export const ROW_GRID = "lg:grid-cols-[42px_minmax(11.5rem,1fr)_minmax(0,1.3fr)_4.5rem_5rem_3.5rem_minmax(0,10.5rem)]";
 
 export function notchesFor(rules: RuleRow[], v: Valued): Notch[] {
   if (!v.frame) return [];
@@ -111,7 +111,7 @@ export function PositionRow({ v, rules, pnl, href, mine }: { v: Valued; rules: R
         <div className="flex items-center gap-2">
           <span className="truncate font-medium">{frame ? `${frame.base.symbol}/${frame.quote.symbol}` : `${live.symbols[0]}/${live.symbols[1]}`}</span>
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-xs whitespace-nowrap text-ink-3">
+        <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-ink-3">
           <span className="font-mono">#{live.tokenId.toString()}</span>
           <span className="num">{fee}</span>
           {empty ? <span>empty</span> : v.inRange ? <span className="text-up">in range</span> : <span className="text-wait">out</span>}

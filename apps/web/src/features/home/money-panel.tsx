@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { copyExecutorAbi } from "@tsuneni/shared/abis/copyExecutor";
-import { type Address, formatEther } from "viem";
+import { type Address, formatEther, zeroAddress } from "viem";
 import { useReadContracts } from "wagmi";
 import { AmountText, ChainLogo, TokenLogo, Unit } from "@/components/marks/token-pair";
 import { ChevronDownIcon, LockIcon } from "lucide-react";
@@ -104,7 +104,8 @@ function Unreadable({ chain }: { chain: ChainConfig }) {
 
 /** One row per chain, one column per token (ETH first), so the units sit once in the header. */
 function WalletTable({ wallets, failed }: { wallets: WalletLine[]; failed: ChainConfig[] }) {
-  const columns = [...new Set(wallets.flatMap((w) => w.tokens.map((t) => tokenOn(w.chain, t.address)!.symbol)))];
+  // native ETH sits in Mainnet's token list as the zero address: it is the ETH column already, never a second one
+  const columns = [...new Set(wallets.flatMap((w) => w.tokens.filter((t) => t.address !== zeroAddress).map((t) => tokenOn(w.chain, t.address)!.symbol)))];
   const first = (symbol: string) => {
     for (const w of wallets) {
       const t = w.tokens.find((x) => tokenOn(w.chain, x.address)?.symbol === symbol);
@@ -115,7 +116,7 @@ function WalletTable({ wallets, failed }: { wallets: WalletLine[]; failed: Chain
     <table className="w-full text-sm num">
       <thead>
         <tr className="text-[11px] text-ink-3">
-          <th className="w-5 font-normal" />
+          <th className="pb-1 text-left font-normal">Chain</th>
           <th className="pb-1 text-right font-normal">
             <span className="inline-flex items-center gap-1">
               <Image src="/logos/eth.png" alt="" width={12} height={12} className="rounded-full bg-white" /> ETH
@@ -134,11 +135,13 @@ function WalletTable({ wallets, failed }: { wallets: WalletLine[]; failed: Chain
         {wallets.map((w) => (
           <tr key={w.chain.id}>
             <td className="py-0.5">
-              <ChainLogo chain={w.chain} size={14} />
+              <span className="inline-flex items-center gap-1.5 font-sans text-xs text-ink-2">
+                <ChainLogo chain={w.chain} size={14} /> {w.chain.name.replace(" Sepolia", "")}
+              </span>
             </td>
             <td className="py-0.5 text-right">{fmt(Number(formatEther(w.eth)), 4)}</td>
             {columns.map((s) => {
-              const t = w.tokens.find((x) => tokenOn(w.chain, x.address)?.symbol === s);
+              const t = w.tokens.find((x) => x.address !== zeroAddress && tokenOn(w.chain, x.address)?.symbol === s);
               const tok = t ? tokenOn(w.chain, t.address)! : null;
               return (
                 <td key={s} className="py-0.5 text-right">

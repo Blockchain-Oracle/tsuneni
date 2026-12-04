@@ -20,27 +20,46 @@ import { useMounted } from "@/hooks/use-mounted";
 import { usePalette } from "@/features/palette/command-palette";
 import { NotificationBell } from "@/features/notifications/bell";
 
-/** The Testnet strip: always on top in Testnet, in its reserved colour (modes.md). */
+/** The mode strip: always on top, in its reserved colour (modes.md). On a phone, where the bar has no room for the
+ *  two-way switch, it carries the way to the other mode at its right end. */
 export function TestnetStrip() {
+  const pathname = usePathname();
+  const { address } = useConnectedWallet();
+  const href = otherModeHref(pathname, !!address);
+  const other = IS_TESTNET ? "Mainnet" : "Testnet";
   // the mode stays in view: Testnet's test funds, or Mainnet's real money on unaudited contracts
   return (
-    <div className="flex h-7 items-center justify-center gap-2 border-b border-testnet/25 bg-testnet-soft text-xs text-testnet-ink">
-      <span className="size-1.5 rounded-full bg-testnet" aria-hidden />
-      <span className="font-mono text-[11px] uppercase tracking-[0.08em]">{MODE_NAME}</span>
-      <span aria-hidden>·</span>
-      {IS_TESTNET ? (
-        <>
-          <span className="sm:hidden">test funds only</span>
-          <span className="hidden sm:inline">test funds only, nothing here is real money</span>
-        </>
-      ) : !mainnetLive ? (
-        // before the deploy: prices and positions read live, rules wait for the contracts
-        <span>not deployed yet: prices and positions are live, rules open with the contracts</span>
-      ) : (
-        <>
-          <span className="sm:hidden">real funds · unaudited · small amounts</span>
-          <span className="hidden sm:inline">real funds on unaudited contracts: use small amounts</span>
-        </>
+    <div className="flex h-7 items-center justify-center gap-2 border-b border-testnet/25 bg-testnet-soft px-3 text-xs text-testnet-ink max-sm:justify-between">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="size-1.5 shrink-0 rounded-full bg-testnet" aria-hidden />
+        <span className="font-mono text-[11px] uppercase tracking-[0.08em] whitespace-nowrap">{MODE_NAME}</span>
+        <span aria-hidden>·</span>
+        {IS_TESTNET ? (
+          <>
+            <span className="truncate sm:hidden">test funds only</span>
+            <span className="hidden sm:inline">test funds only, nothing here is real money</span>
+          </>
+        ) : !mainnetLive ? (
+          // before the deploy: prices and positions read live, rules wait for the contracts
+          <span className="truncate">not deployed yet: prices and positions are live, rules open with the contracts</span>
+        ) : (
+          <>
+            <span className="truncate sm:hidden">real funds · small amounts</span>
+            <span className="hidden sm:inline">real funds on unaudited contracts: use small amounts</span>
+          </>
+        )}
+      </span>
+      {href && (
+        <a
+          href={href}
+          onClick={(e) => {
+            e.currentTarget.href = otherModeHref(pathname, !!address, window.location.search) ?? href;
+          }}
+          className="shrink-0 font-medium whitespace-nowrap underline decoration-testnet/40 underline-offset-2 sm:hidden"
+          title={`Open this page on ${other}`}
+        >
+          Switch to {other} ›
+        </a>
       )}
     </div>
   );
@@ -187,7 +206,16 @@ function ModeSwitch({ pathname, connected }: { pathname: string; connected: bool
             {m.name}
           </span>
         ) : href ? (
-          <a key={m.name} href={href} className={cn(seg, "text-ink-2 hover:text-foreground")} title={`Open this page on ${m.name}`}>
+          <a
+            key={m.name}
+            href={href}
+            // the query (a tab, a window, a sort) is read when pressed, so the bar never waits on search params
+            onClick={(e) => {
+              e.currentTarget.href = otherModeHref(pathname, connected, window.location.search) ?? href;
+            }}
+            className={cn(seg, "text-ink-2 hover:text-foreground")}
+            title={`Open this page on ${m.name}`}
+          >
             {m.name}
           </a>
         ) : (
