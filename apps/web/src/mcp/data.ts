@@ -28,7 +28,7 @@ export const LIST_MAX = 8;
 /** Position NFTs a list reads at most (each read is batched into its chain's multicall). */
 const READ_MAX = 40;
 
-const KNOWN_LOGOS: Record<string, string> = { ETH: "/logos/eth.png", WETH: "/logos/weth.png", USDC: "/logos/usdc.png" };
+const KNOWN_LOGOS: Record<string, string> = { ETH: "/logos/eth.png", WETH: "/logos/weth.png", USDC: "/logos/usdc.png", WBTC: "/logos/wbtc.png", USDG: "/logos/usdg.png", NVDA: "/logos/nvda.png", SPY: "/logos/spy.png" };
 
 export class NotFound extends Error {}
 
