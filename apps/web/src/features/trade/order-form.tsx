@@ -206,8 +206,9 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
   };
   // the button says the whole order: how much, its share of the wallet, and when ("Sell 0.25 WETH (50%) if it falls to 4,100")
   const share = !sellAll && owner && balance && balance > 0n && raw > 0n && raw <= balance ? Number((raw * 1000n) / balance) / 10 : null;
-  const shareWords = share == null ? "" : share >= 99.95 ? " (100%)" : share < 1 ? " (<1%)" : ` (${Math.round(share)}%)`;
-  const amtWords = sellAll ? `all your ${base.symbol}` : `${amountText || "…"} ${tokenIn.symbol}${shareWords}`;
+  // no-break spaces keep the amount, its token and its share on one line when the button wraps
+  const shareWords = share == null ? "" : share >= 99.95 ? "\u00a0(100%)" : share < 1 ? "\u00a0(<1%)" : `\u00a0(${Math.round(share)}%)`;
+  const amtWords = sellAll ? `all your ${base.symbol}` : `${amountText || "…"}\u00a0${tokenIn.symbol}${shareWords}`;
   const whenWords = trail
     ? side === "sell"
       ? `if it drops ${trailPct || "…"}% from its peak`
