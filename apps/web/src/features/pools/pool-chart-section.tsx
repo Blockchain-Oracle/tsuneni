@@ -17,6 +17,7 @@ import { stable } from "@/features/explore/money";
 import { useNow } from "@/hooks/use-now";
 import { type ChartLine, DOTTED, PriceChart } from "@/features/position/price-chart";
 import { CandleChart } from "@/features/charts/candle-chart";
+import { saneCandles } from "@/features/charts/chart-kit";
 import { ChartStyleToggle, Pick, useChartStyle } from "@/features/charts/chart-controls";
 import { amount as fmtAmount, price as fmtPrice } from "@/lib/format";
 import type { PoolData } from "@/lib/indexer";
@@ -143,6 +144,8 @@ export function PoolChartSection({
 
   const pricePoints = useMemo(() => (priceQ.data ? priceQ.data.buckets.map((b) => ({ time: b.t, price: priceAt(shown, b.c) })) : []), [priceQ.data, shown]);
   const candlePoints = useMemo(() => (candleQ.data ? candlesOf(candleQ.data.buckets, shown, now, { frame, today }) : []), [candleQ.data, shown, now, frame, today]);
+  // candles the chart leaves out as no market's price (saneCandles), said in the caption rather than dropped silently
+  const dropped = useMemo(() => candlePoints.length - saneCandles(candlePoints).length, [candlePoints]);
   const volumePoints = useMemo(() => (volumeQ.data && today != null ? pointsOf(volumeQ.data.buckets, frame, today) : []), [volumeQ.data, frame, today]);
   const defaultHalf = useMemo(() => (detail && tick != null ? liquidityHalf(detail.ranges, tick, spacing) : 0), [detail, tick, spacing]);
   const depth = useMemo(() => (detail && tick != null && sqrt ? depthOf(detail.ranges, shown, tick, sqrt, spacing, levels) : null), [detail, shown, tick, sqrt, spacing, levels]);
@@ -207,7 +210,7 @@ export function PoolChartSection({
       ) : priceHover ? (
         hoverTime(priceHover.time)
       ) : (
-        (periodNote ?? (candles && candleQ.data ? `${PERIOD_WORDS[period]} · ${intervalLabel(candleQ.data.step)} candles` : PERIOD_WORDS[period]))
+        (periodNote ?? (candles && candleQ.data ? `${PERIOD_WORDS[period]} · ${intervalLabel(candleQ.data.step)} candles${dropped > 0 ? ` · ${dropped} ${dropped === 1 ? "candle" : "candles"} off the chart` : ""}` : PERIOD_WORDS[period]))
       );
     else if (levelHover)
       caption = `${levelHover.side === "ask" ? "Buying" : "Selling"} ${fmtAmount(levelHover.cumulative, 4)} ${shown.base.symbol} takes the price to ${fmtPrice(levelHover.price)}`;

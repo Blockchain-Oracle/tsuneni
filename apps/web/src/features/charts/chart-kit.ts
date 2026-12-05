@@ -52,9 +52,12 @@ const median = (xs: number[]) => {
 const near = (mid: number) => (x: number) => Number.isFinite(x) && x > mid / FAR && x < mid * FAR;
 
 /** Candles without a price no market makes (a test pool swapped to its last tick and back stretched the axis to 5e50,
- *  5 Dec): a candle whose open or close is that far off is left out; a wick that far off ends at the candle's body. */
+ *  5 Dec): a candle whose open or close is that far off is left out; a wick that far off ends at the candle's body.
+ *  Measured from the latest close (today's price, which the chart tags), so a window with more spike candles than
+ *  real ones still keeps the real ones; the median only when the latest close isn't a price. */
 export function saneCandles<C extends { open: number; high: number; low: number; close: number }>(candles: C[]): C[] {
-  const mid = median(candles.map((c) => c.close));
+  const last = candles.at(-1)?.close ?? 0;
+  const mid = Number.isFinite(last) && last > 0 ? last : median(candles.map((c) => c.close));
   if (!mid) return candles;
   const ok = near(mid);
   return candles
@@ -62,9 +65,10 @@ export function saneCandles<C extends { open: number; high: number; low: number;
     .map((c) => (ok(c.high) && ok(c.low) ? c : { ...c, high: ok(c.high) ? c.high : Math.max(c.open, c.close), low: ok(c.low) ? c.low : Math.min(c.open, c.close) }));
 }
 
-/** Price points without a price no market makes (as saneCandles). */
-export function sanePoints<P extends { price: number }>(points: P[]): P[] {
-  const mid = median(points.map((p) => p.price));
+/** Price points without a price no market makes (as saneCandles, measured from the latest point). */
+export function sanePoints<P extends { time: number; price: number }>(points: P[]): P[] {
+  const latest = points.reduce<P | null>((a, p) => (!a || p.time > a.time ? p : a), null)?.price ?? 0;
+  const mid = Number.isFinite(latest) && latest > 0 && latest < 9e13 ? latest : median(points.map((p) => p.price));
   if (!mid) return points;
   const ok = near(mid);
   return points.filter((p) => ok(p.price));
