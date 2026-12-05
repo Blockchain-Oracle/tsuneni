@@ -272,8 +272,8 @@ export function PlanCard({ draft, output, onResolve, preview }: PlanCardProps) {
       {/* while it waits for an answer, the button row stays at the foot of the panel as a tall card scrolls under it; with
           more of the card below, a shadow says so and one line gives the cost, which leads down to the wallet's asks */}
       <footer className={cn("border-t border-surface3 p-3", !resolved && "sticky bottom-0 z-[1] bg-surface1", !resolved && more && "shadow-[0_-10px_16px_-12px_rgb(0_0_0/0.35)]")}>
-        {/* the card fades into the row as it goes under (a shadow alone doesn't show in dark) */}
-        {!resolved && more && <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-full h-8 bg-linear-to-t from-surface1 to-transparent" />}
+        {/* the card fades into the row as it goes under (a shadow alone doesn't show in dark), above the row's hairline */}
+        {!resolved && more && <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[calc(100%+1px)] h-8 bg-linear-to-t from-surface1 to-transparent" />}
         {!resolved && more && signsHere && (
           <button type="button" onClick={() => end?.scrollIntoView({ behavior: "smooth", block: "end" })} className="-mt-0.5 mb-2.5 flex w-full items-center gap-1.5 text-left text-xs text-neutral2 hover:text-neutral1">
             <span className="min-w-0 flex-1 text-balance">
