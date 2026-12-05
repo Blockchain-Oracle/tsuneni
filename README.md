@@ -92,7 +92,9 @@ The new range is 2,115.4–2,349.6 USDC around a price of 2,233.9 (a test pool's
   </a>
 </p>
 
-The cover opens [`/demo`](https://tsuneni.xyz/demo): a captioned walk-through (2:09, no sound) built from real screens of the live app and Reactive's explorer, with chapters you can link to (`/demo?t=<seconds>`); under it, the live figures and the latest rules that acted, each with its three transactions ([`demo-screen.tsx`](apps/web/src/features/demo/demo-screen.tsx)). To follow the proof yourself:
+**[Watch it on YouTube](https://youtu.be/_YBe7mXH_OA)** (2:40, narrated, with captions): an order placed live on Base Mainnet, then a rule acting about a second after its swap on Testnet, with its three transactions on their explorers.
+
+The cover opens [`/demo`](https://tsuneni.xyz/demo), which plays the same film with chapters you can link to (`/demo?t=<seconds>`); under it, the live figures and the latest rules that acted, each with its three transactions ([`demo-screen.tsx`](apps/web/src/features/demo/demo-screen.tsx)). If YouTube can't play the film inside another site, the page plays a captioned walk-through instead (2:09, no sound, real screens of the live app and Reactive's explorer). To follow the proof yourself:
 
 1. Open the app and press **Try it on Testnet**, then **Try with a test wallet**. Your test wallet is funded on both chains.
 2. Press **Open a position with rules**, pick Base Sepolia or Unichain Sepolia, and open it.
@@ -263,7 +265,7 @@ Next.js 16, wagmi 2 + RainbowKit, TanStack Query, viem. Light and dark, phone an
 | `/status` | What runs your rules (the index, the Watcher's fuel in reactions left, the Executors, the median of every loop) · how fast against a polling bot, by route · the latest reactions · what it watches · every contract with its verified source · on Testnet, the Try and price-mover reserves | [`status-screen.tsx`](apps/web/src/features/status/status-screen.tsx) |
 | `/ai` | Add the connector to Claude, ChatGPT, VS Code, Cursor, Goose, Claude Code, Codex or Gemini CLI | [`ai-screen.tsx`](apps/web/src/features/ai/ai-screen.tsx) |
 | `/settings` | The test wallet (address with QR, today's top-ups, **Send**, export, import, start over, **Keep it**); every Executor's permission (revoke), Permit2 allowances (revoke each, or all), one-position approvals, gas budget (≈ actions left, top up, withdraw) and payout held for you (claim), current and earlier; **Leave cleanly** (stop every rule, take every budget back, revoke every permission); Telegram; theme; mode | [`settings-screen.tsx`](apps/web/src/features/settings/settings-screen.tsx) · [`permissions-section.tsx`](apps/web/src/features/settings/permissions-section.tsx) |
-| `/demo` · `/pitch` | The film with its chapters (the captioned walk-through until the narrated video is set), the live figures, the latest rules that acted with their three transactions, and every way in; the case in ten sections, with live numbers | [`demo-screen.tsx`](apps/web/src/features/demo/demo-screen.tsx) · [`pitch-screen.tsx`](apps/web/src/features/pitch/pitch-screen.tsx) |
+| `/demo` · `/pitch` | The narrated film from YouTube with its chapters (a captioned walk-through whenever YouTube can't play it in an embed), the live figures, the latest rules that acted with their three transactions, and every way in; the case in ten sections, with live numbers | [`demo-screen.tsx`](apps/web/src/features/demo/demo-screen.tsx) · [`pitch-screen.tsx`](apps/web/src/features/pitch/pitch-screen.tsx) |
 
 Every "can't" in the app comes from one table of conditions with its own wording and the fix it links to ([`conditions.ts`](apps/web/src/capabilities/conditions.ts)).
 
@@ -645,7 +647,7 @@ Without the settings below, Try says its faucet is down and offers public faucet
 | `LOOP_KEY` | The landing's live loop |
 | `DEMO_LEADER_KEY` | Make it trade (the demo trader) |
 | `TELEGRAM_BOT_USERNAME` | The Telegram link in Settings |
-| `NEXT_PUBLIC_DEMO_VIDEO` | A YouTube video on `/demo` instead of the walk-through |
+| `NEXT_PUBLIC_DEMO_VIDEO` | Another YouTube video on `/demo` instead of the film set in [`film.ts`](apps/web/src/features/demo/film.ts) |
 | `PONDER_MODE` · `PONDER_RPC_URL_<chainId>` · `PONDER_MAX_RPS_<chainId>` · `STALL_RESTART_MINUTES` | The indexer's mode, its RPCs and their rate, and the stall watchdog |
 | `BASE_SEPOLIA_RPC` | The fork tests' RPC |
 

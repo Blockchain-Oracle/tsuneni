@@ -1,10 +1,10 @@
-// What /demo plays. The narrated film once it's on YouTube; until then (and whenever YouTube says it can't be embedded:
-// private, removed, embedding off) the captioned walk-through built from real screens of this app. Times are seconds.
+// What /demo plays. The narrated film from YouTube; whenever YouTube says it can't be embedded (private, removed,
+// embedding off) the captioned walk-through built from real screens of this app. Times are seconds.
 
 export type Chapter = { at: number; title: string };
 
 export type Film = {
-  /** The YouTube id or link. Empty until the video is published (NEXT_PUBLIC_DEMO_VIDEO also sets it). */
+  /** The YouTube id or link (NEXT_PUBLIC_DEMO_VIDEO, when set, plays another video instead). */
   youtube: string;
   title: string;
   /** "2:58": shown over the chapters, and the end a shared `?t=` must fall before. */
@@ -18,24 +18,37 @@ export type Film = {
 };
 
 /**
- * The narrated film. Paste its YouTube link (or id) into `youtube` once it's published, with its length and chapters,
- * then deploy: /demo plays it, and the walk-through steps aside.
+ * The narrated film (2:40, recorded 5 Dec 2026). A new cut: paste its YouTube link (or id) into `youtube` with its
+ * length and chapters, then deploy. Each chapter is where that part starts on the film's timeline, in whole seconds
+ * (YouTube's `start` takes no fractions), rounded down unless the part starts within a tenth of the next second.
  */
 export const FILM: Film = {
-  youtube: process.env.NEXT_PUBLIC_DEMO_VIDEO ?? "",
+  youtube: process.env.NEXT_PUBLIC_DEMO_VIDEO || "https://youtu.be/_YBe7mXH_OA",
   title: "Tsuneni: your Uniswap rules, run on-chain in about a second",
-  length: "",
-  blurb: "A rule set on a Uniswap position acts about a second after the swap that crosses it, with the proof on three explorers.",
-  chapters: [],
+  length: "2:40",
+  blurb: "Narrated, with captions: an order placed live on Mainnet, then a rule acting about a second after its swap, with its three transactions.",
+  chapters: [
+    { at: 0, title: "A question for traders" },
+    { at: 10, title: "Howdy, Reactive team" },
+    { at: 21, title: "The bot that got broken into" },
+    { at: 41, title: "What Tsuneni does" },
+    { at: 54, title: "How Reactive runs your rule" },
+    { at: 69, title: "Live on Mainnet: buy the dip" },
+    { at: 94, title: "How fast: Run it now" },
+    { at: 114, title: "Against a polling bot" },
+    { at: 125, title: "The Telegram alert" },
+    { at: 130, title: "Everything else it does" },
+    { at: 146, title: "Live now: try it yourself" },
+  ],
   x: "",
 };
 
-/** Played until the film is up: 2:09, captioned, no sound, real screens of the live Testnet app and Reactscan. */
+/** Played whenever YouTube won't let the film play in an embed: 2:09, captioned, no sound, real screens of the live Testnet app and Reactscan. */
 export const WALKTHROUGH = {
   src: "/demo/walkthrough.mp4",
   poster: "/demo/walkthrough-poster.jpg",
   length: "2:09",
-  blurb: "Captioned, no sound: real screens of the live app on Testnet. The narrated demo replaces it soon.",
+  blurb: "Captioned, no sound: real screens of the live app on Testnet. The narrated demo plays here once YouTube lets it.",
   chapters: [
     { at: 0, title: "Tsuneni" },
     { at: 6, title: "What it is" },

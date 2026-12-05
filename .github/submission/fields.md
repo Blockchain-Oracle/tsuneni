@@ -13,7 +13,7 @@ Every field of the DoraHacks form, in its order, ready to paste. The form has tw
 | Team info | **(Abu)** |
 | Project website | https://tsuneni.xyz |
 | GitHub repo (required) | https://github.com/Blockchain-Oracle/tsuneni (**private today: make it public before submitting**) |
-| Video (required) | Until the narrated video is on YouTube: https://tsuneni.xyz/demo/walkthrough.mp4 (2:09, captioned, no sound, from real screens of the live app and Reactscan; https://tsuneni.xyz/demo plays it with chapters and the latest loops beside it). Replace with the YouTube link once it's up |
+| Video (required) | https://youtu.be/_YBe7mXH_OA (2:40, narrated, with captions: an order placed live on Base Mainnet, then a rule acting about a second after its swap on Testnet, with its three transactions; https://tsuneni.xyz/demo plays it with chapters and the latest loops beside it). Public on YouTube since 5 Dec |
 | Website | https://docs.tsuneni.xyz |
 | X | **(Abu, if Tsuneni has an account)** |
 | Other | https://t.me/TsuneniBot · https://tsuneni.xyz/?mode=mainnet (the Mainnet beta) · https://tsuneni.xyz/mcp (the AI connector) · https://docs.tsuneni.xyz/llms-full.txt (the docs as one file, for AI-assisted review) |
@@ -111,6 +111,6 @@ Explorers: Base Sepolia https://base-sepolia.blockscout.com/tx/<hash>, Unichain 
 1. Make the repository public (it is private today): the README, PROOFS.md and every code link in the description point into it.
 2. In the Description editor, upload `.github/submission/banner.png` as the first picture and swap it for the image link on the description's first line (that link is an earlier upload).
 3. Fill Team info, Contact info and, if wanted, X, plus the two organiser questions marked (Abu).
-4. Replace the Video link with the YouTube link if the narrated video is uploaded in time (and set it on the app's `/demo` through `FILM.youtube` or `NEXT_PUBLIC_DEMO_VIDEO`).
+4. Paste the YouTube link (https://youtu.be/_YBe7mXH_OA) into the Build's Video field. The app's `/demo` already plays it (`FILM.youtube` in `apps/web/src/features/demo/film.ts`).
 5. If you want judges to skip Try's human check and per-IP limit, give them the judge link (the app's address with `?judge=<code>`: 10 wallets, until 20 Dec) in an organisers-only field. The code lives in your secrets; never put it in a public file.
 6. Press **Submit** in the Build Submission dialog before 20:00 UTC (21:00 WAT).

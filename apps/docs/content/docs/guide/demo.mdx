@@ -10,13 +10,29 @@ icon: PlayCircle
 
 ## The video
 
-The narrated demo plays from YouTube's privacy-enhanced player, so nothing is stored until you press play. Until it's up, the page plays a captioned walk-through (2:09, no sound) built from real screens of the live app on Testnet: press **Play** on its poster. If YouTube ever stops the video playing in other sites (made private, removed, embedding switched off), the page goes back to the walk-through within five minutes.
+The narrated demo (2:40, with captions) is [on YouTube](https://youtu.be/_YBe7mXH_OA), and the page plays it from YouTube's privacy-enhanced player, so nothing is stored until you press play. In it, an order is placed live on Base Mainnet (buy ETH only if its price drops), then **Run it now** on Testnet shows a rule acting about a second after its swap, with its three transactions on their explorers and the Telegram alert that followed.
 
-The chapters sit beside the player (a row to swipe under it on a phone). Press one to jump there; the chapter playing stays highlighted and in view. **Copy link** copies a link to the moment you're at, `/demo?t=<seconds>`, which opens the video there.
+If YouTube ever stops the video playing in other sites (made private, removed, embedding switched off), the page plays a captioned walk-through instead (2:09, no sound, built from real screens of the live app on Testnet: press **Play** on its poster), and goes back to the film within five minutes of YouTube allowing it again.
+
+The chapters sit beside the player (a row to swipe under it on a phone). Press one to jump there; the chapter playing stays highlighted and in view. **Copy link** copies a link to the moment you're at, `/demo?t=<seconds>`, which opens the video there, and **On YouTube** opens the same moment on YouTube.
+
+| Chapter | Starts at |
+|---|---|
+| A question for traders | 0:00 |
+| Howdy, Reactive team | 0:10 |
+| The bot that got broken into | 0:21 |
+| What Tsuneni does | 0:41 |
+| How Reactive runs your rule | 0:54 |
+| Live on Mainnet: buy the dip | 1:09 |
+| How fast: Run it now | 1:34 |
+| Against a polling bot | 1:54 |
+| The Telegram alert | 2:05 |
+| Everything else it does | 2:10 |
+| Live now: try it yourself | 2:26 |
 
 ## The proof, live
 
-Under the video, the numbers come straight from the indexer: the median loop on Base Sepolia (from the swap to the rule's action, timed from the blocks), how long nine loops in ten take, every loop timed on Base and Unichain, and every action on record. Then **Don't trust the video. Open the proof.** lists the latest rules that acted on Testnet, newest first, each with how long it took and its three transactions: the swap, Reactive's reaction and the callback, each on its own explorer. **Proof** opens the action's [proof sheet](/docs/guide/proof). The list refreshes every 15 seconds; its label reads **Live on Testnet** while the newest action is under 10 minutes old, and **Latest on Testnet** otherwise. The Mainnet app's demo page shows the same Testnet loops, since that's where the video was made.
+Under the video, the numbers come straight from the indexer: the median loop on Base Sepolia (from the swap to the rule's action, timed from the blocks), how long nine loops in ten take, every loop timed on Base and Unichain, and every action on record. Then **Don't trust the video. Open the proof.** lists the latest rules that acted on Testnet, newest first, each with how long it took and its three transactions: the swap, Reactive's reaction and the callback, each on its own explorer. **Proof** opens the action's [proof sheet](/docs/guide/proof). The list refreshes every 15 seconds; its label reads **Live on Testnet** while the newest action is under 10 minutes old, and **Latest on Testnet** otherwise. The Mainnet app's demo page shows the same Testnet loops, since that's where the video's timed loop runs.
 
 <Phones>
   <Phone src="/shots/phone/demo.webp" alt="The demo page on a phone: the headline, Try it on Testnet, and the video with its chapters as a row under it" caption="On a phone: the chapters swipe under the video." />
