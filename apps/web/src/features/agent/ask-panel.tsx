@@ -47,6 +47,9 @@ import { type VoiceAt, useVoice } from "./use-voice";
 /** The header's Ask: the label from 1025 px, the icon alone under it. */
 export function AskButton() {
   const ask = useAsk();
+  // read whether the assistant can answer as the page loads (no model call), so the panel knows before it opens:
+  // offline, a starter opens what does it by hand instead of being sent to an assistant that isn't there
+  useAgentStatus();
   return (
     <Tooltip>
       <TooltipTrigger asChild>
