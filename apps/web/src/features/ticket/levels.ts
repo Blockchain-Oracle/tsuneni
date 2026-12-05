@@ -2,7 +2,7 @@
 // tick condition, checked against the live price as you type. Every ticket (Trade, Protect it, Copy) uses these, so
 // the same words and the same snapping hold everywhere. Conversions go through lib/price.ts, never on their own.
 import { pctFallToTicks, pctToTicks } from "@/features/position/add-rule/encode";
-import { price as fmtPrice } from "@/lib/format";
+import { price as fmtPrice, priceText } from "@/lib/format";
 import { type PriceFrame, priceAt, tickCondition } from "@/lib/price";
 
 export type Direction = "falls" | "rises";
@@ -15,8 +15,8 @@ export const parseLevel = (s: string) => {
   return t === "" ? Number.NaN : Number(t);
 };
 
-/** A price to show in an input: five significant figures, grouped ("4,479.1"). */
-export const levelText = (p: number) => p.toLocaleString("en-US", { maximumSignificantDigits: 5, useGrouping: true });
+/** A price to show in an input, with the same decimals as every price on screen ("4,479.12"). */
+export const levelText = priceText;
 
 /** The price a level really acts at: the pool's price step it snaps to (see tickCondition). */
 export const snapLevel = (frame: PriceFrame, direction: Direction, price: number, spacing: number) => priceAt(frame, tickCondition(frame, direction, price, spacing).tick);

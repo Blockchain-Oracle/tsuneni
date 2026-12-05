@@ -46,13 +46,29 @@ export function toNumber(raw: bigint | string, decimals: number) {
   return Number(v) / 10 ** decimals;
 }
 
-/** Prices: 5 significant digits with grouping. */
+/** How many decimals a price shows: two from 1,000 up ("1,336.12", as an exchange writes ETH), none from a million,
+ *  and five significant figures below 1,000 ("728.71", "9.9714", "0.00074824"). The decimals are kept, never
+ *  trimmed, so prices side by side line up ("1,336.00" beside "1,333.10", not "1,336" beside "1,333.1"). */
+export function priceDecimals(x: number): number {
+  const a = Math.abs(x);
+  if (a >= 1e6) return 0;
+  if (a >= 1000 || a === 0) return 2;
+  return Math.min(12, Math.max(2, 4 - Math.floor(Math.log10(a))));
+}
+
+/** A price in an input or a sentence's level, grouped, with priceDecimals' decimals ("4,031.21"). */
+export const priceText = (x: number) => {
+  const d = priceDecimals(x);
+  return x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: true });
+};
+
+/** Prices: priceDecimals' decimals with grouping; tiny ones in subscript-zero notation, huge ones compact. */
 export function price(x: number): string {
   if (!Number.isFinite(x) || x <= 0) return "—";
   if (x < 0.0001) return subscriptZeros(x, 4);
   // a range edge far off the price ("1,061,800,000,000") would run out of its column: "1.062T"
   if (x >= 1e9) return x.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 4 });
-  return Number(x.toPrecision(5)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+  return priceText(x);
 }
 
 /** A value in the quote token ("Testnet pool price" on Testnet), two decimals. */

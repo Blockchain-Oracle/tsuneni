@@ -10,10 +10,19 @@ function subscriptZeros(x: number, sig: number) {
     .join("")}${digits}`;
 }
 
+/** How many decimals a price shows (the app's priceDecimals): two from 1,000 up, none from a million, five significant
+ *  figures below 1,000. Kept, never trimmed, so prices side by side line up ("1,336.00" beside "1,333.10"). */
+function priceDecimals(a: number): number {
+  if (a >= 1e6) return 0;
+  if (a >= 1000) return 2;
+  return Math.min(12, Math.max(2, 4 - Math.floor(Math.log10(a))));
+}
 export function price(x: number): string {
   if (!Number.isFinite(x) || x <= 0) return "—";
   if (x < 0.0001) return subscriptZeros(x, 4);
-  return Number(x.toPrecision(5)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+  if (x >= 1e9) return x.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 4 });
+  const d = priceDecimals(x);
+  return x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 export function money(x: number): string {
   if (!Number.isFinite(x)) return "—";

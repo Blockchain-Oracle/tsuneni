@@ -34,19 +34,23 @@ function Row({ chain, pool, stats, loading, now }: { chain: ChainConfig; pool: P
   const v = poolView(chain, pool, stats, "1d", now, slot.data?.tick);
   return (
     <li>
-      <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="group flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/50">
+      <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="group flex items-center gap-3 rounded-md px-2 py-2.5 below-451:gap-2 hover:bg-muted/50">
         <TokenPair base={v.frame.base} quote={v.frame.quote} chain={chain} size={26} />
+        {/* the pair and its fee wrap as two whole parts, never an ellipsis: a long price on a phone once cut "0.05%" to "0.0…" */}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">
-            {v.frame.base.symbol}/{v.frame.quote.symbol} <span className="font-normal text-ink-3 num">{v.fee}</span>
+          <span className="flex flex-wrap items-baseline gap-x-1 text-sm font-medium">
+            <span className="whitespace-nowrap">
+              {v.frame.base.symbol}/{v.frame.quote.symbol}
+            </span>
+            <span className="font-normal whitespace-nowrap text-ink-3 num">{v.fee}</span>
           </span>
           <span className="block text-xs text-ink-3">{chain.name}</span>
         </span>
-        <span className="text-right text-sm num">
+        <span className="shrink-0 text-right text-sm whitespace-nowrap num">
           {v.price != null ? <>{fmtPrice(v.price)} <span className="text-ink-3">{v.frame.quote.symbol}</span></> : "—"}
           <span className="block text-xs text-ink-3">{loading ? <Skeleton className="ml-auto h-3 w-12" /> : v.tvl != null ? keepUnits(`TVL ${compactValue(v.tvl)} ${v.frame.quote.symbol}`) : "TVL —"}</span>
         </span>
-        <ChevronRightIcon className="size-4 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+        <ChevronRightIcon className="size-4 text-ink-3 transition-transform group-hover:translate-x-0.5 below-451:hidden" aria-hidden />
       </Link>
     </li>
   );

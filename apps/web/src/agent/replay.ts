@@ -4,6 +4,8 @@
 // "30-day check (if ETH moves like the last 30 days)" (src/agent/tools.ts). Prices here are the people's price
 // (ETH in USDC); the encoders handle which way a pool's ticks run.
 
+import { price as fmtPrice } from "@/lib/format";
+
 const HOSTS = ["https://api.binance.com", "https://data-api.binance.vision"];
 const STEP_MS = 5 * 60_000;
 const DAYS = 30;
@@ -62,7 +64,8 @@ export function scaled(all: Candle[], market: number): Candle[] {
 export type Marker = { t: number; price: number; label: string; tone: "up" | "down" | "neutral" };
 export type Check = { lines: string[]; markers: Marker[] };
 
-const fmt = (x: number) => x.toLocaleString("en-US", { maximumSignificantDigits: 5 });
+/** ETH's price in the replay's sentences, written as every price on screen. */
+const fmt = (x: number) => fmtPrice(x);
 /** Which day of the replay a candle falls on (1 = the first day from now). */
 const dayN = (path: Candle[], i: number) => Math.floor((path[i]!.t - path[0]!.t) / 86_400_000) + 1;
 const after = (path: Candle[], i: number, ms: number) => path[Math.min(path.length - 1, i + Math.round(ms / STEP_MS))]!;

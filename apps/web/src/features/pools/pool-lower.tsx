@@ -17,7 +17,7 @@ import type { PoolEntry } from "@/features/explore/explore-data";
 import { poolHref } from "@/features/explore/pools-table";
 import { TransactionsTable } from "@/features/explore/transactions-table";
 import { useNow } from "@/hooks/use-now";
-import { ago, price as fmtPrice, shortHash } from "@/lib/format";
+import { ago, price as fmtPrice, keepUnits, shortHash } from "@/lib/format";
 import type { PoolData, RuleRow } from "@/lib/indexer";
 import { type PriceFrame, priceAt, rangeAt } from "@/lib/price";
 import { actsAt, glyphOf, stateLabel, stateOf, stateTone } from "@/lib/rules";
@@ -234,7 +234,7 @@ export function PoolTables({
                     <RuleGlyph kind={g} size={20} />
                     <span className="truncate">{jobName(r)}</span>
                   </span>
-                  <span className="truncate text-right text-sm text-neutral2 num">{actsAt(r, shown, nowPrice)}</span>
+                  <span className="min-w-0 text-right text-sm text-neutral2 num">{keepUnits(actsAt(r, shown, nowPrice))}</span>
                   <span className={cn("text-right text-sm", { signal: "text-success", wait: "text-warning", down: "text-critical", muted: "text-neutral2" }[stateTone[st]])}>{stateLabel[st]}</span>
                   <span className="text-right num">
                     {href ? (

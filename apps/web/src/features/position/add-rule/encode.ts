@@ -6,13 +6,13 @@ import type { LivePosition } from "@/lib/chain";
 import { type PriceFrame, priceAt, tickCondition } from "@/lib/price";
 import type { RuleRow } from "@/lib/indexer";
 import { ACTION, OPT, TRIGGER } from "@/lib/rules";
-import { price as fmtPrice } from "@/lib/format";
+import { price as fmtPrice, priceText } from "@/lib/format";
 import { chainById, poolOn } from "@/modes/testnet";
 
 /** A typed price: thousands separators allowed ("3,006.7"). */
 export const parsePrice = (s: string) => Number(s.replace(/,/g, ""));
-/** A suggested price as people read it: five significant figures with separators. */
-export const seedPrice = (p: number) => p.toLocaleString("en-US", { maximumSignificantDigits: 5, useGrouping: true });
+/** A suggested price as people read it: the decimals every price on screen has ("4,031.21"). */
+export const seedPrice = priceText;
 
 export type Kind = "keep" | "exit" | "trailing" | "fees";
 
@@ -453,18 +453,20 @@ export function draftFrom(r: RuleRow, frame: PriceFrame, tf: PriceFrame = frame,
   }
   // a falling tick is a falling price unless the frame is inverted
   const belowIsFall = !tf.inverted;
-  // the level as people read it, with just enough figures that saving it unchanged lands on the same tick (five
-  // figures can round past it, and the snap then moves the level one spacing)
+  // the level as people read it (a price's usual decimals), or with just enough more figures that saving it unchanged
+  // lands on the same tick (the usual decimals can round past it, and the snap then moves the level one spacing)
   const at = (t: number | null, dir: "falls" | "rises") => {
     if (t == null) return "";
     // a price a quarter tick inside the level's snapping side, so float error in log() can't round it past
     const down = tf.inverted ? dir === "rises" : dir === "falls";
     const p = priceAt(tf, down ? t - 0.25 : t + 0.25);
-    for (let k = 5; k <= 12; k++) {
+    const seeded = seedPrice(p);
+    if (tickCondition(tf, dir, parsePrice(seeded), spacing).tick === t) return seeded;
+    for (let k = 6; k <= 12; k++) {
       const text = p.toLocaleString("en-US", { maximumSignificantDigits: k, useGrouping: true });
       if (tickCondition(tf, dir, parsePrice(text), spacing).tick === t) return text;
     }
-    return seedPrice(p);
+    return seeded;
   };
   if (r.trigger === TRIGGER.EITHER) {
     return {

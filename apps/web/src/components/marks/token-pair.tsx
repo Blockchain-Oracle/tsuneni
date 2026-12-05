@@ -1,5 +1,5 @@
-// Real logos: a token pair with its chain at the bottom right. An unknown token shows its symbol in a neutral square,
-// never a made-up mark.
+// Real logos: a token pair with its chain at the bottom right. A token with no logo shows its symbol's first letter on
+// a neutral disc (as the bot draws it), never a made-up mark.
 import Image from "next/image";
 import type { ChainConfig, Token } from "@/modes/testnet";
 import { keepUnits } from "@/lib/format";
@@ -18,17 +18,17 @@ export function TokenLogo({
   className?: string;
 }) {
   const logo = token?.logo || (token?.symbol ? KNOWN[token.symbol.toUpperCase()] : undefined);
+  // one letter, sized to the disc and centred: three letters at 8 px overran a 14 px disc beside an amount, and in a
+  // pair the base covers the quote's left third ("USDG" read "SD"); the symbol is always written beside the mark
   if (!logo)
     return (
       <span
-        className={cn(
-          "inline-flex items-center justify-center rounded-full bg-surface3 font-medium text-neutral2",
-          size <= 28 ? "text-[8px]" : "text-[9px]",
-          className,
-        )}
-        style={{ width: size, height: size }}
+        role="img"
+        aria-label={token?.symbol ?? "Unknown token"}
+        className={cn("inline-flex items-center justify-center rounded-full bg-surface3 leading-none font-semibold text-neutral1", className)}
+        style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.46)) }}
       >
-        {token?.symbol?.slice(0, 3) ?? "?"}
+        {token?.symbol?.charAt(0).toUpperCase() ?? "?"}
       </span>
     );
   // logos with transparent backgrounds (ETH's diamond) sit on a solid disc so they read on paper and ink alike; its
@@ -113,11 +113,11 @@ export function TokenPair({
   quote?: Token;
   chain?: ChainConfig;
   size?: number;
-  /** a pair outside our token list: its symbols, shown in neutral squares with the chain */
+  /** a pair outside our token list: its symbols' letters on neutral discs, with the chain */
   symbols?: [string, string];
 }) {
   if ((!base || !quote) && symbols) {
-    // outside our token list: two smaller marks side by side, so a symbol square is never half hidden
+    // outside our token list: two smaller marks side by side, so a letter disc is never half hidden
     const m = Math.round(size * 0.78);
     return (
       <span className="relative inline-flex shrink-0 items-center gap-0.5" style={{ width: size * 1.66, height: size }}>
