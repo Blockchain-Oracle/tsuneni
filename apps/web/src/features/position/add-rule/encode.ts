@@ -12,7 +12,7 @@ import { chainById, poolOn } from "@/modes/testnet";
 /** A typed price: thousands separators allowed ("3,006.7"). */
 export const parsePrice = (s: string) => Number(s.replace(/,/g, ""));
 /** A suggested price as people read it: the decimals every price on screen has ("4,031.21"). */
-export const seedPrice = priceText;
+export const seedPrice = (p: number) => priceText(p);
 
 export type Kind = "keep" | "exit" | "trailing" | "fees";
 

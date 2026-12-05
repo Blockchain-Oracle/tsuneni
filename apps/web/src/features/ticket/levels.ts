@@ -16,7 +16,7 @@ export const parseLevel = (s: string) => {
 };
 
 /** A price to show in an input, with the same decimals as every price on screen ("4,479.12"). */
-export const levelText = priceText;
+export const levelText = (p: number) => priceText(p);
 
 /** The price a level really acts at: the pool's price step it snaps to (see tickCondition). */
 export const snapLevel = (frame: PriceFrame, direction: Direction, price: number, spacing: number) => priceAt(frame, tickCondition(frame, direction, price, spacing).tick);

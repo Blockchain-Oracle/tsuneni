@@ -42,7 +42,8 @@ const MAX_POINTS = 400;
 
 /** One point per bucket from the first swap to `end`: the last traded price in each (a gap carries the price on). */
 export function evenly(points: { time: number; price: number }[], end: number) {
-  const sorted = [...points].sort((a, b) => a.time - b.time);
+  // a price past the chart's range (a test pool pushed to its last tick read 3.4e50, 5 Dec) is left out, never drawn
+  const sorted = points.filter((p) => Number.isFinite(p.price) && p.price > 0 && p.price < 9e13).sort((a, b) => a.time - b.time);
   if (!sorted.length) return [];
   const start = sorted[0]!.time;
   const step = STEPS.find((x) => (end - start) / x <= MAX_POINTS) ?? STEPS.at(-1)!;

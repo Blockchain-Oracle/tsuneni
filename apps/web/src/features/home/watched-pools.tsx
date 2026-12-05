@@ -34,7 +34,7 @@ function Row({ chain, pool, stats, loading, now }: { chain: ChainConfig; pool: P
   const v = poolView(chain, pool, stats, "1d", now, slot.data?.tick);
   return (
     <li>
-      <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="group flex items-center gap-3 rounded-md px-2 py-2.5 below-451:gap-2 hover:bg-muted/50">
+      <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="group flex items-center gap-3 rounded-md px-2 py-2.5 below-451:items-start below-451:gap-2 hover:bg-muted/50">
         <TokenPair base={v.frame.base} quote={v.frame.quote} chain={chain} size={26} />
         {/* the pair and its fee wrap as two whole parts, never an ellipsis: a long price on a phone once cut "0.05%" to "0.0…" */}
         <span className="min-w-0 flex-1">

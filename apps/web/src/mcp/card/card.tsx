@@ -183,7 +183,7 @@ function Pair({ p, size = 26 }: { p: PositionV; size?: number }) {
     ) : (
       // the symbol's first letter, sized to the disc and centred (the app's TokenLogo): three letters lost the left third
       // under the base's disc
-      <span role="img" aria-label={sym} className={cn("inline-flex items-center justify-center rounded-full bg-muted leading-none font-semibold ring-2 ring-card", cls)} style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.46)) }}>
+      <span role="img" aria-label={sym} className={cn("inline-flex items-center justify-center rounded-full bg-surface3-solid leading-none font-semibold ring-2 ring-card", cls)} style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.46)) }}>
         {sym.charAt(0).toUpperCase()}
       </span>
     );

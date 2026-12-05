@@ -12,10 +12,13 @@ export function TokenLogo({
   token,
   size = 24,
   className,
+  behind = false,
 }: {
   token: Pick<Token, "logo" | "symbol"> | undefined;
   size?: number;
   className?: string;
+  /** the second mark of a pair, its left third under the first: a letter centres in the part left showing */
+  behind?: boolean;
 }) {
   const logo = token?.logo || (token?.symbol ? KNOWN[token.symbol.toUpperCase()] : undefined);
   // one letter, sized to the disc and centred: three letters at 8 px overran a 14 px disc beside an amount, and in a
@@ -25,8 +28,8 @@ export function TokenLogo({
       <span
         role="img"
         aria-label={token?.symbol ?? "Unknown token"}
-        className={cn("inline-flex items-center justify-center rounded-full bg-surface3 leading-none font-semibold text-neutral1", className)}
-        style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.46)) }}
+        className={cn("inline-flex items-center justify-center rounded-full bg-surface3-solid leading-none font-semibold text-neutral1", className)}
+        style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.46)), ...(behind ? { paddingLeft: Math.round(size * 0.34) } : {}) }}
       >
         {token?.symbol?.charAt(0).toUpperCase() ?? "?"}
       </span>
@@ -136,7 +139,7 @@ export function TokenPair({
     );
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size * 1.66, height: size }}>
-      <TokenLogo token={quote} size={size} className="absolute right-0 ring-2 ring-surface1" />
+      <TokenLogo token={quote} size={size} behind className="absolute right-0 ring-2 ring-surface1" />
       <TokenLogo token={base} size={size} className="absolute left-0 z-[1] ring-2 ring-surface1" />
       {chain && <ChainBadge chain={chain} size={size} />}
     </span>
