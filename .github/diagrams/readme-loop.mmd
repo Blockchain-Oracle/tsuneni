@@ -14,4 +14,4 @@ sequenceDiagram
   E->>U: burn, swap, mint the new range to you, carry the rules
   E-->>W: Ack(requestId, done | skipped | failed, reason)
   R->>E: pay(): charged to your gas budget
-  Note over P,U: live on Testnet: origin swap → callback in ≈ 1 s on Base (median of 22 loops), ≈ 2 s on Unichain
+  Note over P,U: live on Testnet: origin swap → callback in ≈ 1.2 s on Base (median of 68 loops), ≈ 2 s on Unichain

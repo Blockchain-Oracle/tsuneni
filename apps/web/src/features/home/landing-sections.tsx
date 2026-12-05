@@ -11,7 +11,7 @@ import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWayIn } from "@/features/try/way-in";
-import { hedgeLive } from "@/features/hedge/hedge";
+import { NetworkOrbit } from "./network-orbit";
 import { indexer } from "@/lib/indexer";
 import type { GlyphKind } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,7 @@ export function LandingSections() {
   return (
     <div className="flex flex-col gap-24 pt-16 pb-8">
       <Stats medianMs={base?.medianMs ?? null} p90Ms={base?.p90Ms ?? null} loops={loops ?? null} cross={cross ?? null} loading={q.isPending} down={q.isError && !q.data} />
+      <NetworkOrbit />
       <RuleMenu />
       <AgainstTheClock />
       <Trust />
@@ -84,14 +85,14 @@ function Stats({ medianMs, p90Ms, loops, cross, loading, down }: { medianMs: num
 
 /* ── What you can set ─────────────────────────────────────────────────────────────────────────────────────────── */
 
-const MENU: { group: string; rules: { kind: GlyphKind; name: string; hint: string; doc: string }[] }[] = [
+const menu = (): { group: string; rules: { kind: GlyphKind; name: string; hint: string; doc: string }[] }[] => [
   {
     group: "Protect",
     rules: [
       { kind: "exit-falls", name: "Close at a price", hint: "if it falls, rises, or whichever first", doc: "rules" },
       { kind: "trailing", name: "Trailing close", hint: "closes on a turn from its best", doc: "rules" },
-      // Mainnet: shown once the hedge's Executor is deployed
-      ...(hedgeLive ? [{ kind: "hedge" as const, name: "Hedge on Hyperliquid", hint: "short the ETH your position holds", doc: "hedge" }] : []),
+      // Mainnet's alone: the landing names it in either mode; the Testnet app never offers it
+      { kind: "hedge", name: "Hedge on Hyperliquid", hint: IS_TESTNET ? "on Mainnet: short the ETH your position holds" : "short the ETH your position holds", doc: "hedge" },
     ],
   },
   {
@@ -122,7 +123,7 @@ function RuleMenu() {
     <section aria-labelledby="rules" className="flex flex-col gap-8">
       <Head label="What you can set" title={<span id="rules">Protect, earn, trade, move.</span>} />
       <div className="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 lg:grid-cols-4">
-        {MENU.map((g) => (
+        {menu().map((g) => (
           <div key={g.group} className="bg-card py-2">
             <p className="label-micro px-5 pt-3 pb-1.5">{g.group}</p>
             <ul>

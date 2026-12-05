@@ -476,7 +476,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   );
 
   const rulesSection = (
-    <section aria-labelledby="rules-h" className="flex flex-col gap-3">
+    // the walkthrough points here only on an open position: a closed or re-ranged one has no rules of its own to show
+    <section aria-labelledby="rules-h" data-tour={liveQ.isSuccess && live?.owner && !into ? "position-rules" : undefined} className="flex flex-col gap-3">
       {/* on a phone the Rules tab already says it: the heading stays for screen readers. Add rule is the header's. */}
       <h2 id="rules-h" className="text-base font-semibold max-lg:sr-only">
         Rules <span className="text-ink-3 num">{onCurrent.length}</span>

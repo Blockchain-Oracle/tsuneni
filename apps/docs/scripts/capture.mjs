@@ -41,6 +41,8 @@ if (process.env.BLOCK) {
   await send("Network.setBlockedURLs", { urls: process.env.BLOCK.split(",") });
 }
 await send("Page.enable");
+// the first-visit walkthrough would sit over every shot: off, unless TOUR=1 asks for it
+if (!process.env.TOUR) await send("Page.addScriptToEvaluateOnNewDocument", { source: "try { localStorage.setItem('tsuneni.tour.off', '1') } catch {}" });
 await send("Page.navigate", { url });
 // WAIT=<ms>: longer for a state that comes after retries (a lookup's error shows after React Query's three)
 await wait(+(process.env.WAIT ?? 8000));

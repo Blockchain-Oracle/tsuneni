@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { actionTitle } from "@/features/activity/activity-list";
 import { useWayIn } from "@/features/try/way-in";
-import { ago, shortHash } from "@/lib/format";
+import { ago, keepUnits, shortHash } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
 import { describe, type GlyphKind, glyphOf } from "@/lib/rules";
@@ -267,7 +267,7 @@ export function LiveLoopView(p: LiveLoopViewProps) {
                 <span className="font-medium">{l ? l.title : "Follow the price"}</span>
                 {(l ? l.pair : "WETH/USDC") && <span className="text-ink-2"> · {l ? l.pair : "WETH/USDC"}</span>}
               </p>
-              <p className="mt-0.5 truncate text-xs text-ink-3">{l ? l.rule : "Re-ranges the demo wallet's position when the price leaves it"}</p>
+              <p className="mt-0.5 text-xs text-pretty text-ink-3">{keepUnits((l ? l.rule : undefined) ?? "Re-ranges the demo wallet's position when the price leaves it")}</p>
             </div>
           </div>
 
@@ -391,7 +391,7 @@ export function Leg({ mark, label, where, href, hash, running, last, market, lan
   const done = !!hash || !!landed;
   return (
     <li className="relative flex items-center gap-3 py-2">
-      {!last && <span className={cn("absolute top-[26px] left-[9px] h-[calc(100%-12px)] w-px", done && !market ? "bg-signal/50" : "bg-line-strong")} aria-hidden />}
+      {!last && <span className={cn("absolute top-1/2 left-[9px] h-full w-px", done && !market ? "bg-signal/50" : "bg-line-strong")} aria-hidden />}
       <span
         className={cn(
           "relative z-10 flex size-[19px] shrink-0 items-center justify-center rounded-full",
@@ -403,9 +403,9 @@ export function Leg({ mark, label, where, href, hash, running, last, market, lan
       </span>
       <span className={cn("flex min-w-0 flex-1 items-center gap-2 text-sm", !done && "text-ink-3")}>
         <span className={cn("flex shrink-0", !done && "opacity-50")}>{mark}</span>
-        <span className="truncate">
-          {label}
-          {where && <span className="hidden text-ink-3 sm:inline"> · {where}</span>}
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{label}</span>
+          {where && <span className="hidden truncate text-xs text-ink-3 sm:block">{where}</span>}
         </span>
       </span>
       {href && hash ? (

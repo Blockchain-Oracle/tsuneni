@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { type Address, createPublicClient, http, zeroAddress } from "viem";
 import { hyperEvm } from "viem/chains";
+import { IS_TESTNET } from "@/modes/testnet";
 
 const hb = book.hyperevm as { hedgeExecutor: string; accountFactory: string; usdc: string; coreDepositWallet: string; callbackProxy: string };
 
@@ -28,10 +29,12 @@ export const HYPER = {
 };
 
 /** Deployed yet? Until then no screen offers a hedge. */
-export const hedgeLive = HYPER.hedgeExecutor !== zeroAddress;
+export const hedgeDeployed = HYPER.hedgeExecutor !== zeroAddress;
+/** The hedge is Mainnet's alone: Testnet never mentions it. Read at call time, since the mode can switch in the browser. */
+export const hedgeLive = () => hedgeDeployed && !IS_TESTNET;
 
 /** A hedge follows an ETH/USDC pool with native ETH as currency0 on Base or Unichain (ETH's perp is the hedge). */
-export const hedgeable = (chainId: number, currency0: string) => hedgeLive && (chainId === 8453 || chainId === 130) && currency0 === zeroAddress;
+export const hedgeable = (chainId: number, currency0: string) => hedgeLive() && (chainId === 8453 || chainId === 130) && currency0 === zeroAddress;
 
 export const hyperClient = createPublicClient({ chain: hyperEvm, transport: http(HYPER.rpc) });
 
@@ -68,7 +71,7 @@ export function useHedge(owner: Address | undefined) {
   const preview = useContext(HedgePreview);
   const q = useQuery({
     queryKey: ["hedge", owner],
-    enabled: !!owner && hedgeLive && !preview,
+    enabled: !!owner && hedgeLive() && !preview,
     refetchInterval: 15_000,
     queryFn: async (): Promise<HedgeState> => {
       const c = { address: HYPER.hedgeExecutor, abi: hedgeExecutorAbi } as const;

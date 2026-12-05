@@ -269,6 +269,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
   ];
   return (
     <div className="flex flex-col gap-4">
+      <div data-tour="ticket-side">
       <SideSwitch
         side={side}
         onSide={onSide}
@@ -276,6 +277,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
         sellReason={`An order can't sell native ${base.symbol}: it draws what it sells through Permit2, which moves tokens like USDC only.`}
         hints={{ buy: `With ${quote.symbol}`, sell: `${base.symbol} you hold` }}
       />
+      </div>
       {noSell && (
         <p role="note" className="px-1 text-sm text-neutral2">
           Orders can buy {base.symbol} here, not sell it{" "}
@@ -285,7 +287,9 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
           </Link>
         </p>
       )}
-      <Choices label="Order type" value={type} options={side === "sell" ? sellTypes : buyTypes} onPick={onType} />
+      <div data-tour="ticket-type">
+        <Choices label="Order type" value={type} options={side === "sell" ? sellTypes : buyTypes} onPick={onType} />
+      </div>
       <Headline {...head[type]} />
 
       {canTrail(type) && (
@@ -296,6 +300,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
       )}
 
       <div className="flex flex-col gap-1">
+        <div data-tour="ticket-price" className="flex flex-col gap-1">
         {trail ? (
           <TrailCard side={side} frame={w.frame} market={wMarket} value={trailPct} onChange={setTrailPct} />
         ) : type === "both" ? (
@@ -316,6 +321,8 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
             marketFailed={wFailed}
           />
         )}
+        </div>
+        <div data-tour="ticket-amount">
         <AmountCard
           label={side === "sell" ? "Sell" : "Spend"}
           token={tokenIn}
@@ -331,6 +338,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
           connected={!!owner}
           worth={worth}
         />
+        </div>
         {short.dialogs}
       </div>
 
@@ -398,6 +406,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
         ]}
       />
 
+      <div data-tour="ticket-place">
       <TicketButton
         phase={save.phase}
         connected={!!owner}
@@ -409,6 +418,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
         action="place an order"
         onRun={run}
       />
+      </div>
     </div>
   );
 }

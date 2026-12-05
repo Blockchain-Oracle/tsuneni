@@ -1,6 +1,6 @@
 # Tsuneni on Mainnet (live beta)
 
-Deployed on **4 December 2026** between 07:41 and 07:53 UTC: the same contracts as Testnet's generation 5, on **Base** (8453) and **Unichain** (130) with the Watcher and the Copier on **Reactive mainnet** (1597). Every contract is verified on Sourcify with an exact match of its creation and runtime bytecode. The judged loop stays on Testnet (Reactive forbids mixing mainnet and testnet chains); Mainnet is a live beta: unaudited, small amounts.
+Deployed on **4 December 2026** between 07:41 and 07:53 UTC: the same contracts as Testnet's generation 5, on **Base** (8453) and **Unichain** (130) with the Watcher and the Copier on **Reactive mainnet** (1597). **Robinhood Chain** (4663) joined on **5 December 2026** at 17:31 UTC, with the same contracts at the same addresses. Every contract is verified on Sourcify (a match of its runtime bytecode against this source). The judged loop stays on Testnet (Reactive forbids mixing mainnet and testnet chains); Mainnet is a live beta: unaudited, small amounts.
 
 - **App:** [mainnet.tsuneni…](https://mainnet.tsuneni.84.46.247.92.sslip.io) (its own build, `NEXT_PUBLIC_MODE=mainnet`; the top bar's switch goes to Testnet)
 - **Indexer:** [indexer-mainnet.tsuneni…](https://indexer-mainnet.tsuneni.84.46.247.92.sslip.io/status) (its own database; `PONDER_MODE=mainnet`)
@@ -14,10 +14,11 @@ Deployed on **4 December 2026** between 07:41 and 07:53 UTC: the same contracts 
 | **Copier** (the reactive contract that copies followed wallets) | Reactive mainnet | [`0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b`](https://reactscan.net/address/0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b) · [Sourcify](https://repo.sourcify.dev/1597/0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b) |
 | **Executor** | Base | [`0x8c2816781B883aDdF46399fca45A9B2A2e3848d5`](https://base.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) · [Sourcify](https://repo.sourcify.dev/8453/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) |
 | **Executor** | Unichain | [`0x8c2816781B883aDdF46399fca45A9B2A2e3848d5`](https://unichain.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) · [Sourcify](https://repo.sourcify.dev/130/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) |
-| **CopyExecutor** | Base · Unichain | [`0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8`](https://base.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) · [Unichain](https://unichain.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) |
-| RuleBook · ActionBook · MoveBook · CopyBook (linked libraries, the same addresses on both chains) | Base · Unichain | `0x56f2FD9D…593d` · `0xFBBaE934…0Dc7` · `0xaBcAf919…d20f` · `0xB3d02D87…21b5` |
+| **Executor** | Robinhood Chain | [`0x8c2816781B883aDdF46399fca45A9B2A2e3848d5`](https://robinhoodchain.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) · [Sourcify](https://repo.sourcify.dev/4663/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) |
+| **CopyExecutor** | Base · Unichain · Robinhood Chain | [`0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8`](https://base.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) · [Unichain](https://unichain.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) · [Robinhood Chain](https://robinhoodchain.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) |
+| RuleBook · ActionBook · MoveBook · CopyBook (linked libraries, the same addresses on every chain) | Base · Unichain · Robinhood Chain | `0x56f2FD9D…593d` · `0xFBBaE934…0Dc7` · `0xaBcAf919…d20f` · `0xB3d02D87…21b5` |
 
-One deployer, [`0x6721…F0C6`](https://base.blockscout.com/address/0x6721d2Df496dCeB495C9Ea3361B776b67359F0C6), deployed both chains in the same order, so each contract has the same address on Base and Unichain. The Executors call Uniswap v4's PositionManager and Permit2 on each chain, Reactive's callback proxy, Across's SpokePool for cross-chain Moves, and Uniswap v3's position manager for v3 → v4 moves (constructor arguments in the receipts).
+One deployer, [`0x6721…F0C6`](https://base.blockscout.com/address/0x6721d2Df496dCeB495C9Ea3361B776b67359F0C6), deployed every chain in the same order, so each contract has the same address on Base, Unichain and Robinhood Chain. The Executors call Uniswap v4's PositionManager and Permit2 on each chain, Reactive's callback proxy, Across's SpokePool for cross-chain Moves, and Uniswap v3's position manager for v3 → v4 moves (constructor arguments in the receipts).
 
 ## How it is wired
 
@@ -25,16 +26,16 @@ One deployer, [`0x6721…F0C6`](https://base.blockscout.com/address/0x6721d2Df49
 |---|---|---|
 | Each Executor's Watcher | the Watcher above | `cast call 0x8c28…48d5 "watcher()(address)"` |
 | Each CopyExecutor's Copier | the Copier above | `cast call 0xf139…B8D8 "copier()(address)"` |
-| Peers (cross-chain Move) | Base ↔ Unichain, each other's Executor | `peer(uint256)` |
+| Peers (cross-chain Move) | Base ↔ Unichain, each other's Executor (Robinhood Chain moves within itself) | `peer(uint256)` |
 | Across routes | WETH → WETH 0.0005–0.5, USDC → USDC 1–1,000, both ways | `route(uint256,address)` |
-| The Watcher's pools (rules can watch only these) | Base ETH/USDC 0.05% [`0x96d4…0c0a`](https://app.uniswap.org/explore/pools/base/0x96d4b53a38337a5733179751781178a2613306063c511b78cd02684739288c0a), Base ETH/USDC 0.30% [`0xe070…7eb9`](https://app.uniswap.org/explore/pools/base/0xe070797535b13431808f8fc81fdbe7b41362960ed0b55bc2b6117c49c51b7eb9), Unichain ETH/USDC 0.30% [`0x2593…b37c`](https://app.uniswap.org/explore/pools/unichain/0x25939956ef14a098d95051d86c75890cfd623a9eeba055e46d8dd9135980b37c) | `allowPool` transactions below |
+| The Watcher's pools (rules can watch only these) | Base ETH/USDC 0.05% [`0x96d4…0c0a`](https://app.uniswap.org/explore/pools/base/0x96d4b53a38337a5733179751781178a2613306063c511b78cd02684739288c0a), Base ETH/USDC 0.30% [`0xe070…7eb9`](https://app.uniswap.org/explore/pools/base/0xe070797535b13431808f8fc81fdbe7b41362960ed0b55bc2b6117c49c51b7eb9), Unichain ETH/USDC 0.30% [`0x2593…b37c`](https://app.uniswap.org/explore/pools/unichain/0x25939956ef14a098d95051d86c75890cfd623a9eeba055e46d8dd9135980b37c), Robinhood Chain ETH/USDG 0.05% `0x387b…5982`, ETH/NVDA 0.05% `0x71f9…9a5c`, SPY/USDG 0.01% `0xe1ae…3288` | `allowPool` transactions below |
 | A rule's smallest gas budget | 0.000015 ETH per chain (Watcher) · 0.00002 ETH (Copier) | `minBudget(uint256)` |
 
 The pool list is the one thing Testnet doesn't have: on Mainnet the Watcher subscribes only to pools on its allowlist, so a stranger can't make it pay for reactions on a pool nobody here uses.
 
 ## Every transaction
 
-33 transactions, all successful (times UTC, 4 December 2026). Fees are read from each receipt, with Base's and Unichain's L1 data fee included.
+49 transactions, all successful (times UTC; 1–33 on 4 December 2026, 34–49 on 5 December). Fees are read from each receipt, with Base's and Unichain's L1 data fee included.
 
 | # | Time | Chain | What | Transaction | Block | Fee |
 |---|---|---|---|---|---|---|
@@ -71,8 +72,24 @@ The pool list is the one thing Testnet doesn't have: on Mainnet the Watcher subs
 | 31 | 07:52:04 | Base | Executor.setRoute (USDC to Unichain, Across) | [`0xce40…259d`](https://base.blockscout.com/tx/0xce40379d0d53a5e3cf70dc836c8b5ea52a791c72a5b46bf6facf29898b25259d) | 65,901,743 | 0.00000063 ETH |
 | 32 | 07:52:07 | Unichain | CopyExecutor.setCopier (the Copier on Reactive) | [`0x9f3a…6673`](https://unichain.blockscout.com/tx/0x9f3a43af2b83e7fadd06bc14fef8e9d4892f031974ad8a4ac453d83b27366673) | 65,622,368 | 0.00000003 ETH |
 | 33 | 07:52:35 | Unichain | Executor.setRoute (WETH to Base, Across) | [`0xf23b…352a`](https://unichain.blockscout.com/tx/0xf23b02319fd2f979693a8e29696b731371b37a8b48d89736fde3c19fe6b9352a) | 65,622,396 | 0.00000004 ETH |
+| 34 | 17:31:00 | Robinhood Chain | CopyBook library | [`0x03b5…af8b`](https://robinhoodchain.blockscout.com/tx/0x03b514adf17dc239d421fc647cf5d74962dedc52d0f4f7ade321f7ab6192af8b) | 130,827,457 | 0.00007456 ETH |
+| 35 | 17:31:04 | Robinhood Chain | RuleBook library | [`0xf00d…3e22`](https://robinhoodchain.blockscout.com/tx/0xf00d85bb69bc9e086d30b4e2e6a0fe8ffd4fbf8ed776bf437536119508833e22) | 130,827,490 | 0.00009039 ETH |
+| 36 | 17:31:07 | Robinhood Chain | ActionBook library | [`0x0f7f…f56e`](https://robinhoodchain.blockscout.com/tx/0x0f7f1b579a0d8fa10d6867a5a1739f1e5a0734c99afe887d9e70e4f8092bf56e) | 130,827,520 | 0.00008793 ETH |
+| 37 | 17:31:10 | Robinhood Chain | MoveBook library | [`0x57b1…3c4c`](https://robinhoodchain.blockscout.com/tx/0x57b19de84683f97e404bf7b3a7b87605589abb9656a04120367651accbc53c4c) | 130,827,552 | 0.00009976 ETH |
+| 38 | 17:31:14 | Robinhood Chain | Executor | [`0x38ec…a668`](https://robinhoodchain.blockscout.com/tx/0x38ec26c80743f94a175b7988a5cd22055a7ed46b84598bf5732c6a596a52a668) | 130,827,586 | 0.00010022 ETH |
+| 39 | 17:31:17 | Robinhood Chain | CopyExecutor | [`0x33c7…28e6`](https://robinhoodchain.blockscout.com/tx/0x33c76b0577c8b39eaede9ebc3b100a06801462adf2c5de3278c825f1063b28e6) | 130,827,618 | 0.0000841 ETH |
+| 40 | 17:31:20 | Robinhood Chain | Executor.setCopyExecutor | [`0xe63c…6cff`](https://robinhoodchain.blockscout.com/tx/0xe63c28d3dbc5f8e952bd918e26baba954463dba1481124c6d6d6d74924146cff) | 130,827,651 | 0.00000096 ETH |
+| 41 | 17:32:10 | Robinhood Chain | Executor.setWatcher (the Watcher on Reactive) | [`0xa5fa…36b8`](https://robinhoodchain.blockscout.com/tx/0xa5fafdd6e1279df56a5aa5fe6272d398d78a4bfff13619c9663257bb800936b8) | 130,828,127 | 0.00000095 ETH |
+| 42 | 17:32:17 | Robinhood Chain | CopyExecutor.setCopier (the Copier on Reactive) | [`0x617c…a0fc`](https://robinhoodchain.blockscout.com/tx/0x617c65a0047830e382511e10e52c33ed65166399d631c18f068e6cf537d5a0fc) | 130,828,190 | 0.00000095 ETH |
+| 43 | 17:32:56 | Reactive | Watcher.addChain (Robinhood Chain) | [`0x63a4…e576`](https://reactscan.net/tx/0x63a4f1068cad7f699ecc99712b052b692007c8f20df911e9d7f123c2445ce576) | 11,505,134 | 0.0129 REACT |
+| 44 | 17:32:59 | Reactive | Watcher.allowPool (Robinhood ETH/USDG 0.05%) | [`0x8ff6…387d`](https://reactscan.net/tx/0x8ff6f063d6228671decdaa8c3d05fe656214e51b6715fcb13daf4bfbb691387d) | 11,505,138 | 0.0048 REACT |
+| 45 | 17:33:02 | Reactive | Watcher.allowPool (Robinhood ETH/NVDA 0.05%) | [`0x3d75…306c`](https://reactscan.net/tx/0x3d75506637b215123ca16c0c12ee631beddf11f6a21d10a14d11e44c13fb306c) | 11,505,142 | 0.0048 REACT |
+| 46 | 17:33:06 | Reactive | Watcher.allowPool (Robinhood SPY/USDG 0.01%) | [`0x408a…ba9d`](https://reactscan.net/tx/0x408a64254fea3435e62e6e1c5ceca599f8ebe79b733177aa63797c394855ba9d) | 11,505,146 | 0.0048 REACT |
+| 47 | 17:33:09 | Reactive | Watcher.setMinBudget (Robinhood Chain) | [`0x789c…7d5c`](https://reactscan.net/tx/0x789ce0b45e8e9d2e66462fd32cdd961ee59e670dcc5cf7e8551673db2d817d5c) | 11,505,150 | 0.0046 REACT |
+| 48 | 17:33:12 | Reactive | Copier.addChain (Robinhood Chain) | [`0x5e81…1c6b`](https://reactscan.net/tx/0x5e81dc1e01393ecc70418306de828ae5278464e527a91b2fefed436897d01c6b) | 11,505,154 | 0.0219 REACT |
+| 49 | 17:33:15 | Reactive | Copier.setMinBudget (Robinhood Chain) | [`0xc9fa…b7e2`](https://reactscan.net/tx/0xc9fa0a284338bdadb7070d928de2ba1634afd1682c790faa3735ca7c96a0b7e2) | 11,505,158 | 0.0046 REACT |
 
-**Cost:** 0.000164 ETH on Base, 0.000016 ETH on Unichain and 0.947 REACT on Reactive: about **$0.28** in all at the day's prices (ETH $1,548, REACT $0.0017).
+**Cost:** 0.000164 ETH on Base, 0.000016 ETH on Unichain and 0.947 REACT on Reactive: about **$0.28** in all at the day's prices (ETH $1,548, REACT $0.0017). Robinhood Chain (34–49): 0.00054 ETH there and 0.058 REACT on Reactive, about **$0.70** at 5 December's ETH ($1,305).
 
 ## Fuel
 

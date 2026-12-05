@@ -158,10 +158,37 @@ type BookChain = {
   executor: string; copyExecutor?: string; poolManager: string; positionManager: string; stateView: string; usdc?: string; weth?: string;
   pools: { poolId: string; currency0: string; currency1: string; tickSpacing: number }[]; startBlock?: number;
 };
-const mb = mainBook as unknown as { reactive: { watcher: string; copier?: string; startBlock?: number }; base: BookChain; unichain: BookChain };
+const mb = mainBook as unknown as {
+  reactive: { watcher: string; copier?: string; startBlock?: number };
+  base: BookChain;
+  unichain: BookChain;
+  arbitrum?: BookChain;
+  robinhood?: BookChain;
+};
 const lc = (a: string) => (a || DEAD).toLowerCase() as Hex;
+const ZERO = "0x0000000000000000000000000000000000000000";
+/** Mainnet's other action chains (Arbitrum, Robinhood Chain), each indexed once its Executor is in the book: a chain that
+ *  isn't deployed yet costs no RPC requests. Testnet has none. */
+export const EXTRA_CHAINS: { id: number; name: string; rpc: string; book: BookChain }[] = MAINNET
+  ? [
+      { id: 42161, name: "arbitrum", rpc: "https://arbitrum-one-rpc.publicnode.com", book: mb.arbitrum },
+      { id: 4663, name: "robinhood", rpc: "https://rpc.mainnet.chain.robinhood.com", book: mb.robinhood },
+    ].filter((c): c is { id: number; name: string; rpc: string; book: BookChain } => !!c.book && !!c.book.executor && c.book.executor !== ZERO)
+  : [];
+/** A map with one entry per extra chain. */
+const perExtra = <T,>(f: (c: (typeof EXTRA_CHAINS)[number]) => T): ByChain<T> => Object.fromEntries(EXTRA_CHAINS.map((c) => [c.id, f(c)]));
+/** Every chain rules act on: Base and Unichain, plus Mainnet's deployed extras. */
+export const ACTION_CHAINS: number[] = [BASE, UNI, ...EXTRA_CHAINS.map((c) => c.id)];
+/** Ponder's name for each action chain (its key in ponder.config.ts). */
+export const CHAIN_NAMES: ByChain<string> = {
+  [BASE]: MAINNET ? "base" : "baseSepolia",
+  [UNI]: MAINNET ? "unichain" : "unichainSepolia",
+  ...perExtra((c) => c.name),
+};
+const allPools = () => [...mb.base.pools, ...mb.unichain.pools, ...EXTRA_CHAINS.flatMap((c) => c.book.pools)];
+const allUsdc = () => [mb.base.usdc, mb.unichain.usdc, ...EXTRA_CHAINS.map((c) => c.book.usdc)].map((a) => (a ?? "").toLowerCase());
 // the first block worth reading: each chain's deploy block (written at the deploy)
-const mStart: ByChain<number> = { [8453]: mb.base.startBlock ?? 0, [130]: mb.unichain.startBlock ?? 0, [1597]: mb.reactive.startBlock ?? 0 };
+const mStart: ByChain<number> = { [8453]: mb.base.startBlock ?? 0, [130]: mb.unichain.startBlock ?? 0, [1597]: mb.reactive.startBlock ?? 0, ...perExtra((c) => c.book.startBlock ?? 0) };
 
 // Mainnet starts at generation 5: every earlier name points at the dead address
 const mainnetDeployments: typeof testnetDeployments = {
@@ -175,21 +202,22 @@ const mainnetDeployments: typeof testnetDeployments = {
     v2: { [8453]: [DEAD], [130]: [DEAD] },
     v3: { [8453]: [DEAD], [130]: [DEAD] },
     v4: { [8453]: [DEAD], [130]: [DEAD] },
-    v5: { [8453]: [lc(mb.base.executor)], [130]: [lc(mb.unichain.executor)] },
+    v5: { [8453]: [lc(mb.base.executor)], [130]: [lc(mb.unichain.executor)], ...perExtra((c) => [lc(c.book.executor)]) },
   },
-  copyExecutors: { [8453]: lc(mb.base.copyExecutor ?? ""), [130]: lc(mb.unichain.copyExecutor ?? "") },
+  copyExecutors: { [8453]: lc(mb.base.copyExecutor ?? ""), [130]: lc(mb.unichain.copyExecutor ?? ""), ...perExtra((c) => lc(c.book.copyExecutor ?? "")) },
   copiers: [lc(mb.reactive.copier ?? "")],
   tokens: {
     [8453]: [lc(mb.base.usdc ?? ""), lc(mb.base.weth ?? "")],
     [130]: [lc(mb.unichain.usdc ?? ""), lc(mb.unichain.weth ?? "")],
+    ...perExtra((c) => [lc(c.book.usdc ?? ""), lc(c.book.weth ?? "")]),
   },
   priceMovers: { [8453]: DEAD, [130]: DEAD },
   funders: { [8453]: DEAD, [130]: DEAD },
   baselineExecutors: [] as Hex[],
   watchers: { v1: [DEAD], v2: [DEAD], v3: [lc(mb.reactive.watcher)] },
-  positionManager: { [8453]: lc(mb.base.positionManager), [130]: lc(mb.unichain.positionManager) },
-  poolManager: { [8453]: lc(mb.base.poolManager), [130]: lc(mb.unichain.poolManager) },
-  stateView: { [8453]: lc(mb.base.stateView), [130]: lc(mb.unichain.stateView) },
+  positionManager: { [8453]: lc(mb.base.positionManager), [130]: lc(mb.unichain.positionManager), ...perExtra((c) => lc(c.book.positionManager)) },
+  poolManager: { [8453]: lc(mb.base.poolManager), [130]: lc(mb.unichain.poolManager), ...perExtra((c) => lc(c.book.poolManager)) },
+  stateView: { [8453]: lc(mb.base.stateView), [130]: lc(mb.unichain.stateView), ...perExtra((c) => lc(c.book.stateView)) },
 };
 
 export const deployments = MAINNET ? mainnetDeployments : testnetDeployments;
@@ -199,6 +227,7 @@ export const deployments = MAINNET ? mainnetDeployments : testnetDeployments;
 export const currentExecutors: ByChain<Hex[]> = {
   [BASE]: deployments.executors.v5[BASE] ?? [],
   [UNI]: deployments.executors.v5[UNI] ?? [],
+  ...perExtra((c) => deployments.executors.v5[c.id] ?? []),
 };
 
 /** Wallets the leaderboard names (Tsuneni's own, real and public) or leaves out (machines that trade for a
@@ -217,10 +246,10 @@ export const WALLETS: { labels: Record<string, string>; leftOut: Record<string, 
  *  first (0x036c…, 0x31d0… below WETH's 0x4200…); Mainnet's are read from the book. */
 export const USDC_IS_0: Record<string, boolean> = MAINNET
   ? Object.fromEntries(
-      [...mb.base.pools, ...mb.unichain.pools].map((p) => {
-        const usdc = [mb.base.usdc, mb.unichain.usdc].map((a) => (a ?? "").toLowerCase());
-        return [p.poolId.toLowerCase(), usdc.includes(p.currency0.toLowerCase())];
-      }),
+      // a pool with no dollar side (ETH/NVDA) is left out: the boards skip its swaps rather than value them wrong
+      allPools()
+        .filter((p) => allUsdc().includes(p.currency0.toLowerCase()) || allUsdc().includes(p.currency1.toLowerCase()))
+        .map((p) => [p.poolId.toLowerCase(), allUsdc().includes(p.currency0.toLowerCase())]),
     )
   : Object.fromEntries(testnetPools.map((p) => [p, true]));
 /** Which CopyExecutor each Copier calls back, per action chain. */
@@ -228,15 +257,21 @@ export const copyServedBy: Record<string, ByChain<Hex>> = Object.fromEntries(
   deployments.copiers.map((c) => [c, deployments.copyExecutors]),
 );
 export const servedBy: Record<string, ByChain<Hex>> = MAINNET
-  ? { [lc(mb.reactive.watcher)]: { [8453]: lc(mb.base.executor), [130]: lc(mb.unichain.executor) } }
+  ? { [lc(mb.reactive.watcher)]: { [8453]: lc(mb.base.executor), [130]: lc(mb.unichain.executor), ...perExtra((c) => lc(c.book.executor)) } }
   : testnetServedBy;
 export const v1WatcherChain: Record<string, number> = MAINNET ? {} : testnetV1WatcherChain;
 /** Each Mainnet pool's tick spacing (from the book): its liquidity predates this index, so it is read off the chain. */
 export const SPACING: Record<string, number> = MAINNET
-  ? Object.fromEntries([...mb.base.pools, ...mb.unichain.pools].map((p) => [p.poolId.toLowerCase(), p.tickSpacing]))
+  ? Object.fromEntries(allPools().map((p) => [p.poolId.toLowerCase(), p.tickSpacing]))
   : {};
 /** The pools we index (Testnet: ours; Mainnet: the Watcher's allowlist). */
-export const POOLS: Hex[] = MAINNET ? [...mb.base.pools, ...mb.unichain.pools].map((p) => p.poolId.toLowerCase() as Hex) : testnetPools;
+export const POOLS: Hex[] = MAINNET ? allPools().map((p) => p.poolId.toLowerCase() as Hex) : testnetPools;
 export const explorers: ByChain<string> = MAINNET
-  ? { [8453]: "https://base.blockscout.com/tx/", [130]: "https://unichain.blockscout.com/tx/", [1597]: "https://reactscan.net/tx/" }
+  ? {
+      [8453]: "https://base.blockscout.com/tx/",
+      [130]: "https://unichain.blockscout.com/tx/",
+      [1597]: "https://reactscan.net/tx/",
+      [42161]: "https://arbiscan.io/tx/",
+      [4663]: "https://robinhoodchain.blockscout.com/tx/",
+    }
   : testnetExplorers;

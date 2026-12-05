@@ -39,7 +39,7 @@ Each loop opens a fresh position on a bench pool with one rule (`openWithRules`)
 
 ## Fire one yourself
 
-The landing's **Fire a live loop** moves a test pool's price on Base Sepolia; the Watcher on Lasna reacts to that swap and calls back the Executor, which re-ranges a position in the demo wallet (its Keep-in-range rule moves to the new position and waits for the next press). The card lights each transaction as it lands and shows the time between the swap's block and the callback's, as Base stamps them. The first press took 800 ms.
+The landing's **Run it now** moves a test pool's price on Base Sepolia; the Watcher on Lasna reacts to that swap and calls back the Executor, which re-ranges a position in the demo wallet (its Keep-in-range rule moves to the new position and waits for the next press). The card lights each transaction as it lands and shows the time between the swap's block and the callback's, as Base stamps them. The first press took 800 ms.
 
 The press is ours, sent from a server key; the rule it sets off runs on-chain. Each press costs the Watcher about 0.077 lREACT, so there's one at a time, a cooldown, a daily cap (never more than the rule's own 24 a day), a per-network cap, and it pauses itself when the Watcher's fuel runs low. [Why the second matters](/docs/reactive/why-omni).
 

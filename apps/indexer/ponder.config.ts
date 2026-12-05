@@ -20,7 +20,7 @@ import {
   WatcherV2Abi,
   WatcherV3Abi,
 } from "./abis/events";
-import { BASE, DEAD, LASNA, MAINNET, POOLS, UNI, deployments } from "./src/deployments";
+import { BASE, DEAD, EXTRA_CHAINS, LASNA, MAINNET, POOLS, UNI, deployments } from "./src/deployments";
 
 // the chains by name (Reactive forbids mixing the two worlds, so each mode is its own deployment)
 const B = MAINNET ? "base" : "baseSepolia";
@@ -38,6 +38,8 @@ const only = (address: unknown, startBlock: number | undefined, endBlock?: numbe
 // Retired generations (Executors and Watchers) end where generation 4 starts: their history stays indexed, and they leave the live
 // log filter, which PublicNode caps at 10 addresses per request (an 11th stopped Base indexing on 2026-12-03).
 const retired = (chain: typeof BASE | typeof UNI) => deployments.v4Start[chain];
+/** Mainnet's other action chains (empty on Testnet, and for a chain not deployed yet): one entry per chain, built by f. */
+const extra = <T,>(f: (c: (typeof EXTRA_CHAINS)[number]) => T) => Object.fromEntries(EXTRA_CHAINS.map((c) => [c.name, f(c)])) as Record<string, T>;
 
 export default createConfig({
   ordering: "multichain",
@@ -68,6 +70,8 @@ export default createConfig({
       ethGetLogsBlockRange: 5_000,
       ...rps(LASNA),
     },
+    // Arbitrum and Robinhood Chain: polled over HTTPS (no keyless WebSocket we trust)
+    ...extra((c) => ({ id: c.id, rpc: rpc(c.id, c.rpc), pollingInterval: 2_000, ethGetLogsBlockRange: 10_000, ...rps(c.id) })),
   },
   contracts: {
     ExecutorV1: {
@@ -108,6 +112,7 @@ export default createConfig({
       chain: {
         [B]: { address: deployments.executors.v5[BASE], startBlock: deployments.v5Start[BASE] },
         [U]: { address: deployments.executors.v5[UNI], startBlock: deployments.v5Start[UNI] },
+        ...extra((c) => ({ address: deployments.executors.v5[c.id], startBlock: deployments.v5Start[c.id] })),
       },
     },
     // copy trading: follows and each copy's outcome on the action chains, the Copier's reactions on Reactive
@@ -117,6 +122,7 @@ export default createConfig({
       chain: {
         [B]: { address: deployments.copyExecutors[BASE], startBlock: deployments.v5Start[BASE] },
         [U]: { address: deployments.copyExecutors[UNI], startBlock: deployments.v5Start[UNI] },
+        ...extra((c) => ({ address: deployments.copyExecutors[c.id], startBlock: deployments.v5Start[c.id] })),
       },
     },
     Copier: {
@@ -154,6 +160,7 @@ export default createConfig({
       chain: {
         [B]: { address: deployments.poolManager[BASE], startBlock: deployments.start[BASE] },
         [U]: { address: deployments.poolManager[UNI], startBlock: deployments.start[UNI] },
+        ...extra((c) => ({ address: deployments.poolManager[c.id], startBlock: deployments.start[c.id] })),
       },
       filter: [
         { event: "Swap", args: { id: POOLS } },
@@ -167,6 +174,7 @@ export default createConfig({
       chain: {
         [B]: { address: deployments.positionManager[BASE], startBlock: deployments.start[BASE] },
         [U]: { address: deployments.positionManager[UNI], startBlock: deployments.start[UNI] },
+        ...extra((c) => ({ address: deployments.positionManager[c.id], startBlock: deployments.start[c.id] })),
       },
     },
   },

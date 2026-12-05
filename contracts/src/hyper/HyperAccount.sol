@@ -23,7 +23,7 @@ contract HyperAccount {
     /// @notice Per perp: the largest position the operator may build, in 1e8 × the coin (0 = not allowed).
     mapping(uint32 => uint64) public capOf;
     /// @notice When the operator last grew a position: an order runs a moment after its block, so the next one that
-    ///         grows it waits two seconds and reads the position after the first (the cap can't be passed twice over)
+    ///         grows it waits GROW_GAP (10 s) and reads the position after the first (the cap can't be passed twice over)
     mapping(uint32 => uint256) public grewAt;
 
     event Ordered(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid);

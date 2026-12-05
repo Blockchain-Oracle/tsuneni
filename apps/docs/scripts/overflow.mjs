@@ -18,6 +18,8 @@ ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 await send("Page.enable");
+// the first-visit walkthrough would sit over every shot: off, unless TOUR=1 asks for it
+if (!process.env.TOUR) await send("Page.addScriptToEvaluateOnNewDocument", { source: "try { localStorage.setItem('tsuneni.tour.off', '1') } catch {}" });
 for (const p of paths) {
   for (const w of widths) {
     const phone = w < 500;

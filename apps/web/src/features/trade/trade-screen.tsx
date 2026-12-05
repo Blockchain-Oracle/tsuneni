@@ -89,7 +89,7 @@ export function TradeScreen() {
     <section aria-label="Ticket" className="rounded-[24px] border border-surface3 bg-surface1 p-4 below-640:rounded-none below-640:border-0 below-640:bg-transparent below-640:p-0">
       <Tabs value={t.tab} onValueChange={(v) => t.set({ tab: v as TradeTab })} className="gap-4">
         {/* one row at every width: it scrolls sideways (fading at the cut edge) before it would wrap */}
-        <TabsList aria-label="What to do" className="h-auto! w-full justify-start gap-1 overflow-x-auto bg-transparent p-0 [scrollbar-width:none]">
+        <TabsList aria-label="What to do" data-tour="ticket-tabs" className="h-auto! w-full justify-start gap-1 overflow-x-auto bg-transparent p-0 [scrollbar-width:none]">
           {TABS.map((x) => (
             <TabsTrigger
               key={x.key}

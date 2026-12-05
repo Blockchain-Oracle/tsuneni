@@ -5,10 +5,10 @@
 import { publicClients } from "ponder:api";
 import type { Hex } from "viem";
 import { StateViewAbi } from "../../abis/events";
-import { BASE, MAINNET, SPACING, UNI, deployments } from "../deployments";
+import { CHAIN_NAMES, MAINNET, SPACING, deployments } from "../deployments";
 
 const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
-const CHAIN_NAME: Record<number, string> = { [BASE]: "base", [UNI]: "unichain" };
+const CHAIN_NAME = CHAIN_NAMES;
 const MAX_TICK = 887_272;
 const KEEP_MS = 5 * 60_000;
 

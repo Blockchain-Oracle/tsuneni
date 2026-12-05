@@ -254,3 +254,153 @@ body {
     animation: none;
   }
 }
+
+/* The landing's headline: its words rise in one after another, then "about a second." underlines itself over exactly
+   one second, the time a rule takes. */
+.hero-word {
+  display: inline-block;
+  animation: hero-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.hero-accent {
+  position: relative;
+  color: var(--accent1-ink);
+  white-space: nowrap;
+}
+.hero-accent::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0.32em;
+  bottom: -0.02em;
+  height: 0.075em;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.5;
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: hero-sweep 1s linear 0.85s forwards;
+}
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes hero-sweep {
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-word {
+    animation: none;
+  }
+  .hero-accent::after {
+    animation: none;
+    transform: none;
+  }
+  .orbit-pulse {
+    display: none;
+  }
+}
+
+/* The first-visit walkthrough (features/tour): driver.js's card in the app's own surfaces, type and buttons. Doubled
+   class selectors out-rank driver.css's own whatever the bundle order. */
+.driver-popover.tsuneni-tour {
+  background: var(--surface1);
+  color: var(--neutral1);
+  border: 1px solid var(--surface3);
+  border-radius: 20px;
+  box-shadow: var(--elev-large);
+  font-family: var(--font-sans), ui-sans-serif, sans-serif;
+  min-width: 280px;
+  max-width: 340px;
+  padding: 18px 18px 16px;
+}
+.driver-popover.tsuneni-tour * {
+  font-family: var(--font-sans), ui-sans-serif, sans-serif;
+}
+.driver-popover.tsuneni-tour .driver-popover-title {
+  font-size: 16px;
+  font-weight: 535;
+  line-height: 1.35;
+  padding-right: 24px;
+}
+.driver-popover.tsuneni-tour .driver-popover-description {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--neutral2);
+}
+.driver-popover.tsuneni-tour .driver-popover-close-btn {
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  color: var(--neutral2);
+}
+.driver-popover.tsuneni-tour .driver-popover-close-btn:hover {
+  color: var(--neutral1);
+  background: var(--surface3);
+}
+.driver-popover.tsuneni-tour .driver-popover-footer {
+  margin-top: 16px;
+}
+.driver-popover.tsuneni-tour .driver-popover-progress-text {
+  font-size: 13px;
+  color: var(--neutral2);
+  font-variant-numeric: tabular-nums;
+}
+.driver-popover.tsuneni-tour .driver-popover-footer button {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 14px;
+  font-weight: 535;
+  line-height: 34px;
+  transition: background-color 0.15s ease;
+}
+.driver-popover.tsuneni-tour .driver-popover-footer button.driver-popover-next-btn {
+  background: var(--accent1-fill);
+  color: #fff;
+}
+.driver-popover.tsuneni-tour .driver-popover-footer button.driver-popover-next-btn:hover {
+  filter: brightness(1.06);
+}
+.driver-popover.tsuneni-tour .driver-popover-footer button.driver-popover-prev-btn {
+  color: var(--neutral1);
+  background: transparent;
+}
+.driver-popover.tsuneni-tour .driver-popover-footer button.driver-popover-prev-btn:hover {
+  background: var(--surface3);
+}
+/* the first step has nowhere to go back to */
+.driver-popover.tsuneni-tour .driver-popover-footer button.driver-popover-btn-disabled {
+  display: none;
+}
+.driver-popover.tsuneni-tour .driver-popover-footer button:focus-visible {
+  outline: 2px solid var(--accent1);
+  outline-offset: 2px;
+}
+.driver-popover.tsuneni-tour .driver-popover-arrow-side-top.driver-popover-arrow {
+  border-top-color: var(--surface1);
+}
+.driver-popover.tsuneni-tour .driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-bottom-color: var(--surface1);
+}
+.driver-popover.tsuneni-tour .driver-popover-arrow-side-left.driver-popover-arrow {
+  border-left-color: var(--surface1);
+}
+.driver-popover.tsuneni-tour .driver-popover-arrow-side-right.driver-popover-arrow {
+  border-right-color: var(--surface1);
+}

@@ -14,7 +14,7 @@ Reactive Network runs contracts that react to events on other chains and call ba
 | **Cron** | Only while something waits on it: ack timeouts, wait times and schedules. |
 | **The callback proxy and `pay()`** | Delivers the callback and charges the Executor, which charges the rule's owner ([payment](/docs/how-it-works/payment)). |
 
-Built with `reactive-lib-omni` (the system contract at `0x8888…8888`, `requestCallbackV_1_0`, `onlySystem`) and tested with Reactive's `reactive-test-lib` (omni) under its metered fee mode: 19 of the 44 tests run the whole loop through Reactive's real fee path, covering every rule type except Compound and Rebalance.
+Built with `reactive-lib-omni` (the system contract at `0x8888…8888`, `requestCallbackV_1_0`, `onlySystem`) and tested with Reactive's `reactive-test-lib` (omni) under its metered fee mode: 48 of the 100 tests run the whole loop through Reactive's real fee path, covering every rule type except Compound and Rebalance.
 
 **One Watcher serves both chains.** A rule on Base can watch a pool on Unichain (a [price trigger](/docs/guide/price-triggers)), and a [Move](/docs/guide/move) can send a position from one chain to the other: the Watcher sees both chains' swaps and calls back whichever Executor holds the position.
 

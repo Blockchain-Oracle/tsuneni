@@ -3,57 +3,200 @@
 <head>
 <meta charset="utf-8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=block" rel="stylesheet">
+<!--
+  The README banner (2560x1280) and the demo cover (2560x1440), light and dark, with every chain (the default) or only Base and Unichain:
+    ?theme=dark|light  &kind=banner|cover  &chains=all|now
+  The right side is the app itself: shots/position-*.png is position #34597's page and shots/proof-*.png its proof
+  sheet, cut above its money rows (.proof height), (the loop in PROOFS.md row 32: swap 0xf380…ce5a → Reactive 0x7f16…9dff → callback 0xe31f…6dac, 0.8 s),
+  captured from the live Testnet app at 2x. The trail is drawn from the candle that left the range to the proof's
+  first step. Marks come from apps/web/public/logos. Render at true size, from the repo root:
+    node apps/docs/scripts/capture.mjs "file://$PWD/.github/banner/banner.html?theme=dark" 2560 1280 dark .github/assets/banner-dark.png
+  (WAIT=6000 lets the font load; kind=cover is 2560 1440. Run renders one at a time: two capture.mjs runs started
+  together can pick the same port and shoot each other's page.) The shots are crops of 1600x1000 captures at device
+  scale 2 of /positions/v4/base/34597 and /positions/v4/base/34597?action=84532-0xe31f…6dac; the .pin elements mark
+  the candle and the proof's three checks in each crop's own coordinates, so re-place them if a shot is recaptured.
+-->
 <style>
-  /* The README banner (2560x1280) and demo cover (2560x1440), light and dark: ?theme=dark|light&kind=banner|cover */
-  :root { --bg:#F5F3EE; --card:#FFFFFF; --ink:#16140F; --ink2:#5B574D; --ink3:#6C675B; --line:#E3DED3; --signal:#2D4BD6; --up:#1A7447; }
-  .dark { --bg:#11100E; --card:#181715; --ink:#F2EFE8; --ink2:#ABA698; --ink3:#8F8A7E; --line:#2A2824; --signal:#8197FF; --up:#45C27F; }
+  :root {
+    --bg:#ffffff; --ink:#131313; --ink2:rgba(19,19,19,.63); --line:rgba(19,19,19,.08); --line2:rgba(19,19,19,.12);
+    --tile:#f2f2f2; --accent:#ff5b2e; --fill:#d23f12; --hot:#d23f12; --seal:#ff5b2e; --up:#0c8911; --up-soft:rgba(15,194,68,.10);
+    --glow:rgba(255,91,46,.20); --glow2:rgba(255,91,46,.07); --dots:rgba(19,19,19,.11);
+    --plate:0 40px 90px -20px rgba(19,19,19,.22), 0 12px 30px -10px rgba(19,19,19,.10);
+    --sheet:0 50px 120px -30px rgba(19,19,19,.30), 0 16px 40px -12px rgba(19,19,19,.14);
+    --rim:rgba(255,91,46,.35); --chip:#ffffff;
+  }
+  .dark {
+    --bg:#131313; --ink:#ffffff; --ink2:rgba(255,255,255,.65); --line:rgba(255,255,255,.12); --line2:rgba(255,255,255,.16);
+    --tile:#242424; --hot:#ff5b2e; --up:#21c95e; --up-soft:rgba(33,201,94,.12);
+    --glow:rgba(255,91,46,.30); --glow2:rgba(255,91,46,.10); --dots:rgba(255,255,255,.085);
+    --plate:0 50px 120px -20px rgba(0,0,0,.75), 0 14px 34px -8px rgba(0,0,0,.5);
+    --sheet:0 60px 140px -20px rgba(0,0,0,.8), 0 18px 44px -10px rgba(0,0,0,.55);
+    --rim:rgba(255,91,46,.45); --chip:#1f1f1f;
+  }
   * { margin:0; box-sizing:border-box; }
-  body { width:2560px; height:1280px; background:var(--bg); color:var(--ink); font-family:"Instrument Sans",sans-serif; overflow:hidden; position:relative; }
+  html { background:var(--bg); }
+  body { width:2560px; height:1280px; background:var(--bg); color:var(--ink); font-family:Inter,-apple-system,system-ui,sans-serif; font-weight:485;
+    -webkit-font-smoothing:antialiased; overflow:hidden; position:relative; }
+  .num { font-variant-numeric:lining-nums tabular-nums; }
   body.cover { height:1440px; }
-  .left { position:absolute; left:170px; top:150px; width:1420px; }
-  .brand { display:flex; align-items:center; gap:32px; }
-  .brand img { width:116px; height:116px; }
-  .brand .name { font-size:84px; font-weight:600; letter-spacing:-1.5px; }
-  .brand .jp { font-size:52px; color:var(--ink3); margin-left:6px; }
-  .motto { margin-top:110px; font-size:158px; line-height:1.0; font-weight:600; letter-spacing:-4px; font-stretch:92%; }
-  .head { margin-top:70px; font-size:60px; line-height:1.22; color:var(--ink2); max-width:1360px; }
-  .chips { position:absolute; left:170px; bottom:140px; display:flex; gap:22px; }
-  .chip { display:flex; align-items:center; gap:16px; border:2px solid var(--line); border-radius:999px; padding:16px 30px 16px 20px; font-size:36px; color:var(--ink2); background:var(--card); }
-  .chip img { width:44px; height:44px; border-radius:10px; }
-  .sheet { position:absolute; right:150px; top:90px; height:1100px; border-radius:34px; border:2px solid var(--line); box-shadow:0 40px 120px rgba(0,0,0,.18); overflow:hidden; background:var(--card); }
-  .sheet img { height:100%; display:block; }
-  .cover .sheet { top:120px; height:1200px; }
-  .play { display:none; position:absolute; left:170px; bottom:300px; align-items:center; gap:34px; font-size:54px; font-weight:600; }
+
+  /* the field: one vermilion glow where the loop runs, the chart's dot grid fading out from it */
+  .field { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  .glow { position:absolute; border-radius:50%; }
+  .glow.a { left:1180px; top:-420px; width:1900px; height:1900px; background:radial-gradient(closest-side, var(--glow), var(--glow2) 55%, transparent); }
+  .glow.b { left:-500px; top:700px; width:1400px; height:1100px; background:radial-gradient(closest-side, var(--glow2), transparent); }
+  .dots { position:absolute; inset:0; background-image:radial-gradient(var(--dots) 1.7px, transparent 2px); background-size:34px 34px;
+    -webkit-mask-image:radial-gradient(ellipse 1150px 820px at 1880px 560px, #000 25%, transparent 78%); }
+
+  /* the app, in depth */
+  .stage { position:absolute; inset:0; perspective:2600px; perspective-origin:1700px 560px; }
+  .plate { position:absolute; overflow:hidden; border-radius:30px; border:2px solid var(--line2); background:var(--bg); }
+  .plate img { display:block; width:100%; }
+  .chart { left:1160px; top:318px; width:850px; box-shadow:var(--plate); transform:rotateY(-22deg) rotateX(9deg) rotateZ(-2deg); transform-origin:0 50%;
+    -webkit-mask-image:linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 16%, #000 34%), linear-gradient(180deg, #000 78%, transparent 100%);
+    -webkit-mask-composite:source-in; }
+  .proof { left:1880px; top:64px; width:590px; box-shadow:var(--sheet), 0 0 0 2px var(--rim), 0 0 120px -10px var(--glow); transform:rotateY(-11deg) rotateX(2deg); transform-origin:0 50%; border-radius:34px; border:none; height:770px; }
+  .pin { position:absolute; width:2px; height:2px; margin:-1px 0 0 -1px; }
+  .fx { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
+  .cover .chart { top:400px; }
+  .cover .proof { top:120px; }
+
+  /* words */
+  .left { position:absolute; left:150px; top:130px; width:1240px; }
+  .brand { display:flex; align-items:center; gap:28px; }
+  .brand svg { width:96px; height:96px; flex:none; }
+  .brand .name { font-size:74px; font-weight:535; letter-spacing:-2px; }
+  .brand .jp { font-size:46px; color:var(--ink2); font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif; font-weight:400; }
+  .live { margin-left:34px; display:inline-flex; align-items:center; gap:16px; height:72px; padding:0 30px 0 26px; border-radius:999px; border:2px solid var(--line2);
+    background:var(--chip); font-size:32px; font-weight:535; white-space:nowrap; }
+  .live i { width:16px; height:16px; border-radius:50%; background:var(--up); box-shadow:0 0 0 7px var(--up-soft); }
+  .live em { font-style:normal; font-weight:485; color:var(--ink2); }
+  h1 { margin-top:92px; font-size:114px; line-height:1.0; font-weight:535; letter-spacing:-4.2px; }
+  h1 .hot { color:var(--hot); }
+  .sub { margin-top:40px; font-size:42px; line-height:1.28; color:var(--ink2); max-width:1060px; letter-spacing:-.4px; }
+  .stats { margin-top:64px; display:flex; gap:72px; }
+  .stat { display:flex; align-items:baseline; gap:22px; }
+  .stat b { font-size:72px; line-height:1; font-weight:535; letter-spacing:-2.4px; }
+  .stat span { font-size:34px; line-height:1.3; color:var(--ink2); }
+
+  .play { display:none; margin-top:86px; align-items:center; gap:38px; }
   .cover .play { display:flex; }
-  .play .btn { width:150px; height:150px; border-radius:999px; background:var(--signal); display:grid; place-items:center; }
-  .play .btn::after { content:""; border-left:52px solid #fff; border-top:32px solid transparent; border-bottom:32px solid transparent; margin-left:14px; }
-  .play small { display:block; font-size:36px; font-weight:400; color:var(--ink3); margin-top:6px; }
-  .cover .chips { bottom:150px; }
-  .cover .motto { margin-top:90px; font-size:140px; }
-  .cover .head { display:none; }
+  .cover .left { top:90px; }
+  .cover h1 { margin-top:84px; }
+  .cover .sub { margin-top:40px; }
+  .cover .play { margin-top:58px; }
+  .cover .stats { margin-top:64px; }
+  .play .btn { width:160px; height:160px; border-radius:50%; background:var(--fill); display:grid; place-items:center; flex:none;
+    box-shadow:0 0 0 16px rgba(255,91,46,.16), 0 30px 80px -10px rgba(255,91,46,.6); }
+  .play .btn::after { content:""; border-left:58px solid #fff; border-top:36px solid transparent; border-bottom:36px solid transparent; margin-left:16px; }
+  .play b { display:block; font-size:56px; font-weight:535; letter-spacing:-1.4px; }
+  .play small { display:block; margin-top:10px; font-size:36px; color:var(--ink2); }
+
+  /* where it runs */
+  .rail { position:absolute; left:150px; right:150px; bottom:70px; padding-top:36px; border-top:2px solid var(--line); display:grid; row-gap:22px; }
+  .row { display:flex; align-items:center; gap:44px; white-space:nowrap; }
+  .lab { width:210px; flex:none; font-size:26px; font-weight:535; letter-spacing:3px; text-transform:uppercase; color:var(--ink2); }
+  .lab.in { width:auto; margin-left:26px; padding-left:52px; border-left:2px solid var(--line2); }
+  .m { display:inline-flex; align-items:center; gap:20px; font-size:42px; font-weight:535; letter-spacing:-.6px; }
+  .t { width:64px; height:64px; border-radius:16px; overflow:hidden; display:grid; place-items:center; background:var(--tile); flex:none; }
+  .t img { width:44px; height:44px; }
+  .t.fill img { width:100%; height:100%; }
+  body:not(.all) .later { display:none; }
 </style>
 </head>
 <body>
+  <div class="field"><div class="glow a"></div><div class="glow b"></div><div class="dots"></div></div>
+
+  <div class="stage">
+    <div class="plate chart" id="chart"><img id="shot-chart" alt=""><i class="pin" id="pin-fire" style="left:49.3%;top:70.6%"></i></div>
+    <div class="plate proof" id="proof"><img id="shot-proof" alt="">
+      <i class="pin" id="pin-s1" style="left:6.3%;top:367px"></i><i class="pin" id="pin-s2" style="left:6.3%;top:536px"></i><i class="pin" id="pin-s3" style="left:6.3%;top:654px"></i>
+    </div>
+  </div>
+  <svg class="fx" id="fx" width="2560" height="1440"></svg>
+
   <div class="left">
-    <div class="brand"><img src="seal.svg" alt=""><span class="name">Tsuneni</span><span class="jp">常に</span></div>
-    <div class="motto">Always on.<br>Nothing to run.</div>
-    <div class="head">Your own rules for your Uniswap positions, run on-chain in about a second.</div>
+    <div class="brand">
+      <svg viewBox="0 0 1000 1000" aria-label="Tsuneni"><rect width="1000" height="1000" rx="90" fill="var(--seal)"/><path transform="translate(500 500) scale(0.8280 -0.8280) translate(-504.0 -383.0)" fill="var(--bg)" d="M916 604Q889 584 852.0 562.5Q815 541 783 527Q791 519 791 515Q778 500 756 495V446L757 417Q758 383 761 354Q756 345 723.0 334.0Q690 323 664 323H645V360H551V258H712L734 287Q738 292 744.5 300.0Q751 308 755.5 312.0Q760 316 764 316Q770 316 797.0 297.5Q824 279 848.0 258.5Q872 238 872 231Q860 215 833 210V78Q833 38 823.5 13.0Q814 -12 784.5 -27.5Q755 -43 698 -48Q696 -19 692.5 -1.0Q689 17 681 29Q663 55 615 64V77Q685 72 704 72Q714 72 718.0 76.5Q722 81 722 90V230H551V137Q554 20 558 -44Q551 -58 524.5 -73.0Q498 -88 461 -88Q447 -88 439.5 -82.0Q432 -76 432 -68Q439 19 441 124V230H278V148Q280 49 284 -9Q279 -21 247.5 -35.5Q216 -50 184 -50Q174 -50 168.5 -44.0Q163 -38 163 -30Q167 10 169 69V129Q169 245 158 312L287 258H441V360H355V340Q355 335 340.5 326.5Q326 318 304.0 311.5Q282 305 261 305Q251 305 246.5 311.0Q242 317 242 325Q245 350 246 375Q246 390 247 399V446Q247 532 238 592L361 540H635L658 568Q661 572 668.0 580.0Q675 588 679.5 592.0Q684 596 688 596Q694 596 722.5 576.5Q751 557 773 538Q776 550 785 595L792 628H202Q203 621 203 608Q203 565 187.5 533.0Q172 501 148 488Q132 478 113 478Q94 478 79.5 488.0Q65 498 58 517Q56 523 56 535Q56 555 68.0 571.0Q80 587 101 597Q129 613 149.0 646.5Q169 680 167 718L180 719Q193 688 199 656H441Q441 775 429 854Q577 823 577 809Q577 805 570 801L555 791V656H608Q626 700 639.5 753.0Q653 806 656 846Q810 793 810 780Q810 777 802 774L783 768Q721 711 636 656H786L814 688Q818 692 826.5 701.5Q835 711 840.5 715.5Q846 720 850 720Q856 720 881.5 697.0Q907 674 929.5 648.5Q952 623 952 616Q946 610 938.0 607.5Q930 605 916 604ZM276 680Q274 718 255.0 759.5Q236 801 210 829L219 835Q300 824 338.5 792.0Q377 760 377 723Q377 698 361.0 680.5Q345 663 321 663Q297 663 276 680ZM355 388H645V512H355Z"/></svg>
+      <span class="name">Tsuneni</span><span class="jp">常に</span>
+      <span class="live"><i></i>Live on Mainnet</span>
+    </div>
+    <h1>Your Uniswap rules,<br>run on-chain in<br><span class="hot">about a second.</span></h1>
+    <p class="sub">Re-range, exit, move or hedge. No bot.</p>
+    <div class="play"><div class="btn"></div><div><b>Watch a rule fire</b></div></div>
+    <div class="stats">
+      <div class="stat"><b class="num">1.2 s</b><span>median loop</span></div>
+      <div class="stat"><b class="num">111</b><span>loops on record</span></div>
+    </div>
   </div>
-  <div class="play"><div class="btn"></div><div>Watch a rule fire, swap to callback<small>Try it on Testnet with nothing installed</small></div></div>
-  <div class="chips">
-    <span class="chip"><img src="uniswap.svg" alt="">Uniswap v4</span>
-    <span class="chip"><img src="reactive-mark.svg" alt="">Reactive</span>
-    <span class="chip"><img src="base.svg" alt="">Base</span>
-    <span class="chip"><img src="unichain.svg" alt="">Unichain</span>
+
+  <div class="rail">
+    <div class="row">
+      <span class="lab">Built on</span>
+      <span class="m"><span class="t"><img src="../../apps/web/public/logos/uniswap.svg" alt=""></span>Uniswap v4</span>
+      <span class="m"><span class="t"><img src="../../apps/web/public/logos/reactive-mark.svg" alt=""></span>Reactive</span>
+    </div>
+    <div class="row">
+      <span class="lab">Runs on</span>
+      <span class="m"><span class="t fill"><img src="../../apps/web/public/logos/base.svg" alt=""></span>Base</span>
+      <span class="m"><span class="t"><img src="../../apps/web/public/logos/unichain.svg" alt=""></span>Unichain</span>
+      <span class="m later"><span class="t fill"><img src="../../apps/web/public/logos/arbitrum.png" alt=""></span>Arbitrum</span>
+      <span class="m later"><span class="t fill"><img src="../../apps/web/public/logos/robinhood.png" alt=""></span>Robinhood Chain</span>
+      <span class="lab in later">Hedge on</span>
+      <span class="m later"><span class="t fill"><img src="../../apps/web/public/logos/hype.png" alt=""></span>Hyperliquid</span>
+    </div>
   </div>
-  <div class="sheet"><img id="shot" alt=""></div>
+
   <script>
     const q = new URLSearchParams(location.search);
-    const theme = q.get("theme") || "dark";
-    document.body.classList.add(theme, q.get("kind") || "banner");
+    const theme = q.get("theme") === "light" ? "light" : "dark";
+    const kind = q.get("kind") === "cover" ? "cover" : "banner";
     document.documentElement.classList.add(theme);
-    document.getElementById("shot").src = `sheet-${theme}.png`;
+    document.body.classList.add(theme, kind);
+    if (q.get("chains") !== "now") document.body.classList.add("all");
+    const chart = document.getElementById("shot-chart"), proof = document.getElementById("shot-proof");
+    chart.src = `shots/position-${theme}.png`;
+    proof.src = `shots/proof-${theme}.png`;
+
+    const NS = "http://www.w3.org/2000/svg";
+    const el = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); (parent || fx).appendChild(n); return n; };
+    const at = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const fx = document.getElementById("fx");
+
+    // the trail: from the candle that left the range, through the air, into the proof's first step, then down its three legs
+    function draw() {
+      fx.innerHTML = "";
+      const A = "#ff5b2e";
+      const f = at("pin-fire"), s1 = at("pin-s1"), s2 = at("pin-s2"), s3 = at("pin-s3");
+      const defs = el("defs", {});
+      const g = el("linearGradient", { id: "trail", gradientUnits: "userSpaceOnUse", x1: f.x, y1: f.y, x2: s1.x, y2: s1.y }, defs);
+      el("stop", { offset: "0", "stop-color": A, "stop-opacity": ".25" }, g);
+      el("stop", { offset: ".55", "stop-color": A, "stop-opacity": ".85" }, g);
+      el("stop", { offset: "1", "stop-color": A, "stop-opacity": "1" }, g);
+      const blur = el("filter", { id: "blur", x: "-50%", y: "-50%", width: "200%", height: "200%" }, defs);
+      el("feGaussianBlur", { stdDeviation: "14" }, blur);
+      const soft = el("filter", { id: "soft", x: "-50%", y: "-50%", width: "200%", height: "200%" }, defs);
+      el("feGaussianBlur", { stdDeviation: "5" }, soft);
+
+      const c1 = { x: f.x + 10, y: f.y - 330 }, c2 = { x: s1.x - 250, y: s1.y - 70 };
+      const curve = (dx, dy) => `M${f.x + dx * 0.2} ${f.y + dy * 0.2} C${c1.x + dx} ${c1.y + dy} ${c2.x + dx} ${c2.y + dy} ${s1.x} ${s1.y}`;
+      // the reaction ripples out from the swap
+      for (const [r, o, w] of [[34, .9, 3], [78, .5, 2.5], [132, .26, 2], [196, .12, 2]]) el("circle", { cx: f.x, cy: f.y, r, fill: "none", stroke: A, "stroke-opacity": o, "stroke-width": w });
+      // speed lines beside the trail
+      for (const [dx, dy, o, w, dash] of [[-26, 18, .35, 3, "2 26"], [24, -16, .3, 3, "60 30"], [-50, 34, .16, 2, "120 40"], [48, -34, .14, 2, "30 50"]])
+        el("path", { d: curve(dx, dy), fill: "none", stroke: "url(#trail)", "stroke-opacity": o, "stroke-width": w, "stroke-linecap": "round", "stroke-dasharray": dash });
+      el("path", { d: curve(0, 0), fill: "none", stroke: A, "stroke-width": 26, "stroke-opacity": .45, filter: "url(#blur)" });
+      el("path", { d: curve(0, 0), fill: "none", stroke: "url(#trail)", "stroke-width": 7, "stroke-linecap": "round" });
+      // the loop lit through the proof's three legs
+      el("path", { d: `M${s1.x} ${s1.y} L${s2.x} ${s2.y} L${s3.x} ${s3.y}`, fill: "none", stroke: A, "stroke-width": 16, "stroke-opacity": .5, filter: "url(#soft)" });
+      for (const p of [s1, s2, s3]) el("circle", { cx: p.x, cy: p.y, r: 40, fill: A, "fill-opacity": .35, filter: "url(#blur)" });
+      el("circle", { cx: f.x, cy: f.y, r: 26, fill: A, "fill-opacity": .7, filter: "url(#blur)" });
+      el("circle", { cx: f.x, cy: f.y, r: 11, fill: "#fff" });
+      el("circle", { cx: f.x, cy: f.y, r: 11, fill: "none", stroke: A, "stroke-width": 6 });
+    }
+    Promise.all([chart, proof].map((i) => i.decode().catch(() => {}))).then(() => document.fonts.ready).then(() => { draw(); document.body.dataset.ready = "1"; });
   </script>
 </body>
 </html>

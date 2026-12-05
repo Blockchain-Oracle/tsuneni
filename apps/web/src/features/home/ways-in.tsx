@@ -5,7 +5,7 @@ import { ArrowRightIcon, ChevronRightIcon, FlaskConicalIcon, WalletIcon } from "
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 import { useAccount } from "wagmi";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { LiveDot } from "@/components/marks/status-chip";
@@ -21,13 +21,15 @@ import { useWayIn } from "@/features/try/way-in";
 import { ago, price as fmtPrice } from "@/lib/format";
 import { glyphOf, stateOf } from "@/lib/rules";
 import { ChainRow } from "@/features/home/chain-row";
-import { hedgeLive } from "@/features/hedge/hedge";
-import { chainById, DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
+import { chainById, DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE_NAME, testnet } from "@/modes/testnet";
 import { LiveLoop } from "./live-loop";
 import { WatchedPools } from "./watched-pools";
 
 /** No wallet yet: what it is in one look, the ways in, and the product doing its job (the live loop you can press).
  *  A connected wallet arriving at / goes to its portfolio; the logo links `/?intro=true`, which always shows this page. */
+/** The headline before its accent: each word rises in on its own (globals.css `.hero-word`). */
+const HERO_WORDS = ["Your", "Uniswap", "rules,", "run", "on-chain", "in"];
+
 export function WaysIn() {
   const { address } = useAccount();
   const router = useRouter();
@@ -54,18 +56,25 @@ export function WaysIn() {
           </a>
         </p>
         <h1 id="hero" className="display mt-6 text-[34px] md:text-[52px]">
-          Your Uniswap rules, run <span className="whitespace-nowrap">on-chain</span> in about a second.
+          {HERO_WORDS.map((w, i) => (
+            <Fragment key={w}>
+              <span className="hero-word" style={{ animationDelay: `${i * 70}ms` }}>
+                {w}
+              </span>{" "}
+            </Fragment>
+          ))}
+          <span className="hero-word hero-accent" style={{ animationDelay: `${HERO_WORDS.length * 70}ms` }}>
+            about a second.
+          </span>
         </h1>
-        <p className="mt-6 max-w-[46ch] text-lg text-ink-2">
-          {hedgeLive ? "Re-range, exit, move or hedge when the price says." : "Re-range, exit or move when the price says."} No bot, and it never leaves your wallet.
-        </p>
+        <p className="mt-6 max-w-[46ch] text-lg text-ink-2">Re-range, exit, move or hedge when the price says. No bot, and it never leaves your wallet.</p>
         <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           {IS_TESTNET ? (
-            <Button variant="signal" size="xl" onClick={() => wayIn.open()}>
+            <Button variant="signal" size="xl" onClick={() => wayIn.open()} data-tour="start">
               <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
             </Button>
           ) : (
-            <Button variant="signal" size="xl" onClick={wayIn.connectOwn}>
+            <Button variant="signal" size="xl" onClick={wayIn.connectOwn} data-tour="start">
               <WalletIcon data-icon="inline-start" /> Connect your wallet
             </Button>
           )}
@@ -100,7 +109,7 @@ export function WaysIn() {
         </p>
         <ChainRow className="mt-8" />
       </div>
-      {IS_TESTNET ? <LiveLoop /> : <DemoPosition />}
+      <div data-tour="loop">{IS_TESTNET ? <LiveLoop /> : <DemoPosition />}</div>
     </section>
   );
 }
@@ -153,7 +162,8 @@ function DemoPosition() {
         <div className="rounded-lg border bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="label-micro flex items-center gap-2">
-              <LiveDot tone={demoDown ? "wait" : "signal"} /> {demoDown ? MODE_NAME : `Live on ${MODE_NAME}`} · {poolsCard ? "pools your rules can watch" : "demo wallet"}
+              {/* Mainnet's hero already says it's live: this card only names what it lists */}
+              {poolsCard ? "Pools your rules can watch" : <><LiveDot tone={demoDown ? "wait" : "signal"} /> {demoDown ? MODE_NAME : `Live on ${MODE_NAME}`} · demo wallet</>}
             </span>
             {watched && (
               <Link href={`/positions/v4/${chainById(watched.chainId)?.key}/${watched.tokenId}`} className="inline-flex items-center gap-1 text-xs text-signal-ink hover:underline">

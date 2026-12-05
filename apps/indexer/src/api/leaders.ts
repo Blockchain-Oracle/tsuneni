@@ -7,14 +7,14 @@ import { and, asc, desc, eq, gte, inArray, or } from "ponder";
 import { amountsForLiquidity, feesOwed, priceAtTick, sqrtPriceAtTick } from "@tsuneni/shared";
 import { type Hex, toHex } from "viem";
 import { StateViewAbi } from "../../abis/events";
-import { BASE, MAINNET, UNI, USDC_IS_0, WALLETS, deployments } from "../deployments";
+import { ACTION_CHAINS, BASE, CHAIN_NAMES, MAINNET, UNI, USDC_IS_0, WALLETS, deployments } from "../deployments";
 
 export type LeaderKind = "lp" | "trader";
 export type LeaderWindow = "24h" | "7d" | "30d" | "all";
 export const WINDOW_S: Record<LeaderWindow, number | null> = { "24h": 86_400, "7d": 604_800, "30d": 2_592_000, all: null };
 
 const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
-const CHAIN_NAME: Record<number, string> = { [BASE]: MAINNET ? "base" : "baseSepolia", [UNI]: MAINNET ? "unichain" : "unichainSepolia" };
+const CHAIN_NAME = CHAIN_NAMES;
 const LIVE_RULE = [1, 3, 7]; // active, waiting, waiting for arrival
 /** Only today's Executors run rules: an older generation's Watcher is paused, so its "active" rules never fire. */
 const CURRENT_EXECUTORS = Object.values(Object.values(deployments.executors).at(-1)!).flat() as Hex[];
@@ -55,7 +55,7 @@ async function counts(wallets: string[]) {
 /** Uncollected fees of open PositionManager positions, one multicall a chain (two reads each), in USDC. */
 async function uncollected(open: { chainId: number; poolId: string; tokenId: bigint; lower: number; upper: number; tick: number }[]) {
   const out = new Map<string, number>();
-  for (const chainId of [BASE, UNI]) {
+  for (const chainId of ACTION_CHAINS) {
     const mine = open.filter((p) => p.chainId === chainId);
     const client = (publicClients as Record<string, (typeof publicClients)[keyof typeof publicClients]>)[CHAIN_NAME[chainId]!];
     if (!mine.length || !client) continue;

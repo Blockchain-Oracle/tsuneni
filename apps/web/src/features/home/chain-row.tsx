@@ -1,37 +1,60 @@
 "use client";
-// The hero's one row of where Tsuneni runs: each chain with its own mark, read from the live config (a chain shows
-// once its contracts are deployed), and the Hyperliquid hedge once its Executor is. On Testnet, what runs only on
-// Mainnet says so.
+// The hero's reach, under its buttons: every network's mark in one overlapping stack (they fan out on hover) with how
+// many, and a pill that says it is live on Mainnet. The stack leads to the "One Watcher. Every chain." section below,
+// which names each one; the pill opens the Mainnet app from Testnet, and Status on Mainnet.
+import { ArrowRightIcon } from "lucide-react";
+import Link from "next/link";
+import type { CSSProperties } from "react";
 import { ChainLogo } from "@/components/marks/token-pair";
-import { HYPER, hedgeLive } from "@/features/hedge/hedge";
+import { LiveDot } from "@/components/marks/status-chip";
 import { cn } from "@/lib/utils";
-import { allChains, DOCS_URL, IS_TESTNET } from "@/modes/testnet";
-
-const NAMES: Record<string, string> = { base: "Base", unichain: "Unichain", arbitrum: "Arbitrum", robinhood: "Robinhood Chain" };
+import { ModeLink } from "@/modes/mode-link";
+import { IS_TESTNET } from "@/modes/testnet";
+import { MAINNET_SINCE, NETWORKS } from "./networks";
 
 export function ChainRow({ className }: { className?: string }) {
-  const testnetKeys = new Set(allChains.filter((c) => c.id === 84532 || c.id === 1301).map((c) => c.key));
-  const seen = new Set<string>();
-  const items = allChains
-    .filter((c) => !seen.has(c.key) && !!seen.add(c.key))
-    .map((c): { key: string; name: string; logo: string; tag?: string; title?: string } => ({
-      key: c.key,
-      name: NAMES[c.key] ?? c.name,
-      logo: c.logo,
-      tag: IS_TESTNET && !testnetKeys.has(c.key) ? "Mainnet" : undefined,
-      title: c.notice === "non-us" ? "Stock tokens (NVDA, SPY) and memecoins. Not for US persons." : undefined,
-    }));
-  if (hedgeLive) items.push({ key: "hyper", name: "Hyperliquid hedge", logo: "/logos/hype.png", tag: IS_TESTNET ? "Mainnet" : undefined, title: `Short an LP position's ETH on Hyperliquid, from your own account on ${HYPER.name}` });
   return (
-    <a href={`${DOCS_URL}/docs/guide/chains`} className={cn("group flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink-2", className)} aria-label="Where it runs">
-      <span className="label-micro">Runs on</span>
-      {items.map((it) => (
-        <span key={it.key} title={it.title} className="inline-flex items-center gap-1.5 group-hover:text-foreground">
-          <ChainLogo chain={{ logo: it.logo, name: "" }} size={16} />
-          {it.name}
-          {it.tag && <span className="rounded-full bg-muted px-1.5 py-px text-[11px] text-ink-3">{it.tag}</span>}
+    <div data-tour="chains" className={cn("flex flex-wrap items-center gap-x-6 gap-y-4", className)}>
+      <a href="#networks" className="group inline-flex items-center gap-3.5" aria-label={`Runs on ${NETWORKS.length} chains: ${NETWORKS.map((n) => n.name).join(", ")}`}>
+        <span className="flex -space-x-2">
+          {NETWORKS.map((n, i) => (
+            <span
+              key={n.key}
+              title={n.name}
+              style={{ zIndex: NETWORKS.length - i, "--i": i } as CSSProperties}
+              className="relative flex size-10 items-center justify-center rounded-full border-[3px] border-background bg-surface2 transition-transform duration-300 ease-out group-hover:translate-x-[calc(var(--i)*6px)]"
+            >
+              <ChainLogo chain={{ logo: n.logo, name: "" }} size={22} />
+            </span>
+          ))}
         </span>
-      ))}
-    </a>
+        <span className="flex flex-col leading-snug transition-transform duration-300 ease-out group-hover:translate-x-6">
+          <span className="text-[15px] font-[535] text-foreground">{NETWORKS.length} chains</span>
+          <span className="text-sm text-ink-3">one Watcher on Reactive</span>
+        </span>
+      </a>
+      <LivePill />
+    </div>
+  );
+}
+
+/** "Live on Mainnet": the beta runs with real funds since its deploy. */
+function LivePill() {
+  const cls = "inline-flex h-9 items-center gap-2 rounded-full border border-up/30 bg-up-soft px-3.5 text-sm font-[535] whitespace-nowrap text-foreground transition-colors hover:border-up/60";
+  const body = (
+    <>
+      <LiveDot tone="up" />
+      {IS_TESTNET ? "Live on Mainnet" : `Live since ${MAINNET_SINCE}`}
+      <ArrowRightIcon className="size-3.5 text-ink-2" aria-hidden />
+    </>
+  );
+  return IS_TESTNET ? (
+    <ModeLink to="mainnet" href="/" className={cls}>
+      {body}
+    </ModeLink>
+  ) : (
+    <Link href="/status" className={cls}>
+      {body}
+    </Link>
   );
 }
