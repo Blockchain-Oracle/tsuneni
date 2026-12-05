@@ -5,7 +5,7 @@
 // with its fee. Approve re-checks first (a moved figure stops it), then signs each chain's save through the ticket's
 // useSave; the result, from the receipts, answers ask_to_approve. "Not now" answers it too, and a card that ended
 // (not now, failed) can be approved again. A spoken "yes" never approves.
-import { ArrowUpRightIcon, CheckIcon, ChevronDownIcon, ExternalLinkIcon, Loader2Icon, PencilIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpRightIcon, CheckIcon, ExternalLinkIcon, Loader2Icon, PencilIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { type Abi, type Address, formatEther } from "viem";
@@ -272,13 +272,15 @@ export function PlanCard({ draft, output, onResolve, preview }: PlanCardProps) {
       {/* while it waits for an answer, the button row stays at the foot of the panel as a tall card scrolls under it; with
           more of the card below, a shadow says so and one line gives the cost, which leads down to the wallet's asks */}
       <footer className={cn("border-t border-surface3 p-3", !resolved && "sticky bottom-0 z-[1] bg-surface1", !resolved && more && "shadow-[0_-10px_16px_-12px_rgb(0_0_0/0.35)]")}>
+        {/* the card fades into the row as it goes under (a shadow alone doesn't show in dark) */}
+        {!resolved && more && <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-full h-8 bg-linear-to-t from-surface1 to-transparent" />}
         {!resolved && more && signsHere && (
           <button type="button" onClick={() => end?.scrollIntoView({ behavior: "smooth", block: "end" })} className="-mt-0.5 mb-2.5 flex w-full items-center gap-1.5 text-left text-xs text-neutral2 hover:text-neutral1">
             <span className="min-w-0 flex-1 text-balance">
               {keepUnits(costLine(plan.saves))}
               <span className="sr-only">. See what your wallet will ask.</span>
             </span>
-            <ChevronDownIcon className="size-3.5 shrink-0" aria-hidden />
+            <ArrowDownIcon className="size-3.5 shrink-0" aria-hidden />
           </button>
         )}
         {resolved ? (

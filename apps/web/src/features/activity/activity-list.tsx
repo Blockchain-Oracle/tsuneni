@@ -26,10 +26,11 @@ import { actionTitle, backLine, outcomeChip, rowTitle, swapLine } from "@/lib/ac
 
 export { actionTitle, backLine, swapLine };
 
-/** A row's second line: items wrap whole, each but the first led by its dot, so a line never ends on "·" (the position
- *  header's rule). An inline-flex item's dot is a flex child already spaced by its gap, so it takes no margin of its own. */
+/** A row's second line: items wrap whole, and no line starts or ends on "·" (DotParts' rule, for any children). Each item
+ *  carries its dot in a hanging strip on its left; the line starts one strip to the left of its frame and clips that
+ *  strip, so the first dot of every line is hidden. */
 const META =
-  "mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs whitespace-nowrap text-ink-3 [&>*:not(:first-child)]:before:mr-1.5 [&>*:not(:first-child)]:before:content-['·'] [&>.inline-flex:not(:first-child)]:before:mr-0";
+  "mt-0.5 -ml-[1.2em] flex flex-wrap items-center gap-y-0.5 text-xs whitespace-nowrap text-ink-3 [clip-path:inset(-4px_-4px_-4px_1.2em)] [&>*]:relative [&>*]:pl-[1.2em] [&>*]:before:absolute [&>*]:before:inset-y-0 [&>*]:before:left-0 [&>*]:before:flex [&>*]:before:w-[1.2em] [&>*]:before:items-center [&>*]:before:justify-center [&>*]:before:content-['·']";
 
 export function useProofHref() {
   const pathname = usePathname();
