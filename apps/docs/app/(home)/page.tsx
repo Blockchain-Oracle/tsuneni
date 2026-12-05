@@ -39,6 +39,9 @@ export default function Home() {
           <a href={SITE.app} className="inline-flex h-11 items-center rounded-md bg-fd-primary px-5 text-[15px] font-semibold text-fd-primary-foreground hover:opacity-90">
             Try it now
           </a>
+          <a href={SITE.demo} className="inline-flex h-11 items-center rounded-md border border-fd-border px-5 text-[15px] font-medium hover:bg-fd-muted">
+            Watch the demo
+          </a>
           <Link href={DOCS.start} className="inline-flex h-11 items-center rounded-md border border-fd-border px-5 text-[15px] font-medium hover:bg-fd-muted">
             Read the guide
           </Link>

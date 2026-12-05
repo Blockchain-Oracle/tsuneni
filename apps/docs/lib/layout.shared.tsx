@@ -16,6 +16,9 @@ const openApp: LinkItemType = {
   ),
 }
 
+/** The demo, beside the app in every bar. */
+const demo: LinkItemType = { text: "Demo", url: SITE.demo, external: true, secondary: true }
+
 /** The bar on every page: the seal and name, "on Reactive", GitHub, and the app. */
 export function baseOptions(): BaseLayoutProps {
   return {
@@ -33,7 +36,7 @@ export function baseOptions(): BaseLayoutProps {
       ),
       url: "/",
     },
-    links: [openApp],
+    links: [demo, openApp],
   }
 }
 
@@ -47,6 +50,7 @@ export function homeOptions(): BaseLayoutProps {
       { text: "How it works", url: DOCS.how, active: "nested-url" },
       { text: "Reactive", url: DOCS.reactive, active: "nested-url" },
       { text: "Build", url: DOCS.build, active: "nested-url" },
+      demo,
       openApp,
     ],
   }

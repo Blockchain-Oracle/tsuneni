@@ -12,6 +12,8 @@ export const SITE = {
   url: "https://docs.tsuneni.84.46.247.92.sslip.io",
   app: "https://app.tsuneni.84.46.247.92.sslip.io",
   status: "https://app.tsuneni.84.46.247.92.sslip.io/status",
+  /** the demo video, its chapters and the live proof behind it */
+  demo: "https://app.tsuneni.84.46.247.92.sslip.io/demo",
   indexer: "https://indexer-testnet.tsuneni.84.46.247.92.sslip.io",
   repo: "https://github.com/Blockchain-Oracle/tsuneni",
   reactive: "https://reactive.network",

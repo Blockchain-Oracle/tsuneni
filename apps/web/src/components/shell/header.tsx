@@ -4,7 +4,7 @@
 // last action's seconds, its story on hover), the wrench while Testnet mode is on, and the wallet. The tabs fold into the logo's menu under 640 px (680 while
 // disconnected, where the Connect button is wider).
 
-import { EllipsisIcon, SearchIcon } from "lucide-react";
+import { EllipsisIcon, PlayCircleIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -63,6 +63,25 @@ function SearchIconButton() {
   );
 }
 
+/** The demo, from 1025 px (the icon; its word from 1281 px, where the bar has room). Under that it's in the logo's menu.
+ *  Measured 2026-12-05: at 1025 px the tabs end at 501 px and Ask starts at 642 px, so the 40 px icon fits. */
+function DemoButton() {
+  const on = usePathname() === "/demo";
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant={on ? "secondary" : "ghost"} asChild className="h-10 gap-1.5 rounded-[20px] px-2.5 text-base below-1025:hidden from-1281:px-3">
+          <Link href="/demo" aria-label="Watch the demo" aria-current={on ? "page" : undefined}>
+            <PlayCircleIcon className="size-5 text-neutral2" />
+            <span className="hidden from-1281:inline">Demo</span>
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Watch the demo</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** "…" while disconnected: Theme and Testnet mode (the drawer's Settings hold them once a wallet is connected). */
 function PreferencesMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
@@ -95,13 +114,14 @@ function Bar() {
   return (
     <header className={cn("sticky top-0 z-40 border-b bg-surface1 transition-[border-color] duration-200", scrolled ? "border-surface3" : "border-transparent")}>
       <div className="grid h-[72px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 below-451:grid-cols-[auto_0px_minmax(0,1fr)] below-451:gap-x-1 below-451:px-3 sm:px-3">
-        <div className="flex min-w-0 items-center gap-3">
+        <div data-tour="nav" className="flex min-w-0 items-center gap-3">
           <CompanyMenu tabsHidden={tabsHidden} icons={fold} />
           <NavTabs className={fold.tabs} />
         </div>
         <SearchTrigger />
         {/* pinned to the third column: the search field above is display:none under 1560 px and leaves the grid */}
         <div className="col-start-3 flex items-center justify-end gap-3 below-640:gap-0.5">
+          <DemoButton />
           <AskButton />
           <SearchIconButton />
           {!address && <PreferencesMenu open={prefs} onOpenChange={setPrefs} />}
