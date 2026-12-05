@@ -168,10 +168,11 @@ const mb = mainBook as unknown as {
 const lc = (a: string) => (a || DEAD).toLowerCase() as Hex;
 const ZERO = "0x0000000000000000000000000000000000000000";
 /** Mainnet's other action chains (Arbitrum, Robinhood Chain), each indexed once its Executor is in the book: a chain that
- *  isn't deployed yet costs no RPC requests. Testnet has none. */
+ *  isn't deployed yet costs no RPC requests. Testnet has none. Arbitrum reads its official RPC: PublicNode's refuses
+ *  logs older than its newest blocks without a personal token (5 Dec), even minutes after the deploy. */
 export const EXTRA_CHAINS: { id: number; name: string; rpc: string; book: BookChain }[] = MAINNET
   ? [
-      { id: 42161, name: "arbitrum", rpc: "https://arbitrum-one-rpc.publicnode.com", book: mb.arbitrum },
+      { id: 42161, name: "arbitrum", rpc: "https://arb1.arbitrum.io/rpc", book: mb.arbitrum },
       { id: 4663, name: "robinhood", rpc: "https://rpc.mainnet.chain.robinhood.com", book: mb.robinhood },
     ].filter((c): c is { id: number; name: string; rpc: string; book: BookChain } => !!c.book && !!c.book.executor && c.book.executor !== ZERO)
   : [];

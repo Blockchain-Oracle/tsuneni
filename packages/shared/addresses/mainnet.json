@@ -76,7 +76,7 @@
   },
   "arbitrum": {
     "chainId": 42161,
-    "executor": "0x0000000000000000000000000000000000000000",
+    "executor": "0x8c2816781B883aDdF46399fca45A9B2A2e3848d5",
     "callbackProxy": "0xaee8d2deBaB5bE353bfec167C58a549923892e11",
     "poolManager": "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32",
     "positionManager": "0xd88F38F930b7952f2DB2432Cb002E7abbF3dD869",
@@ -111,9 +111,9 @@
         "hooks": "0x0000000000000000000000000000000000000000"
       }
     ],
-    "copyExecutor": "0x0000000000000000000000000000000000000000",
+    "copyExecutor": "0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8",
     "universalRouter": "0x2d01411773c8C24805306E89A41F7855C3c4Fe65",
-    "startBlock": 0
+    "startBlock": 530524390
   },
   "robinhood": {
     "chainId": 4663,
@@ -167,13 +167,13 @@
     "usdc": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
     "coreDepositWallet": "0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24",
     "coreWriter": "0x3333333333333333333333333333333333333333",
-    "hedgeExecutor": "0x0000000000000000000000000000000000000000",
-    "accountFactory": "0x0000000000000000000000000000000000000000",
-    "hedgeMath": "0x0000000000000000000000000000000000000000",
+    "hedgeExecutor": "0x969A396693942fDE1aed9581EFedeb3f7518a7E9",
+    "accountFactory": "0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b",
+    "hedgeMath": "0x328eab161630c48461410e3493b58e019b5007e8",
     "perps": {
       "ETH": 1,
       "BTC": 0
     },
-    "startBlock": 0
+    "startBlock": 53107264
   }
 }

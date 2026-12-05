@@ -6,7 +6,7 @@ import { BASE, EXTRA_CHAINS, LASNA, MAINNET, UNI } from "./deployments";
 
 const rpc: Record<number, string> = {
   [BASE]: process.env[`PONDER_RPC_URL_${BASE}`] ?? (MAINNET ? "https://base-rpc.publicnode.com" : "https://base-sepolia-rpc.publicnode.com"),
-  [UNI]: process.env[`PONDER_RPC_URL_${UNI}`] ?? (MAINNET ? "https://unichain-rpc.publicnode.com" : "https://sepolia.unichain.org"),
+  [UNI]: process.env[`PONDER_RPC_URL_${UNI}`] ?? (MAINNET ? "https://mainnet.unichain.org" : "https://sepolia.unichain.org"),
   [LASNA]: process.env[`PONDER_RPC_URL_${LASNA}`] ?? (MAINNET ? "https://mainnet-rpc.rnk.dev" : "https://lasna-rpc.rnk.dev"),
   ...Object.fromEntries(EXTRA_CHAINS.map((c) => [c.id, process.env[`PONDER_RPC_URL_${c.id}`] ?? c.rpc])),
 };

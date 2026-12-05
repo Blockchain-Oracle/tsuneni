@@ -69,7 +69,7 @@ export const wagmiConfig = createConfig({
     [unichainSepolia.id]: http(testnetConfig.chains.unichain.rpc),
     [baseMainnet.id]: http(mainnetConfig.chains.base.rpc),
     [unichainMainnet.id]: http(mainnetConfig.chains.unichain.rpc),
-    [arbitrum.id]: http(mainnetConfig.chains.arbitrum?.rpc ?? "https://arbitrum-one-rpc.publicnode.com"),
+    [arbitrum.id]: http(mainnetConfig.chains.arbitrum?.rpc ?? "https://arb1.arbitrum.io/rpc"),
     [robinhood.id]: http(mainnetConfig.chains.robinhood?.rpc ?? "https://rpc.mainnet.chain.robinhood.com"),
     [hyperEvm.id]: http("https://rpc.hyperliquid.xyz/evm"),
   },

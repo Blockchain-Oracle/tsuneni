@@ -1,8 +1,9 @@
 // Tsuneni's indexer, one deployment per mode (PONDER_MODE: Testnet unless "mainnet"). Read-only: it never sends
 // anything, so "no backend in the loop" stays true.
-// RPCs: PublicNode HTTPS + WebSocket on Base
-// Sepolia; Unichain Sepolia's official RPC for history (PublicNode keeps too little) + PublicNode WebSocket for new
-// blocks; Lasna has no WebSocket and has blocked bursts, so it's polled slowly.
+// RPCs: PublicNode HTTPS + WebSocket on Base and Base
+// Sepolia; Unichain's official RPC for history in both modes (PublicNode keeps too little, and on Mainnet asks for a
+// personal token) + PublicNode WebSocket for new blocks; Reactive has no WebSocket and has blocked bursts, so it's
+// polled slowly.
 import { createConfig } from "ponder";
 import {
   ExecutorV1Abi,
@@ -53,7 +54,8 @@ export default createConfig({
     },
     [U]: {
       id: UNI,
-      rpc: rpc(UNI, MAINNET ? "https://unichain-rpc.publicnode.com" : "https://sepolia.unichain.org"),
+      // history from the official RPC in both modes: PublicNode's Unichain refuses older logs without a personal token (5 Dec)
+      rpc: rpc(UNI, MAINNET ? "https://mainnet.unichain.org" : "https://sepolia.unichain.org"),
       ws: ws(UNI, MAINNET ? "wss://unichain-rpc.publicnode.com" : "wss://unichain-sepolia-rpc.publicnode.com"),
       ethGetLogsBlockRange: 1_000,
       ...rps(UNI),

@@ -103,6 +103,48 @@ The cover opens [`/demo`](https://tsuneni.xyz/demo): a captioned walk-through (2
 3. On the position, press **Move the price** and send it past an edge.
 4. When the rule acts, its activity row shows the latency; **See the proof** shows the three transactions.
 
+## Screenshots
+
+From the live app, on Testnet unless marked. Every screen and state is in the [docs](https://docs.tsuneni.xyz/docs/guide), with its captures.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz"><img src="apps/docs/public/shots/wide/landing.webp" alt="Landing: the latest rule that fired, swap to action, with its three transactions" width="100%"></a><br><sub><b>Landing</b>: the latest rule that fired, swap to action, with its three transactions</sub></td>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz/trade"><img src="apps/docs/public/shots/wide/trade.webp" alt="Trade: an exchange-style ticket; a stop loss waits on-chain for your price, drawn on the chart" width="100%"></a><br><sub><b>Trade</b>: an exchange-style ticket; a stop loss waits on-chain for your price, drawn on the chart</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz/portfolio"><img src="apps/docs/public/shots/wide/position.webp" alt="A position: three rules on watch, every level they act at drawn on the chart" width="100%"></a><br><sub><b>A position</b>: three rules on watch, every level they act at drawn on the chart</sub></td>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz/explore/activity"><img src="apps/docs/public/shots/wide/proof.webp" alt="The proof: the swap, the Watcher's reaction on Lasna and the callback on Base, 1.0 s apart" width="100%"></a><br><sub><b>The proof</b>: the swap, the Watcher's reaction on Lasna and the callback on Base, 1.0 s apart</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz/positions/create"><img src="apps/docs/public/shots/wide/create-position.webp" alt="Pool: add liquidity one step at a time, with its rules" width="100%"></a><br><sub><b>Pool</b>: add liquidity one step at a time, with its rules</sub></td>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz/copy"><img src="apps/docs/public/shots/wide/leaders-traders.webp" alt="Copy: traders ranked over a window; copy one from its row" width="100%"></a><br><sub><b>Copy</b>: traders ranked over a window; copy one from its row</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz/portfolio"><img src="apps/docs/public/shots/wide/portfolio.webp" alt="Portfolio: the demo wallet's positions, rules and value, open to anyone" width="100%"></a><br><sub><b>Portfolio</b>: the demo wallet's positions, rules and value, open to anyone</sub></td>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz/status"><img src="apps/docs/public/shots/wide/status.webp" alt="Status: the Watcher's fuel, every loop's latency beside a polling bot, every contract" width="100%"></a><br><sub><b>Status</b>: the Watcher's fuel, every loop's latency beside a polling bot, every contract</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz"><img src="apps/docs/public/shots/wide/ask-plan.webp" alt="Ask Tsuneni: say it in words, get a plan to sign beside the page it's about" width="100%"></a><br><sub><b>Ask Tsuneni</b>: say it in words, get a plan to sign beside the page it's about</sub></td>
+<td width="50%" valign="top"><a href="https://docs.tsuneni.xyz/docs/guide/ai"><img src="apps/docs/public/shots/wide/ai-positions.webp" alt="In Claude or ChatGPT: the MCP connector answers with Tsuneni's own cards" width="100%"></a><br><sub><b>In Claude or ChatGPT</b>: the MCP connector answers with Tsuneni's own cards</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://mainnet.tsuneni.xyz"><img src="apps/docs/public/shots/wide/landing-mainnet.webp" alt="Mainnet beta: the pools rules can watch on Base, Unichain and Robinhood Chain" width="100%"></a><br><sub><b>Mainnet beta</b>: the pools rules can watch on Base, Unichain and Robinhood Chain</sub></td>
+<td width="50%" valign="top"><a href="https://tsuneni.xyz"><img src="apps/docs/public/shots/wide/tour.webp" alt="First visit: a short tour on the real controls, skippable at every step" width="100%"></a><br><sub><b>First visit</b>: a short tour on the real controls, skippable at every step</sub></td>
+</tr>
+</table>
+
+**On a phone** (designed for it, not squeezed):
+
+<table>
+<tr>
+<td width="25%" valign="top"><img src="apps/docs/public/shots/phone/landing.webp" alt="On a phone: Landing" width="100%"><br><sub>Landing</sub></td>
+<td width="25%" valign="top"><img src="apps/docs/public/shots/phone/trade.webp" alt="On a phone: Trade: the ticket first, its button at the bottom" width="100%"><br><sub>Trade: the ticket first, its button at the bottom</sub></td>
+<td width="25%" valign="top"><img src="apps/docs/public/shots/phone/proof.webp" alt="On a phone: A proof" width="100%"><br><sub>A proof</sub></td>
+<td width="25%" valign="top"><img src="apps/docs/public/shots/phone/rules.webp" alt="On a phone: Rules, each with its state" width="100%"><br><sub>Rules, each with its state</sub></td>
+</tr>
+</table>
+
 ## How it works
 
 <p align="center">

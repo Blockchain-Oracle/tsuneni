@@ -69,6 +69,121 @@
       },
       "latencyMs": 1400,
       "at": "2026-12-04T00:51:17.466Z"
+    },
+    {
+      "kind": "swap:buy",
+      "ok": false,
+      "followId": "1",
+      "origin": {
+        "tx": "0x55524d3d05964b69bd0bb8e203d43af190ca7eba8ebb4be071834c5822bd191f",
+        "block": "67858150",
+        "timeMs": 1796493498800
+      },
+      "reactive": "0x20d97bf21c4763e391b669af91933e6c3bffd5f06563704d47ef7475798af6a1",
+      "callback": {
+        "tx": "0xf721e0059966a37befa1cafa49ca25ca00628f5c95eaf6279a6d32514d5f2d04",
+        "block": "67858160",
+        "timeMs": 1796493500800,
+        "status": 1,
+        "reason": 34,
+        "tokenId": "0",
+        "spent": "0",
+        "got": "0"
+      },
+      "latencyMs": 2000,
+      "at": "2026-12-05T17:58:22.888Z"
+    },
+    {
+      "kind": "swap:sell",
+      "ok": false,
+      "followId": "1",
+      "origin": {
+        "tx": "0x43ae8c4b76db2da87ad90214801201e82d9f84ec3fa35e91c85d7b81a980e0c7",
+        "block": "67859779",
+        "timeMs": 1796493824600
+      },
+      "reactive": "0xb5e7fd21c49bee6568c81d620e481cd0c5cc1b30a1506b6c3908888a8c6ba864",
+      "callback": {
+        "tx": "0xebdcc582a87c4ae0ba4d70f6deae0085a52fd35f56effe788394262cc84711f4",
+        "block": "67859786",
+        "timeMs": 1796493826000,
+        "status": 1,
+        "reason": 32,
+        "tokenId": "0",
+        "spent": "0",
+        "got": "0"
+      },
+      "latencyMs": 1400,
+      "at": "2026-12-05T18:03:48.847Z"
+    },
+    {
+      "kind": "swap:buy",
+      "ok": true,
+      "followId": "1",
+      "origin": {
+        "tx": "0x18ba71520a19fc50cf98900f8a48931198f138619b6ca51a928daace1a5c3791",
+        "block": "67859812",
+        "timeMs": 1796493831200
+      },
+      "reactive": "0xe2270e6a8f1334e509cc2580b57b3a8791a1d453f2b809497dcef83270d2d654",
+      "callback": {
+        "tx": "0x8f1be472f184624198fe8654679f157317948d9eea2c0a99b8b8c1d11bae550d",
+        "block": "67859818",
+        "timeMs": 1796493832400,
+        "status": 0,
+        "reason": 0,
+        "tokenId": "0",
+        "spent": "250000",
+        "got": "56823036463961"
+      },
+      "latencyMs": 1200,
+      "at": "2026-12-05T18:03:55.250Z"
+    },
+    {
+      "kind": "swap:sell",
+      "ok": true,
+      "followId": "1",
+      "origin": {
+        "tx": "0x5b4f38914f2679bc578693c328104fc8d751862134fc4079833e5d965190994d",
+        "block": "67859844",
+        "timeMs": 1796493837600
+      },
+      "reactive": "0x00e869af20e11fa9efaad9e825b1fe25ca57bc6c0819e331d13c8b359d2e2955",
+      "callback": {
+        "tx": "0x08077f77f82202c5143306dd97c16bbccad53f6a14b9a9f8ab8e8e28d93cb3ab",
+        "block": "67859850",
+        "timeMs": 1796493838800,
+        "status": 0,
+        "reason": 0,
+        "tokenId": "0",
+        "spent": "97984415271483",
+        "got": "419470"
+      },
+      "latencyMs": 1200,
+      "at": "2026-12-05T18:04:01.746Z"
+    },
+    {
+      "kind": "swap:buy",
+      "ok": true,
+      "followId": "1",
+      "origin": {
+        "tx": "0x6d37096ae99431ea48992874995c767b68c4d09bb30bf30cf4c764b8e54a6e5b",
+        "block": "67859877",
+        "timeMs": 1796493844200
+      },
+      "reactive": "0x8af0367a60e2e9d07f9133e40418f3c7e2092a4df2dd6a6beb1ae30b28869b69",
+      "callback": {
+        "tx": "0xeb027c6b53b4b634e70a5c35ea08af4ca68ad77b2a85958ed4d2c201af32a794",
+        "block": "67859883",
+        "timeMs": 1796493845400,
+        "status": 0,
+        "reason": 0,
+        "tokenId": "0",
+        "spent": "250000",
+        "got": "57502110441246"
+      },
+      "latencyMs": 1200,
+      "at": "2026-12-05T18:04:08.368Z"
     }
   ]
 }

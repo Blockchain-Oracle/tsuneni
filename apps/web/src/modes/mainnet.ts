@@ -36,7 +36,7 @@ const arbitrum: ChainConfig | undefined = live(arb.executor)
       id: 42161,
       name: "Arbitrum",
       logo: "/logos/arbitrum.png",
-      rpc: "https://arbitrum-one-rpc.publicnode.com",
+      rpc: "https://arb1.arbitrum.io/rpc", // PublicNode refuses Arbitrum logs without a personal token (5 Dec)
       explorer: "https://arbiscan.io",
       executor: arb.executor as Address,
       pastExecutors: [],
@@ -114,7 +114,7 @@ export const mainnetConfig: ModeConfig = {
       id: 130,
       name: "Unichain",
       logo: "/logos/unichain.svg",
-      rpc: "https://unichain-rpc.publicnode.com",
+      rpc: "https://mainnet.unichain.org", // PublicNode refuses older Unichain logs without a personal token (5 Dec)
       explorer: "https://unichain.blockscout.com",
       executor: (book.unichain.executor || zeroAddress) as Address,
       pastExecutors: [],
