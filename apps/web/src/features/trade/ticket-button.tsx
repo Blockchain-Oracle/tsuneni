@@ -70,7 +70,13 @@ export function TicketButton({
       )}
       <Button
         variant={variant}
-        className={cn("h-14 w-full rounded-[20px] text-lg font-[535]", connected && !blocked && colour)}
+        // the label says the whole order ("Buy ETH with 0.464395 USDC (100%) if it falls to 1,301.20"): it wraps onto
+        // balanced lines and steps down a size when long, never clipped at the button's edges
+        className={cn(
+          "h-auto min-h-14 w-full rounded-[20px] px-5 py-2.5 font-[535] leading-snug whitespace-normal text-balance",
+          text.length > 34 ? "text-base" : "text-lg",
+          connected && !blocked && colour,
+        )}
         disabled={busy || !!blocked || (connected && !ready)}
         onClick={() => (!connected ? wayIn.open({ action }) : onRun())}
       >
