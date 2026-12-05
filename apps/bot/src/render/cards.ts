@@ -11,7 +11,7 @@ import { walletPicture } from "../../../../packages/shared/src/board.ts";
 
 const TESTNET = (process.env.MODE ?? "testnet") !== "mainnet";
 
-const TOKEN: Record<string, string> = { WETH: "weth.png", ETH: "eth.png", USDC: "usdc.png" };
+const TOKEN: Record<string, string> = { WETH: "weth.png", ETH: "eth.png", USDC: "usdc.png", WBTC: "wbtc.png", USDG: "usdg.png", NVDA: "nvda.png", SPY: "spy.png" };
 /** A token's logo, or its letter for one with none (NVDA, SPY and USDG on Robinhood Chain, WBTC on Arbitrum). */
 const tokenLogo = (sym: string): Mark => (TOKEN[sym.toUpperCase()] ? logo(TOKEN[sym.toUpperCase()]!) : { mono: sym });
 const CHAIN_LOGO: [RegExp, string][] = [

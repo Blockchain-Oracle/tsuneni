@@ -21,7 +21,7 @@ const poolsOf = (list: BookPool[], tokens: Token[]): Pool[] =>
 const eth = { address: zeroAddress, symbol: "ETH", name: "Ether", decimals: 18, logo: "/logos/eth.png" };
 const weth = (address: string) => ({ address: address as Address, symbol: "WETH", name: "Wrapped Ether", decimals: 18, logo: "/logos/weth.png" });
 const usdc = (address: string) => ({ address: address as Address, symbol: "USDC", name: "USD Coin", decimals: 6, logo: "/logos/usdc.png", stable: true });
-const erc20 = (address: string, symbol: string, name: string, decimals: number, stable?: boolean): Token => ({ address: address as Address, symbol, name, decimals, logo: "", ...(stable ? { stable } : {}) });
+const erc20 = (address: string, symbol: string, name: string, decimals: number, stable?: boolean, logo = ""): Token => ({ address: address as Address, symbol, name, decimals, logo, ...(stable ? { stable } : {}) });
 
 const live = (a: string | undefined) => !!a && a !== zeroAddress;
 type BookChain = { executor: string; copyExecutor: string; universalRouter: string; positionManager: string; stateView: string; usdc: string; weth: string; pools: BookPool[] };
@@ -29,7 +29,7 @@ const opt = (a: string | undefined) => (live(a) ? (a as Address) : undefined);
 
 // Arbitrum: native USDC (Circle) and WBTC, Uniswap's v4 deployment (sdk-core addresses), Arbitrum's Blockscout
 const arb = book.arbitrum as BookChain;
-const arbTokens: Token[] = [usdc(arb.usdc), eth, weth(arb.weth), erc20("0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f", "WBTC", "Wrapped BTC", 8)];
+const arbTokens: Token[] = [usdc(arb.usdc), eth, weth(arb.weth), erc20("0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f", "WBTC", "Wrapped BTC", 8, false, "/logos/wbtc.png")];
 const arbitrum: ChainConfig | undefined = live(arb.executor)
   ? {
       key: "arbitrum",
@@ -55,11 +55,11 @@ const arbitrum: ChainConfig | undefined = live(arb.executor)
 // Robinhood Chain: USDG (Paxos's Global Dollar) is its dollar, and Robinhood's stock tokens trade against it and ETH
 const rh = book.robinhood as BookChain;
 const rhTokens: Token[] = [
-  erc20(rh.usdc, "USDG", "Global Dollar", 6, true),
+  erc20(rh.usdc, "USDG", "Global Dollar", 6, true, "/logos/usdg.png"),
   eth,
   weth(rh.weth),
-  erc20("0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC", "NVDA", "NVIDIA", 18),
-  erc20("0x117cc2133c37B721F49dE2A7a74833232B3B4C0C", "SPY", "S&P 500 ETF", 18),
+  erc20("0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC", "NVDA", "NVIDIA", 18, false, "/logos/nvda.png"),
+  erc20("0x117cc2133c37B721F49dE2A7a74833232B3B4C0C", "SPY", "S&P 500 ETF", 18, false, "/logos/spy.png"),
 ];
 const robinhood: ChainConfig | undefined = live(rh.executor)
   ? {
