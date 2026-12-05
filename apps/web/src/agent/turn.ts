@@ -62,8 +62,12 @@ export async function chatTurn(req: Request, app: string): Promise<Response> {
 
   const result = streamText({
     model: openai(CHAT_MODEL),
-    instructions: AGENT_PROMPT,
-    messages: [{ role: "system", content: contextLine(ctx, body) }, ...(await convertToModelMessages(messages, { tools }))],
+    // AI SDK 7 refuses a system message inside `messages`: the turn's facts ride in `instructions`, after the cached prompt
+    instructions: [
+      { role: "system", content: AGENT_PROMPT },
+      { role: "system", content: contextLine(ctx, body) },
+    ],
+    messages: await convertToModelMessages(messages, { tools }),
     tools,
     stopWhen: isStepCount(6),
     maxOutputTokens: MAX_OUTPUT,
