@@ -165,7 +165,7 @@ export function HedgeCardBody({ live, owner }: { live: LivePosition; owner: Addr
           ) : here ? (
             <>
               <p className="mt-0.5 text-sm text-ink-2 num">
-                {m.data ? keepUnits(`Short ${ofEth(Math.abs(m.data.szi), mark.data)} · ${st!.status === PAUSED ? "paused, not adjusting" : `adjusts at ${usd(tickPrice(st!.below))} or ${usd(tickPrice(st!.above))}`}`) : "…"}
+                {m.data ? keepUnits(`Short ${ofEth(Math.abs(m.data.szi), mark.data)} · ${st!.status === PAUSED ? "not adjusting" : `adjusts at ${usd(tickPrice(st!.below))} or ${usd(tickPrice(st!.above))}`}`) : "…"}
               </p>
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3 num">
                 {m.data && <span>{Math.abs(m.data.szi).toFixed(4)} ETH</span>}
@@ -351,7 +351,7 @@ export function HedgeDialog({
   const add = Number(addText) || 0;
   const total = inAccount + add;
   const usdcAvbl = usdcBal.data ? Number(formatUnits(usdcBal.data.value, 6)) : null;
-  const marginError = usdcAvbl != null && add > usdcAvbl + 1e-9 ? `More than your ${usdcAvbl.toFixed(2)} USDC on HyperEVM` : total < need ? `At least ${usd(need)} keeps the largest short under 20×` : null;
+  const marginError = usdcAvbl != null && add > usdcAvbl + 1e-9 ? "More than you hold on HyperEVM" : total < need ? `At least ${usd(need)} keeps the largest short under 20×` : null;
   const lev = total > 0 ? shortUsd / total : null;
   const levMost = total > 0 ? mostUsd / total : null;
   const liq = shortEth > 0 && total > 0 ? liqShort(px, shortEth, total) : null;
@@ -480,7 +480,7 @@ export function HedgeDialog({
             <div className="num flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="text-neutral2">Hedges</span>
               <span className="inline-flex items-center gap-1.5 text-neutral1">
-                <TokenPair base={base} quote={quote} chain={live.chain} size={16} />
+                <TokenPair base={base} quote={quote} size={16} />
                 {base?.symbol ?? "ETH"}/{quote?.symbol ?? "USDC"} #{String(live.tokenId)}
               </span>
               <DotParts
@@ -527,9 +527,9 @@ export function HedgeDialog({
             <div className={row}>
               <dt className="text-neutral2">Short</dt>
               <dd className="text-right">
-                {oldShort != null && <span className="text-neutral2">{usd(oldShort * px)} → </span>}
-                {usd(moveTo * px)}
-                <span className="text-neutral2"> · {fmtEth(moveTo)}</span>
+                {oldShort != null && Math.abs(oldShort - moveTo) >= 0.0001 && <span className="text-neutral2">{fmtEth(oldShort)} → </span>}
+                {fmtEth(moveTo)}
+                <span className="text-neutral2"> · {usd(moveTo * px)}</span>
               </dd>
             </div>
           </dl>
@@ -543,7 +543,7 @@ export function HedgeDialog({
               </div>
               <div className="flex items-center gap-1">
                 {unit === "usd" && (
-                  <span className={cn("num text-[32px] leading-10 font-[485]", heldUsd > 0 ? "text-neutral1" : "text-neutral3")} aria-hidden>
+                  <span className={cn("num -mr-1 text-[32px] leading-10 font-[485]", heldUsd > 0 ? "text-neutral1" : "text-neutral3")} aria-hidden>
                     $
                   </span>
                 )}
@@ -574,7 +574,6 @@ export function HedgeDialog({
                       {unit === "usd" ? fmtEth(shortEth) : usd(shortUsd)}
                       <ArrowUpDownIcon className="size-3.5 text-neutral2" aria-hidden />
                     </button>
-                    <span>{keepUnits(`${Math.round(pct)}% of its ETH`)}</span>
                   </span>
                 )}
               </div>
@@ -619,7 +618,7 @@ export function HedgeDialog({
                   {marginError}
                   {account && usdcAvbl != null && add > usdcAvbl && (
                     <>
-                      {", or send it to "}
+                      {" · or send USDC to "}
                       <button
                         type="button"
                         className="inline-flex items-center gap-1 font-mono text-neutral1 underline decoration-neutral3 underline-offset-2"
@@ -630,7 +629,7 @@ export function HedgeDialog({
                       >
                         {shortHash(account)} {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
                       </button>
-                      {" on Hyperliquid"}
+                      {" from Hyperliquid"}
                     </>
                   )}
                 </p>
@@ -658,7 +657,7 @@ export function HedgeDialog({
                 </div>
                 <div className={row}>
                   <dt className="text-neutral2">Liquidation</dt>
-                  <dd>{liq ? <>{keepUnits(`ETH ${usd(liq)}`)} <span className="text-neutral2">· +{Math.round(((liq - px) / px) * 100)}%</span></> : "—"}</dd>
+                  <dd>{liq ? <>{usd(liq)} <span className="text-neutral2">· +{Math.round(((liq - px) / px) * 100)}%</span></> : "—"}</dd>
                 </div>
               </dl>
             </div>
