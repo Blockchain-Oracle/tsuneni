@@ -6,7 +6,7 @@ import { keepUnits } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Marks we know by symbol, for pairs outside our token list (native ETH is address zero, in no list). */
-const KNOWN: Record<string, string> = { ETH: "/logos/eth.png", WETH: "/logos/weth.png", USDC: "/logos/usdc.png", WBTC: "/logos/wbtc.png", USDG: "/logos/usdg.png", NVDA: "/logos/nvda.png", SPY: "/logos/spy.png" };
+const KNOWN: Record<string, string> = { ETH: "/logos/eth.png", WETH: "/logos/weth.png", USDC: "/logos/usdc.png", WBTC: "/logos/wbtc.png", USDG: "/logos/usdg.png", NVDA: "/logos/nvda.png", SPY: "/logos/spdr.png" };
 
 export function TokenLogo({
   token,

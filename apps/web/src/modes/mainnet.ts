@@ -59,7 +59,7 @@ const rhTokens: Token[] = [
   eth,
   weth(rh.weth),
   erc20("0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC", "NVDA", "NVIDIA", 18, false, "/logos/nvda.png"),
-  erc20("0x117cc2133c37B721F49dE2A7a74833232B3B4C0C", "SPY", "S&P 500 ETF", 18, false, "/logos/spy.png"),
+  erc20("0x117cc2133c37B721F49dE2A7a74833232B3B4C0C", "SPY", "S&P 500 ETF", 18, false, "/logos/spdr.png"),
 ];
 const robinhood: ChainConfig | undefined = live(rh.executor)
   ? {
