@@ -43,7 +43,7 @@ const MIN_SPAN = 0.006;
  * can print one wick ten times the bodies' size, which would flatten every other candle into a line; past this it
  * runs off the plot's edge (its high and low still show on hover).
  */
-/** A price no market moves to within one candle: more than this many times away from the series' median. */
+/** A price no market moves to within one candle: more than this many times away from today's price (the latest close). */
 const FAR = 1000;
 const median = (xs: number[]) => {
   const v = xs.filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
