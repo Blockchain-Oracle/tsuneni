@@ -4,7 +4,7 @@ import { db } from "ponder:api";
 import schema from "ponder:schema";
 import { Hono } from "hono";
 import { and, asc, client, count, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql, sum } from "ponder";
-import { LASNA, MAINNET, SYSTEM_CONTRACT, currentExecutors, deployments, explorers } from "../deployments";
+import { LASNA, MAINNET, SYSTEM_CONTRACT, WALLETS, currentExecutors, deployments, explorers } from "../deployments";
 import { amountsForLiquidity } from "@tsuneni/shared";
 import { type LeaderWindow, WINDOW_S, lpBoard, traderBoard, walletSeries, walletTrades } from "./leaders";
 import { startStallWatchdog } from "./watchdog";
@@ -461,6 +461,77 @@ app.get("/recent", async (c) => {
   const byKey = new Map(rules.map((r) => [r.id, r]));
   const out = (await withProofs(rows)).map((a) => ({ ...a, rule: a.ruleKey ? (byKey.get(a.ruleKey) ?? null) : null }));
   return c.body(json(out), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
+});
+
+/**
+ * Explore's Activity: every Reactive action, newest first, with its proof (the three transactions and the seconds it
+ * took), its rule and explorer links; `before` ("ms:id", the last row's callback time and id) pages back, `chain`
+ * narrows to one action chain. The first page adds the figures over the table: wallets with a rule watching, rules
+ * watching, actions in the last 24 h, the median and p90 loop, and (Testnet) the polling bot measured beside it.
+ */
+app.get("/activity", async (c) => {
+  const chain = Number(c.req.query("chain") ?? 0) || null;
+  const limit = Math.min(Number(c.req.query("limit") ?? 30) || 30, 100);
+  const [t, after] = (c.req.query("before") ?? "0").split(":");
+  const before = BigInt(/^\d+$/.test(t ?? "") ? t! : "0");
+  const page =
+    before > 0n
+      ? after
+        ? or(lt(schema.action.callbackTimeMs, before), and(eq(schema.action.callbackTimeMs, before), lt(schema.action.id, after)))
+        : lt(schema.action.callbackTimeMs, before)
+      : undefined;
+  const mine = and(eq(schema.action.kind, "reactive"), chain ? eq(schema.action.chainId, chain) : undefined);
+  const found = await db
+    .select()
+    .from(schema.action)
+    .where(and(mine, page))
+    .orderBy(desc(schema.action.callbackTimeMs), desc(schema.action.id))
+    .limit(limit + 1);
+  const more = found.length > limit;
+  const rows = found.slice(0, limit);
+  const keys = rows.map((a) => a.ruleKey).filter((k): k is string => !!k);
+  const rules = keys.length ? await db.select().from(schema.rule).where(inArray(schema.rule.id, keys)) : [];
+  const byKey = new Map(rules.map((r) => [r.id, r]));
+  const out = (await withProofs(rows)).map((a) => {
+    const p = a.proof;
+    return {
+      ...a,
+      rule: a.ruleKey ? (byKey.get(a.ruleKey) ?? null) : null,
+      links: {
+        origin: p?.originTx && p.originChainId ? `${explorers[p.originChainId]}${p.originTx}` : null,
+        reactive: p?.reactiveTx ? `${explorers[LASNA]}${p.reactiveTx}` : null,
+        callback: `${explorers[a.chainId]}${a.callbackTx}`,
+      },
+    };
+  });
+  const last = rows.at(-1);
+  const next = more && last ? `${last.callbackTimeMs ?? 0n}:${last.id}` : null;
+  if (before > 0n) return c.body(json({ rows: out, next }), 200, { "content-type": "application/json" });
+
+  const now = Math.floor(Date.now() / 1000);
+  const [today] = await db
+    .select({ n: count() })
+    .from(schema.action)
+    .where(and(mine, gte(schema.action.callbackTimeMs, BigInt((now - 86_400) * 1000))));
+  const [total] = await db.select({ n: count() }).from(schema.action).where(mine);
+  const live = (await db.select({ ...watchCols, owner: schema.rule.owner }).from(schema.rule)).filter((r) => (!chain || r.chainId === chain) && isWatching(r, now));
+  const wallets = new Set(live.map((r) => r.owner.toLowerCase()).filter((w) => !WALLETS.leftOut[w]));
+  const loops = await db
+    .select({ ms: schema.proof.latencyMs })
+    .from(schema.proof)
+    .where(and(isNotNull(schema.proof.latencyMs), eq(schema.proof.status, 0), chain ? eq(schema.proof.chainId, chain) : undefined));
+  const ms = loops.map((l) => Number(l.ms)).sort((a, b) => a - b);
+  const stats = {
+    walletsWithRules: wallets.size,
+    rulesWatching: live.length,
+    actionsToday: Number(today?.n ?? 0),
+    actionsTotal: Number(total?.n ?? 0),
+    loops: ms.length,
+    medianMs: pct(ms, 50),
+    p90Ms: pct(ms, 90),
+    bot: MAINNET ? null : baseline(),
+  };
+  return c.body(json({ rows: out, next, stats }), 200, { "content-type": "application/json", "cache-control": "max-age=5" });
 });
 
 /** The latest copies that reached their callback (any follower), newest first: the bot's copy alerts, every few seconds
