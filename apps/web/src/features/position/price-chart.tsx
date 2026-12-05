@@ -3,7 +3,7 @@
 import { AreaSeries, type IChartApi, type ISeriesApi, LastPriceAnimationMode, LineStyle, type MouseEventParams, type Time, TickMarkType, type UTCTimestamp, createChart } from "lightweight-charts";
 import { useTheme } from "next-themes";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Band, type BandBox, bandAt, bandStyle, css, drawLines, withLevels } from "@/features/charts/chart-kit";
+import { type Band, type BandBox, bandAt, bandStyle, css, drawLines, sanePoints, withLevels } from "@/features/charts/chart-kit";
 import { fade } from "@/lib/chart-color";
 import { indexStart, price as fmtPrice } from "@/lib/format";
 
@@ -42,8 +42,8 @@ const MAX_POINTS = 400;
 
 /** One point per bucket from the first swap to `end`: the last traded price in each (a gap carries the price on). */
 export function evenly(points: { time: number; price: number }[], end: number) {
-  // a price past the chart's range (a test pool pushed to its last tick read 3.4e50, 5 Dec) is left out, never drawn
-  const sorted = points.filter((p) => Number.isFinite(p.price) && p.price > 0 && p.price < 9e13).sort((a, b) => a.time - b.time);
+  // a price no market makes (a test pool pushed to its last tick read 3.4e50, 5 Dec) is left out, never drawn
+  const sorted = sanePoints(points).sort((a, b) => a.time - b.time);
   if (!sorted.length) return [];
   const start = sorted[0]!.time;
   const step = STEPS.find((x) => (end - start) / x <= MAX_POINTS) ?? STEPS.at(-1)!;

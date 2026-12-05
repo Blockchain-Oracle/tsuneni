@@ -43,6 +43,33 @@ const MIN_SPAN = 0.006;
  * can print one wick ten times the bodies' size, which would flatten every other candle into a line; past this it
  * runs off the plot's edge (its high and low still show on hover).
  */
+/** A price no market moves to within one candle: more than this many times away from the series' median. */
+const FAR = 1000;
+const median = (xs: number[]) => {
+  const v = xs.filter((x) => Number.isFinite(x) && x > 0).sort((a, b) => a - b);
+  return v.length ? v[Math.floor(v.length / 2)]! : 0;
+};
+const near = (mid: number) => (x: number) => Number.isFinite(x) && x > mid / FAR && x < mid * FAR;
+
+/** Candles without a price no market makes (a test pool swapped to its last tick and back stretched the axis to 5e50,
+ *  5 Dec): a candle whose open or close is that far off is left out; a wick that far off ends at the candle's body. */
+export function saneCandles<C extends { open: number; high: number; low: number; close: number }>(candles: C[]): C[] {
+  const mid = median(candles.map((c) => c.close));
+  if (!mid) return candles;
+  const ok = near(mid);
+  return candles
+    .filter((c) => ok(c.open) && ok(c.close))
+    .map((c) => (ok(c.high) && ok(c.low) ? c : { ...c, high: ok(c.high) ? c.high : Math.max(c.open, c.close), low: ok(c.low) ? c.low : Math.min(c.open, c.close) }));
+}
+
+/** Price points without a price no market makes (as saneCandles). */
+export function sanePoints<P extends { price: number }>(points: P[]): P[] {
+  const mid = median(points.map((p) => p.price));
+  if (!mid) return points;
+  const ok = near(mid);
+  return points.filter((p) => ok(p.price));
+}
+
 export function wickClamp(candles: { open: number; close: number }[]): { lo: number; hi: number } | null {
   if (candles.length < 3) return null;
   const bodies = candles.flatMap((c) => [c.open, c.close]).filter((x) => Number.isFinite(x) && x > 0);

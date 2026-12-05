@@ -6,11 +6,11 @@
 
 import { CandlestickSeries, HistogramSeries, type IChartApi, type ISeriesApi, LineStyle, type MouseEventParams, type UTCTimestamp, createChart } from "lightweight-charts";
 import { useTheme } from "next-themes";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type ChartLine, DOTTED, tickLabel } from "@/features/position/price-chart";
 import { fade } from "@/lib/chart-color";
 import { price as fmtPrice } from "@/lib/format";
-import { type Band, type BandBox, bandAt, bandStyle, css, drawLines, wickClamp, withLevels } from "./chart-kit";
+import { type Band, type BandBox, bandAt, bandStyle, css, drawLines, saneCandles, wickClamp, withLevels } from "./chart-kit";
 
 export type Candle = { t: number; open: number; high: number; low: number; close: number; volume?: number };
 
@@ -18,7 +18,7 @@ export type Candle = { t: number; open: number; high: number; low: number; close
 const VOLUME_SHARE = 0.15;
 
 export function CandleChart<C extends Candle>({
-  candles,
+  candles: given,
   height = 300,
   onHover,
   headroom,
@@ -43,6 +43,8 @@ export function CandleChart<C extends Candle>({
   volume?: boolean;
   label?: string;
 }) {
+  // a price no market makes (a test pool swapped to its last tick) never reaches the chart
+  const candles = useMemo(() => saneCandles(given), [given]);
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
