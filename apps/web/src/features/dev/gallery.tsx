@@ -39,8 +39,9 @@ import { DesignGallery } from "@/features/dev/design-gallery";
 import { ShellGallery } from "@/features/dev/shell-gallery";
 import { TicketGallery } from "@/features/dev/ticket-gallery";
 import { AgentGallery } from "@/features/dev/agent-gallery";
+import { HedgeGallery } from "@/features/dev/hedge-gallery";
 
-const KINDS: GlyphKind[] = ["keep", "exit-falls", "exit-rises", "either", "trailing", "fees", "order", "order-rises", "move", "rebalance", "price-trigger"];
+const KINDS: GlyphKind[] = ["keep", "exit-falls", "exit-rises", "either", "trailing", "fees", "order", "order-rises", "move", "rebalance", "price-trigger", "hedge"];
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -381,6 +382,7 @@ export function Gallery() {
       {IS_TESTNET && <TryGallery Section={Section} />}
 
       <LiveLoopGallery Section={Section} />
+      <HedgeGallery Section={Section} />
 
       <LeadersGallery Section={Section} />
 

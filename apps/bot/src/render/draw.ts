@@ -85,13 +85,22 @@ export function logo(file: string): string {
 const SEAL_URI = `data:image/svg+xml,${encodeURIComponent(sealSvg(96, C.bg))}`;
 export const sealImg = (size: number) => img(SEAL_URI, size, { borderRadius: Math.round(size * 0.09) });
 
+/** A token's mark: its logo's data URI, or `{ mono }` for a token with no logo (drawn as its letter, as the app does). */
+export type Mark = string | { mono: string };
+/** A token with no logo: its first letter on a soft disc. */
+export function monogram(sym: string, size: number, style: Style = {}): El {
+  return box({ width: size, height: size, borderRadius: 999, background: C.muted, color: C.ink2, fontSize: Math.round(size * 0.46), fontWeight: 600, alignItems: "center", justifyContent: "center", ...style }, sym.slice(0, 1).toUpperCase());
+}
+/** A mark at a size: the logo, or the letter disc. */
+export const markImg = (m: Mark, size: number, style: Style = {}): El => (typeof m === "string" ? img(m, size, style) : monogram(m.mono, size));
+
 /** A token or chain logo on a light disc, so dark marks read on ink. */
-export function disc(src: string, size: number): El {
-  return box({ width: size, height: size, borderRadius: 999, background: "#ffffff", border: `2px solid ${C.line}`, alignItems: "center", justifyContent: "center", overflow: "hidden" }, img(src, Math.round(size * 0.82), { borderRadius: 999 }));
+export function disc(src: Mark, size: number): El {
+  return box({ width: size, height: size, borderRadius: 999, background: "#ffffff", border: `2px solid ${C.line}`, alignItems: "center", justifyContent: "center", overflow: "hidden" }, markImg(src, Math.round(size * 0.82), { borderRadius: 999 }));
 }
 
 /** The pair's two tokens, overlapped, with the chain's badge. */
-export function pair(base: string, quote: string, chain: string, size = 56): El {
+export function pair(base: Mark, quote: Mark, chain: string, size = 56): El {
   return box(
     { position: "relative", width: Math.round(size * 1.7), height: size },
     box({ position: "absolute", left: 0, top: 0 }, disc(base, size)),

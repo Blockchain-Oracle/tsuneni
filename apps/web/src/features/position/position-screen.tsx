@@ -34,6 +34,7 @@ import { MoveRuleDialog } from "@/features/position/move-rule-dialog";
 import { PausedNote, type RuleCall, RuleControls, RuleTxDialog, StoppedNote } from "@/features/position/rule-controls";
 import { LiquidityDialog } from "@/features/position/liquidity-dialog";
 import { useWayIn } from "@/features/try/way-in";
+import { HedgeCard } from "@/features/hedge/hedge-card";
 import { pnlOf } from "@/features/position/pnl";
 import { type ChartLine, PriceChart } from "@/features/position/price-chart";
 import { CandleChart } from "@/features/charts/candle-chart";
@@ -639,6 +640,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
         </div>
         <div className="flex flex-col gap-6">
           {rulesSection}
+          {live && <HedgeCard live={live} />}
           {kpis}
         </div>
       </div>
@@ -652,6 +654,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
         <TabsContent value="chart" className="mt-4">{chart}</TabsContent>
         <TabsContent value="rules" className="mt-4 flex flex-col gap-6">
           {rulesSection}
+          {live && <HedgeCard live={live} />}
           {/* titled as on a desktop: an empty list alone read as "Nothing yet" about nothing */}
           <section aria-labelledby="act-h-phone" data-land={POSITION_ACTIVITY} className="flex scroll-mt-24 flex-col gap-3">
             <h2 id="act-h-phone" className="text-base font-semibold">Activity</h2>

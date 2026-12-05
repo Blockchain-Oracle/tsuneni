@@ -187,7 +187,7 @@ async function onTap(ctx: Context) {
     switch (what) {
       case "pq": {
         // quiet a position from its alert: the alert stays as it is
-        const chainId = CHAIN_ID[a as "b" | "u"];
+        const chainId = CHAIN_ID[a as keyof typeof CHAIN_ID]!;
         const on = !(await mutedPositions(chatId)).has(`${chainId}:${b}`);
         await mutePosition(chatId, chainId, b!, on);
         return on ? `#${b} silenced (its screen turns sound back on)` : `#${b} has sound again`;
@@ -211,7 +211,7 @@ async function onTap(ctx: Context) {
         return "PnL card below: forward it";
       }
       case "pm": {
-        const chainId = CHAIN_ID[a as "b" | "u"];
+        const chainId = CHAIN_ID[a as keyof typeof CHAIN_ID]!;
         const on = !(await mutedPositions(chatId)).has(`${chainId}:${b}`);
         await mutePosition(chatId, chainId, b!, on);
         await load(ctx, data, () => positionPanel(chatId, a!, b!));

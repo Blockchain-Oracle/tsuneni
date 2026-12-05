@@ -34,7 +34,7 @@ import { type PriceFrame, frameFor, priceAt, tickCondition } from "@/lib/price";
 import { ACTION, describe, OPT, refusal, stateOf, TRIGGER, watchesElsewhere } from "@/lib/rules";
 import { indexer, type PoolStats, type RuleRow } from "@/lib/indexer";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
-import { chainList, explorerTx } from "@/modes/testnet";
+import { chainList, explorerTx, pairedChain } from "@/modes/testnet";
 import { TRY_RULE_TTL_S } from "@/modes/try";
 
 const ZERO32 = `0x${"0".repeat(64)}` as Hex;
@@ -102,13 +102,15 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
   const wayIn = useWayIn();
   const owns = !!address && !!live.owner && address.toLowerCase() === live.owner.toLowerCase();
   const chain = live.chain;
-  const other = chainList.find((c) => c.id !== chain.id)!;
-  const targets = chainList.flatMap((c) =>
+  // across chains only between peers (Base and Unichain); elsewhere another pool on this chain
+  const other = pairedChain(chain);
+  const reach = chainList.filter((c) => c.id === chain.id || c.id === other?.id);
+  const targets = reach.flatMap((c) =>
     [...c.pools, ...c.tryPools]
       .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i && p.id.toLowerCase() !== live.poolId.toLowerCase())
       .map((p) => ({ value: `${c.id}:${p.id}`, chain: c, pool: p })),
   );
-  const [dest, setDestRaw] = useState(targets.find((t) => t.chain.id === other.id)?.value ?? targets[0]!.value);
+  const [dest, setDestRaw] = useState(targets.find((t) => t.chain.id === other?.id)?.value ?? targets[0]!.value);
   const target = targets.find((t) => t.value === dest)!;
   const cross = target.chain.id !== chain.id;
   // a fees Move compares this pool with another of the same pair on this chain (the contract's BadRule 39)
@@ -141,8 +143,8 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
 
   // the bridge: the token this chain's route carries, and its limits (Across's testnet route)
-  const route0 = useReadContract({ address: chain.executor, abi: executorAbi, functionName: "route", args: [BigInt(other.id), live.poolKey.currency0], chainId: chain.id });
-  const route1 = useReadContract({ address: chain.executor, abi: executorAbi, functionName: "route", args: [BigInt(other.id), live.poolKey.currency1], chainId: chain.id });
+  const route0 = useReadContract({ address: chain.executor, abi: executorAbi, functionName: "route", args: [BigInt(other?.id ?? 0), live.poolKey.currency0], chainId: chain.id, query: { enabled: !!other } });
+  const route1 = useReadContract({ address: chain.executor, abi: executorAbi, functionName: "route", args: [BigInt(other?.id ?? 0), live.poolKey.currency1], chainId: chain.id, query: { enabled: !!other } });
   const route = [
     { token: live.poolKey.currency0, r: route0.data, dec: frame.inverted ? frame.quote.decimals : frame.base.decimals },
     { token: live.poolKey.currency1, r: route1.data, dec: frame.inverted ? frame.base.decimals : frame.quote.decimals },
@@ -303,7 +305,7 @@ export function MoveRuleDialog({ live, frame, rules = [], onClose }: { live: Liv
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {chainList.map((c) => (
+                  {reach.map((c) => (
                     <SelectGroup key={c.id}>
                       <SelectLabel>{c.id === chain.id ? `${c.name} (here)` : c.name}</SelectLabel>
                       {targets

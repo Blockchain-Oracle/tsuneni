@@ -73,5 +73,107 @@
     "copyExecutor": "0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8",
     "universalRouter": "0xD1b797D92d87B688193A2B976eFc8D577D204343",
     "startBlock": 65622110
+  },
+  "arbitrum": {
+    "chainId": 42161,
+    "executor": "0x0000000000000000000000000000000000000000",
+    "callbackProxy": "0xaee8d2deBaB5bE353bfec167C58a549923892e11",
+    "poolManager": "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32",
+    "positionManager": "0xd88F38F930b7952f2DB2432Cb002E7abbF3dD869",
+    "stateView": "0x76Fd297e2D437cd7f76d50F01AfE6160f86e9990",
+    "weth": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
+    "usdc": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+    "spokePool": "0xe35e9842fceaCA96570B734083f4a58e8F7C5f2A",
+    "v3PositionManager": "0xC36442b4a4522E871399CD717aBDD847Ab11FE88",
+    "pools": [
+      {
+        "poolId": "0x864abca0a6202dba5b8868772308da953ff125b0f95015adbf89aaf579e903a8",
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "poolId": "0x03df2300e83353309c1069ae3ea89c31b361a009f9c36a1de5c8f0afcc45bde8",
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "poolId": "0x80c735c5a0222241f211b3edb8df2ccefad94553ec18f1c29143f0399c78f500",
+        "currency0": "0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f",
+        "currency1": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    ],
+    "copyExecutor": "0x0000000000000000000000000000000000000000",
+    "universalRouter": "0x2d01411773c8C24805306E89A41F7855C3c4Fe65",
+    "startBlock": 0
+  },
+  "robinhood": {
+    "chainId": 4663,
+    "executor": "0x0000000000000000000000000000000000000000",
+    "callbackProxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
+    "poolManager": "0x8366a39CC670B4001A1121B8F6A443A643e40951",
+    "positionManager": "0x58daec3116aae6D93017bAAea7749052E8a04fA7",
+    "stateView": "0xF3334192D15450CdD385c8B70e03f9A6bD9E673b",
+    "weth": "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+    "usdc": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+    "usdcSymbol": "USDG",
+    "spokePool": "0xD29C85F15DF544bA632C9E25829fd29d767d7978",
+    "v3PositionManager": "0x73991a25C818Bf1f1128dEAaB1492D45638DE0D3",
+    "pools": [
+      {
+        "poolId": "0x387bf619da4d3fb62bb276482693dba1b9b3520f573cabdfe033384a24125982",
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "poolId": "0x71f9660f9535e3e81d720696a58ea80274da8b2c6eb7c3acb22611d977439a5c",
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "poolId": "0xe1ae6a4c6ccc9f037389a8d50a4f577bde1a9fe01d85d88ecbbd39955ce53288",
+        "currency0": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
+        "currency1": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    ],
+    "copyExecutor": "0x0000000000000000000000000000000000000000",
+    "universalRouter": "0x204FAca1764B154221e35c0d20aBb3c525710498",
+    "startBlock": 0
+  },
+  "hyperevm": {
+    "chainId": 999,
+    "callbackProxy": "0x754120EC7a6eF81E4c5c835AA603C63Da64693E6",
+    "poolManager": "0x12D4Fd9C5DeDd00ab8a0bCe2CF0167bbf94b6B1F",
+    "positionManager": "0x0d7Ab5B3db668128Aff6F70C4eBC71D7d4DA9bf9",
+    "stateView": "0x1656326235cb9E34Cb58CaDe53AE30789AB32A1A",
+    "universalRouter": "0xeD270A1Bcdc63cf1356D695e7f40961d4819d6bF",
+    "usdc": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+    "coreDepositWallet": "0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24",
+    "coreWriter": "0x3333333333333333333333333333333333333333",
+    "hedgeExecutor": "0x0000000000000000000000000000000000000000",
+    "accountFactory": "0x0000000000000000000000000000000000000000",
+    "hedgeMath": "0x0000000000000000000000000000000000000000",
+    "perps": {
+      "ETH": 1,
+      "BTC": 0
+    },
+    "startBlock": 0
   }
 }

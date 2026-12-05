@@ -4,7 +4,8 @@
 // the v4 actions SWAP_EXACT_IN_SINGLE (0x06), SETTLE_ALL (0x0c, at most the amount in) and TAKE_ALL (0x0f, at least the
 // minimum out, enforced on-chain). Native ETH in pays with msg.value and needs no permit.
 import { type Address, encodeAbiParameters, encodePacked, type Hex, parseAbi, parseAbiParameters, zeroAddress } from "viem";
-import { getPublicClient, readContract, signTypedData } from "wagmi/actions";
+import { readContract, signTypedData } from "wagmi/actions";
+import { clientFor } from "@/lib/chain";
 import { PERMIT2, permit2Abi } from "@/lib/permit2-abi";
 import { wagmiConfig } from "@/lib/wagmi";
 import type { ChainConfig, ChainId, PoolKey } from "@/modes/testnet";
@@ -30,7 +31,7 @@ const isNative = (a: string) => a.toLowerCase() === zeroAddress;
 
 /** What `amountIn` of one side buys of the other right now (the quoter simulates the swap; it never sends one). */
 export async function quote(chain: ChainConfig, key: PoolKey, zeroForOne: boolean, amountIn: bigint): Promise<bigint> {
-  const client = getPublicClient(wagmiConfig, { chainId: chain.id as ChainId });
+  const client = clientFor(chain.id);
   const { result } = await client.simulateContract({
     address: chain.v4Quoter,
     abi: quoterAbi,

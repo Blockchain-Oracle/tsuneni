@@ -23,6 +23,8 @@
     "./abis/copyExecutor": "./src/abis/copyExecutor.ts",
     "./abis/copier": "./src/abis/copier.ts",
     "./addresses/*": "./addresses/*",
-    "./latency/*": "./latency/*"
+    "./latency/*": "./latency/*",
+    "./abis/hedgeExecutor": "./src/abis/hedgeExecutor.ts",
+    "./abis/hyperAccount": "./src/abis/hyperAccount.ts"
   }
 }

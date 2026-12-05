@@ -9,12 +9,15 @@ import { ago, date, esc, money, pct, price, seconds, short, signed } from "./for
 import { STRIP, activityCard, bannerCard, emptyBoardCard, homeCard, leadersCard, loopCard, pnlCard, positionCard, positionsCard, rulesCard, statusCard, stripCard } from "./render/cards.ts";
 import type { Tone } from "./render/draw.ts";
 import { type Panel, type Pic, grid, pager, picKey } from "./ui.ts";
-import { APP_URL, DEMO_WALLET, DOCS_URL, MODE, TESTNET, chainName, startLink } from "./words.ts";
+import { APP_URL, DEMO_WALLET, DOCS_URL, MODE, RUNS_ON, TESTNET, chainName, startLink } from "./words.ts";
 
 export const MODE_NAME = TESTNET ? "Testnet" : "Mainnet beta";
-export const CHAIN_ID: Record<"b" | "u", number> = TESTNET ? { b: 84532, u: 1301 } : { b: 8453, u: 130 };
-export const chainCode = (key: "base" | "unichain") => (key === "base" ? "b" : "u");
-export const chainKeyOf = (c: string) => (c === "u" ? "unichain" : "base");
+// a chain in a button's callback data is one letter (Telegram allows 64 bytes): Base b, Unichain u, Arbitrum a, Robinhood r
+const CODES = { base: "b", unichain: "u", arbitrum: "a", robinhood: "r" } as const;
+type ChainCode = (typeof CODES)[keyof typeof CODES];
+export const CHAIN_ID: { b: number; u: number } & Partial<Record<ChainCode, number>> = TESTNET ? { b: 84532, u: 1301 } : { b: 8453, u: 130, a: 42161, r: 4663 };
+export const chainCode = (key: keyof typeof CODES) => CODES[key];
+export const chainKeyOf = (c: string) => ((Object.keys(CODES) as (keyof typeof CODES)[]).find((k) => CODES[k] === c) ?? "base");
 
 /** A screen of words gets a strip with its own numbers (render/cards.ts stripCard), so every screen is a picture and a
  *  tap edits the one pinned panel in place. */
@@ -690,6 +693,7 @@ export function helpPanel(): Panel {
       "Your Uniswap rules run on-chain, about a second after the swap.",
       "I show them and tell you when they act, with the proof.",
       "I can't sign or move anything, and never ask for keys.",
+      RUNS_ON,
       "Paste any 0x… address to watch it. Commands: ☰ Menu.",
     ].join("\n"),
     kb,

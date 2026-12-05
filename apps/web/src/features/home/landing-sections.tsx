@@ -11,6 +11,7 @@ import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWayIn } from "@/features/try/way-in";
+import { hedgeLive } from "@/features/hedge/hedge";
 import { indexer } from "@/lib/indexer";
 import type { GlyphKind } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -89,6 +90,8 @@ const MENU: { group: string; rules: { kind: GlyphKind; name: string; hint: strin
     rules: [
       { kind: "exit-falls", name: "Close at a price", hint: "if it falls, rises, or whichever first", doc: "rules" },
       { kind: "trailing", name: "Trailing close", hint: "closes on a turn from its best", doc: "rules" },
+      // Mainnet: shown once the hedge's Executor is deployed
+      ...(hedgeLive ? [{ kind: "hedge" as const, name: "Hedge on Hyperliquid", hint: "short the ETH your position holds", doc: "hedge" }] : []),
     ],
   },
   {

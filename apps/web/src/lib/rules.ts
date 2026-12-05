@@ -91,7 +91,8 @@ export type GlyphKind =
   | "rebalance"
   | "price-trigger"
   | "copy-swap"
-  | "copy-lp";
+  | "copy-lp"
+  | "hedge";
 
 /** The rule's pool as the person reads it (base / quote), from its own chain and action pool. */
 export function ruleFrame(r: { chainId?: number; actionPool?: string | null }): PriceFrame | undefined {
@@ -137,6 +138,7 @@ export const ruleName: Record<GlyphKind, string> = {
   "price-trigger": "Another pool's price",
   "copy-swap": "Copy swaps",
   "copy-lp": "Copy positions",
+  hedge: "Hedge on Hyperliquid",
 };
 
 const every = (s: number) => (s % 3600 === 0 ? `${s / 3600} h` : s % 60 === 0 ? `${s / 60} min` : `${s} s`);

@@ -25,6 +25,13 @@ const paths: Record<GlyphKind, React.ReactNode> = {
       <path d="M1 11c3 0 4-2 6-2.5S10 10 12 7.5s3-6 7-6.5" />
     </>
   ),
+  // a hedge: the position's line falls while the short's mirror rises, so the two cross in the middle
+  hedge: (
+    <>
+      <path d="M1 3c3 0 4 1.5 6 3s4 3.5 6 4.5 4 1.5 6 1.5" />
+      <path d="M1 11c3 0 4-1.5 6-3s4-3.5 6-4.5 4-1.5 6-1.5" strokeDasharray="2 2" strokeOpacity={0.55} />
+    </>
+  ),
   // both: floor and ceiling
   either: (
     <>

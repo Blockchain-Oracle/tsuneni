@@ -1,0 +1,31 @@
+---
+title: Chains
+description: Where Tsuneni runs, what each chain is good for, and what crosses between them.
+icon: Network
+---
+
+One Watcher per mode watches every chain below, and one Executor on each chain acts. The landing's **Runs on** row lists the chains whose contracts are live; a chain joins it, and every chain picker, once its Executor is deployed.
+
+| Chain | Mode | Pools rules watch | Good for |
+|---|---|---|---|
+| **Base Sepolia**, **Unichain Sepolia** | Testnet (the judged loop) | the test pools, Try's pools, the loop and bench pools | Everything, with a test wallet and test funds |
+| **Base** | Mainnet beta | ETH/USDC 0.05% and 0.30% | Every rule, orders, Move, copy trading, the [hedge](/docs/guide/hedge) |
+| **Unichain** | Mainnet beta | ETH/USDC 0.30% | Every rule, orders, Move, copy trading, the hedge |
+| **Arbitrum** | Mainnet beta | ETH/USDC 0.05% and 0.30%, WBTC/USDC 0.05% | Every rule and order on Arbitrum's deepest v4 pools |
+| **Robinhood Chain** | Mainnet beta | ETH/USDG 0.05%, ETH/NVDA 0.05%, SPY/USDG 0.01% | Stops and take-profits on Robinhood's stock tokens; USDG is its dollar |
+| **HyperEVM** | Mainnet beta | none (it acts, it doesn't watch) | Your [hedge account](/docs/guide/hedge) and its short on Hyperliquid |
+
+## What crosses between chains
+
+- **Move** to another chain runs between Base and Unichain, whose Executors are each other's peers with an Across route between them. On Arbitrum and Robinhood Chain a Move goes to another pool on the same chain.
+- **Another pool's price** can be a pool on any chain the Watcher watches in the same mode: an order on Arbitrum can wait for Base's price.
+- **Copy their swaps on the other chain** pairs Base and Unichain.
+- **The hedge** watches a Base or Unichain pool and acts on HyperEVM.
+
+Reactive keeps mainnet and testnet apart: a rule never mixes a Sepolia chain with a mainnet one.
+
+## Robinhood Chain: not for US persons
+
+Robinhood's stock tokens (NVDA, SPY and others) aren't offered to US persons, and are restricted in Canada, the UK, Switzerland and the UAE. Tsuneni checks nothing about where you are: the first time you sign anything on Robinhood Chain, it asks you to confirm once, and remembers the answer in your browser. The tokens' issuer can pause them or block an address; a rule on a paused token fails and says so in Activity.
+
+<Callout>Arbitrum and Robinhood Chain run the same contracts as Base and Unichain (generation 5). Their addresses are on [Mainnet](/docs/build/mainnet) once deployed.</Callout>

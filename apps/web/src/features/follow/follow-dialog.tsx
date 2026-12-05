@@ -36,7 +36,7 @@ import { signPermit2Batch } from "@/lib/permit2";
 import { frameFor, priceAt } from "@/lib/price";
 import { cn } from "@/lib/utils";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
-import { chainById, chainList, DOCS_URL, explorerTx, IS_TESTNET, OTHER_MODE_URL } from "@/modes/testnet";
+import { chainById, chainList, DOCS_URL, explorerTx, IS_TESTNET, OTHER_MODE_URL, pairedChain } from "@/modes/testnet";
 import type { FollowRow } from "@/lib/indexer";
 import type { GlyphKind } from "@/lib/rules";
 import type { ChainConfig, Pool, Token } from "@/modes/types";
@@ -286,7 +286,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
   const [saved, setSaved] = useState<{ hash: Hex; n: number } | null>(null);
 
   const chain = chainById(d.chainId)!;
-  const other = chainList.find((c) => c.id !== chain.id);
+  const other = pairedChain(chain);
   const pools = followPools(chain);
   const swapPool = pools.find((p) => p.id === d.swapPool) ?? pools[0]!;
   const lpPools = pools.filter((p) => d.lpPools.includes(p.id));

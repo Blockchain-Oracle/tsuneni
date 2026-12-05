@@ -16,6 +16,8 @@ COPY apps/bot/package.json ./
 COPY apps/bot/src ./src
 # the one shared file the pictures import (a wallet's picture, as the app draws it)
 COPY packages/shared/src/board.ts /repo/packages/shared/src/board.ts
+# the address books: which chains (and the hedge) are live, for Help's "Runs on" and the hero line (words.ts)
+COPY packages/shared/addresses/testnet.json packages/shared/addresses/mainnet.json /repo/packages/shared/addresses/
 COPY apps/bot/assets ./assets
 USER node
 EXPOSE 3000

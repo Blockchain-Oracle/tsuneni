@@ -1,4 +1,5 @@
 // What the bot says, in the app's words (apps/web/src/lib/rules.ts): rule kinds, outcomes, reasons, chains and links.
+import { readFileSync } from "node:fs";
 export const MODE = process.env.MODE === "mainnet" ? "mainnet" : "testnet";
 export const APP_URL = (process.env.APP_URL ?? "https://app.tsuneni.84.46.247.92.sslip.io").replace(/\/$/, "");
 export const INDEXER = (process.env.INDEXER_URL ?? "https://indexer-testnet.tsuneni.84.46.247.92.sslip.io").replace(/\/$/, "");
@@ -22,9 +23,36 @@ export const COMMANDS = [
   { command: "status", description: "Measured latency and the Watcher" },
   { command: "help", description: "What I do, and what I can't" },
 ];
+// Where Tsuneni runs, read from the address books (the image copies packages/shared/addresses): a chain counts once its
+// Executor is deployed, and the hedge once its Executor on HyperEVM is, the same rule the app's chain pickers and its
+// landing's "Runs on" row follow (apps/web/src/modes/mainnet.ts, features/home/chain-row.tsx).
+type Book = Record<string, { chainId?: number; executor?: string; hedgeExecutor?: string }>;
+const book = (mode: string): Book => {
+  try {
+    return JSON.parse(readFileSync(new URL(`../../../packages/shared/addresses/${mode}.json`, import.meta.url), "utf8")) as Book;
+  } catch {
+    return {};
+  }
+};
+const deployed = (a?: string) => !!a && !/^0x0{40}$/i.test(a);
+const NAMES: Record<string, string> = { baseSepolia: "Base Sepolia", unichainSepolia: "Unichain Sepolia", base: "Base", unichain: "Unichain", arbitrum: "Arbitrum", robinhood: "Robinhood Chain" };
+const liveChains = (b: Book) => Object.entries(NAMES).filter(([k]) => deployed(b[k]?.executor)).map(([, n]) => n);
+const MAINNET_BOOK = book("mainnet");
+/** The hedge on Hyperliquid, once its Executor is on HyperEVM (Mainnet only). */
+export const HEDGE_LIVE = deployed(MAINNET_BOOK.hyperevm?.hedgeExecutor);
+const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+/** "Runs on" for Help: this mode's chains, and on Testnet the Mainnet beta's too. */
+export const RUNS_ON = (() => {
+  const main = liveChains(MAINNET_BOOK);
+  const hedge = HEDGE_LIVE ? ", plus a hedge on Hyperliquid" : "";
+  if (MODE === "mainnet") return `Runs on ${list(main)}${hedge}.`;
+  const test = liveChains(book("testnet"));
+  return `Runs on ${list(test)}${main.length ? `. Mainnet beta: ${list(main)}${hedge}` : ""}.`;
+})();
+
 /** The app's hero (apps/web/src/features/home/ways-in.tsx), word for word: the bot's banners and its profile say the same. */
 export const HERO = "Your Uniswap rules, run on-chain in about a second.";
-export const HERO_SUB = "Re-range, exit or move when the price says. No bot, and it never leaves your wallet.";
+export const HERO_SUB = `${HEDGE_LIVE ? "Re-range, exit, move or hedge" : "Re-range, exit or move"} when the price says. No bot, and it never leaves your wallet.`;
 export const ABOUT = "Your Uniswap rules, run on-chain in about a second. I tell you when they act, with the proof.";
 // before Start: two lines (context/product-fidelity/surfaces/telegram.md T7)
 export const DESCRIPTION = `${HERO} ${HERO_SUB}
@@ -33,7 +61,13 @@ I tell you when they act, with the proof. I can't touch your funds.${TESTNET ? "
 
 const CHAINS: Record<number, { name: string; tx: string }> =
   MODE === "mainnet"
-    ? { 8453: { name: "Base", tx: "https://base.blockscout.com/tx/" }, 130: { name: "Unichain", tx: "https://unichain.blockscout.com/tx/" } }
+    ? {
+        8453: { name: "Base", tx: "https://base.blockscout.com/tx/" },
+        130: { name: "Unichain", tx: "https://unichain.blockscout.com/tx/" },
+        42161: { name: "Arbitrum", tx: "https://arbiscan.io/tx/" },
+        4663: { name: "Robinhood Chain", tx: "https://robinhoodchain.blockscout.com/tx/" },
+        999: { name: "HyperEVM", tx: "https://hyperevmscan.io/tx/" },
+      }
     : { 84532: { name: "Base Sepolia", tx: "https://base-sepolia.blockscout.com/tx/" }, 1301: { name: "Unichain Sepolia", tx: "https://unichain-sepolia.blockscout.com/tx/" } };
 export const REACTIVE_TX = MODE === "mainnet" ? "https://reactscan.net/tx/" : "https://lasna.reactscan.net/tx/";
 
@@ -45,6 +79,13 @@ const TOKENS: Record<number, Record<string, { symbol: string; decimals: number }
     ? {
         8453: { "0x4200000000000000000000000000000000000006": WETH, "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": USDC },
         130: { "0x4200000000000000000000000000000000000006": WETH, "0x078d782b760474a361dda0af3839290b0ef57ad6": USDC },
+        42161: { "0x82af49447d8a07e3bd95bd0d56f35241523fbab1": WETH, "0xaf88d065e77c8cc2239327c5edb3a432268e5831": USDC, "0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f": { symbol: "WBTC", decimals: 8 } },
+        4663: {
+          "0x0bd7d308f8e1639fab988df18a8011f41eacad73": WETH,
+          "0x5fc5360d0400a0fd4f2af552add042d716f1d168": { symbol: "USDG", decimals: 6 },
+          "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec": { symbol: "NVDA", decimals: 18 },
+          "0x117cc2133c37b721f49de2a7a74833232b3b4c0c": { symbol: "SPY", decimals: 18 },
+        },
       }
     : {
         84532: { "0x4200000000000000000000000000000000000006": WETH, "0x036cbd53842c5426634e7929541ec2318f3dcf7e": USDC },
@@ -63,7 +104,9 @@ export function units(raw: string | bigint, decimals: number): string {
 
 export const chainName = (id: number | null | undefined) => (id != null ? (CHAINS[id]?.name ?? `chain ${id}`) : "?");
 export const txUrl = (chainId: number | null | undefined, hash: string) => `${(chainId != null && CHAINS[chainId]?.tx) || ""}${hash}`;
-export const chainKey = (id: number) => (id === 84532 || id === 8453 ? "base" : "unichain");
+const KEYS: Record<number, string> = { 84532: "base", 8453: "base", 1301: "unichain", 130: "unichain", 42161: "arbitrum", 4663: "robinhood" };
+/** The app's key for a chain, as its links use it (/pool/base/…, /position/arbitrum/…). */
+export const chainKey = (id: number) => KEYS[id] ?? "unichain";
 
 export type Rule = { trigger: number; action: number; tokenId: string | null; chainId: number; triggerChainId: number | null; status: number; expiresAt: string | null };
 

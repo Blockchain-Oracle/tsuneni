@@ -1,0 +1,54 @@
+---
+title: Hedge on Hyperliquid
+description: Hold your position's ETH short on Hyperliquid, adjusted about a second after ETH moves, from an account only you can withdraw from.
+icon: Shield
+---
+
+An ETH/USDC position holds more ETH the further ETH falls: under its range it is all ETH. The hedge holds that ETH short on Hyperliquid's ETH perp, so a falling ETH costs you less. It is Mainnet only, for ETH/USDC positions with native ETH on Base and Unichain, and it shows on the position's page under its rules.
+
+## Set it up
+
+On the position's page the hedge sits with its rules, as **Hedge on Hyperliquid**. **Set up** opens a ticket in an exchange's short-order shape. Its top says what is what: **Hedges** (your ETH/USDC position and the ETH it holds) and **Shorts** (Hyperliquid's ETH-USD perp and its price).
+
+| Part | What you set |
+|---|---|
+| **Short ETH, in dollars** | The short's size, typed in dollars, with its ETH under it. The slider is the share of the ETH your position holds (100% hedges all of it). Under it: what the position holds now, and the most it can hold (everything, once ETH is under its range). |
+| **Margin** | USDC on HyperEVM to deposit, with the leverage it gives (now, and at the largest short) and the ETH price that would liquidate it. The suggestion is half the largest short's value. Already on Hyperliquid? Send USDC to the account's address from Hyperliquid's app instead: the ticket shows it. |
+| **Adjust the short when ETH moves** | ±1%, ±2% or ±5%, with the two prices it adjusts at and what the short becomes at each ("If ETH falls to $1,292: short $627"). |
+| **Details** | The 0.05 HYPE gas budget for adjustments, fills within 0.5% of the mark, at most once a minute and 96 a day, the size cap, and your account's address. |
+
+One button walks three transactions on HyperEVM (your wallet switches there and pays in HYPE), with **Account · Margin · Short** above it:
+
+1. **Open account:** a small contract of your own (a HyperAccount). You own it; Tsuneni's hedge Executor is its operator, under the size cap.
+2. **Deposit:** the USDC goes into the account's perp balance through Circle's deposit contract. The first deposit opens the account on Hyperliquid, and the short can't start before it does.
+3. **Short $… of ETH:** opens the short at once and leaves 0.05 HYPE as its gas budget (0.02 is the least); what's left is yours to withdraw.
+
+Short of HYPE on HyperEVM, the ticket says how much each step needs and links to Hyperliquid to get it.
+
+## How it runs
+
+The hedge is saved for the Watcher as a band around today's price. When a swap moves the pool's price out of the band, the Watcher calls the hedge Executor on HyperEVM, about a second later. The Executor works out the ETH your position holds at the new price, reads your short as Hyperliquid has it, and orders the difference as an immediate-or-cancel order within 0.5% of the mark. Then it re-centres the band on the new price.
+
+- **Under $10 waits:** Hyperliquid's smallest order is $10, so a smaller change waits for the next move.
+- **The card shows the next prices** it adjusts at ("adjusts at $1,292 or $1,345"); paused, it says so.
+- **Limits:** at most one adjustment a minute and 96 a day; your account also refuses two growing orders less than 10 seconds apart, so a second order never misreads a short that hasn't landed yet.
+- **A missed order corrects itself:** each adjustment reads the real short first, so an order that didn't fill (thin margin, a fast book) is ordered again next time. **Re-check now** in the card's ⋯ menu does it at once.
+- **Each adjustment is one callback,** paid from the hedge's gas budget in HYPE. The card warns when it runs low; **Top up** adds 0.05.
+
+## What Tsuneni can and can't do
+
+Your account takes only these orders from Tsuneni: on ETH's perp, immediate-or-cancel, within 3% of Hyperliquid's mark, and an order that grows the short only under your cap and at least 2 seconds after the last one. An order that shrinks the short is reduce-only, so it can never flip you long. Only you can:
+
+- withdraw: **Withdraw** on the card (once nothing is hedged) sends the account's free USDC to your own address on Hyperliquid, keeping 1 USDC back for Hyperliquid's fee on a first send;
+- switch Tsuneni off for the account, or change its cap;
+- close the short: **Close the short** in the card's ⋯ menu. A close is an order too; if part is left (a thin book), the card says so and offers **Close again**.
+
+## When the position changes
+
+One hedge per wallet, because a Hyperliquid position is one per account. The hedge follows the position it was set on:
+
+- **A re-range** makes a new position. Its page shows **Move it here**, which points the hedge at the new one and adjusts the short to it. The ticket shows both: "Position #411950 → #412088" and the short before and after.
+- **Closing the position on Base or Unichain** doesn't close the hedge: close the short on the card.
+- **Pause** stops resizing and keeps the short; **Resume** starts again from today's price.
+
+Hyperliquid's trading fees and funding apply to the short; the position's own fees keep landing on Base or Unichain.

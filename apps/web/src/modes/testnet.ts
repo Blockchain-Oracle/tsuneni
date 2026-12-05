@@ -6,7 +6,7 @@ import { type Address, type Hex, zeroAddress } from "viem";
 import { mainnetConfig } from "./mainnet";
 import { BUILD_MODE, indexerFor, type Mode } from "./env";
 import type { ChainConfig, ModeConfig, Pool, PoolKey, Token } from "./types";
-import { base, baseSepolia, reactiveTestnet, unichain, unichainSepolia } from "viem/chains";
+import { arbitrum, base, baseSepolia, reactiveTestnet, robinhood, unichain, unichainSepolia } from "viem/chains";
 
 export type { ChainConfig, ChainId, ChainKey, ModeConfig, Pool, PoolKey, Token } from "./types";
 export { BUILD_MODE, MODE_COOKIE, type Mode } from "./env";
@@ -140,13 +140,22 @@ export const configFor = (m: Mode): ModeConfig => (m === "testnet" ? testnetConf
 
 /** The active mode's config (the name stays `testnet`, as every import has it). */
 export let testnet: ModeConfig = configFor(BUILD_MODE);
-export let chainList: ChainConfig[] = [testnet.chains.base, testnet.chains.unichain];
+/** A mode's chains in order: Base, Unichain, then the Mainnet-only ones that are deployed. */
+const listOf = (c: ModeConfig): ChainConfig[] => Object.values(c.chains).filter((x): x is ChainConfig => !!x);
+export let chainList: ChainConfig[] = listOf(testnet);
 
-/** All four chains, both modes: for anything keyed by a chain id that may come from either (explorer links, clients). */
-export const allChains: ChainConfig[] = [testnetConfig.chains.base, testnetConfig.chains.unichain, mainnetConfig.chains.base, mainnetConfig.chains.unichain];
+/** Every chain, both modes: for anything keyed by a chain id that may come from either (explorer links, clients). */
+export const allChains: ChainConfig[] = [...listOf(testnetConfig), ...listOf(mainnetConfig)];
 const TESTNET_IDS = new Set<number>([testnetConfig.chains.base.id, testnetConfig.chains.unichain.id, testnetConfig.reactive.id]);
 /** Which mode a chain id belongs to (Reactive's two chains included). */
 export const modeOfChain = (id: number): Mode => (TESTNET_IDS.has(id) ? "testnet" : "mainnet");
+
+/** The chain a Move or a copy can reach from this one: Base and Unichain, whose Executors are each other's peers with
+ *  Across routes between them. Arbitrum and Robinhood Chain have no peer: a Move there stays on its own chain. */
+export function pairedChain(c: { key: string }): ChainConfig | undefined {
+  const to = c.key === "base" ? "unichain" : c.key === "unichain" ? "base" : null;
+  return to ? chainList.find((x) => x.key === to) : undefined;
+}
 
 /** One of the active mode's chains, by id (undefined for the other mode's). */
 export function chainById(id: number): ChainConfig | undefined {
@@ -191,7 +200,7 @@ export function setMode(m: Mode) {
   FUEL = IS_TESTNET ? "lREACT" : "REACT";
   POOL_TAG = IS_TESTNET ? "Testnet pool" : "Mainnet pool";
   testnet = configFor(m);
-  chainList = [testnet.chains.base, testnet.chains.unichain];
+  chainList = listOf(testnet);
   LIVE_LOOP = IS_TESTNET ? TESTNET_LOOP : null;
   for (const f of listeners) f();
 }
@@ -217,4 +226,5 @@ export const reactiveViemChain = (m: Mode = MODE) => (m === "testnet" ? reactive
 export const WATCHER_LOW = 300_000_000_000_000_000n; // 0.3 lREACT / REACT
 
 /** viem's chain object for one of this mode's chains (clients, wallet clients) */
-export const viemChain = (id: number) => (id === unichainSepolia.id ? unichainSepolia : id === baseSepolia.id ? baseSepolia : id === unichain.id ? unichain : base);
+const VIEM_CHAINS = [baseSepolia, unichainSepolia, base, unichain, arbitrum, robinhood] as const;
+export const viemChain = (id: number) => VIEM_CHAINS.find((c) => c.id === id) ?? base;

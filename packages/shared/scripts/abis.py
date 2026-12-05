@@ -47,3 +47,14 @@ for name, a, const in (("copyExecutor", ce, "copyExecutorAbi"), ("copier", json.
         f"export const {const} = " + json.dumps(a, indent=1) + " as const;\n"
     )
     print(name, len([e for e in a if e["type"] == "event"]), "events")
+
+# The Hyperliquid hedge (HyperEVM, Mainnet): the HedgeExecutor (HedgeMath runs by delegatecall and logs nothing) and
+# each user's HyperAccount.
+for name, src, const in (("hedgeExecutor", "HedgeExecutor.sol/HedgeExecutor.json", "hedgeExecutorAbi"), ("hyperAccount", "HyperAccount.sol/HyperAccount.json", "hyperAccountAbi")):
+    a = json.loads((out / src).read_text())["abi"]
+    (root / f"packages/shared/src/abis/{name}.ts").write_text(
+        "// Generated from contracts/out (forge build). Regenerate after any contract change:\n"
+        "// python3 packages/shared/scripts/abis.py\n"
+        f"export const {const} = " + json.dumps(a, indent=1) + " as const;\n"
+    )
+    print(name, len([e for e in a if e["type"] == "event"]), "events")

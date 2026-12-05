@@ -4,6 +4,7 @@
 import type { PlanView } from "@/agent/plan";
 import type { PlanStep } from "@/agent/steps";
 import type { GlyphKind } from "@/lib/rules";
+import type { ChainKey } from "@/modes/types";
 
 export type Mode = "testnet" | "mainnet";
 export type Tone = "signal" | "wait" | "down" | "muted";
@@ -44,7 +45,7 @@ export type RuleV = {
 
 export type PositionV = {
   chainId: number;
-  chainKey: "base" | "unichain";
+  chainKey: ChainKey;
   chainName: string;
   chainLogo: string;
   tokenId: string;
@@ -255,7 +256,7 @@ export type PlanData = {
 export type CardData = PositionsData | PositionData | LoopData | RuleData | WhyData | PlanData;
 
 /** A rule with where it lives (its position, or none for a token order / rebalance). */
-export type RuleRowV = RuleV & { chainId: number; chainKey: "base" | "unichain"; chainName: string; tokenId: string | null; positionUrl: string | null; pair: string | null };
+export type RuleRowV = RuleV & { chainId: number; chainKey: ChainKey; chainName: string; tokenId: string | null; positionUrl: string | null; pair: string | null };
 
 export type RulesData = {
   view: "rules";

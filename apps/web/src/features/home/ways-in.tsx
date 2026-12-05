@@ -20,6 +20,8 @@ import { RuleChip, notchesFor } from "@/features/home/position-row";
 import { useWayIn } from "@/features/try/way-in";
 import { ago, price as fmtPrice } from "@/lib/format";
 import { glyphOf, stateOf } from "@/lib/rules";
+import { ChainRow } from "@/features/home/chain-row";
+import { hedgeLive } from "@/features/hedge/hedge";
 import { chainById, DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE_NAME, OTHER_MODE_URL, testnet } from "@/modes/testnet";
 import { LiveLoop } from "./live-loop";
 import { WatchedPools } from "./watched-pools";
@@ -54,7 +56,9 @@ export function WaysIn() {
         <h1 id="hero" className="display mt-6 text-[34px] md:text-[52px]">
           Your Uniswap rules, run <span className="whitespace-nowrap">on-chain</span> in about a second.
         </h1>
-        <p className="mt-6 max-w-[46ch] text-lg text-ink-2">Re-range, exit or move when the price says. No bot, and it never leaves your wallet.</p>
+        <p className="mt-6 max-w-[46ch] text-lg text-ink-2">
+          {hedgeLive ? "Re-range, exit, move or hedge when the price says." : "Re-range, exit or move when the price says."} No bot, and it never leaves your wallet.
+        </p>
         <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           {IS_TESTNET ? (
             <Button variant="signal" size="xl" onClick={() => wayIn.open()}>
@@ -94,6 +98,7 @@ export function WaysIn() {
             )
           )}
         </p>
+        <ChainRow className="mt-8" />
       </div>
       {IS_TESTNET ? <LiveLoop /> : <DemoPosition />}
     </section>

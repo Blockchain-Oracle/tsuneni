@@ -3,7 +3,7 @@
 import encodeQR from "qr";
 import type { ActionV, LeaderRowV, LoopData, PositionV, PositionsData, RuleRowV, WhyData } from "../data.ts";
 import { ago, date, money, pct, price, seconds, short, shortHash, signed } from "../format.ts";
-import { C, type El, MONO, SANS, TAIL_L, type Style, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine, wrench } from "./draw.ts";
+import { C, type El, type Mark, MONO, SANS, TAIL_L, type Style, type Tone, box, chainTag, chip, img, logo, markImg, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine, wrench } from "./draw.ts";
 import { glyphUri } from "./glyph.ts";
 import { HERO, HERO_SUB } from "../words.ts";
 // one picture per wallet on every surface (the app's board draws the same disc); the image copies this one file
@@ -12,14 +12,26 @@ import { walletPicture } from "../../../../packages/shared/src/board.ts";
 const TESTNET = (process.env.MODE ?? "testnet") !== "mainnet";
 
 const TOKEN: Record<string, string> = { WETH: "weth.png", ETH: "eth.png", USDC: "usdc.png" };
-const tokenLogo = (sym: string) => logo(TOKEN[sym.toUpperCase()] ?? "eth.png");
-const chainLogo = (name: string) => logo(/unichain/i.test(name) ? "unichain.png" : "base.svg");
+/** A token's logo, or its letter for one with none (NVDA, SPY and USDG on Robinhood Chain, WBTC on Arbitrum). */
+const tokenLogo = (sym: string): Mark => (TOKEN[sym.toUpperCase()] ? logo(TOKEN[sym.toUpperCase()]!) : { mono: sym });
+const CHAIN_LOGO: [RegExp, string][] = [
+  [/unichain/i, "unichain.png"],
+  [/arbitrum/i, "arbitrum.png"],
+  [/robinhood/i, "robinhood.png"],
+  [/hyper/i, "hype.png"],
+];
+const chainLogo = (name: string) => logo(CHAIN_LOGO.find(([re]) => re.test(name))?.[1] ?? "base.svg");
+/** The chains a wallet's positions are on, as a list: "Base", "Base and Unichain", "Base, Unichain and Arbitrum". */
+const chainList = (names: string[]) => {
+  const u = [...new Set(names.map((n) => n.replace(/ Sepolia$/, "")))];
+  return u.length < 2 ? (u[0] ?? "") : `${u.slice(0, -1).join(", ")} and ${u.at(-1)}`;
+};
 const pairOf = (p: PositionV, size = 52) => pair(tokenLogo(p.baseSymbol), tokenLogo(p.quoteSymbol), chainLogo(p.chainName), size);
 const glyph = (kind: string, size = 40) => img(glyphUri(kind), size, { height: Math.round(size * 0.7) });
 
 /** A token's unit with its logo, after an amount (as the app's): "◉ USDC". `size` is the logo's, about the text's. */
 const unit = (sym: string, size: number, style: Style = {}) =>
-  box({ alignItems: "center", gap: Math.round(size * 0.28), ...style }, img(tokenLogo(sym), size, { borderRadius: 999, background: "#ffffff" }), sym);
+  box({ alignItems: "center", gap: Math.round(size * 0.28), ...style }, markImg(tokenLogo(sym), size, { borderRadius: 999, background: "#ffffff" }), sym);
 
 const AMOUNT = /([+−-]?\d[\d,]*(?:\.[\d₀-₉]+)?)\s(ETH|WETH|USDC)\b/g;
 /** A line built as text ("+0.02 USDC · worth 1.80 USDC · …") with each amount's token logo beside it. Words stay
@@ -96,11 +108,11 @@ function row(p: PositionV, width: number): El {
     box(
       { flexDirection: "column", width: 230, gap: 2 },
       box({ fontSize: 30, fontWeight: 600 }, `#${p.tokenId}`),
-      box({ fontSize: 30, color: C.ink3 }, p.chainName.replace(/ Sepolia$/, "")),
+      box({ fontSize: 30, color: C.ink3 }, p.chainName.replace(/ Sepolia$| Chain$/, "")),
     ),
     box(
       { flexDirection: "column", width: 250, gap: 2 },
-      box({ fontSize: 30, fontWeight: 500, alignItems: "center", gap: 8 }, p.value != null ? money(p.value) : "—", p.value != null ? img(tokenLogo(p.quoteSymbol), 26, { borderRadius: 999, background: "#ffffff" }) : null),
+      box({ fontSize: 30, fontWeight: 500, alignItems: "center", gap: 8 }, p.value != null ? money(p.value) : "—", p.value != null ? markImg(tokenLogo(p.quoteSymbol), 26, { borderRadius: 999, background: "#ffffff" }) : null),
       box({ fontSize: 30, color: pnlColor(p.pnl?.amount) }, p.pnl ? `${signed(p.pnl.amount)}${p.pnl.pct != null ? ` · ${pct(p.pnl.pct)}` : ""}` : "PnL —"),
     ),
     p.low != null && p.high != null ? watchLineMini(p, 260) : box({ width: 260 }),
@@ -121,7 +133,7 @@ export function homeCard(d: PositionsData, label: string, need = d.summary.unwat
       { alignItems: "flex-end", justifyContent: "space-between" },
       box(
         { flexDirection: "column", gap: 4 },
-        box({ fontSize: 30, color: C.ink3 }, s.open ? `${s.open} position${s.open === 1 ? "" : "s"} on Base and Unichain` : "No open positions"),
+        box({ fontSize: 30, color: C.ink3 }, s.open ? `${s.open} position${s.open === 1 ? "" : "s"}${d.positions.length ? ` on ${chainList(d.positions.map((p) => p.chainName))}` : ""}` : "No open positions"),
         box(
           { alignItems: "center", gap: 22 },
           box({ fontFamily: MONO, fontSize: 92, fontWeight: 500, letterSpacing: -4, lineHeight: 1 }, money(s.value)),
@@ -384,7 +396,7 @@ export function rulesCard(rows: RuleRowV[], page: number, pages: number, label: 
           {
             mark: glyph(r.glyph, 40),
             title: r.name,
-            sub: `${r.tokenId ? `#${r.tokenId} · ` : ""}${r.chainName.replace(/ Sepolia$/, "")}`,
+            sub: `${r.tokenId ? `#${r.tokenId} · ` : ""}${r.chainName.replace(/ Sepolia$| Chain$/, "")}`,
             mid: at ? [at, away ? (/^at /.test(away) ? away : `${away} away`) : "next trigger"] : null,
             right: [chip(r.needsYou ? "Needs you" : r.state, tone, 26)],
           },

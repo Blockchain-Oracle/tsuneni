@@ -28,6 +28,7 @@ export function PoolRoute({ chainKey, id }: { chainKey: ChainKey; id: string }) 
   const { mode } = useMode();
   const find = (m: Mode) => {
     const c = configFor(m).chains[chainKey];
+    if (!c) return null;
     const pool = knownPools(c).find((p) => p.id.toLowerCase() === id.toLowerCase());
     return pool ? { c, pool } : null;
   };
@@ -40,6 +41,7 @@ export function TokenRoute({ chainKey, token }: { chainKey: ChainKey; token: str
   const { mode } = useMode();
   const find = (m: Mode) => {
     const c = configFor(m).chains[chainKey];
+    if (!c) return null;
     const t = findToken(c, token);
     return t ? { c, t } : null;
   };
@@ -51,5 +53,8 @@ export function TokenRoute({ chainKey, token }: { chainKey: ChainKey; token: str
 /** A position's number exists on either world's chain: it opens in the mode on screen (links carry `?mode=`). */
 export function PositionRoute({ chainKey, tokenId }: { chainKey: ChainKey; tokenId: string }) {
   const { mode } = useMode();
-  return <PositionScreen key={mode} chainId={configFor(mode).chains[chainKey].id} tokenId={tokenId} />;
+  // a chain only one world has (Arbitrum, Robinhood Chain: Mainnet) opens in that world
+  const c = configFor(mode).chains[chainKey];
+  if (!c) return <SwitchTo mode={other(mode)} />;
+  return <PositionScreen key={mode} chainId={c.id} tokenId={tokenId} />;
 }

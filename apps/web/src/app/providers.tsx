@@ -12,6 +12,7 @@ import { SwitchArrival, WayInProvider } from "@/features/try/way-in";
 import { wagmiConfig } from "@/lib/wagmi";
 import { ModeRoot } from "@/modes/mode-root";
 import { isTestWallet } from "@/features/try/way-in";
+import { NonUsGate } from "@/features/notices/non-us-gate";
 
 /** The test wallet is Testnet's (Try): leaving Testnet disconnects it, so Mainnet never shows a test wallet as yours. */
 async function leaveTestnet() {
@@ -33,6 +34,7 @@ export function Providers({ children }: { children: ReactNode }) {
                 <AskProvider>{children}</AskProvider>
               </PaletteProvider>
             </WayInProvider>
+            <NonUsGate />
             <Toaster />
           </TooltipProvider>
         </ModeRoot>
