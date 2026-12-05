@@ -51,7 +51,7 @@ const SEED_PCT: Record<OrderType, number> = { tp: 5, sl: -5, both: -5, dip: -5, 
 /** What a fill at `level` brings back, after the pool's fee: a sell gets quote, a buy gets base. */
 
 /** A level being typed, drawn on the chart with what it is ("New stop", "Then take profit"). */
-export type DraftLevel = { price: number; title: string };
+export type DraftLevel = { price: number; title: string; /** what it would sell or spend ("0.25 WETH"), on its chart tag */ size?: string };
 
 export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: { pair: Pair; owner: Address | undefined; side: Side; type: OrderType; onSide: (s: Side) => void; onType: (t: OrderType) => void; onLevel?: (levels: DraftLevel[]) => void }) {
   const { chain, pool, frame } = pair;
@@ -134,32 +134,28 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
 
   // the levels drawn on the chart while you type (in this pool's frame, so only when it's this pool's price)
   const oneName = side === "buy" ? "New buy" : type === "tp" ? "New take profit" : "New stop";
+  // each tag says how much it would sell or spend, once there's an amount
+  const size = sellAll ? `all your ${base.symbol}` : raw > 0n && !amtErr ? `${amountText} ${tokenIn.symbol}` : undefined;
+  const thenSize = protecting && sellAmount > 0n ? `${units(sellAmount, base.decimals, 4)} ${base.symbol}` : undefined;
   const drawn: DraftLevel[] = !watched
     ? (
         [
           // a level whose card shows an error isn't drawn: its step would sit on the wrong side of the market
-          [one && !one.error ? one.firesAt : null, oneName],
-          [both && !both.rise.error && !both.clash ? both.rise.firesAt : null, "New take profit"],
-          [both && !both.fall.error && !both.clash ? both.fall.firesAt : null, "New stop"],
-          [trailAt, side === "sell" ? "New trailing stop" : "New trailing buy"],
-          [protecting && !tpErr && !protectClash ? tp : null, "Then take profit"],
-          [protecting && !slErr && !protectClash ? sl : null, "Then stop"],
+          [one && !one.error ? one.firesAt : null, oneName, size],
+          [both && !both.rise.error && !both.clash ? both.rise.firesAt : null, "New take profit", size],
+          [both && !both.fall.error && !both.clash ? both.fall.firesAt : null, "New stop", size],
+          [trailAt, side === "sell" ? "New trailing stop" : "New trailing buy", size],
+          [protecting && !tpErr && !protectClash ? tp : null, "Then take profit", thenSize],
+          [protecting && !slErr && !protectClash ? sl : null, "Then stop", thenSize],
         ] as const
       )
         .filter(([x]) => !!x && x > 0)
-        .map(([price, title]) => ({ price: price!, title }))
+        .map(([price, title, sz]) => ({ price: price!, title, size: sz }))
     : [];
-  const drawnKey = drawn.map((d) => `${d.price.toFixed(6)}:${d.title}`).join("|");
+  const drawnKey = JSON.stringify(drawn.map((d) => [Number(d.price.toFixed(6)), d.title, d.size ?? ""]));
   useEffect(
     () =>
-      onLevel?.(
-        drawnKey
-          ? drawnKey.split("|").map((x) => {
-              const [p, t] = x.split(":");
-              return { price: Number(p), title: t! };
-            })
-          : [],
-      ),
+      onLevel?.((JSON.parse(drawnKey) as [number, string, string][]).map(([price, title, sz]) => ({ price, title, size: sz || undefined }))),
     [drawnKey, onLevel],
   );
 
@@ -208,9 +204,21 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
       : { title: `Buys ${base.symbol} when it falls to your price.`, example: m ? `At ${fmtPrice(m)} today, set ${exStep(-5)}: it buys near ${exStep(-5)}.` : null },
     pump: { title: `Buys ${base.symbol} when it rises to your price.`, example: m ? `At ${fmtPrice(m)} today, set ${exStep(5)}: it buys near ${exStep(5)}.` : null },
   };
-  const amtWords = sellAll ? `all your ${base.symbol}` : `${amountText || "…"} ${tokenIn.symbol}`;
-  const levelWords = trail ? `${trailPct || "…"}% trail` : type === "both" ? `${at(both?.rise.firesAt)} or ${at(both?.fall.firesAt)}` : at(firesAt);
-  const label = side === "sell" ? `Sell ${amtWords} at ${levelWords}` : `Buy ${base.symbol} with ${amtWords} at ${levelWords}`;
+  // the button says the whole order: how much, its share of the wallet, and when ("Sell 0.25 WETH (50%) if it falls to 4,100")
+  const share = !sellAll && owner && balance && balance > 0n && raw > 0n && raw <= balance ? Number((raw * 1000n) / balance) / 10 : null;
+  const shareWords = share == null ? "" : share >= 99.95 ? " (100%)" : share < 1 ? " (<1%)" : ` (${Math.round(share)}%)`;
+  const amtWords = sellAll ? `all your ${base.symbol}` : `${amountText || "…"} ${tokenIn.symbol}${shareWords}`;
+  const whenWords = trail
+    ? side === "sell"
+      ? `if it drops ${trailPct || "…"}% from its peak`
+      : `if it bounces ${trailPct || "…"}% from its low`
+    : type === "both"
+      ? `at ${at(both?.rise.firesAt)} or ${at(both?.fall.firesAt)}`
+      : `if it ${directionOf(type) === "falls" ? "falls" : "rises"} to ${at(firesAt)}`;
+  const label = side === "sell" ? `Sell ${amtWords} ${whenWords}` : `Buy ${base.symbol} with ${amtWords} ${whenWords}`;
+  // what the whole balance comes to at the order's price, for the amount card's "Max sell / Max buy" row
+  const worthAt = (trail ? trailAt : type === "both" ? both?.fall.firesAt : firesAt) ?? market;
+  const worth = worthAt ? (side === "sell" ? { perUnit: worthAt, symbol: quote.symbol, at: worthAt, verb: "Max sell" } : { perUnit: 1 / worthAt, symbol: base.symbol, at: worthAt, verb: "Max buy" }) : null;
 
   const fee6 = pool.key.fee;
   const get = (lvl: number | null | undefined) => (lvl && amt > 0 ? fillOut(side, amt, lvl, fee6) : null);
@@ -261,7 +269,13 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
   ];
   return (
     <div className="flex flex-col gap-4">
-      <SideSwitch side={side} onSide={onSide} sellDisabled={noSell} sellReason={`An order can't sell native ${base.symbol}: it draws what it sells through Permit2, which moves tokens like USDC only.`} />
+      <SideSwitch
+        side={side}
+        onSide={onSide}
+        sellDisabled={noSell}
+        sellReason={`An order can't sell native ${base.symbol}: it draws what it sells through Permit2, which moves tokens like USDC only.`}
+        hints={{ buy: `With ${quote.symbol}`, sell: `${base.symbol} you hold` }}
+      />
       {noSell && (
         <p role="note" className="px-1 text-sm text-neutral2">
           Orders can buy {base.symbol} here, not sell it{" "}
@@ -308,13 +322,14 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
           value={amountText}
           onChange={setAmount}
           balance={owner ? balance : undefined}
-          valueInQuote={side === "sell" ? (market ? amt * market : null) : amt}
+          valueInQuote={side === "sell" ? (worthAt ? amt * worthAt : null) : amt}
           quoteSymbol={quote.symbol}
           error={amtErr}
           fix={short.fix}
           all={side === "sell" ? all : undefined}
           onAll={side === "sell" ? setAll : undefined}
           connected={!!owner}
+          worth={worth}
         />
         {short.dialogs}
       </div>

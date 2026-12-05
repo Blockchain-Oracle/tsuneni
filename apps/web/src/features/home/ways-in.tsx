@@ -25,7 +25,7 @@ import { LiveLoop } from "./live-loop";
 import { WatchedPools } from "./watched-pools";
 
 /** No wallet yet: what it is in one look, the ways in, and the product doing its job (the live loop you can press).
- *  A connected wallet goes to its portfolio. */
+ *  A connected wallet arriving at / goes to its portfolio; the logo links `/?intro=true`, which always shows this page. */
 export function WaysIn() {
   const { address } = useAccount();
   const router = useRouter();
@@ -34,8 +34,9 @@ export function WaysIn() {
   const demo = useAccountIndex(testnet.demoWallet);
   // (shown only once the index says it holds something: an index that's down never brings the empty page back)
   const demoEmpty = !IS_TESTNET && !(demo.data && (demo.data.positions.length || demo.data.rules.length));
+  // read in the effect, not through useSearchParams, so the landing stays statically rendered
   useEffect(() => {
-    if (address) router.replace(`/portfolio/${address}`);
+    if (address && new URLSearchParams(window.location.search).get("intro") !== "true") router.replace(`/portfolio/${address}`);
   }, [address, router]);
 
   return (

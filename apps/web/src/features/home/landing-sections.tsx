@@ -28,7 +28,7 @@ export function LandingSections() {
     <div className="flex flex-col gap-24 pt-16 pb-8">
       <Stats medianMs={base?.medianMs ?? null} p90Ms={base?.p90Ms ?? null} loops={loops ?? null} cross={cross ?? null} loading={q.isPending} down={q.isError && !q.data} />
       <RuleMenu />
-      <AgainstTheClock paired={q.data?.pairedWithBot ?? null} loading={q.isPending} />
+      <AgainstTheClock />
       <Trust />
       <Closing />
     </div>
@@ -145,31 +145,34 @@ function RuleMenu() {
 /* ── What a second is worth ───────────────────────────────────────────────────────────────────────────────────── */
 
 /** From a replay of 30 days of real one-second ETH prices (apps/baseline/src/replay.ts): in a fast drop, how much
- *  lower one stop in ten sold for acting that much later. */
+ *  lower one stop in ten sold for acting that much later. Who acts that late is said in plain words. */
 const DELAYS: { s: number; label: string; who: string; href?: string }[] = [
   // Tsuneni's 9 in 10 land within 1.8 s, so its row reads the replay at 2 s, never rounded down to 1
   { s: 2, label: "1–2 s", who: "Tsuneni" },
   { s: 7, label: "7 s", who: "Reactive before Omni", href: `${DOCS_URL}/docs/reactive/why-omni` },
-  { s: 12, label: "12 s", who: "A keeper every 12 s" },
-  { s: 60, label: "60 s", who: "A job every minute" },
+  { s: 12, label: "12 s", who: "A bot checking every 12 s" },
+  { s: 60, label: "60 s", who: "A script once a minute" },
 ];
 
-type Paired = { botPollMs: number; reactive: { medianMs: number; p90Ms: number; samples: number }; bot: { medianMs: number; p90Ms: number } } | null;
-
-/** One comparison: how much lower a stop sold for acting that much later (the replay), with what was measured on
- *  Testnet, ours and a polling bot's, as the footnote. */
-function AgainstTheClock({ paired, loading }: { paired: Paired; loading: boolean }) {
+/** One comparison, read in one look: the later a stop acts in a fast drop, the more it loses. Each row is who acts
+ *  that late and what it costs on $10,000; ours is the short bar. The measured bot run lives on Status, where it
+ *  has room to say what was compared. */
+function AgainstTheClock() {
   const per = replay.fastDrops.perL as unknown as Record<string, { p90Bps: number; p99Bps: number }>;
   const max = Math.max(...DELAYS.map((d) => per[d.s]?.p90Bps ?? 0));
-  const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
   return (
     <section aria-labelledby="clock" className="flex flex-col gap-8">
-      <Head label="What a second is worth" title={<span id="clock">Bot speed, with no bot.</span>} more={{ href: `${DOCS_URL}/docs/reactive/why-omni`, text: "Method and every number" }} />
+      <Head
+        label="What a second is worth"
+        title={<span id="clock">The longer a stop waits, the less you get.</span>}
+        line="When ETH falls fast, a stop sells lower for every second it waits. Replayed on 30 days of ETH's real prices."
+        more={{ href: `${DOCS_URL}/docs/reactive/why-omni`, text: "Method and every number" }}
+      />
       <div className="rounded-lg border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
-          <span className="label-micro">A stop that acts after</span>
-          <span className="label-micro" title={`${replay.fastDrops.n} fast ETH drops in 30 days of 1-second prices`}>
-            Sold lower per $10k · worst 1 in 10
+          <span className="label-micro">Your stop acts after</span>
+          <span className="label-micro" title={`The worst 1 in 10 of ${replay.fastDrops.n} fast ETH drops in 30 days of 1-second prices`}>
+            You lose, per $10,000
           </span>
         </div>
         <ul className="divide-y">
@@ -184,7 +187,7 @@ function AgainstTheClock({ paired, loading }: { paired: Paired; loading: boolean
               d.who
             );
             return (
-              <li key={d.s} className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center gap-4 px-5 py-3.5 text-sm md:grid-cols-[4rem_12rem_minmax(0,1fr)_4rem]">
+              <li key={d.s} className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center gap-4 px-5 py-3.5 text-sm md:grid-cols-[4rem_13rem_minmax(0,1fr)_4rem]">
                 <span className="font-mono whitespace-nowrap num">{d.label}</span>
                 <span className={cn("hidden md:block", ours ? "font-medium" : "text-ink-3")}>{who}</span>
                 <span className="flex min-w-0 flex-col gap-1.5">
@@ -193,26 +196,11 @@ function AgainstTheClock({ paired, loading }: { paired: Paired; loading: boolean
                   </span>
                   <span className={cn("text-xs md:hidden", ours ? "text-foreground" : "text-ink-3")}>{who}</span>
                 </span>
-                <span className={cn("text-right font-mono num", ours && "font-medium")}>${Math.round(bps)}</span>
+                <span className={cn("text-right font-mono whitespace-nowrap num", ours && "font-medium")}>−${Math.round(bps)}</span>
               </li>
             );
           })}
         </ul>
-        <div className="border-t px-5 py-3 text-xs text-ink-3 num">
-          {loading ? (
-            <Skeleton className="h-3.5 w-80" />
-          ) : paired ? (
-            <>
-              A bot polling every {paired.botPollMs / 1000} s, measured beside it: {s(paired.bot.medianMs)} median, {s(paired.bot.p90Ms)} for 9 in 10
-            </>
-          ) : (
-            <>
-              <a href={`${DOCS_URL}/docs/how-it-works/latency`} className="text-ink-2 hover:text-signal-ink">
-                Measured latency
-              </a>
-            </>
-          )}
-        </div>
       </div>
     </section>
   );

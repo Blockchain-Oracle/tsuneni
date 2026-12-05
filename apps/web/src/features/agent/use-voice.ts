@@ -21,7 +21,12 @@ export function useVoice(onAsk: (text: string, delegationId: string) => void) {
   const { mode } = useMode();
   const [state, setState] = useState<VoiceState>({ at: "off" });
   const [heard, setHeard] = useState("");
+  // what the voice is saying (its caption), kept until you speak again
+  const [saying, setSaying] = useState("");
+  const [muted, setMuted] = useState(false);
   const [left, setLeft] = useState(0);
+  // the audio meters behind the orb: your microphone, and the voice's own sound
+  const meters = useRef<{ ctx: AudioContext; mic: AnalyserNode; out: AnalyserNode | null; buf: Uint8Array<ArrayBuffer> } | null>(null);
   // `heardAt`: the last time either side spoke (a minute of quiet while listening ends the session)
   const s = useRef<{ pc: RTCPeerConnection; dc: RTCDataChannel; mic: MediaStream; audio: HTMLAudioElement; id: string | null; buf: string; quiet?: ReturnType<typeof setTimeout>; tick?: ReturnType<typeof setInterval>; said: string; expect: number[] | null; corrected: boolean; last: string | null; heardAt: number } | null>(null);
   const ask = useRef(onAsk);
@@ -41,7 +46,11 @@ export function useVoice(onAsk: (text: string, delegationId: string) => void) {
       v.pc.close();
       v.audio.srcObject = null;
     }
+    void meters.current?.ctx.close().catch(() => null);
+    meters.current = null;
     setHeard("");
+    setSaying("");
+    setMuted(false);
     setState({ at, note });
   }, []);
 
@@ -66,6 +75,7 @@ export function useVoice(onAsk: (text: string, delegationId: string) => void) {
       if (!v) return;
       if (e.type === "session.started" || e.type === "session.resumed") setState({ at: "listening" });
       else if (e.type === "session.input_transcript.delta" && e.delta) {
+        if (!v.buf) setSaying("");
         v.buf += e.delta;
         v.heardAt = Date.now();
         setHeard(v.buf);
@@ -82,7 +92,9 @@ export function useVoice(onAsk: (text: string, delegationId: string) => void) {
       } else if (e.type === "session.output_transcript.delta" && e.delta) {
         setState({ at: "speaking" });
         v.heardAt = Date.now();
+        if (!v.said) setSaying("");
         v.said += e.delta;
+        setSaying((x) => x + e.delta);
         clearTimeout(v.quiet);
         v.quiet = setTimeout(() => {
           setState((st) => (st.at === "speaking" ? { at: "listening" } : st));
@@ -132,7 +144,24 @@ export function useVoice(onAsk: (text: string, delegationId: string) => void) {
     const pc = new RTCPeerConnection();
     const audio = new Audio();
     audio.autoplay = true;
-    pc.ontrack = (t) => (audio.srcObject = t.streams[0] ?? null);
+    // the meters: an analyser on the microphone now, one on the voice's sound once it arrives (started inside the
+    // press, so the browser lets the audio context run)
+    try {
+      const ctx = new AudioContext();
+      const an = (stream: MediaStream) => {
+        const a = ctx.createAnalyser();
+        a.fftSize = 512;
+        ctx.createMediaStreamSource(stream).connect(a);
+        return a;
+      };
+      meters.current = { ctx, mic: an(mic), out: null, buf: new Uint8Array(new ArrayBuffer(512)) };
+      pc.ontrack = (t) => {
+        audio.srcObject = t.streams[0] ?? null;
+        if (meters.current && t.streams[0]) meters.current.out = an(t.streams[0]);
+      };
+    } catch {
+      pc.ontrack = (t) => (audio.srcObject = t.streams[0] ?? null);
+    }
     pc.addTrack(mic.getAudioTracks()[0]!, mic);
     const dc = pc.createDataChannel("oai-events");
     s.current = { pc, dc, mic, audio, id: null, buf: "", said: "", expect: null, corrected: false, last: null, heardAt: Date.now() };
@@ -179,6 +208,30 @@ export function useVoice(onAsk: (text: string, delegationId: string) => void) {
   }, [stop]);
   useEffect(() => () => stop(), [stop]);
 
+  /** Mute or unmute the microphone: the session stays open (and its minutes run), it just hears nothing. */
+  const mute = useCallback(() => {
+    const v = s.current;
+    if (!v) return;
+    const next = !v.mic.getAudioTracks()[0]?.enabled;
+    v.mic.getAudioTracks().forEach((t) => (t.enabled = next));
+    setMuted(!next);
+  }, []);
+
+  /** How loud it is now, 0 to 1: the voice while it speaks, else your microphone (0 while muted). */
+  const level = useCallback(() => {
+    const m = meters.current;
+    if (!m) return 0;
+    const a = stateRef.current === "speaking" ? m.out : m.mic;
+    if (!a) return 0;
+    a.getByteTimeDomainData(m.buf);
+    let sum = 0;
+    for (let i = 0; i < m.buf.length; i++) {
+      const x = (m.buf[i]! - 128) / 128;
+      sum += x * x;
+    }
+    return Math.min(1, Math.sqrt(sum / m.buf.length) * 4);
+  }, []);
+
   const on = state.at !== "off" && state.at !== "ended" && state.at !== "error";
-  return { state, on, heard, left, start, stop, reply, dismiss: () => setState({ at: "off" }) };
+  return { state, on, heard, saying, muted, left, start, stop, reply, mute, level, dismiss: () => setState({ at: "off" }) };
 }

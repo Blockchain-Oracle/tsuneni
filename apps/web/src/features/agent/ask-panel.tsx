@@ -5,7 +5,7 @@
 // opens what does it by hand: a set-up its ticket filled in, a question the part of the page that answers it. The composer sends on Enter, breaks a line on Shift+Enter, closes on Esc, and becomes
 // Stop while it answers.
 import { useQuery } from "@tanstack/react-query";
-import { ActivityIcon, ArrowUpIcon, ArrowUpRightIcon, ChevronRightIcon, LayersIcon, type LucideIcon, MessageSquareTextIcon, MicIcon, MicOffIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ActivityIcon, ArrowUpIcon, ArrowUpRightIcon, ChevronRightIcon, KeyboardIcon, LayersIcon, type LucideIcon, MessageSquareTextIcon, MicIcon, MicOffIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
 import { POSITION_ACTIVITY, walletTabHref } from "@/lib/address";
 import { landNow } from "@/hooks/use-land-on";
 import { amount as fmtAmount, price as fmtPrice, keepUnits } from "@/lib/format";
@@ -43,6 +43,7 @@ import { MessageView, spokenOf } from "./message-parts";
 import { PlanCard } from "./plan-card";
 import { readError, useAgentChat } from "./use-agent-chat";
 import { type VoiceAt, useVoice } from "./use-voice";
+import { VoiceOrb } from "./voice-orb";
 
 /** The header's Ask: the label from 1025 px, the icon alone under it. */
 export function AskButton() {
@@ -53,7 +54,7 @@ export function AskButton() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant={ask.open ? "secondary" : "ghost"} onClick={ask.toggle} aria-pressed={ask.open} aria-label="Ask Tsuneni" className="h-10 gap-1.5 rounded-[20px] px-2.5 text-base from-1025:px-3">
+        <Button variant={ask.open ? "secondary" : "ghost"} onClick={ask.toggle} aria-pressed={ask.open} aria-label="Ask Tsuneni" className="h-10 gap-1.5 rounded-[20px] px-2.5 text-base below-451:px-2 from-1025:px-3">
           <MessageSquareTextIcon className="size-5 text-neutral2" />
           <span className="below-1024:hidden">Ask</span>
         </Button>
@@ -476,7 +477,7 @@ function Conversation({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {chat.messages.length === 0 ? (
-            !ask.linked && <AskEmpty page={here} offline={offline} cleared={cleared} onPick={send} />
+            !ask.linked && <AskEmpty page={here} offline={offline} cleared={cleared} onPick={send} onTalk={status?.voice && !offline && !voice.on ? () => void voice.start() : undefined} />
           ) : (
             chat.messages.map((m) => (
               <div key={m.id} data-turn="chat" className="contents">
@@ -504,7 +505,20 @@ function Conversation({ onClose }: { onClose: () => void }) {
         )}
         {(voice.state.at === "ended" || voice.state.at === "error") && voice.state.note && <VoiceNote note={voice.state.note} onDismiss={voice.dismiss} onAgain={() => void voice.start()} />}
         {voice.on ? (
-          <VoiceBar at={voice.state.at} heard={voice.heard} left={voice.left} onEnd={voice.stop} />
+          <VoiceBar
+            at={voice.state.at}
+            heard={voice.heard}
+            saying={voice.saying}
+            left={voice.left}
+            muted={voice.muted}
+            level={voice.level}
+            onEnd={voice.stop}
+            onMute={voice.mute}
+            onType={() => {
+              voice.stop();
+              requestAnimationFrame(() => box.current?.focus());
+            }}
+          />
         ) : (
         <form
           className="flex items-end gap-2 rounded-[16px] border border-surface3 bg-surface2 p-2 focus-within:border-neutral3"
@@ -554,23 +568,87 @@ function Conversation({ onClose }: { onClose: () => void }) {
 
 const VOICE_WORDS: Record<VoiceAt, string> = { off: "", mic: "Asking for the microphone", connecting: "Connecting", listening: "Listening", thinking: "Working it out", speaking: "Speaking", ended: "", error: "" };
 
-/** Voice, live: what it's doing, what it heard so far, the minutes left, and End. The text conversation stays above. */
-export function VoiceBar({ at, heard, left, onEnd }: { at: VoiceAt; heard: string; left: number; onEnd: () => void }) {
-  const live = at === "listening" || at === "speaking";
+/** A caption's latest words: the end of what was said, from a word's start, so the line shows what's being said now. */
+const tail = (t: string, n: number) => (t.length > n ? `…${t.slice(-n).replace(/^\S*\s/, "")}` : t);
+
+/** Voice, live, in the composer's place: the orb (its face says what it's doing), the word and the minutes left, then
+ *  Mute, Type (back to the keyboard) and End; under them a caption for each side, yours and its own, the one talking
+ *  now given two lines. The conversation and the plan card build above it as it talks. */
+export function VoiceBar({
+  at,
+  heard,
+  saying = "",
+  left,
+  muted = false,
+  level,
+  onEnd,
+  onMute,
+  onType,
+}: {
+  at: VoiceAt;
+  heard: string;
+  saying?: string;
+  left: number;
+  muted?: boolean;
+  level?: () => number;
+  onEnd: () => void;
+  onMute?: () => void;
+  onType?: () => void;
+}) {
+  const listening = at === "listening";
+  const word = muted && listening ? "Muted" : VOICE_WORDS[at];
+  // whose words are live: the voice's while it speaks, yours otherwise
+  const its = at === "speaking" && !!saying;
+  const hint = listening && !muted && !heard && !saying ? "Say what should happen when the price moves" : "";
   return (
-    <div className="flex items-center gap-3 rounded-[16px] border border-accent1 bg-surface2 p-2 pl-3" role="status" aria-live="polite">
-      <span className="relative flex size-3 shrink-0" aria-hidden>
-        {live && <span className="absolute inset-0 animate-ping rounded-full bg-accent1 opacity-60" />}
-        <span className={cn("relative size-3 rounded-full", at === "thinking" || at === "connecting" || at === "mic" ? "animate-pulse bg-neutral2" : "bg-accent1")} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-medium">{VOICE_WORDS[at]}</span>
-        <span className="truncate text-xs text-neutral2">{heard || (at === "listening" ? "Say what should happen when the price moves" : "\u00a0")}</span>
-      </span>
-      {left > 0 && <span className="shrink-0 text-xs text-neutral2 num">{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</span>}
-      <Button type="button" variant="secondary" size="sm" onClick={onEnd}>
-        End
-      </Button>
+    <div className="flex flex-col gap-1.5 rounded-[16px] border border-accent1/50 bg-surface2 p-2 pl-2.5" role="status" aria-live="polite">
+      <div className="flex items-center gap-2.5">
+        <VoiceOrb at={at} muted={muted} level={level} size={36} />
+        <span className="flex min-w-0 flex-1 items-baseline gap-2 text-sm font-medium">
+          <span className="truncate">{word}</span>
+          {left > 0 && <span className="num shrink-0 text-xs font-normal text-neutral2">{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`}</span>}
+        </span>
+        {onMute && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label={muted ? "Unmute" : "Mute"} aria-pressed={muted} className="rounded-[10px]" onClick={onMute}>
+                {muted ? <MicOffIcon className="size-4 text-critical" /> : <MicIcon className="size-4 text-neutral2" />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{muted ? "Unmute" : "Mute: it stops hearing you"}</TooltipContent>
+          </Tooltip>
+        )}
+        {onType && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label="Type instead" className="rounded-[10px]" onClick={onType}>
+                <KeyboardIcon className="size-4 text-neutral2" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Type instead (ends voice)</TooltipContent>
+          </Tooltip>
+        )}
+        <Button type="button" variant="secondary" size="sm" onClick={onEnd}>
+          End
+        </Button>
+      </div>
+      {(heard || saying || hint) && (
+        <div className="flex flex-col gap-0.5 pr-1 pb-0.5 pl-[46px] text-xs leading-4">
+          {hint && <span className="text-neutral2">{hint}</span>}
+          {heard && (
+            <span className={cn("text-neutral1", its ? "line-clamp-1" : "line-clamp-2")}>
+              <span className="text-neutral2">You </span>
+              {tail(heard, its ? 48 : 95)}
+            </span>
+          )}
+          {saying && (
+            <span className={cn("text-neutral1", its ? "line-clamp-2" : "line-clamp-1")}>
+              <span className="text-accent1-ink">Tsuneni </span>
+              {tail(saying, its ? 95 : 48)}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -615,7 +693,7 @@ function Suggestions({ address }: { address: string }) {
   );
 }
 
-export function AskEmpty({ page, offline, cleared, onPick }: { page: PageContext; offline: boolean; cleared?: boolean; onPick: (t: string) => void }) {
+export function AskEmpty({ page, offline, cleared, onPick, onTalk }: { page: PageContext; offline: boolean; cleared?: boolean; onPick: (t: string) => void; onTalk?: () => void }) {
   const { address } = useConnectedWallet();
   const pair = pairFor(page);
   const slot = usePoolPrice(pair?.chain.id ?? 0, pair?.pool.id as `0x${string}` | undefined);
@@ -631,6 +709,18 @@ export function AskEmpty({ page, offline, cleared, onPick }: { page: PageContext
       <div className="flex flex-col items-start gap-3">
         <Seal size={40} />
         <h3 className="text-xl leading-7 font-medium text-balance">When the price moves, what should happen?</h3>
+        {onTalk && (
+          // say it instead of typing it: the orb that will listen, smiling, as the way in
+          <button
+            type="button"
+            onClick={onTalk}
+            className="group flex items-center gap-2 rounded-full border border-surface3 py-1 pr-3.5 pl-1 text-sm text-neutral1 outline-none hover:border-accent1/50 hover:bg-surface1-hovered focus-visible:outline-1 focus-visible:outline-neutral2"
+          >
+            <VoiceOrb at="off" size={26} className="transition-transform group-hover:scale-110" />
+            Talk instead
+            <span className="text-xs text-neutral2">up to 5 min</span>
+          </button>
+        )}
       </div>
       {!offline && address && <Suggestions address={address} />}
       {page.address && !(page.mine && !offline) ? (

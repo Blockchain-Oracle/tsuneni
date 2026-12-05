@@ -1,13 +1,14 @@
 "use client";
-// The ticket's amount card: "Sell" over a big amount with the token beside it, its value in the quote token under it,
-// the wallet's balance with Max, and a 0–25–50–75–100 % slider (an exchange ticket's). A sell can instead take "all
-// of it when it fires": no amount, the wallet's balance at that moment.
+// The ticket's amount card, in an exchange ticket's grammar: "Sell" over a big amount with the token beside it, its
+// value under it, then the share of the wallet (a slider with 25/50/75/100 stops and a typed %, always in view), and
+// Avbl with what it all comes to at the order's price. At 100% a sell can also take what the wallet holds when it
+// fires ("also sell what I add"): the order then sells the balance at that moment.
 import Link from "next/link";
+import { useState } from "react";
 import { formatUnits, parseUnits } from "viem";
 import { TokenLogo } from "@/components/marks/token-pair";
 import { Slider } from "@/components/ui/slider";
-import { Switch } from "@/components/ui/switch";
-import { amount as fmtAmount, quoteValue } from "@/lib/format";
+import { amount as fmtAmount, price as fmtPrice, quoteValue } from "@/lib/format";
 import type { Token } from "@/modes/testnet";
 import { cn } from "@/lib/utils";
 import { card } from "./price-card";
@@ -48,6 +49,7 @@ export function AmountCard({
   onAll,
   connected = true,
   fix,
+  worth,
 }: {
   label: string;
   token: Token;
@@ -59,53 +61,54 @@ export function AmountCard({
   valueInQuote: number | null;
   quoteSymbol: string;
   error?: string | null;
-  /** "All of it when it fires" (sells only) */
+  /** at 100%, "also sell what I add before it fires": the order takes the wallet's balance when it fires (sells only) */
   all?: boolean;
   onAll?: (on: boolean) => void;
   connected?: boolean;
   /** a way out when the amount is more than the wallet holds (wrap, swap, test funds), shown after the reason */
   fix?: { label: string; href?: string; onClick?: () => void } | null;
+  /** what the whole balance comes to, for the "Max sell ≈ …" row: one unit of `token` in `symbol`, at price `at` */
+  worth?: { perUnit: number; symbol: string; at: number | null; verb: string } | null;
 }) {
   const raw = parseAmount(value, token.decimals);
   const pct = balance && balance > 0n && raw > 0n ? Math.min(100, Number((raw * 10_000n) / balance) / 100) : 0;
+  const usable = connected && !!balance && balance > 0n;
+  // the % box: what's typed while it has focus, else the slider's share
+  const [pctText, setPctText] = useState<string | null>(null);
   const setPct = (p: number) => {
     if (balance == null) return;
-    const x = (balance * BigInt(Math.round(p * 100))) / 10_000n;
+    const x = (balance * BigInt(Math.round(Math.max(0, Math.min(100, p)) * 100))) / 10_000n;
     onChange(x === 0n ? "" : trim(formatUnits(x, token.decimals)));
+    // below 100% the order sells a set amount: "what I add" no longer applies
+    if (p < 100 && all) onAll?.(false);
+  };
+  const typed = (v: string) => {
+    onChange(v.replace(/[^0-9.,]/g, ""));
+    if (all) onAll?.(false);
   };
   const showError = !!error && (value.trim() !== "" || all);
+  const bal = balance != null ? Number(formatUnits(balance, token.decimals)) : null;
+  const full = pct >= 99.995;
   return (
     <div className={cn(card, showError && "ring-1 ring-critical/60")}>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm text-neutral2">{label}</span>
-        {onAll && (
-          <label className="flex items-center gap-2 text-sm text-neutral2">
-            All of it when it fires
-            <Switch checked={!!all} onCheckedChange={onAll} size="sm" aria-label="Sell all of it when it fires" />
-          </label>
-        )}
-      </div>
+      <span className="text-sm text-neutral2">{label}</span>
       <div className="flex items-center gap-2">
-        {all ? (
-          <span className="flex-1 text-[36px] leading-[44px] font-[485] text-neutral2">All</span>
-        ) : (
-          <input
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
-            aria-label={`${label} amount in ${token.symbol}`}
-            value={value}
-            placeholder="0"
-            aria-invalid={showError || undefined}
-            onChange={(e) => onChange(e.target.value.replace(/[^0-9.,]/g, ""))}
-            className="num min-w-0 flex-1 bg-transparent text-[36px] leading-[44px] font-[485] text-neutral1 outline-none placeholder:text-neutral3"
-          />
-        )}
+        <input
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={`${label} amount in ${token.symbol}`}
+          value={value}
+          placeholder="0"
+          aria-invalid={showError || undefined}
+          onChange={(e) => typed(e.target.value)}
+          className="num min-w-0 flex-1 bg-transparent text-[36px] leading-[44px] font-[485] text-neutral1 outline-none placeholder:text-neutral3"
+        />
         <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-surface3 bg-surface1 py-1 pr-3 pl-1 text-base font-[535] text-neutral1">
           <TokenLogo token={token} size={24} /> {token.symbol}
         </span>
       </div>
-      <div className="num flex min-h-5 items-center justify-between gap-3 text-sm text-neutral2">
+      <div className="num min-h-5 text-sm text-neutral2">
         <span className={showError ? "text-critical" : undefined}>
           {showError ? (
             <>
@@ -125,37 +128,80 @@ export function AmountCard({
                 </>
               )}
             </>
-          ) : all ? `Whatever ${token.symbol} your wallet holds then` : valueInQuote != null && raw > 0n ? `≈ ${quoteValue(valueInQuote)} ${quoteSymbol}` : ""}
+          ) : all ? (
+            `All your ${token.symbol} when it fires, with what you add`
+          ) : valueInQuote != null && raw > 0n ? (
+            `≈ ${quoteValue(valueInQuote)} ${quoteSymbol}`
+          ) : (
+            ""
+          )}
         </span>
-        {connected && (
-          <span className="flex items-center gap-1.5">
-            {balance == null ? "…" : `${fmtAmount(Number(formatUnits(balance, token.decimals)))} ${token.symbol}`}
-            {!all && balance != null && balance > 0n && (
-              <button type="button" onClick={() => setPct(100)} className="rounded-full bg-surface3 px-2 py-0.5 text-xs font-[535] text-neutral1 outline-none hover:bg-surface3-hovered focus-visible:outline-1 focus-visible:outline-neutral2">
-                Max
-              </button>
-            )}
-          </span>
-        )}
       </div>
-      {!all && connected && (
-        <div className="mt-3 flex flex-col gap-1.5">
-          <Slider value={[pct]} min={0} max={100} step={1} onValueChange={([p]) => setPct(p ?? 0)} disabled={!balance} aria-label={`Share of your ${token.symbol}`} />
+
+      {/* the share of the wallet, as an exchange ticket draws it: a slider with its stops and a typed %, always in
+          view (greyed until a wallet with this token is connected) */}
+      <div className="mt-3 flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-2">
+          <Slider value={[pct]} min={0} max={100} step={1} onValueChange={([p]) => setPct(p ?? 0)} disabled={!usable} aria-label={`Share of your ${token.symbol}`} />
           <div className="flex justify-between">
-            {STOPS.map((s) => (
+            {STOPS.map((x) => (
               <button
-                key={s}
+                key={x}
                 type="button"
-                disabled={!balance}
-                onClick={() => setPct(s)}
-                className={cn("num text-xs text-neutral3 outline-none hover:text-neutral1 focus-visible:text-neutral1 disabled:pointer-events-none", Math.abs(pct - s) < 0.5 && "text-neutral1")}
+                disabled={!usable}
+                onClick={() => setPct(x)}
+                className={cn("num text-xs text-neutral2 outline-none hover:text-neutral1 focus-visible:text-neutral1 disabled:pointer-events-none disabled:text-neutral3", usable && Math.abs(pct - x) < 0.5 && "font-[535] text-neutral1")}
               >
-                {s}%
+                {x}%
               </button>
             ))}
           </div>
         </div>
+        <label className={cn("flex h-9 w-[72px] shrink-0 items-center rounded-xl border border-surface3 bg-surface1 pr-2.5 pl-2 text-sm focus-within:border-neutral3", !usable && "opacity-50")}>
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            disabled={!usable}
+            aria-label={`Share of your ${token.symbol}, in percent`}
+            value={pctText ?? (pct > 0 ? String(Math.round(pct * 100) / 100) : "")}
+            placeholder="0"
+            onFocus={() => setPctText(pct > 0 ? String(Math.round(pct * 100) / 100) : "")}
+            onBlur={() => setPctText(null)}
+            onChange={(e) => {
+              const t = e.target.value.replace(/[^0-9.]/g, "");
+              setPctText(t);
+              const n = Number(t);
+              if (t !== "" && Number.isFinite(n) && n <= 100) setPct(n);
+              if (t === "") setPct(0);
+            }}
+            className="num w-full min-w-0 bg-transparent text-right text-neutral1 outline-none placeholder:text-neutral3"
+          />
+          <span className="text-neutral2">%</span>
+        </label>
+      </div>
+
+      {onAll && usable && full && (
+        <label className="mt-3 flex items-center gap-2 text-sm text-neutral1">
+          <input type="checkbox" checked={!!all} onChange={(e) => onAll(e.target.checked)} className="size-4 shrink-0 rounded-[3px] accent-[var(--color-signal)]" />
+          Also sell {token.symbol} I add before it fires
+        </label>
       )}
+
+      <dl className="num mt-3 flex flex-col gap-1 border-t border-surface3 pt-3 text-xs">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-neutral2">Avbl</dt>
+          <dd className="text-neutral1">{!connected ? "Connect to use your balance" : bal == null ? "…" : `${fmtAmount(bal)} ${token.symbol}`}</dd>
+        </div>
+        {worth && connected && (
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-neutral2">{worth.verb}</dt>
+            <dd className="text-neutral1">
+              {connected && bal != null && worth.perUnit > 0 ? `≈ ${fmtAmount(bal * worth.perUnit)} ${worth.symbol}` : "—"}
+              {worth.at != null && <span className="text-neutral2"> at {fmtPrice(worth.at)}</span>}
+            </dd>
+          </div>
+        )}
+      </dl>
     </div>
   );
 }

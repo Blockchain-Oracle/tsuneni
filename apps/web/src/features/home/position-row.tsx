@@ -4,11 +4,13 @@ import { ArrowRightIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { TokenPair, Unit } from "@/components/marks/token-pair";
-import { type Notch, WatchLine } from "@/components/marks/watch-line";
+import { DotParts } from "@/components/marks/dot-parts";
+import { StatusChip } from "@/components/marks/status-chip";
+import type { Notch } from "@/components/marks/watch-line";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Valued, usePoolPrice } from "@/features/data/hooks";
 import type { Pnl } from "@/features/position/pnl";
-import { pct, quoteValue, signedQuote } from "@/lib/format";
+import { price as fmtPrice, pct, quoteValue, signedQuote } from "@/lib/format";
 import type { PositionRow as IndexedPosition, RuleRow } from "@/lib/indexer";
 import { frameFor, priceAt } from "@/lib/price";
 import { actsAt, glyphOf, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
@@ -119,13 +121,21 @@ export function PositionRow({ v, rules, pnl, href, mine }: { v: Valued; rules: R
         <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-ink-3">
           <span className="font-mono">#{live.tokenId.toString()}</span>
           <span className="num">{fee}</span>
-          {empty ? <span>empty</span> : v.inRange ? <span className="text-up">in range</span> : <span className="text-wait">out</span>}
         </div>
       </div>
-      {/* the watch line: its own column from 1024, the row's second line below that */}
-      <div className="col-span-3 min-w-0 pt-1 lg:col-span-1 lg:pt-0">
+      {/* the range in words: a chip that says in or out, then "4,044 – 4,491 · now 4,306" (the drawn bar is the
+          position page's, where it has room for its labels); its own column from 1024, the row's second line below */}
+      <div className="col-span-3 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 lg:col-span-1 lg:flex-col lg:items-start">
+        <StatusChip tone={empty ? "muted" : v.inRange ? "up" : "wait"} live={!empty} className="h-5">
+          {empty ? "Empty" : v.inRange ? "In range" : "Out of range"}
+        </StatusChip>
         {v.low != null && v.high != null ? (
-          <WatchLine low={v.low} high={v.high} price={v.price} notches={notchesFor(rules ?? [], v)} inRange={v.inRange} size="row" />
+          // breaks only between the range and today's price, never inside a figure
+          <DotParts
+            className="min-w-0 text-xs text-neutral2 num"
+            parts={[`${fmtPrice(v.low)} – ${fmtPrice(v.high)}`, ...(v.price != null ? [`now ${fmtPrice(v.price)}`] : [])]}
+            render={(p) => <span className={cn("whitespace-nowrap", !p.startsWith("now") && "text-neutral1")}>{p}</span>}
+          />
         ) : (
           <span className="text-xs text-ink-3">Not a Tsuneni pool · no price here</span>
         )}

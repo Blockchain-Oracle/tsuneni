@@ -1,10 +1,10 @@
 "use client";
-// Under the ticket: your orders in this pool. Open ones with their state, the next level and what they spend, each
+// Trade's "Your orders" tab, under the chart: your orders in this pool. Open ones with their state, the next level and what they spend, each
 // with Pause / Delete under ⋯; the last few that finished, read through outcome() (a done order with nothing filled
 // says "Not filled"). When no open order uses a token any more but Tsuneni may still pull it, it offers to remove that
 // permission (a cancelled order otherwise leaves its allowance until it expires).
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2Icon } from "lucide-react";
+import { ListChecksIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Address } from "viem";
 import { toast } from "sonner";
@@ -27,18 +27,10 @@ import { revokePull } from "./save";
 
 const LIVE = ["watching", "mirroring", "waiting", "paused", "unlisted", "failing"];
 
-export function OpenOrders({ pair, owner }: { pair: Pair; owner: Address | undefined }) {
-  const { chain, pool, frame } = pair;
-  const qc = useQueryClient();
-  const now = useNow();
+/** Your orders in this pool: every one, the open ones, and their last few actions. Trade's tab reads the count. */
+export function useMyOrders(pair: Pair, owner: Address | undefined) {
+  const { chain, pool } = pair;
   const idx = useAccountIndex(owner ?? "");
-  const slot = usePoolPrice(chain.id, pool.id);
-  const market = slot.data ? priceAt(frame, slot.data.tick) : null;
-  const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow } | null>(null);
-  const [revoking, setRevoking] = useState<string | null>(null);
-  const budgets = useBudgets(owner ?? "");
-  const line = budgets.flatMap((q) => q.data ?? []).find((b) => b.current && b.chain.id === chain.id);
-
   const mine = useMemo(
     () =>
       (idx.data?.rules ?? []).filter(
@@ -53,6 +45,21 @@ export function OpenOrders({ pair, owner }: { pair: Pair; owner: Address | undef
   const open = mine.filter((r) => LIVE.includes(stateOf(r)));
   const keys = new Set(mine.map((r) => r.id));
   const fills = (idx.data?.actions ?? []).filter((a) => a.ruleKey && keys.has(a.ruleKey)).slice(0, 5);
+  return { mine, open, fills, loading: !!owner && idx.isLoading };
+}
+
+export function OpenOrders({ pair, owner }: { pair: Pair; owner: Address | undefined }) {
+  const { chain, pool, frame } = pair;
+  const qc = useQueryClient();
+  const now = useNow();
+  const { mine, open, fills, loading } = useMyOrders(pair, owner);
+  const slot = usePoolPrice(chain.id, pool.id);
+  const market = slot.data ? priceAt(frame, slot.data.tick) : null;
+  const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow } | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const budgets = useBudgets(owner ?? "");
+  const line = budgets.flatMap((q) => q.data ?? []).find((b) => b.current && b.chain.id === chain.id);
+
   // tokens Tsuneni may still pull here with no open order using them
   const used = new Set(open.flatMap((r) => (r.action === ACTION.REBALANCE ? [frame.base.address, frame.quote.address] : r.tokenIn ? [r.tokenIn] : [])).map((a) => a.toLowerCase()));
   const idle = (line?.allowances ?? []).filter((a) => [frame.base.address, frame.quote.address].some((t) => t.toLowerCase() === a.token.toLowerCase()) && !used.has(a.token.toLowerCase()));
@@ -60,13 +67,17 @@ export function OpenOrders({ pair, owner }: { pair: Pair; owner: Address | undef
   if (!owner) return null;
   return (
     <section className="flex flex-col gap-3" aria-label="Your orders in this pool">
-      <h2 className="text-base text-neutral2">
-        Your orders here <span className="num">{open.length || ""}</span>
-      </h2>
-      {idx.isLoading ? (
+      {loading ? (
         <Skeleton className="h-16 w-full rounded-2xl" />
-      ) : open.length === 0 && fills.length === 0 ? (
-        <p className="text-sm text-neutral2">None yet. What you place here shows up with its level and state.</p>
+      ) : open.length === 0 ? (
+        // nothing open: a quiet panel that says what lands here, as an exchange's empty order list does
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-surface3 px-6 py-8 text-center">
+          <span className="flex size-10 items-center justify-center rounded-full bg-surface2 text-neutral2">
+            <ListChecksIcon className="size-5" aria-hidden />
+          </span>
+          <p className="text-base">No open orders in this pool</p>
+          <p className="max-w-80 text-sm text-neutral2">An order you place in the ticket waits here with its level and how far the price is from it.</p>
+        </div>
       ) : (
         <ul className="flex flex-col gap-2">
           {open.map((r) => {
@@ -99,7 +110,7 @@ export function OpenOrders({ pair, owner }: { pair: Pair; owner: Address | undef
                       {r.amount && r.amount !== "0" && r.action === ACTION.SWAP ? ` · ${units(r.amount, tIn.decimals, 5)} each time` : ""}
                     </span>
                   )}
-                  {r.expiresAt && Number(r.expiresAt) > 0 && <span>until {new Date(Number(r.expiresAt) * 1000).toLocaleDateString("en-US", { day: "numeric", month: "short" })}</span>}
+                  {r.expiresAt && Number(r.expiresAt) > 0 && <span>until {new Date(Number(r.expiresAt) * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>}
                 </div>
                 <StoppedNote r={r} mine onRenew={() => setRuleTx({ call: "renew", r })} />
               </li>
@@ -126,7 +137,7 @@ export function OpenOrders({ pair, owner }: { pair: Pair; owner: Address | undef
         return (
           <div key={a.token} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface2 p-3 text-sm">
             <span className="text-neutral2">
-              No open order uses your {t.symbol}, but Tsuneni may still pull {a.amount >= 1n << 159n ? "any amount" : `${units(a.amount, t.decimals, 5)} ${t.symbol}`} until {new Date(a.expiration * 1000).toLocaleDateString("en-US", { day: "numeric", month: "short" })}.
+              No open order uses your {t.symbol}, but Tsuneni may still pull {a.amount >= 1n << 159n ? "any amount" : `${units(a.amount, t.decimals, 5)} ${t.symbol}`} until {new Date(a.expiration * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.
             </span>
             <Button
               size="sm"

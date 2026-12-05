@@ -3,6 +3,7 @@
 import { AreaSeries, type IChartApi, type ISeriesApi, LastPriceAnimationMode, LineStyle, type MouseEventParams, type Time, TickMarkType, type UTCTimestamp, createChart } from "lightweight-charts";
 import { useTheme } from "next-themes";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Band, type BandBox, bandAt, bandStyle, css, drawLines, withLevels } from "@/features/charts/chart-kit";
 import { fade } from "@/lib/chart-color";
 import { indexStart, price as fmtPrice } from "@/lib/format";
 
@@ -22,6 +23,8 @@ type Props = {
   onHover?: (p: { time: number; price: number } | null) => void;
   /** px at the top kept clear of the line for a header laid over the chart (the dotted ground runs under it) */
   headroom?: number;
+  /** a position's range, shaded between its two lines */
+  band?: Band | null;
 };
 
 /** The plot's dotted ground, as the reference draws its charts: a dot every 20 px, faded in from the left edge. */
@@ -31,12 +34,6 @@ export const DOTTED: CSSProperties = {
   maskImage: "linear-gradient(to right, transparent, black 48px)",
 };
 
-const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const TONE: Record<ChartLine["tone"], string> = { signal: "--accent1", wait: "--warning", up: "--success", down: "--critical", muted: "--neutral3" };
-
-/** A line's tag, placed on it at the chart's left edge. */
-type Tag = { y: number; text: string; tone: ChartLine["tone"] };
-const TAG_GAP = 17;
 
 /** Bucket sizes in seconds. The chart spaces points evenly whatever their times, so swaps at irregular times would
  * bend its axis (two labels for the same minute); even buckets keep the axis linear in time. */
@@ -60,27 +57,27 @@ export function evenly(points: { time: number; price: number }[], end: number) {
 }
 
 /** The pool's price over time with the range edges and every rule's trigger as price lines (lightweight-charts 5). */
-/** The time axis as the reference writes it: "Dec 4" on a day's mark, "7:00 PM" between, the year on a year's. */
+/** The time axis in the app's one date form: "4 Dec" on a day's mark, "19:00" between, the year on a year's. */
 export const tickLabel = (t: Time, type: TickMarkType) => {
   const d = new Date((t as number) * 1000);
   if (type === TickMarkType.Year) return String(d.getFullYear());
-  if (type === TickMarkType.Month || type === TickMarkType.DayOfMonth) return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (type === TickMarkType.Month || type === TickMarkType.DayOfMonth) return d.toLocaleDateString("en-GB", { month: "short", day: "numeric" });
+  return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 };
 
-export function PriceChart({ points, live, lines, height = 300, windowStart, color, onHover, headroom }: Props) {
+export function PriceChart({ points, live, lines, height = 300, windowStart, color, onHover, headroom, band }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Area"> | null>(null);
   const { resolvedTheme } = useTheme();
-  // each line's tag ("Trail 3,824.3"), drawn by us on the line's left end: the chart's own chips sit on the price
-  // axis and covered its numbers
-  const [tags, setTags] = useState<Tag[]>([]);
+  // the range band follows the price scale: re-placed on every view or size change
+  const [shade, setShade] = useState<BandBox | null>(null);
   const place = useRef<() => void>(() => {});
   const hover = useRef(onHover);
   useLayoutEffect(() => {
     hover.current = onHover;
   });
+  const hasLive = live != null && Number.isFinite(live);
 
   useEffect(() => {
     if (!box.current) return;
@@ -121,15 +118,15 @@ export function PriceChart({ points, live, lines, height = 300, windowStart, col
       crosshairMarkerRadius: 4,
       crosshairMarkerBorderColor: line,
       crosshairMarkerBackgroundColor: css("--surface1"),
-      priceLineVisible: false,
-      // no last-value tag: the live price is printed large above the chart on every page that draws it, and the tag
-      // sat on top of the nearest axis label
-      lastValueVisible: false,
+      // the live price: a dotted line across the plot, its price tagged on the axis (an exchange's last-price line)
+      priceLineVisible: hasLive,
+      priceLineStyle: LineStyle.Dotted,
+      priceLineWidth: 1,
+      lastValueVisible: hasLive,
       priceFormat: { type: "price", precision: 2, minMove: 0.01 },
     });
     chart.current = c;
     series.current = s;
-    // the tags follow the price scale: re-place them when the view or the size changes
     const again = () => requestAnimationFrame(() => place.current());
     c.timeScale().subscribeVisibleLogicalRangeChange(again);
     c.timeScale().subscribeSizeChange(again);
@@ -149,7 +146,7 @@ export function PriceChart({ points, live, lines, height = 300, windowStart, col
       c.chartElement().style.display = "none";
       requestAnimationFrame(() => c.remove());
     };
-  }, [height, resolvedTheme, color, headroom]);
+  }, [height, resolvedTheme, color, headroom, hasLive]);
 
   useEffect(() => {
     const s = series.current;
@@ -159,58 +156,10 @@ export function PriceChart({ points, live, lines, height = 300, windowStart, col
     if (data.length && live != null && Number.isFinite(live)) data[data.length - 1]!.value = live;
     s.setData(data);
     // keep the range edges and every rule's trigger on the scale, not only the traded prices
-    const levels = lines.map((l) => l.price).filter((p) => Number.isFinite(p) && p > 0);
-    s.applyOptions({
-      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
-        const res = original();
-        if (!res?.priceRange || !levels.length) return res;
-        return {
-          ...res,
-          priceRange: {
-            minValue: Math.min(res.priceRange.minValue, ...levels),
-            maxValue: Math.max(res.priceRange.maxValue, ...levels),
-          },
-        };
-      },
-    });
-    const made = lines.map((l) =>
-      s.createPriceLine({
-        price: l.price,
-        color: css(TONE[l.tone]),
-        lineWidth: l.tone === "signal" || l.tone === "wait" ? 2 : 1,
-        lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
-        // no chip on the axis (it covered the axis's own numbers): the tag below says the line's name and price
-        axisLabelVisible: false,
-        title: "",
-      }),
-    );
-    // every line gets its tag; other people's rules (muted) in a quieter grey than yours
-    place.current = () => {
-      const placed = lines
-        .map((l) => ({ y: s.priceToCoordinate(l.price) as number | null, text: `${l.title ? `${l.title[0]!.toUpperCase()}${l.title.slice(1)} ` : ""}${fmtPrice(l.price)}`, tone: l.tone }))
-        .filter((t): t is Tag => t.y != null)
-        .sort((a, b) => a.y - b.y);
-      // lines close together: their tags stack TAG_GAP apart, the stack centred on its lines (so no tag drifts a whole
-      // tag's height off its own line), each stack merged with the next while they still touch
-      const stacks: { at: number[]; tags: Tag[] }[] = [];
-      for (const t of placed) {
-        stacks.push({ at: [t.y], tags: [t] });
-        for (;;) {
-          const b = stacks[stacks.length - 1]!;
-          const centre = (k: typeof b) => k.at.reduce((x, y) => x + y, 0) / k.at.length;
-          const top = (k: typeof b) => centre(k) - ((k.tags.length - 1) * TAG_GAP) / 2;
-          const a = stacks[stacks.length - 2];
-          if (!a || top(b) - (top(a) + (a.tags.length - 1) * TAG_GAP) >= TAG_GAP) break;
-          stacks.splice(-2, 2, { at: [...a.at, ...b.at], tags: [...a.tags, ...b.tags] });
-        }
-      }
-      setTags(
-        stacks.flatMap((k) => {
-          const first = k.at.reduce((x, y) => x + y, 0) / k.at.length - ((k.tags.length - 1) * TAG_GAP) / 2;
-          return k.tags.map((t, i) => ({ ...t, y: first + i * TAG_GAP }));
-        }),
-      );
-    };
+    s.applyOptions({ autoscaleInfoProvider: withLevels([...lines.map((l) => l.price), ...(band ? [band.low, band.high] : [])]) });
+    // each level a line tagged at its right end with its name and price (an exchange's open order)
+    const undo = drawLines(s, lines);
+    place.current = () => setShade(bandAt(series.current, band, height));
     requestAnimationFrame(() => place.current());
     // every bar in view, by index (not fitContent, which reads the box's width before autoSize has measured it), with
     // a little room on the left so the first day's label ("2 Dec") isn't cut at the edge
@@ -219,9 +168,9 @@ export function PriceChart({ points, live, lines, height = 300, windowStart, col
     if (ts && data.length) ts.setVisibleLogicalRange({ from: -Math.max(2, data.length * 0.04), to: data.length - 1 + Math.max(4, data.length * (narrow ? 0.12 : 0.06)) });
     // the chart effect may already have disposed this series (unmount, theme change): only clean up a live one
     return () => {
-      if (series.current === s) made.forEach((pl) => s.removePriceLine(pl));
+      if (series.current === s) undo();
     };
-  }, [points, live, lines, resolvedTheme]);
+  }, [points, live, lines, band, height, resolvedTheme]);
 
   const first = points.length ? Math.min(...points.map((p) => p.time)) : null;
   const short = windowStart != null && windowStart > 0 && first != null && first - windowStart > 3_600;
@@ -229,17 +178,8 @@ export function PriceChart({ points, live, lines, height = 300, windowStart, col
     <div className="flex w-full flex-col gap-1">
       <div className="relative w-full">
         <div aria-hidden className="pointer-events-none absolute inset-y-0 right-16 left-0" style={DOTTED} />
+        {shade && <div aria-hidden className="pointer-events-none absolute right-16 left-0" style={bandStyle(shade)} />}
         <div ref={box} className="relative w-full" style={{ height }} role="img" aria-label="Price chart with the range and rule triggers" />
-        {tags.map((t, i) => (
-          <span
-            key={i}
-            aria-hidden
-            className="pointer-events-none absolute left-1 z-[3] -translate-y-1/2 rounded-r-sm border-l-2 bg-surface1 px-1 text-[11px] leading-[14px] whitespace-nowrap num"
-            style={{ top: t.y, borderColor: `var(${TONE[t.tone]})`, color: `var(${t.tone === "muted" ? "--neutral2" : TONE[t.tone]})` }}
-          >
-            {t.text}
-          </span>
-        ))}
       </div>
       {short && (
         <p className="text-xs text-neutral2">

@@ -51,8 +51,8 @@ export type TokenStatsData = {
 };
 
 export function TokenStats({ t, s, loading }: { t: ChainToken; s: TokenStatsData; loading: boolean }) {
-  const since = s.rangeSince ? new Date(s.rangeSince * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
-  const sinceShort = s.rangeSince ? new Date(s.rangeSince * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+  const since = s.rangeSince ? new Date(s.rangeSince * 1000).toLocaleDateString("en-GB", { month: "short", day: "numeric", year: "numeric" }) : null;
+  const sinceShort = s.rangeSince ? new Date(s.rangeSince * 1000).toLocaleDateString("en-GB", { month: "short", day: "numeric" }) : null;
   // a window our index doesn't hold whole is named by what it does hold, as the pool page does
   const partDay = s.volumeCovered > 0 && s.volumeCovered < 86_400;
   const sym = t.token.symbol;

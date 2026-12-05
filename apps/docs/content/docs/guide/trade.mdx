@@ -15,11 +15,11 @@ icon: ArrowLeftRight
 | **Recurring** | Buys or sells the same amount every hour, day or week |
 | **Keep a mix** | Holds two tokens at a split by value and trades only the excess |
 
-The chart shows every live rule on the pool as a line, and the level you're typing as a yellow line named for what it is (**New stop**, **New take profit**, **Then stop**…). Under it are your orders in this pool and the pool's recent trades, where a trade a rule made carries a mark that opens its proof. Every choice lives in the page's address (`/trade?chain=base&pool=…&tab=order&side=buy&type=dip`), so a link opens a filled-in ticket. A token's page and Portfolio's menus link here.
+The chart shows every live rule on the pool as a line, and the level you're typing as a yellow line named for what it is (**New stop**, **New take profit**, **Then stop**…). Under it, two tabs: **Your orders** (in this pool, with a count) and **Trades in this pool**, ten a page, where a trade a rule made carries a mark that opens its proof. Every choice lives in the page's address (`/trade?chain=base&pool=…&tab=order&side=buy&type=dip`), so a link opens a filled-in ticket. A token's page and Portfolio's menus link here.
 
 ## Order
 
-Choose **Buy** or **Sell**, then the kind of order. Each kind opens with one line; the (i) beside it holds an example in today's numbers.
+Choose **Buy** (with USDC) or **Sell** (WETH you hold), then the kind of order. Each kind opens with one line; the (i) beside it holds an example in today's numbers. The button states the whole order as you fill it in: *Sell 0.25 WETH (50%) if it falls to 4,255.6*.
 
 | Side | Kind | Acts when |
 |---|---|---|
@@ -33,13 +33,13 @@ Choose **Buy** or **Sell**, then the kind of order. Each kind opens with one lin
 
 **Trailing.** Stop loss and Buy the dip can trail instead of waiting at a fixed price. A trailing stop sells after WETH drops your % from its highest price since you set it; a trailing buy buys after it bounces your % from its lowest. The card shows today's peak (or low) and the level it would act at now.
 
-**The amount.** A sell takes an amount of WETH, or **All of it when it fires** (whatever the wallet holds then). A buy spends USDC. With a wallet connected, the card shows your balance, Max and a 0–100% slider. Ask for more than you hold and the card says so, with the way to get it: **Wrap ETH** when your wallet has the ETH, **Swap USDC for WETH** (or the other way) when it holds the pool's other token, and on Testnet **Get test funds** when it holds neither.
+**The amount.** A sell takes an amount of WETH; a buy spends USDC. Under the amount, a slider with stops at 25, 50, 75 and 100% and a box to type any percent; **Avbl** is your balance, and **Max sell** (or **Max buy**) what all of it would bring at your price. Without a wallet the slider is greyed and says *Connect to use your balance*. At 100% of a sell, one checkbox, off by default, sells **also the WETH you add before it fires**: whatever the wallet holds then. Ask for more than you hold and the card says so, with the way to get it: **Wrap ETH** when your wallet has the ETH, **Swap USDC for WETH** (or the other way) when it holds the pool's other token, and on Testnet **Get test funds** when it holds neither.
 
 **Then protect what you buy.** On a buy, one switch adds a second step, and the ticket numbers them: **1 · Buy when**, then **2 · Then sell when** it rises to a take profit **or when** it falls to a stop, whichever comes first. Both prices start from the buy's level (+10% and −5%), and you can change them. The sell is sized to what the buy brings at its worst fill, so it never sells more than that. If the buy fills for less (a part fill, or the price moved before it filled), the sell can include WETH you already held, and the ticket says so in one line under the two prices. Both steps are saved together; the second waits until the first completes. A trailing buy can't be protected this way: its fill price isn't known until it fills.
 
 **Ends in** 7, 30 or 90 days. Then the ticket lists what will happen, line by line: *If WETH falls to 4,255.6: you get ≈ 0.0425 USDC*. The button stays on screen while you fill in the ticket, pinned to the bottom edge, and reads **Connect wallet** until a wallet is connected (on Testnet the same dialog offers a test wallet).
 
-**The chart** draws the price you're typing as a yellow line named for its order, with every live rule on the pool: yours in the brand colour, other people's in grey, each with its tag. The key under it counts them and says how many sit too far from the drawn prices to show; it opens the pool's list of rules.
+**The chart** opens as candles, as an exchange's does, with volume along the bottom and today's price as a dotted line tagged on the axis; **Candles · Line** switches it (the choice is kept for every chart), and a menu beside it picks the candle size (Auto, or minutes to a day, by the period shown). It opens on the shortest period the pool traded in (a quiet test pool opens on its week), a candle stands only where the pool traded, and a lone spike's wick runs off the edge instead of flattening the rest (its high shows on hover). It draws the price you're typing as a yellow line named for its order, with every live rule on the pool as a dashed line: yours in the brand colour, other people's in grey, each tagged with its kind and what it sells or spends (*Stop · 0.25 ETH*). The key under it counts them and says how many sit too far from the drawn prices to show; it opens the pool's list of rules.
 
 <Shot src="/shots/wide/trade-protect.webp" alt="Order, Buy the dip with Then protect on: buy when WETH falls to 4,255.6, then sell it at a take profit of 4,665.6 or a stop at 4,056.1, whichever comes first; the chart draws all three levels" caption="Buy the dip, then protect what it buys: three levels on the chart." />
 
@@ -60,7 +60,7 @@ Choose **Buy** or **Sell**, then the kind of order. Each kind opens with one lin
 | Check | The ticket reads the permission back. If the signature didn't take, it says so and offers **Fix** (a direct Permit2 approval) |
 | Fills | When a swap crosses the level, the Executor pulls the amount, swaps it within your max slippage, and sends the proceeds and anything unsold to your wallet |
 
-Your orders show under the chart with their state, the next level and how far it is, what they spend and until when, each with Pause and Delete under ⋯. Finished ones are listed under **Recent**. When no open order uses a token any more but Tsuneni may still pull it, the list offers **Remove permission**.
+Your orders show under the chart with their state, the next level and how far it is, what they spend and until when, each with Pause and Delete under ⋯. With none open, the tab says what lands there. Finished ones are listed under **Recent**. When no open order uses a token any more but Tsuneni may still pull it, the list offers **Remove permission**.
 
 **No liquidity, no sale.** An order (or Keep a mix) that meets no liquidity within its max slippage is **skipped and stays armed**: the pull, the swap and the price it would have moved are all undone, so your wallet and the pool are as they were, and no swap is left behind to set off someone else's order. A price-triggered order is tried again, backed off, while its price holds; a scheduled one waits its interval. Activity calls it **Not filled**.
 

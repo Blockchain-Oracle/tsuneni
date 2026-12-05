@@ -12,7 +12,20 @@ export { Choices } from "@/features/ticket/choices";
  * Buy | Sell on the kit's ToggleGroup (one tab stop, arrow keys between the two). The chosen side fills green or rose;
  * in dark mode those fills are bright, so the label is dark there (white on them reads 2.2:1 and 3.2:1).
  */
-export function SideSwitch({ side, onSide, sellDisabled, sellReason }: { side: Side; onSide: (s: Side) => void; sellDisabled?: boolean; sellReason?: string }) {
+export function SideSwitch({
+  side,
+  onSide,
+  sellDisabled,
+  sellReason,
+  hints,
+}: {
+  side: Side;
+  onSide: (s: Side) => void;
+  sellDisabled?: boolean;
+  sellReason?: string;
+  /** a second line under each side, saying what it spends ("Sells ETH you hold") */
+  hints?: Record<Side, string>;
+}) {
   return (
     <ToggleGroup
       type="single"
@@ -29,13 +42,15 @@ export function SideSwitch({ side, onSide, sellDisabled, sellReason }: { side: S
           disabled={s === "sell" && sellDisabled}
           title={s === "sell" && sellDisabled ? sellReason : undefined}
           className={cn(
-            "h-11 rounded-2xl text-base font-[535] text-neutral2 hover:bg-transparent hover:text-neutral1 disabled:cursor-not-allowed disabled:opacity-40",
+            "rounded-2xl text-base font-[535] text-neutral2 hover:bg-transparent hover:text-neutral1 disabled:cursor-not-allowed disabled:opacity-40",
+            hints ? "h-auto flex-col gap-0 py-1.5 leading-5" : "h-11",
             s === "buy"
               ? "data-[state=on]:bg-success data-[state=on]:text-white dark:data-[state=on]:text-surface1"
               : "data-[state=on]:bg-critical data-[state=on]:text-white dark:data-[state=on]:text-surface1",
           )}
         >
           {s === "buy" ? "Buy" : "Sell"}
+          {hints && <span className="text-xs leading-4 font-normal opacity-80">{hints[s]}</span>}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

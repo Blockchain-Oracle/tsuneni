@@ -1,7 +1,7 @@
 "use client";
-// The top of Explore, as the reference stacks it: five figures in a strip (two on a phone), then a shelf of four
-// cards. Our figures are this mode's pools (1D volume, TVL, the rules watching them) and the measured loop against a
-// polling bot. The shelf is "Rules acting now" in the trending shelf's place: the latest reactions anyone's rules got,
+// The top of Explore, as the reference stacks it: four figures in a strip (two on a phone), then a shelf of four
+// cards. Our figures are this mode's pools (1D volume, TVL, the rules watching them) and the measured loop (the bot
+// run it was timed against has its own card on Status, where it can say what was compared). The shelf is "Rules acting now" in the trending shelf's place: the latest reactions anyone's rules got,
 // each opening its proof (`?action=`, the sheet every page has).
 
 import { useQuery } from "@tanstack/react-query";
@@ -33,12 +33,11 @@ export function StatsStrip({ entries, now, loading }: { entries: PoolEntry[]; no
   const b = testnet.chains.base.id;
   const loop = lat.data?.indexed.find((r) => r.pair.startsWith(`${b}->${b}`) && r.pair.includes("swap"));
   const loops = lat.data?.indexed.filter((r) => r.pair.includes("swap")).reduce((n, r) => n + r.samples, 0);
-  // the bot ran on Testnet only (`/latency` serves the Testnet baseline in both modes): Mainnet leaves it out
-  const bot = IS_TESTNET ? lat.data?.pairedWithBot : undefined;
   const unit = IS_TESTNET ? "USDC" : undefined;
   const today = (now: number | null, then: number | null, fallback: ReactNode) => {
     const m = moveOf(now, then);
-    return m == null ? (
+    // no move worth an arrow, or a figure that fell to nothing (the 0 already says it): the plain label instead
+    return m == null || Math.abs(m) < 0.005 || m <= -99.995 ? (
       <span className="text-neutral2">{fallback}</span>
     ) : (
       <>
@@ -51,9 +50,6 @@ export function StatsStrip({ entries, now, loading }: { entries: PoolEntry[]; no
     { label: "TVL", value: money(t.tvl), unit, sub: today(t.tvl, t.tvlThen, "in our pools"), tip: "What the pools Tsuneni watches hold, each valued at its own pool's price today" },
     { label: "Rules watching", value: t.rules.toLocaleString("en-US"), sub: <span className="text-neutral2">on {entries.filter((e) => (e.stats?.rulesWatching ?? 0) > 0).length} pools</span> },
     { label: "Median loop", value: loop ? latency(loop.medianMs, loop.precision) : "—", sub: <span className="text-neutral2">{loops === 0 ? "no loop here yet" : `swap to action · ${loops?.toLocaleString("en-US") ?? "—"} loops`}</span>, tip: "From the swap that triggers a rule to its callback landing, measured on every loop" },
-    ...(IS_TESTNET
-      ? [{ label: "A polling bot", value: bot ? latency(bot.bot.medianMs, "ms") : "—", sub: <span className="text-neutral2">{bot ? `polling every ${bot.botPollMs / 1000} s, beside it` : "not measured yet"}</span>, tip: "The same orders, run by a bot that polls the chain, measured on the same swaps" }]
-      : []),
   ];
   return (
     <div className="flex w-full">
@@ -109,7 +105,7 @@ export function ActingNow() {
             <TooltipContent className="max-w-64">The latest reactions anyone&apos;s rules got, each about a second after the swap that set it off. Open one for its three transactions.</TooltipContent>
           </Tooltip>
         </h2>
-        <Link href="/status" className="text-sm text-neutral2 hover:text-neutral1">
+        <Link href="/explore/activity" className="text-sm text-neutral2 hover:text-neutral1">
           View all
         </Link>
       </div>

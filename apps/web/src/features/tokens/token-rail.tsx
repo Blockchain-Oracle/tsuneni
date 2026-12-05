@@ -44,18 +44,11 @@ export type Holdings = {
   now: number;
 };
 
-export function TokenHoldings({ t, h, onOrder, onRule, onConnect }: { t: ChainToken; h: Holdings; onOrder: () => void; onRule: (call: RuleCall, r: RuleRow) => void; onConnect: () => void }) {
+export function TokenHoldings({ t, h, onOrder, onRule }: { t: ChainToken; h: Holdings; onOrder: () => void; onRule: (call: RuleCall, r: RuleRow) => void }) {
   const { token, chain } = t;
   const base = pricePool(chain)?.frame.base.symbol ?? "WETH";
-  if (!h.address)
-    return (
-      <section className="flex flex-col gap-3 rounded-[20px] border border-surface3 p-4" aria-label="Your balance">
-        <p className="text-base text-neutral2">Your {token.symbol} balance and your orders on it show here with a wallet.</p>
-        <Button variant="signal-soft" size="xl" className="w-fit" onClick={onConnect}>
-          Connect wallet
-        </Button>
-      </section>
-    );
+  // no wallet: the ticket above already offers Connect, so nothing here asks twice
+  if (!h.address) return null;
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-4" aria-label="Your balance">
@@ -135,7 +128,7 @@ export function TokenHoldings({ t, h, onOrder, onRule, onConnect }: { t: ChainTo
                           <AmountText text={spend} size={11} />
                         </span>
                       )}
-                      {r.expiresAt && Number(r.expiresAt) > 0 && <span>until {new Date(Number(r.expiresAt) * 1000).toLocaleDateString("en-US", { day: "numeric", month: "short" })}</span>}
+                      {r.expiresAt && Number(r.expiresAt) > 0 && <span>until {new Date(Number(r.expiresAt) * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>}
                       {pool && (
                         <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="hover:text-neutral1">
                           {pool.label}
@@ -172,7 +165,7 @@ export function TokenHoldings({ t, h, onOrder, onRule, onConnect }: { t: ChainTo
               {h.allowance ? (
                 <>
                   {h.allowance.amount >= 1n << 159n ? "Any" : fmt(Number(h.allowance.amount) / 10 ** token.decimals)} <Unit symbol={token.symbol} logo={token.logo} size={12} /> · until{" "}
-                  {new Date(h.allowance.expiration * 1000).toLocaleDateString("en-US", { day: "numeric", month: "short" })}
+                  {new Date(h.allowance.expiration * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                 </>
               ) : (
                 <span className="text-neutral2">Nothing</span>

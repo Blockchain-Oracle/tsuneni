@@ -1,17 +1,18 @@
 "use client";
 // Explore · Transactions (and a pool's Transactions tab): every swap, deposit and withdrawal in the pools we watch,
 // newest first, as the reference lists them (Time, Type, value, the two token amounts, Wallet), with one type of ours:
-// a row a rule made carries a Rule mark that opens its proof. Pages load as the list nears its end.
+// a row a rule made carries a Rule mark that opens its proof. A fixed number of rows a page (10 on a pool's or a
+// token's page), with ‹ › under them; page 1 refetches every 15 s, so new trades arrive at the top and flash once.
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronsUpDownIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { getAddress } from "viem";
 import { TokenMark } from "@/components/marks/token-pair";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Pager, usePaged } from "@/components/ui/pager";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { knownPools } from "@/features/pools/pool-stats";
 import { useNow } from "@/hooks/use-now";
@@ -99,7 +100,7 @@ function poolLine(r: TxRow, frame: PriceFrame) {
   return { type, good, base: Math.abs(b), quote: Math.abs(q), value: lineOf(r)?.value ?? null };
 }
 
-export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?: number; poolId?: string; frame?: PriceFrame; token?: Token }) {
+export function TransactionsTable({ chainId, poolId, frame, token, pageSize = 10 }: { chainId?: number; poolId?: string; frame?: PriceFrame; token?: Token; pageSize?: number }) {
   const [filter, setFilter] = useState<Filter>("all");
   const now = useNow();
   const params = useSearchParams();
@@ -133,15 +134,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
     return filter === "all" || r.type === filter;
   });
 
-  // the next page loads as the list's end comes within 50 px of the screen
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = end.current;
-    if (!el) return;
-    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage(), { rootMargin: "50px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [q]);
+  const p = usePaged(rows, pageSize, { more: { has: q.hasNextPage, loading: q.isFetchingNextPage, next: q.fetchNextPage }, resetOn: filter });
 
   const proofHref = (id: string) => {
     const next = new URLSearchParams(params.toString());
@@ -184,6 +177,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
   const grid = token ? TOKEN_GRID : frame ? (stableQuote ? POOL_GRID_STABLE : POOL_GRID) : GRID;
   const cols = stableQuote ? 5 : 6;
   return (
+    <div className="flex flex-col gap-3">
     <TableFrame grid={grid} minWidth={frame || token ? (stableQuote ? 520 : 672) : 900} head={head}>
       {q.isPending ? (
         <TableState grid={grid} cols={cols} state="loading" />
@@ -193,8 +187,10 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
         <TableState grid={grid} cols={cols} state="empty" empty={filter === "rule" ? "No rule has acted here yet" : filter !== "all" ? "None of this type yet" : "No transactions yet"} />
       ) : (
         <>
-          {rows.map((r) => {
+          {p.rows.map((r) => {
             const wallet = r.wallet ? getAddress(r.wallet) : null;
+            // a trade from the last minute flashes once as it arrives at the top
+            const fresh = !!now && now / 1000 - Number(r.time) < 60;
             const time = (
               <a href={explorerTx(r.chainId, r.tx)} target="_blank" rel="noreferrer" className="text-neutral1 num hover:text-neutral2" title={new Date(Number(r.time) * 1000).toLocaleString()}>
                 {now ? since(Number(r.time), now) : ""}
@@ -221,7 +217,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
               const p = poolLine(r, own);
               const value = <span className="text-right num">{money(p.value, { compact: false })}</span>;
               return (
-                <TableRow key={r.id} className={cn(rowClass(grid), "h-[58px]")}>
+                <TableRow key={r.id} className={cn(rowClass(grid), "h-[58px]", fresh && "row-arrive")}>
                   {time}
                   <span className="flex min-w-0 items-center whitespace-nowrap">
                     <span className={p.good ? "text-success" : "text-critical"}>{p.type}</span>
@@ -241,7 +237,7 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
             const l = lineOf(r);
             if (!l) return null;
             return (
-              <TableRow key={r.id} className={cn(rowClass(GRID), "h-[58px]")}>
+              <TableRow key={r.id} className={cn(rowClass(GRID), "h-[58px]", fresh && "row-arrive")}>
                 {time}
                 <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                   <span className="text-neutral2">{l.verb}</span>
@@ -257,17 +253,11 @@ export function TransactionsTable({ chainId, poolId, frame, token }: { chainId?:
               </TableRow>
             );
           })}
-          <div ref={end} />
-          {q.isFetchingNextPage && (
-            <div className={rowClass(grid)} aria-label="Loading more">
-              {Array.from({ length: cols }, (_, i) => (
-                <Skeleton key={i} className={cn("h-4", i === 1 ? "w-40" : "ml-auto w-14", i === 0 && "ml-0 w-6")} />
-              ))}
-            </div>
-          )}
         </>
       )}
     </TableFrame>
+    <Pager p={p} />
+    </div>
   );
 }
 

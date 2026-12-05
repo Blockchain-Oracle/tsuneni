@@ -18,21 +18,23 @@ Filters, the window and the search stay in the page's link, so a view can be sha
 
 ## The pool home
 
-<Shot src="/shots/wide/pool-home.webp" alt="A pool's home: its price, TVL, volume, fees, fee APR and rules watching; its price chart; liquidity by price around today's price; the open positions with their ranges; the rules watching it by type; recent swaps with their transactions" caption="A pool's home." />
+<Shot src="/shots/wide/pool-home.webp" alt="A pool's home: WETH/USDC 0.30% on Base Sepolia, its volume over a week, More pools, then Transactions, Positions and Rules; on the right Add liquidity and the panel's Order book: the liquidity above and below 4,479.1 read as sell and buy orders, spread 0.40%" caption="A pool's home." />
 
-The price over time, **liquidity by price** (every position's range summed, so you can see where the pool is deep and where it's thin), the positions open in it (yours first), the rules watching it, and its recent swaps with their transactions.
+The price over time, **liquidity by price** (every position's range summed, so you can see where the pool is deep and where it's thin), the positions open in it (yours first), the rules watching it, and its transactions, ten a page.
+
+Beside the chart, a panel with two tabs keeps one height whatever it holds. **Order book** reads the liquidity above and below the price as sell and buy orders, eight levels each side, with the price, spread and fee between them; where a side's liquidity ends before eight levels it says so ("No liquidity above 4,500.7"). On Testnet the ⓘ beside the price explains that a test pool's price isn't ETH's market price. **Trades** lists the latest swaps newest first (price, size, and the time: the clock today, the date before), refreshed every 10 seconds; a new one flashes as it lands, a dot marks one a rule made, and each row opens its transaction. **Every transaction, with its wallet** jumps to the table under the chart.
 
 ## Add liquidity
 
-**Add liquidity** (on a pool's row, or its home) opens a position: your tokens, deposited in a price range of this pool, earning its swap fees while the price stays in that range. The rules you switch on keep it there or close it at your price.
+**Add liquidity** (on a pool's row, its home, or the Pool tab's menu) opens a position: your tokens, deposited in a price range of this pool, earning its swap fees while the price stays in that range. The rules you switch on keep it there or close it at your price. It asks one thing a step, **Range → Deposit → Protect → Review**, with a bar on top you can click back through.
 
-<Shot src="/shots/wide/create-position.webp" alt="Open a position: a range of ±5% around 4,221.7 USDC drawn on the pool's liquidity, a deposit in both tokens, a backtest over the last day, Keep in range and an Exit 10% below switched on, paid from the gas budget" caption="Open a position, from a pool." />
+<Shot src="/shots/wide/create-position.webp" alt="Add liquidity at step 2 of 4, Deposit: 0.5 WETH (about 2,239.56 USDC) and 2,526.52 USDC beside it, each in its own card with a token to press for putting in just one, and the split under them, 47% WETH and 53% USDC, about 4,766.08 USDC in all" caption="Add liquidity, one step at a time." />
 
 | Step | What you choose |
 |---|---|
-| **Range** | ±1%, ±5%, ±10%, ±20% or the full range, then nudge either edge by 1%; the range is drawn on the pool's liquidity |
-| **Deposit** | Both tokens (type one, named inside the field; the other follows the range's ratio at today's price) or only one: the Executor swaps the right share first, within 1% slippage, after checking the price hasn't moved more than 1% since you reviewed it |
-| **Backtest** | Testnet pools are days old, so it says so ("Not enough pool history") instead of inventing a result |
-| **Rules** | Follow the price (waits 60 s past an edge) and Close if it falls below a price, both on by default; turn either off |
+| **Range** | ±1%, ±5%, ±10%, ±20% or the full range, then nudge either edge by 1%; the range is drawn on the pool's liquidity, and a backtest says how much of the pool's indexed history this width would have stayed in range (Testnet pools are days old, so it says when there isn't enough history instead of inventing a result) |
+| **Deposit** | Both tokens, one card each, as a swap ticket draws an amount: type either and the other follows the range's ratio at today's price; each card shows its value, your balance and **Max** (with both tokens, the most both balances cover). A bar under them shows the split, e.g. 47% WETH · 53% USDC. **Press a token** to put in just one: the other card then shows about what a swap turns half of it into first (in this pool, within 1%, after checking the price hasn't moved more than 1% since you reviewed it). A hint points at the token the first time |
+| **Protect** | Follow the price (waits 60 s past an edge) and Close if it falls below a price, both on by default; turn either off |
+| **Review** | The deposit token by token with its value and the total, the range's two edges with today's price between them, and the rules, each with **Edit** back to its step |
 
 One transaction opens it, minted to your wallet, and saves its rules, after the approvals and signatures it needs (a test wallet signs in the page). What doesn't fit the range at the moment it opens stays in your wallet.

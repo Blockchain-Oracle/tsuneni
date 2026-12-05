@@ -5,7 +5,7 @@
 // the panel starts with the app's places. Under 450 px it's a sheet.
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon, MenuIcon, PlayCircleIcon } from "lucide-react";
+import { ChevronDownIcon, MenuIcon, PlayCircleIcon, SearchIcon } from "lucide-react";
 import Image from "next/image";
 import { GithubMark, TelegramMark } from "@/components/marks/brand-marks";
 import Link from "next/link";
@@ -15,8 +15,10 @@ import { Seal } from "@/components/brand/seal";
 import { LiveDot, type Tone } from "@/components/marks/status-chip";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { usePalette } from "@/features/palette/command-palette";
 import { REPO, reportUrl, TOUR_EVENT } from "@/features/tour/tour";
 import { usePageMedia } from "@/hooks/use-media";
+import { useMounted } from "@/hooks/use-mounted";
 import { useNow } from "@/hooks/use-now";
 import { indexer } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
@@ -29,6 +31,10 @@ export function useHealth(): { tone: Tone; text: string } {
   const watcher = useQuery({ queryKey: ["watcher"], queryFn: indexer.watcher, refetchInterval: 60_000 });
   const w = watcher.data;
   const now = useNow();
+  // a boundary that hydrates after the header may find these answers already cached: its first render says what the
+  // server said, or React throws the tree away
+  const mounted = useMounted();
+  if (!mounted) return { tone: "muted", text: "Checking…" };
   if (status.isError) return { tone: "down", text: "Index unreachable" };
   if (w?.state === "in-debt" || w?.state === "paused") return { tone: "down", text: `Watcher ${w.state === "paused" ? "paused" : "in debt"}` };
   const behind = status.data && now > 0 ? Object.values(status.data).some((c) => now / 1000 - c.block.timestamp > 120) : false;
@@ -67,6 +73,7 @@ const TONE_TILE: Record<Tone, string> = { up: "bg-success-secondary", wait: "bg-
 function MenuBody({ showApp, onGo }: { showApp: boolean; onGo: () => void }) {
   const health = useHealth();
   const active = useActiveTab();
+  const palette = usePalette();
   return (
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-3">
@@ -99,6 +106,11 @@ function MenuBody({ showApp, onGo }: { showApp: boolean; onGo: () => void }) {
       {showApp && (
         <section className="flex flex-col gap-2">
           <h3 className="text-xs text-neutral2">App</h3>
+          {/* a phone's bar has no room for Search (under 451 px), so it starts the app's places */}
+          <button type="button" onClick={() => (onGo(), palette.open())} className={cn(linkCls, "flex items-center gap-2")}>
+            <SearchIcon className="size-4 text-neutral2" aria-hidden />
+            Search
+          </button>
           {NAV_TABS.map((t) => (
             <Link key={t.key} href={t.href} onClick={onGo} aria-current={active === t.key ? "page" : undefined} className={cn(linkCls, active === t.key && "text-accent1-ink")}>
               {t.label}
@@ -180,7 +192,8 @@ export function CompanyMenu({ tabsHidden, icons }: { tabsHidden: boolean; icons:
 
   const trigger = (
     <div className="flex items-center gap-1 p-2 below-640:py-3" onPointerEnter={(e) => e.pointerType === "mouse" && later(true, 75)} onPointerLeave={(e) => e.pointerType === "mouse" && later(false, 150)}>
-      <Link href="/" aria-label="Tsuneni home" className="flex items-center gap-1 rounded-md outline-none focus-visible:outline-1 focus-visible:outline-neutral2">
+      {/* the landing, connected or not (as the reference's logo: `/?intro=true` skips the jump to your portfolio) */}
+      <Link href="/?intro=true" aria-label="Tsuneni home" className="flex items-center gap-1 rounded-md outline-none focus-visible:outline-1 focus-visible:outline-neutral2">
         <Seal size={32} />
         <span className="hidden text-lg font-normal text-accent1-ink from-1281:inline">Tsuneni</span>
       </Link>

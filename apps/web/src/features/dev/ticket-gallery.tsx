@@ -1,6 +1,6 @@
 "use client";
 // The ticket's pieces in their states, on the demo pool's live price: price card (seeded, past the market, too close,
-// flipped), amount card (typed, over the balance, all of it, no wallet), trailing (sell and buy), outcome, details,
+// flipped), amount card (typed, over the balance, 100% with what you add, no wallet), trailing (sell and buy), outcome, details,
 // and the hover cards on a real action of the demo wallet's. A review tool for /dev only.
 import { useState } from "react";
 import { parseUnits } from "viem";
@@ -37,6 +37,7 @@ export function TicketGallery() {
   const [amt, setAmt] = useState("0.25");
   const [over, setOver] = useState("12");
   const [all, setAll] = useState(true);
+  const [full, setFull] = useState("0.5");
   const [mode, setMode] = useState<"fixed" | "trailing">("trailing");
   const [trail, setTrail] = useState("5");
   const [trailBuy, setTrailBuy] = useState("3");
@@ -45,6 +46,7 @@ export function TicketGallery() {
   const past = checkLevel(frame, sp, tick, market, "falls", market ? seedLevel(market, 2) : "");
   const close = checkLevel(frame, sp, tick, market, "falls", market ? String(market * 0.99995) : "");
   const balance = parseUnits("0.5", 18);
+  const worthSell = market ? { perUnit: market * 0.95, symbol: frame.quote.symbol, at: market * 0.95, verb: "Max sell" } : null;
   const demo = useAccountIndex(testnet.demoWallet);
   const acted = demo.data?.actions.find((a) => a.kind === "reactive" && a.status === 0 && a.swappedIn !== "0" && a.proof?.callbackTx);
   const ruleOf = (key: string | null) => demo.data?.rules.find((r) => r.id === key);
@@ -64,14 +66,14 @@ export function TicketGallery() {
         </div>
       </Section>
 
-      <Section title="Amount card · typed · over the balance (with each way to get it) · all of it · no wallet">
+      <Section title="Amount card · typed · over the balance (with each way to get it) · 100% with what you add · no wallet">
         <div className="grid gap-4 lg:grid-cols-2">
-          <AmountCard label="Sell" token={frame.base} value={amt} onChange={setAmt} balance={balance} valueInQuote={market ? Number(amt || 0) * market : null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(amt, 18), balance, frame.base)} />
+          <AmountCard label="Sell" token={frame.base} value={amt} onChange={setAmt} balance={balance} valueInQuote={market ? Number(amt || 0) * market : null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(amt, 18), balance, frame.base)} worth={worthSell} />
           <AmountCard label="Sell" token={frame.base} value={over} onChange={setOver} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(over, 18), balance, frame.base)} fix={{ label: "Wrap ETH", onClick: () => {} }} />
           <AmountCard label="Sell" token={frame.base} value={over} onChange={setOver} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(over, 18), balance, frame.base)} fix={{ label: `Swap ${frame.quote.symbol} for ${frame.base.symbol}`, href: "/trade?tab=swap&side=buy" }} />
           <AmountCard label="Sell" token={frame.base} value={over} onChange={setOver} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} error={amountError(parseAmount(over, 18), balance, frame.base)} fix={{ label: "Get test funds", onClick: () => {} }} />
-          <AmountCard label="Sell" token={frame.base} value="" onChange={() => {}} balance={balance} valueInQuote={null} quoteSymbol={frame.quote.symbol} all={all} onAll={setAll} error={null} />
-          <AmountCard label="Spend" token={frame.quote} value="" onChange={() => {}} balance={undefined} valueInQuote={null} quoteSymbol={frame.quote.symbol} connected={false} />
+          <AmountCard label="Sell" token={frame.base} value={full} onChange={setFull} balance={balance} valueInQuote={market ? Number(full || 0) * market : null} quoteSymbol={frame.quote.symbol} all={all} onAll={setAll} error={null} worth={worthSell} />
+          <AmountCard label="Spend" token={frame.quote} value="" onChange={() => {}} balance={undefined} valueInQuote={null} quoteSymbol={frame.quote.symbol} connected={false} worth={market ? { perUnit: 1 / market, symbol: frame.base.symbol, at: market, verb: "Max buy" } : null} />
         </div>
       </Section>
 

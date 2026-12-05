@@ -64,8 +64,10 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          // under 640 px a bottom sheet with a handle; from 640 a centred modal, 420 wide unless the caller widens it
-          "fixed inset-x-0 bottom-0 z-50 grid max-h-[calc(100dvh-24px)] w-full gap-4 overflow-y-auto rounded-t-lg border border-b-0 border-surface3 bg-surface1 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-neutral1 shadow-short outline-none before:mx-auto before:block before:h-1 before:w-8 before:rounded-full before:bg-neutral3 data-open:animate-in data-open:slide-in-from-bottom data-open:duration-200 data-closed:animate-out data-closed:slide-out-to-bottom data-closed:duration-150 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[calc(100dvh-32px)] sm:w-[calc(100vw-32px)] sm:max-w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg sm:border-b sm:px-6 sm:py-4 sm:before:hidden sm:data-open:fade-in-0 sm:data-open:slide-in-from-bottom-3 sm:data-open:duration-100 sm:data-open:ease-fast sm:data-closed:fade-out-0 sm:data-closed:slide-out-to-bottom-2.5 sm:data-closed:duration-80",
+          // under 640 px a bottom sheet with a handle; from 640 a centred modal, 420 wide unless the caller widens it.
+          // Its children never widen it (*:min-w-0): a grid item's min-content (a row of buttons) once pushed the
+          // column past the edge and the scroller slid sideways onto a focused input.
+          "fixed inset-x-0 bottom-0 z-50 grid max-h-[calc(100dvh-24px)] w-full gap-4 overflow-y-auto *:min-w-0 rounded-t-lg border border-b-0 border-surface3 bg-surface1 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-neutral1 shadow-short outline-none before:mx-auto before:block before:h-1 before:w-8 before:rounded-full before:bg-neutral3 data-open:animate-in data-open:slide-in-from-bottom data-open:duration-200 data-closed:animate-out data-closed:slide-out-to-bottom data-closed:duration-150 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[calc(100dvh-32px)] sm:w-[calc(100vw-32px)] sm:max-w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg sm:border-b sm:px-6 sm:py-4 sm:before:hidden sm:data-open:fade-in-0 sm:data-open:slide-in-from-bottom-3 sm:data-open:duration-100 sm:data-open:ease-fast sm:data-closed:fade-out-0 sm:data-closed:slide-out-to-bottom-2.5 sm:data-closed:duration-80",
           className
         )}
         {...props}

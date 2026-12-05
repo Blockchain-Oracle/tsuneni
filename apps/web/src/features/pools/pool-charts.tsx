@@ -35,9 +35,10 @@ export function tokenFill(symbol: string): string {
   return tokenColor(symbol);
 }
 
-/** "Dec 4, 1:00 PM": the moment under the pointer. */
+/** "4 Dec, 13:00": the moment under the pointer, in the app's one date form ("4 Dec", a 24-hour clock). */
 export function hoverTime(sec: number) {
-  return new Date(sec * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const d = new Date(sec * 1000);
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
 }
 
 
@@ -363,43 +364,96 @@ export function DepthChart({ depth, frame, height = 300, onHover }: { depth: Dep
 
 /** An order-book figure at `dp` places; a level that holds less than its last place reads "<0.001", never a bare 0. */
 const tiny = (x: number, dp: number) => (x > 0 && x < 10 ** -dp ? `<${(10 ** -dp).toFixed(dp)}` : fmtAmount(x, dp));
+/** A column's decimals: enough for its smallest figure to keep 3 significant digits, fewer as its largest grows, so the
+ *  column lines up and stays inside its width. */
+export function colDp(xs: number[]) {
+  const pos = xs.filter((x) => x > 0);
+  if (!pos.length) return 2;
+  const fromMin = 2 - Math.floor(Math.log10(Math.min(...pos)));
+  const cap = 8 - (Math.floor(Math.log10(Math.max(...pos))) + 1);
+  return Math.max(0, Math.min(fromMin, cap, 8));
+}
+/** A price column's decimals: as many as its most precise price shows, so "4,447" and "4,429.2" line up as "4,447.0". */
+export const priceDp = (xs: number[]) => Math.max(0, ...xs.map((x) => (fmtPrice(x).split(".")[1] ?? "").replace(/[^0-9]/g, "").length));
+export const fixed = (x: number, dp: number) => x.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
 /** The order book the depth makes: six asks above the spread (nearest at the bottom), six bids under it, each row's
  *  share of the deepest drawn behind it. */
-export function OrderBook({ depth, frame, fee }: { depth: Depth; frame: PriceFrame; fee: string }) {
+/** A panel row: text-sm (20 px) plus 4 px above and below. */
+const ROW = 28;
+
+/** `levels` per side; `bare` drops the frame when a panel already draws one (the pool page's book). */
+export function OrderBook({ depth, frame, fee, levels = 6, bare = false }: { depth: Depth; frame: PriceFrame; fee: string; levels?: number; bare?: boolean }) {
   // levels with nothing at them aren't orders: a side with none says so
-  const asks = depth.asks.filter((l) => l.price > 0 && l.amount > 0).slice(0, 6);
-  const bids = depth.bids.filter((l) => l.price > 0 && l.amount > 0).slice(0, 6);
-  const none = (side: string) => <p className="px-2 py-[3px] text-xs text-neutral3">No {side} in this range</p>;
+  const asks = depth.asks.filter((l) => l.price > 0 && l.amount > 0).slice(0, levels);
+  const bids = depth.bids.filter((l) => l.price > 0 && l.amount > 0).slice(0, levels);
+  const pad = bare ? "px-3" : "px-2";
+  const size = bare ? "text-sm py-1" : "text-xs py-[3px]";
+  // in the panel an empty side, or the room past the last level, says where the liquidity ends instead of sitting blank
+  const edge = bare ? "flex flex-1 items-center justify-center text-xs" : size;
+  const none = (side: string) => <p className={cn(pad, edge, "text-neutral3")}>No {side} in this range</p>;
   const deepest = Math.max(...asks.map((l) => l.amount), ...bids.map((l) => l.amount), 1e-18);
+  // one count of decimals a column, as an exchange's book keeps them, so the figures line up
+  const both = [...asks, ...bids];
+  const dpAmount = colDp(both.map((l) => l.amount));
+  const dpPrice = priceDp(both.map((l) => l.price));
+  const dpTotal = colDp(both.map((l) => l.total));
   const row = (l: DepthLevel, side: "ask" | "bid", i: number, n: number) => (
     <div
       key={`${side}${i}`}
-      className={cn("relative grid grid-cols-[1fr_auto_auto] gap-4 px-2 py-[3px] text-xs num", side === "ask" ? "text-critical" : "text-success")}
-      style={{ opacity: (side === "ask" ? i === 0 : i === n - 1) && n === 6 ? 0.45 : 1 }}
+      className={cn("relative grid grid-cols-[1fr_auto_auto] gap-4 num", pad, size, side === "ask" ? "text-critical" : "text-success")}
+      style={{ opacity: (side === "ask" ? i === 0 : i === n - 1) && n === levels ? 0.45 : 1 }}
     >
       <span
         aria-hidden
-        className={cn("absolute inset-y-0 right-0", side === "ask" ? "bg-critical-secondary" : "bg-success-secondary")}
+        className={cn("absolute inset-y-0 right-0 opacity-60", side === "ask" ? "bg-critical-secondary" : "bg-success-secondary")}
         style={{ width: `${(l.amount / deepest) * 100}%` }}
       />
-      <span className="relative">{fmtPrice(l.price)}</span>
-      <span className="relative w-24 text-right text-neutral1">{tiny(l.amount, 3)}</span>
-      <span className="relative w-24 text-right text-neutral1">{tiny(l.total, 6)}</span>
+      <span className="relative">{bare ? fixed(l.price, dpPrice) : fmtPrice(l.price)}</span>
+      <span className="relative w-24 text-right text-neutral1">{bare ? fixed(l.amount, dpAmount) : tiny(l.amount, 3)}</span>
+      <span className="relative w-24 text-right text-neutral1">{bare ? fixed(l.total, dpTotal) : tiny(l.total, 6)}</span>
     </div>
   );
+  const end = (where: "above" | "below", l: DepthLevel) => (
+    <p className={cn(pad, "flex flex-1 items-center justify-center text-xs text-neutral3")}>
+      No liquidity {where} <span className="num ml-1">{fmtPrice(l.price)}</span>
+    </p>
+  );
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-surface3 py-2" aria-label="Order book">
-      <div className="grid grid-cols-[1fr_auto_auto] gap-4 px-2 pb-1 text-xs text-neutral2">
+    <div className={cn("flex flex-col overflow-hidden py-2", !bare && "rounded-2xl border border-surface3")} aria-label="Order book">
+      <div className={cn("grid grid-cols-[1fr_auto_auto] gap-4 pb-1 text-xs text-neutral2", pad)}>
         <span>Price ({frame.quote.symbol})</span>
         <span className="w-24 text-right">Amount ({frame.base.symbol})</span>
         <span className="w-24 text-right">Total ({frame.quote.symbol})</span>
       </div>
-      {asks.length ? [...asks].reverse().map((l, i, all) => row(l, "ask", i, all.length)) : none("sellers")}
-      <div className="my-1 border-y border-surface3 px-2 py-1.5 text-xs text-neutral2">
-        Spread <span className="text-neutral1 num">{depth.spread != null ? `${(depth.spread * 100).toFixed(2)}%` : "—"}</span> (Fee tier <span className="text-neutral1 num">{fee}</span>)
+      <div className="flex flex-col justify-end" style={bare ? { minHeight: levels * ROW } : undefined}>
+        {asks.length ? (
+          <>
+            {bare && asks.length < levels && end("above", asks[asks.length - 1]!)}
+            {[...asks].reverse().map((l, i, all) => row(l, "ask", i, all.length))}
+          </>
+        ) : (
+          none("sellers")
+        )}
       </div>
-      {bids.length ? bids.map((l, i, all) => row(l, "bid", i, all.length)) : none("buyers")}
+      <div className={cn("my-1 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-surface3 py-1.5 text-xs text-neutral2", pad)}>
+        {bare && depth.mid > 0 && (
+          <span className="num text-xl leading-7 text-neutral1">{fmtPrice(depth.mid)}</span>
+        )}
+        <span>
+          Spread <span className="num text-neutral1">{depth.spread != null ? `${(depth.spread * 100).toFixed(2)}%` : "—"}</span> · Fee <span className="num text-neutral1">{fee}</span>
+        </span>
+      </div>
+      <div className="flex flex-col" style={bare ? { minHeight: levels * ROW } : undefined}>
+        {bids.length ? (
+          <>
+            {bids.map((l, i, all) => row(l, "bid", i, all.length))}
+            {bare && bids.length < levels && end("below", bids[bids.length - 1]!)}
+          </>
+        ) : (
+          none("buyers")
+        )}
+      </div>
     </div>
   );
 }

@@ -2,7 +2,9 @@
 // The pool page's chart, as the reference lays it out: the Price · Volume · Liquidity · Depth text tabs (Volume first
 // on arrival, kept in `?chart=`), the chart 356 px tall with its figure written over its top-left corner, and under
 // it the period pill (Price and Volume) or the zoom pill (Liquidity and Depth). What the pointer is on replaces the
-// figure. Ours on top: live rules are drawn on Price and Liquidity, and a key under the chart counts them.
+// figure. Price opens as candles (an exchange's chart: volume along the bottom, the live price dotted with its tag on
+// the axis), with Candles | Line and the candle size beside the period. Ours on top: live rules are drawn on Price
+// and Liquidity, each of yours tagged with its name, size and price, and a key under the chart counts them.
 
 import { ChartNoAxesColumnIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
@@ -14,6 +16,8 @@ import { TestPrice } from "@/features/ticket/test-price";
 import { stable } from "@/features/explore/money";
 import { useNow } from "@/hooks/use-now";
 import { type ChartLine, DOTTED, PriceChart } from "@/features/position/price-chart";
+import { CandleChart } from "@/features/charts/candle-chart";
+import { ChartStyleToggle, Pick, useChartStyle } from "@/features/charts/chart-controls";
 import { amount as fmtAmount, price as fmtPrice } from "@/lib/format";
 import type { PoolData } from "@/lib/indexer";
 import { type PriceFrame, priceAt } from "@/lib/price";
@@ -21,7 +25,7 @@ import { cn } from "@/lib/utils";
 import type { ChainConfig, Pool } from "@/modes/testnet";
 import { depthOf, type DepthLevel } from "./depth";
 import { DepthChart, hoverTime, type LiquidityBar, LiquidityChart, liquidityHalf, tokenColor, VolumeChart, ZoomControls } from "./pool-charts";
-import { type Period, PERIOD_WORDS, PERIODS, pointsOf, type SeriesPoint, usePoolSeries } from "./pool-series";
+import { busyPeriod, type CandlePoint, candlesOf, intervalLabel, intervalsFor, type Period, PERIOD_WORDS, PERIODS, periodSpan, pointsOf, type SeriesPoint, usePoolSeries } from "./pool-series";
 
 export type ChartTab = "price" | "volume" | "liquidity" | "depth";
 export const CHART_TABS: { key: ChartTab; label: string }[] = [
@@ -31,6 +35,9 @@ export const CHART_TABS: { key: ChartTab; label: string }[] = [
   { key: "depth", label: "Depth" },
 ];
 export const HEIGHT = 356;
+/** A period with no swap in it, in words, and the way out. */
+const quiet = (period: Period) => (period === "all" ? "None in this pool yet." : `None in this pool in the ${PERIOD_WORDS[period].toLowerCase()}. Pick a longer period.`);
+
 /** How old this chain's index may be before a period's chart says its data may be outdated (the reference's limits). */
 const STALE_S: Record<Period, number> = { "1h": 15 * 60, "1d": 4 * 3600, "1w": 86_400, "1m": 4 * 86_400, "1y": 30 * 86_400, all: 30 * 86_400 };
 const DEPTH_LEVELS = 40;
@@ -71,7 +78,7 @@ export function ChartError({ title = "Missing chart data", line }: { title?: str
 
 /** A level on the price chart: a live rule (yours in the brand colour), or `draft`, the one being typed in a ticket. */
 /** one level drawn on the chart; `rule` names the rule it belongs to, so a rule with two levels counts once */
-export type RuleMark = { price: number; mine: boolean; title: string; rule?: string; draft?: boolean };
+export type RuleMark = { price: number; mine: boolean; title: string; rule?: string; draft?: boolean; /** what it sells or spends ("0.25 ETH"), on its tag */ size?: string };
 
 export function PoolChartSection({
   chain,
@@ -104,11 +111,21 @@ export function PoolChartSection({
   testMark?: boolean;
 }) {
   const clock = useNow();
-  const [chosen, setPeriod] = useState<Period>("1d");
-  // Price has no 1H: it falls back to a day
-  const period: Period = tab === "price" && chosen === "1h" ? "1d" : chosen;
+  const [style, setStyle] = useChartStyle();
+  const candles = style === "candles";
+  const [chosen, setPeriod] = useState<Period | null>(null);
+  // until a period is picked, the shortest one the pool traded in: a quiet Testnet pool opens on its last candles,
+  // never on a flat day; the price line has no 1H (too few swaps to draw): it falls back to a day
+  const picked = chosen ?? busyPeriod([detail?.pool.windows]);
+  const period: Period = tab === "price" && picked === "1h" && !candles ? "1d" : picked;
   const historySince = detail?.pool.historySince ? Number(detail.pool.historySince) : null;
-  const priceQ = usePoolSeries(chain, pool, period, "price", historySince, tab === "price" && !!detail);
+  // the candle size: the period's own until one is picked (kept while it still fits the period)
+  const [interval, setInterval] = useState<number | null>(null);
+  const nowS = clock > 0 ? Math.floor(clock / 1000) : 0;
+  const intervals = nowS ? intervalsFor(nowS - periodSpan(period, nowS, historySince).since) : [];
+  const pickedInterval = interval && intervals.some((i) => i.s === interval) ? interval : null;
+  const priceQ = usePoolSeries(chain, pool, period, "price", historySince, tab === "price" && !candles && !!detail);
+  const candleQ = usePoolSeries(chain, pool, period, "candle", historySince, tab === "price" && candles && !!detail, pickedInterval);
   const volumeQ = usePoolSeries(chain, pool, period, "volume", historySince, tab === "volume" && !!detail);
   const tick = live?.tick ?? detail?.pool.tick;
   const sqrt = live ? live.sqrtPriceX96.toString() : detail?.pool.sqrtPriceX96;
@@ -117,7 +134,7 @@ export function PoolChartSection({
   const dayAgo = detail?.pool.dayAgo ? priceAt(shown, detail.pool.dayAgo.tick) : null;
   const spacing = pool.key.tickSpacing;
 
-  const [priceHover, setPriceHover] = useState<{ time: number; price: number } | null>(null);
+  const [priceHover, setPriceHover] = useState<{ time: number; price: number; candle?: CandlePoint } | null>(null);
   const [volHover, setVolHover] = useState<SeriesPoint | null>(null);
   const [barHover, setBarHover] = useState<LiquidityBar | null>(null);
   const [levelHover, setLevelHover] = useState<(DepthLevel & { side: "ask" | "bid" }) | null>(null);
@@ -125,6 +142,7 @@ export function PoolChartSection({
   const [levels, setLevels] = useState(DEPTH_LEVELS);
 
   const pricePoints = useMemo(() => (priceQ.data ? priceQ.data.buckets.map((b) => ({ time: b.t, price: priceAt(shown, b.c) })) : []), [priceQ.data, shown]);
+  const candlePoints = useMemo(() => (candleQ.data ? candlesOf(candleQ.data.buckets, shown, now, { frame, today }) : []), [candleQ.data, shown, now, frame, today]);
   const volumePoints = useMemo(() => (volumeQ.data && today != null ? pointsOf(volumeQ.data.buckets, frame, today) : []), [volumeQ.data, frame, today]);
   const defaultHalf = useMemo(() => (detail && tick != null ? liquidityHalf(detail.ranges, tick, spacing) : 0), [detail, tick, spacing]);
   const depth = useMemo(() => (detail && tick != null && sqrt ? depthOf(detail.ranges, shown, tick, sqrt, spacing, levels) : null), [detail, shown, tick, sqrt, spacing, levels]);
@@ -132,19 +150,19 @@ export function PoolChartSection({
   // only the rules near what's drawn: a trigger far off would squash the price into a line. A level being typed is
   // drawn while it's within a quarter of the drawn prices, so a take profit a few % up still shows on a flat day.
   const drawn = useMemo(() => {
-    const ps = pricePoints.map((p) => p.price);
+    const ps = candles ? candlePoints.flatMap((c) => [c.high, c.low]) : pricePoints.map((p) => p.price);
     if (!ps.length) return [];
     const lo = Math.min(...ps);
     const hi = Math.max(...ps);
     const pad = (hi - lo || hi * 0.02) * 0.6;
     return marks.filter((m) => (m.draft ? m.price >= lo * 0.75 && m.price <= hi * 1.25 : m.price >= lo - pad && m.price <= hi + pad));
-  }, [marks, pricePoints]);
+  }, [marks, pricePoints, candlePoints, candles]);
   const lines: ChartLine[] = useMemo(
-    () => drawn.map((m) => ({ price: m.price, tone: m.draft ? "wait" : m.mine ? "signal" : "muted", title: m.title, dashed: !m.draft })),
+    () => drawn.map((m) => ({ price: m.price, tone: m.draft ? "wait" : m.mine ? "signal" : "muted", title: m.size ? `${m.title} · ${m.size}` : m.title, dashed: !m.draft })),
     [drawn],
   );
 
-  const series = tab === "price" ? priceQ : tab === "volume" ? volumeQ : null;
+  const series = tab === "price" ? (candles ? candleQ : priceQ) : tab === "volume" ? volumeQ : null;
   const clamped = series?.data?.clamped ?? false;
   const since = series?.data?.since;
   const stale = indexedAt != null && clock > 0 && clock / 1000 - indexedAt > STALE_S[period];
@@ -155,7 +173,7 @@ export function PoolChartSection({
   let caption: ReactNode = null;
   const periodNote = clamped && since ? (
     <span className="inline-flex items-center gap-1">
-      Since {new Date(since * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+      Since {new Date(since * 1000).toLocaleDateString("en-GB", { month: "short", day: "numeric" })}
       <Tooltip>
         <TooltipTrigger aria-label="Why it starts there" className="text-neutral3 hover:text-neutral2">
           <InfoIcon className="size-3.5" />
@@ -168,7 +186,7 @@ export function PoolChartSection({
     const at = tab === "price" ? (priceHover?.price ?? now) : (levelHover?.price ?? now);
     // over a day, the same start as the header's 24 h change (the pool's price a day ago), so the page shows one figure;
     // a longer period counts from its first point
-    const from = tab === "price" ? (period === "1d" && dayAgo ? dayAgo : (pricePoints[0]?.price ?? null)) : dayAgo;
+    const from = tab === "price" ? (period === "1d" && dayAgo ? dayAgo : ((candles ? candlePoints[0]?.open : pricePoints[0]?.price) ?? null)) : dayAgo;
     figure = (
       <div className="flex flex-wrap items-center gap-x-2">
         <span className="truncate text-2xl leading-7 num">
@@ -179,7 +197,18 @@ export function PoolChartSection({
         {testMark && <TestPrice />}
       </div>
     );
-    if (tab === "price") caption = priceHover ? hoverTime(priceHover.time) : (periodNote ?? PERIOD_WORDS[period]);
+    const c = priceHover?.candle;
+    if (tab === "price")
+      caption = c ? (
+        <span className="num">
+          {hoverTime(c.t)} · O {fmtPrice(c.open)} H {fmtPrice(c.high)} L {fmtPrice(c.low)} C {fmtPrice(c.close)}
+          {c.volume > 0 && ` · Vol ${stable(c.volume)}`}
+        </span>
+      ) : priceHover ? (
+        hoverTime(priceHover.time)
+      ) : (
+        (periodNote ?? (candles && candleQ.data ? `${PERIOD_WORDS[period]} · ${intervalLabel(candleQ.data.step)} candles` : PERIOD_WORDS[period]))
+      );
     else if (levelHover)
       caption = `${levelHover.side === "ask" ? "Buying" : "Selling"} ${fmtAmount(levelHover.cumulative, 4)} ${shown.base.symbol} takes the price to ${fmtPrice(levelHover.price)}`;
   } else if (tab === "volume") {
@@ -225,6 +254,15 @@ export function PoolChartSection({
         <Skeleton className="h-[240px] w-full rounded-xl" />
       </div>
     );
+  else if (tab === "price" && candles)
+    body =
+      candlePoints.length < 2 ? (
+        <ChartError line="Unable to display historical data for the current pool." />
+      ) : !candlePoints.some((c) => c.swaps > 0) ? (
+        <ChartError title="No trades" line={quiet(period)} />
+      ) : (
+        <CandleChart height={HEIGHT} headroom={84} candles={candlePoints} lines={lines} onHover={(c) => setPriceHover(c ? { time: c.t, price: c.close, candle: c } : null)} />
+      );
   else if (tab === "price")
     body =
       pricePoints.length < 3 ? (
@@ -233,8 +271,10 @@ export function PoolChartSection({
         <PriceChart height={HEIGHT} headroom={84} points={pricePoints} live={now} lines={lines} color={tokenColor(shown.base.symbol)} onHover={setPriceHover} />
       );
   else if (tab === "volume")
-    body = (
+    body = volumePoints.some((v) => v.volume > 0) ? (
       <VolumeChart points={volumePoints} height={HEIGHT} headroom={75} onHover={setVolHover} />
+    ) : (
+      <ChartError title="No trades" line={quiet(period)} />
     );
   else if (tab === "liquidity")
     body =
@@ -305,21 +345,42 @@ export function PoolChartSection({
             canIn={tab === "liquidity" ? (half ?? defaultHalf) > 10 * spacing : levels > 8}
           />
         ) : (
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={period}
-            onValueChange={(v) => v && setPeriod(v as Period)}
-            aria-label="Period"
-            className="below-641:w-full below-641:[&>*]:flex-1"
-          >
-            {PERIODS.filter((p) => !(tab === "price" && p.key === "1h")).map((p) => (
-              <ToggleGroupItem key={p.key} value={p.key} className="min-w-10 px-2">
-                {p.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <div className="flex items-center gap-2 below-641:flex-col below-641:items-stretch">
+            {tab === "price" && (
+              // Candles | Line and the candle size, beside the period (on a phone, a row of their own above it)
+              <div className="flex items-center gap-2 below-641:justify-between">
+                <ChartStyleToggle value={style} onChange={(v) => {
+                    setPriceHover(null);
+                    setStyle(v);
+                  }} />
+                {candles && intervals.length > 0 && (
+                  <Pick
+                    label="Candle size"
+                    heading="Candle size"
+                    value={pickedInterval ?? 0}
+                    shown={candleQ.data ? intervalLabel(candleQ.data.step) : "Auto"}
+                    options={[{ key: 0, label: "Auto" }, ...intervals.map((i) => ({ key: i.s, label: i.label }))]}
+                    onPick={(k) => setInterval(k || null)}
+                  />
+                )}
+              </div>
+            )}
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={period}
+              onValueChange={(v) => v && setPeriod(v as Period)}
+              aria-label="Period"
+              className="below-641:w-full below-641:[&>*]:flex-1"
+            >
+              {PERIODS.filter((p) => !(tab === "price" && p.key === "1h" && !candles)).map((p) => (
+                <ToggleGroupItem key={p.key} value={p.key} className="min-w-10 px-2">
+                  {p.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
         )}
         {(tab === "price" || tab === "liquidity") && live_ > 0 && (
           <button type="button" onClick={onRules} className="flex flex-wrap items-center gap-x-3 gap-y-1 self-start text-sm text-neutral2 hover:text-neutral1 below-641:self-start">

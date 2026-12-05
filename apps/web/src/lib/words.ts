@@ -3,7 +3,7 @@
 // the loop took. The hover cards (features/ticket/action-hover.tsx), the ticket's open orders, the position page's
 // Protection card and Portfolio's Activity read these, so a word means the same thing wherever it shows.
 import { backLine, swapLine, whyNot } from "@/lib/actions";
-import { latency, price as fmtPrice, toNumber } from "@/lib/format";
+import { latency, price as fmtPrice, toNumber, units } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
 import { type PriceFrame, directionOf, priceAt } from "@/lib/price";
 import { ACTION, TRIGGER, outcome, ruleFrame } from "@/lib/rules";
@@ -14,6 +14,16 @@ type RuleLike = Pick<RuleRow, "trigger" | "action" | "tokenIn" | "triggerPool" |
 /** True when an order spends the quote token (USDC): it buys the base. */
 export function isBuy(r: Pick<RuleRow, "tokenIn">, frame: PriceFrame | undefined) {
   return !!frame && !!r.tokenIn && r.tokenIn.toLowerCase() === frame.quote.address.toLowerCase();
+}
+
+/** What an order sells or spends, for its tag on a chart ("0.25 ETH", "all your ETH"); null for a rule that isn't an
+ *  order (a position's rules work on the position). */
+export function orderSize(r: Pick<RuleRow, "action" | "tokenIn" | "limit" | "chainId">): string | null {
+  if (r.action !== ACTION.SWAP || !r.tokenIn || !r.limit || r.limit === "0") return null;
+  const chain = chainById(r.chainId);
+  const t = chain && tokenOn(chain, r.tokenIn);
+  if (!t) return null;
+  return BigInt(r.limit) >= 1n << 127n ? `all your ${t.symbol}` : `${units(r.limit, t.decimals, 4)} ${t.symbol}`;
 }
 
 /** A rule's name by the job it does. */

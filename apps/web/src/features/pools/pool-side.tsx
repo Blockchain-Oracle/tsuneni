@@ -43,7 +43,8 @@ function Item({ label, tip, children, delta }: { label: string; tip?: string; ch
       </span>
       <span className="flex flex-wrap items-center gap-x-2 below-1025:flex-col below-1025:items-start">
         <span className="text-4xl leading-[44px] font-[485] num below-1025:text-xl below-1025:leading-7">{children}</span>
-        {delta !== undefined && <Delta value={delta} className="py-1 text-lg" />}
+        {/* a flat day, or a figure that fell to nothing (the 0 already says it), carries no move */}
+        {delta != null && Math.abs(delta) >= 0.005 && delta > -99.995 && <Delta value={delta} className="py-1 text-lg" />}
       </span>
     </div>
   );

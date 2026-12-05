@@ -24,12 +24,14 @@ export type TokenPoint = {
   volume: number;
   /** what the token's pools hold of it, at the bucket's price */
   tvl: number;
+  /** swaps in the pool its price is read from (0: the bucket only carries the last close) */
+  swaps: number;
 };
 
 /** The pools a token trades in on its chain (native ETH trades in pools whose currency0 is the zero address). */
 export const poolsOf = (pools: Pool[], token: Token) => pools.filter((p) => [p.key.currency0, p.key.currency1].some((c) => c.toLowerCase() === token.address.toLowerCase()));
 
-export function useTokenSeries(o: { chain: ChainConfig; token: Token; pools: Pool[]; period: Period; kind: TokenChart; historySince: number | null; enabled: boolean; /** candles take the bars' wider buckets (a day as 24 hourly candles, not 288 hairlines) */ candles?: boolean }) {
+export function useTokenSeries(o: { chain: ChainConfig; token: Token; pools: Pool[]; period: Period; kind: TokenChart; historySince: number | null; enabled: boolean; /** candles take their own sizes (a day as 15-minute candles, not 288 hairlines) */ candles?: boolean; /** a chosen candle size (s) */ interval?: number | null }) {
   const pricing = pricePool(o.chain);
   const stable = !!o.token.stable;
   // the price needs the pricing pool; volume needs the token's pools; TVL needs both (amounts, then their price)
@@ -38,11 +40,11 @@ export function useTokenSeries(o: { chain: ChainConfig; token: Token; pools: Poo
     ...(o.kind !== "price" ? o.pools.map((p) => p.id) : []),
   ].filter((id, i, all) => all.findIndex((x) => x.toLowerCase() === id.toLowerCase()) === i);
   return useQuery({
-    queryKey: ["token-series", o.chain.id, o.token.address, o.period, o.kind, !!o.candles, o.historySince, ids.join()],
+    queryKey: ["token-series", o.chain.id, o.token.address, o.period, o.kind, !!o.candles, o.interval ?? null, o.historySince, ids.join()],
     queryFn: async () => {
       const now = Math.floor(Date.now() / 1000);
       const { since, clamped, first } = periodSpan(o.period, now, o.historySince);
-      const step = stepFor(o.kind === "volume" || (o.kind === "price" && o.candles) ? "volume" : "price", now - since);
+      const step = stepFor(o.kind === "volume" ? "volume" : o.kind === "price" && o.candles ? "candle" : "price", now - since, o.interval ?? null);
       const got = await Promise.all(ids.map(async (id) => [id.toLowerCase(), (await indexer.poolSeries(o.chain.id, id, since, step)).buckets] as const));
       return { since, step, clamped, first, by: Object.fromEntries(got) as Record<string, PoolBucket[]> };
     },
@@ -65,7 +67,7 @@ export function tokenPoints(by: Record<string, PoolBucket[]>, o: { chain: ChainC
   const candle = new Map(
     priced.map((b) => {
       const [hi, lo] = [priceAt(pricing!.frame, b.h), priceAt(pricing!.frame, b.l)];
-      return [b.t, { open: priceAt(pricing!.frame, b.o), high: Math.max(hi, lo), low: Math.min(hi, lo), close: priceAt(pricing!.frame, b.c) }] as const;
+      return [b.t, { open: priceAt(pricing!.frame, b.o), high: Math.max(hi, lo), low: Math.min(hi, lo), close: priceAt(pricing!.frame, b.c), swaps: b.n }] as const;
     }),
   );
   const perPool = o.pools.map((p) => ({
@@ -78,7 +80,7 @@ export function tokenPoints(by: Record<string, PoolBucket[]>, o: { chain: ChainC
   return [...times]
     .sort((a, b) => a - b)
     .map((t) => {
-      const c = stable ? { open: 1, high: 1, low: 1, close: 1 } : (candle.get(t) ?? { open: last, high: last, low: last, close: last });
+      const c = stable ? { open: 1, high: 1, low: 1, close: 1, swaps: 0 } : (candle.get(t) ?? { open: last, high: last, low: last, close: last, swaps: 0 });
       last = c.close;
       let volume = 0;
       let tvl = 0;
@@ -91,4 +93,17 @@ export function tokenPoints(by: Record<string, PoolBucket[]>, o: { chain: ChainC
       }
       return { t, ...c, volume, tvl };
     });
+}
+
+/** The token's candles as the chart draws them: buckets with no swap left out (a quiet pool's flat gaps), the last one
+ *  kept and closed at the live price; with under three traded buckets, every bucket stays. */
+export function tokenCandles(points: TokenPoint[], live: number | null): TokenPoint[] {
+  if (!points.length) return points;
+  const traded = points.filter((p, i) => p.swaps > 0 || i === points.length - 1);
+  const out = traded.length >= 3 ? [...traded] : [...points];
+  if (live != null && Number.isFinite(live) && live > 0) {
+    const l = out[out.length - 1]!;
+    out[out.length - 1] = { ...l, close: live, high: Math.max(l.high, live), low: Math.min(l.low, live) };
+  }
+  return out;
 }

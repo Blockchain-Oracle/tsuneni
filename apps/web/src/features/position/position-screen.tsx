@@ -36,11 +36,14 @@ import { LiquidityDialog } from "@/features/position/liquidity-dialog";
 import { useWayIn } from "@/features/try/way-in";
 import { pnlOf } from "@/features/position/pnl";
 import { type ChartLine, PriceChart } from "@/features/position/price-chart";
+import { CandleChart } from "@/features/charts/candle-chart";
+import { ChartStyleToggle, useChartStyle } from "@/features/charts/chart-controls";
+import { candlesFromPrices } from "@/features/pools/pool-series";
 import { ago, amount as fmt, pct, price as fmtPrice, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import type { RuleRow } from "@/lib/indexer";
 import { priceAt, type PriceFrame } from "@/lib/price";
 import { describe, glyphOf, groupLadders, isRecurring, nextTrigger, payoutWords, stateLabel, stateOf, stateTone, stepShare, triggerTicks, TRIGGER } from "@/lib/rules";
-import { jobName } from "@/lib/words";
+import { jobName, orderSize } from "@/lib/words";
 import { type LivePosition, positionManagerAbi } from "@/lib/chain";
 import { wagmiConfig } from "@/lib/wagmi";
 import { switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
@@ -176,19 +179,31 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       setAllowing(false);
     }
   };
-  const windowStart = INTERVALS[interval] && now ? now / 1000 - INTERVALS[interval] : 0;
+  // the window and the live candle move by the minute, not with the page's one-second clock
+  const minute = now ? Math.floor(now / 60_000) * 60 : 0;
+  const windowStart = INTERVALS[interval] && minute ? minute - INTERVALS[interval] : 0;
+  // the React Compiler memoises what follows on its inputs, so a chart's data only changes when they do
   const points = !frame || !prices.data ? [] : prices.data.filter((p) => Number(p.time) >= windowStart).map((p) => ({ time: Number(p.time), price: priceAt(frame, p.tick) }));
+  const [chartStyle, setChartStyle] = useChartStyle();
+  const livePrice = v?.price ?? null;
+  const candles = chartStyle === "candles" ? candlesFromPrices(points, livePrice, minute) : [];
 
+  const rangeLow = v?.low ?? null;
+  const rangeHigh = v?.high ?? null;
+  const inRange = !!v?.inRange;
+  // the range shaded between its two edges, green while the price is in it, gold once it leaves
+  const band = rangeLow != null && rangeHigh != null ? { low: rangeLow, high: rangeHigh, tone: inRange ? ("up" as const) : ("wait" as const) } : null;
   const lines: ChartLine[] = (() => {
-    if (!v || v.low == null || v.high == null || !frame) return [];
+    if (rangeLow == null || rangeHigh == null || !frame) return [];
     const out: ChartLine[] = [
-      { price: v.low, tone: v.inRange ? "up" : "wait", title: "range", dashed: true },
-      { price: v.high, tone: v.inRange ? "up" : "wait", title: "range", dashed: true },
+      { price: rangeLow, tone: inRange ? "up" : "wait", title: "Range low", dashed: true },
+      { price: rangeHigh, tone: inRange ? "up" : "wait", title: "Range high", dashed: true },
     ];
     for (const r of onCurrent.filter((r) => stateOf(r) === "watching" || stateOf(r) === "mirroring")) {
       // a Keep rule with no buffer acts at the range edges, already drawn; with one, it acts a little past them
       if (r.trigger === TRIGGER.OUT_OF_RANGE && !r.buffer) continue;
-      for (const t of triggerTicks(r)) out.push({ price: priceAt(frame, t), tone: "signal", title: jobName(r, frame) });
+      const size = orderSize(r);
+      for (const t of triggerTicks(r)) out.push({ price: priceAt(frame, t), tone: "signal", title: size ? `${jobName(r, frame)} · ${size}` : jobName(r, frame) });
     }
     return out;
   })();
@@ -427,13 +442,16 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
             {v?.price != null && <TestPrice />}
           </div>
         </div>
-        <ToggleGroup type="single" variant="outline" size="sm" value={interval} onValueChange={(x) => x && setInterval(x as keyof typeof INTERVALS)}>
-          {Object.keys(INTERVALS).map((k) => (
-            <ToggleGroupItem key={k} value={k} className="px-3 text-xs">
-              {k}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <ChartStyleToggle value={chartStyle} onChange={setChartStyle} />
+          <ToggleGroup type="single" variant="outline" size="sm" value={interval} onValueChange={(x) => x && setInterval(x as keyof typeof INTERVALS)} aria-label="Period">
+            {Object.keys(INTERVALS).map((k) => (
+              <ToggleGroupItem key={k} value={k} className="px-3 text-xs">
+                {k}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
       </div>
       <div className="px-2 pb-2">
         {prices.isLoading || !frame ? (
@@ -447,8 +465,10 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
               </Button>
             )}
           </div>
+        ) : chartStyle === "candles" ? (
+          <CandleChart candles={candles} lines={lines} band={band} volume={false} label="The pool's price as candles, with the range shaded and each rule's trigger" />
         ) : (
-          <PriceChart points={points} live={v?.price} lines={lines} windowStart={windowStart} />
+          <PriceChart points={points} live={v?.price} lines={lines} band={band} windowStart={windowStart} />
         )}
       </div>
     </div>

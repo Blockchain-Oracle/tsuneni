@@ -68,7 +68,7 @@ export function WalletButton() {
   const drawer = useAccountDrawer();
   if (!mounted || !address)
     return (
-      <Button variant="signal" size="lg" className="h-9 rounded-[20px] px-4 text-base" onClick={() => wayIn.open()} disabled={!mounted || status === "reconnecting"}>
+      <Button variant="signal" size="lg" className="h-9 rounded-[20px] px-4 text-base below-451:px-3" onClick={() => wayIn.open()} disabled={!mounted || status === "reconnecting"}>
         {/* the server always sees "disconnected": the spinner waits for the browser, or hydration mismatches */}
         {mounted && (status === "connecting" || status === "reconnecting") ? <Loader2Icon className="animate-spin" /> : null}
         Connect

@@ -2,6 +2,21 @@
 // color-mix(): a bar coloured with color-mix threw "Failed to parse color" on every paint (found 2026-12-04, the
 // volume chart's dimmed bars).
 
+/** The text colour that reads on a filled tag of `color`: near-black on a light fill (dark mode's bright green and
+ *  gold), white on a deep one. */
+export function inkOn(color: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(color.trim());
+  if (!m) return "#ffffff";
+  const n = parseInt(m[1]!, 16);
+  const lin = (v: number) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const l = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  // the contrast of white against it vs near-black (#131313, L ≈ 0.0065) against it
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0565 ? "#ffffff" : "#131313";
+}
+
 /** "#ff5b2e" at 0.55 → "rgba(255, 91, 46, 0.55)"; any other form comes back as it is. */
 export function fade(color: string, alpha: number): string {
   const c = color.trim();

@@ -22,7 +22,7 @@ import { BUY_TYPES, type OrderType, SELL_TYPES, type Side } from "@/features/tra
 import { type DraftLevel, OrderForm } from "@/features/trade/order-form";
 import { tradeHref } from "@/features/trade/pairs";
 import { tokenFill } from "@/features/pools/pool-charts";
-import { usePoolSeries } from "@/features/pools/pool-series";
+import { busyPeriod, usePoolSeries } from "@/features/pools/pool-series";
 import { type ChartLine } from "@/features/position/price-chart";
 import { type RuleCall, RuleTxDialog } from "@/features/position/rule-controls";
 import { useWayIn } from "@/features/try/way-in";
@@ -32,7 +32,7 @@ import type { RuleRow } from "@/lib/indexer";
 import { PERMIT2 } from "@/lib/permit2";
 import { frameFor, priceAt } from "@/lib/price";
 import { describe, OUTCOME, stateOf, triggerTicks } from "@/lib/rules";
-import { jobName } from "@/lib/words";
+import { orderSize, jobName } from "@/lib/words";
 import { type ChainConfig, poolOn, tokenOn } from "@/modes/testnet";
 import { price as fmtPrice, units } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -66,6 +66,8 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
   const starts = [pricingEntry, ...entries].map((e) => (e?.stats?.historySince ? Number(e.stats.historySince) : null)).filter((x): x is number => x != null);
   const historySince = starts.length ? Math.min(...starts) : null;
   const pricingSince = pricingEntry?.stats?.historySince ? Number(pricingEntry.stats.historySince) : null;
+  // the chart opens on the shortest period these pools traded in
+  const busy = busyPeriod([pricingEntry?.stats?.windows, ...entries.map((e) => e.stats?.windows)]);
 
   // 52W high and low: a year of the pricing pool's daily candles (the stable token holds at 1)
   const year = usePoolSeries(chain, chain.pools[0]!, "1y", "price", pricingSince, !token.stable && !!pricingEntry?.stats);
@@ -99,7 +101,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           // a next step still waiting for its exit is drawn in the wait colour, dashed
           tone: stateOf(r) === "watching" ? ("signal" as const) : ("wait" as const),
           dashed: stateOf(r) !== "watching",
-          title: `${stateOf(r) === "waiting" ? "Next step · " : ""}${jobName(r, f)}`,
+          title: `${stateOf(r) === "waiting" ? "Next step · " : ""}${jobName(r, f)}${orderSize(r) ? ` · ${orderSize(r)}` : ""}`,
         }));
       });
   }, [orders, chain, token.stable]);
@@ -107,7 +109,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
   const [drafts, setDrafts] = useState<DraftLevel[]>([]);
   // only while the rail is on screen: under 1025 px it's hidden (the phone bar opens Trade instead)
   const wide = usePageMedia("(min-width: 1025px)");
-  const shownLines = useMemo(() => (wide ? [...lines, ...drafts.map((d) => ({ price: d.price, tone: "wait" as const, title: d.title }))] : lines), [lines, drafts, wide]);
+  const shownLines = useMemo(() => (wide ? [...lines, ...drafts.map((d) => ({ price: d.price, tone: "wait" as const, title: d.size ? `${d.title} · ${d.size}` : d.title }))] : lines), [lines, drafts, wide]);
 
   // your balance: native ETH from the chain, a token from its contract
   const eth = useBalance({ address, chainId: chain.id, query: { enabled: !!address && t.native } });
@@ -221,9 +223,9 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
       )}
       <div className="flex items-start gap-20 below-1025:flex-col below-1025:gap-0">
         <div className="flex min-w-0 flex-1 flex-col gap-10 below-1025:w-full below-769:gap-8">
-          <TokenChartSection t={t} pools={pools} historySince={historySince} ethToday={ethToday} lines={shownLines} />
+          <TokenChartSection t={t} pools={pools} historySince={historySince} ethToday={ethToday} lines={shownLines} busy={busy} />
           <div className="from-1025:hidden">
-            <TokenHoldings t={t} h={holdings} onOrder={order} onRule={(call, r) => setRuleTx({ call, r })} onConnect={() => wayIn.open({ action: "see your balance" })} />
+            <TokenHoldings t={t} h={holdings} onOrder={order} onRule={(call, r) => setRuleTx({ call, r })} />
           </div>
           <TokenStats
             t={t}
@@ -266,7 +268,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
             </section>
           )}
           {canWrap && <div className="flex flex-col gap-2">{wrapButton(false)}</div>}
-          <TokenHoldings t={t} h={holdings} onOrder={order} onRule={(call, r) => setRuleTx({ call, r })} onConnect={() => wayIn.open({ action: "see your balance" })} />
+          <TokenHoldings t={t} h={holdings} onOrder={order} onRule={(call, r) => setRuleTx({ call, r })} />
         </aside>
       </div>
       <MobileBar>{actions(true)}</MobileBar>

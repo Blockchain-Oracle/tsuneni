@@ -1,6 +1,7 @@
 "use client";
 // Trade: one place to act on a price. The pair and its live price on top; from 900 px the pool's chart on the left
-// (every live rule and the level you're typing drawn on it), your orders and the pool's trades under it, and the
+// (every live rule and the level you're typing drawn on it), and right under it one tabbed panel, Your orders · Trades
+// (ten a page), so neither pushes the other down the page; the
 // ticket on the right, 420 px. Narrower, one 560 px column: the ticket first, the chart behind a toggle in the header
 // (it opens above the ticket, so the level you type shows on it). Under 640 px the ticket drops its frame.
 // The ticket's tabs: Order · Swap · Recurring · Keep a mix. It isn't sticky: taller than a laptop screen with
@@ -23,10 +24,11 @@ import { price as fmtPrice } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import { priceAt } from "@/lib/price";
 import { stateOf, triggerTicks } from "@/lib/rules";
-import { jobName } from "@/lib/words";
+import { jobName, orderSize } from "@/lib/words";
+import { cn } from "@/lib/utils";
 import { TransactionsTable } from "@/features/explore/transactions-table";
 import { MixForm } from "./mix-form";
-import { OpenOrders } from "./open-orders";
+import { OpenOrders, useMyOrders } from "./open-orders";
 import { type DraftLevel, OrderForm } from "./order-form";
 import { PairPicker } from "./pair-picker";
 import { TABS, type TradeTab, useTrade } from "./pairs";
@@ -47,6 +49,10 @@ export function TradeScreen() {
   const [chartTab, setChartTab] = useState<ChartTab>("price");
   const [chartOnPhone, setChartOnPhone] = useState(false);
   const [drafts, setDrafts] = useState<DraftLevel[]>([]);
+  // the panel under the chart opens on your orders when you have one open here, else on the pool's trades
+  const orders = useMyOrders(t.pair, owner);
+  const [lowerPick, setLower] = useState<"orders" | "trades" | null>(null);
+  const lower = !owner ? "trades" : (lowerPick ?? (orders.open.length ? "orders" : "trades"));
 
   // every live rule on this pool (yours in the brand colour), and the level you're typing, drawn on the price
   const me = owner?.toLowerCase();
@@ -54,9 +60,9 @@ export function TradeScreen() {
     () => [
       ...(detail.data?.rules ?? [])
         .filter((r) => ["watching", "mirroring"].includes(stateOf(r)))
-        .flatMap((r) => triggerTicks(r).map((tick) => ({ price: priceAt(frame, tick), mine: !!me && r.owner.toLowerCase() === me, title: jobName(r, frame), rule: r.id }))),
+        .flatMap((r) => triggerTicks(r).map((tick) => ({ price: priceAt(frame, tick), mine: !!me && r.owner.toLowerCase() === me, title: jobName(r, frame), rule: r.id, size: orderSize(r) ?? undefined }))),
       // the levels being typed belong to the Order ticket: another tab leaves them off the chart
-      ...(t.tab === "order" ? drafts : []).map((d) => ({ price: d.price, mine: true, title: d.title, draft: true })),
+      ...(t.tab === "order" ? drafts : []).map((d) => ({ price: d.price, mine: true, title: d.title, size: d.size, draft: true })),
     ],
     [detail.data?.rules, frame, me, drafts, t.tab],
   );
@@ -165,19 +171,32 @@ export function TradeScreen() {
       <div className="flex items-start gap-8 below-900:flex-col below-900:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-10 below-900:order-2 below-900:w-full">
           <div className="below-900:hidden">{chart}</div>
-          {owner && (
-            <div id="trade-orders">
-              <OpenOrders pair={t.pair} owner={owner} />
-            </div>
-          )}
           <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="inline-flex w-fit items-center gap-0.5 text-sm text-neutral2 hover:text-neutral1 from-900:hidden">
             {pool.label} pool page <ChevronRightIcon className="size-4" aria-hidden />
           </Link>
-          <section aria-labelledby="trade-activity" className="flex flex-col gap-3">
-            <h2 id="trade-activity" className="text-base text-neutral2">
-              Trades in this pool
-            </h2>
-            <TransactionsTable chainId={chain.id} poolId={pool.id} frame={frame} />
+          <section id="trade-orders" aria-label="Your orders and this pool's trades" className="flex scroll-mt-24 flex-col gap-4">
+            <div role="tablist" className="flex gap-6">
+              {(owner ? (["orders", "trades"] as const) : (["trades"] as const)).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={lower === k}
+                  onClick={() => setLower(k)}
+                  className={cn("text-xl leading-7 outline-none focus-visible:underline below-451:text-base", lower === k ? "text-neutral1" : "text-neutral2 hover:text-neutral1")}
+                >
+                  {k === "orders" ? (
+                    <>
+                      Your orders
+                      {orders.open.length > 0 && <span className="ml-1.5 rounded-full bg-accent2 px-2 py-0.5 align-middle text-sm text-accent1-ink num">{orders.open.length}</span>}
+                    </>
+                  ) : (
+                    "Trades in this pool"
+                  )}
+                </button>
+              ))}
+            </div>
+            {lower === "orders" ? <OpenOrders pair={t.pair} owner={owner} /> : <TransactionsTable chainId={chain.id} poolId={pool.id} frame={frame} />}
           </section>
         </div>
         <div className="w-[420px] shrink-0 below-900:order-1 below-900:w-full">{ticket}</div>

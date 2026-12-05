@@ -1,14 +1,14 @@
 "use client";
-// The plan card's chart: ETH's last 30 days replayed from today's pool price (src/agent/replay.ts), the plan's levels
-// as lines (and today's price), and a marker wherever a rule would have acted. The axis counts the replay's days
+// The plan card's chart: ETH's last 30 days replayed from today's pool price (src/agent/replay.ts) as one candle a day,
+// as an exchange draws a month, the plan's levels as lines (and today's price), and a marker wherever a rule would
+// have acted. The axis counts the replay's days
 // ("Day 12"), never dates: it's what would have happened, not a forecast. lightweight-charts draws on a canvas, so every colour is resolved
 // from its token first (fade() for alpha; it can't parse color-mix or var()).
-import { LineSeries, LineStyle, type Time, type UTCTimestamp, createChart, createSeriesMarkers } from "lightweight-charts";
+import { CandlestickSeries, LineStyle, type Time, type UTCTimestamp, createChart, createSeriesMarkers } from "lightweight-charts";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import type { PlanView } from "@/agent/plan";
 import { DOTTED } from "@/features/position/price-chart";
-import { fade } from "@/lib/chart-color";
 import { price as fmtPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -92,24 +92,37 @@ export function ReplayChart({ plan, height = 168 }: { plan: PlanView; height?: n
     // whole seconds, as the chart keeps them, so the first point is day 1 (not day 0 by a rounding)
     const start = Math.floor(path[0]!.t / 1000) * 1000;
     const day = (t: Time) => `Day ${Math.floor(((t as number) * 1000 - start) / 86_400_000) + 1}`;
-    const line = css("--accent1");
     const c = createChart(box.current, {
       height,
       autoSize: true,
       layout: { background: { color: "transparent" }, textColor: css("--neutral2"), fontSize: 11, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.1 }, entireTextOnly: true },
-      // 721 hourly points in a ~270 px plot: the default minimum spacing (0.5 px) would show only the newest ones.
-      // No axis labels (they clip at a narrow card's edge): the row under the chart says Day 1 … Day 30
+      // 30 daily candles in a ~270 px plot. No axis labels (they clip at a narrow card's edge): the row under the chart
+      // says Day 1 … Day 30
       timeScale: { borderVisible: false, visible: false, minBarSpacing: 0.05 },
       localization: { priceFormatter: (p: number) => fmtPrice(p), timeFormatter: day },
       crosshair: { vertLine: { color: css("--neutral3"), labelVisible: true, labelBackgroundColor: css("--surface3-solid") || css("--neutral2") }, horzLine: { color: css("--neutral3"), style: LineStyle.Dashed, labelBackgroundColor: css("--surface3-solid") || css("--neutral2") } },
       handleScroll: false,
       handleScale: false,
     });
-    const s = c.addSeries(LineSeries, { color: fade(line, 0.9), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 3 });
-    const data = path.map((p) => ({ time: Math.floor(p.t / 1000) as UTCTimestamp, value: p.price }));
-    s.setData(data.filter((d, i) => i === 0 || d.time > data[i - 1]!.time));
+    const up = css("--success");
+    const down = css("--critical");
+    const s = c.addSeries(CandlestickSeries, { upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineVisible: false, lastValueVisible: false });
+    // one candle a day of the replay: its first and last hour, and the day's high and low
+    const dayOf = (ms: number) => Math.floor((ms - start) / 86_400_000);
+    const dayTime = (ms: number) => (start / 1000 + dayOf(ms) * 86_400) as UTCTimestamp;
+    const byDay = new Map<number, { time: UTCTimestamp; open: number; high: number; low: number; close: number }>();
+    for (const p of path) {
+      const d = byDay.get(dayOf(p.t));
+      if (d) {
+        d.high = Math.max(d.high, p.price);
+        d.low = Math.min(d.low, p.price);
+        d.close = p.price;
+      } else byDay.set(dayOf(p.t), { time: dayTime(p.t), open: p.price, high: p.price, low: p.price, close: p.price });
+    }
+    const data = [...byDay.values()].sort((a, b) => a.time - b.time);
+    s.setData(data);
 
     // the chart is one chain's pool price: a step on another chain (its pool has its own price) keeps its levels and
     // its replay in its own row
@@ -142,12 +155,12 @@ export function ReplayChart({ plan, height = 168 }: { plan: PlanView; height?: n
       );
     };
 
-    // the chart keeps one point an hour; a marker's moment is a 5-minute candle, so its label goes at the nearest point
+    // a marker's moment is a 5-minute candle in the replay: it sits on its day's candle, at the price it acted
     const nearest = (t: number) => data.reduce((best, d) => (Math.abs(d.time - t) < Math.abs(best.time - t) ? d : best), data[0]!);
     const marks = plan.steps
       .filter(here)
       .flatMap((st) => st.check?.markers ?? [])
-      .map((m) => ({ time: Math.floor(m.t / 1000) as UTCTimestamp, position: "atPriceMiddle" as const, price: m.price, shape: "circle" as const, color: css(TONE[m.tone]), text: m.label, tone: m.tone, size: 0.8 }))
+      .map((m) => ({ time: dayTime(m.t), position: "atPriceMiddle" as const, price: m.price, shape: "circle" as const, color: css(TONE[m.tone]), text: m.label, tone: m.tone, size: 1 }))
       .sort((a, b) => a.time - b.time);
     setTones(Object.fromEntries(marks.map((m) => [m.text, m.tone])));
     // markers close in time share one label (on the first: "Buy · Stop"), so a day-1 buy and its stop, or five daily
@@ -172,9 +185,9 @@ export function ReplayChart({ plan, height = 168 }: { plan: PlanView; height?: n
         .filter((l): l is Raw => l.x != null && l.y != null);
       setLabels(layoutLabels(raw, [...todayBox, ...lineBoxes], !t || t.top < t.y));
     };
-    // every point in view, with room at the left for a day-1 marker's label and at the right for the tags
+    // every candle in view, with room at the left for a day-1 marker's label and at the right for the tags
     const n = data.length;
-    c.timeScale().setVisibleLogicalRange({ from: -n * 0.05, to: n - 1 + n * 0.02 });
+    c.timeScale().setVisibleLogicalRange({ from: -Math.max(1, n * 0.06), to: n - 1 + Math.max(1, n * 0.04) });
     const again = () =>
       requestAnimationFrame(() => {
         place();
@@ -193,10 +206,11 @@ export function ReplayChart({ plan, height = 168 }: { plan: PlanView; height?: n
   }, [path, plan.steps, plan.pathChainId, height, resolvedTheme]);
 
   if (!path?.length) return null;
+  // isolate: the level chips stack over the chart, never over the plan card's pinned row as the card scrolls under it
   return (
-    <div className="relative w-full">
+    <div className="relative isolate w-full">
       <div aria-hidden className="pointer-events-none absolute inset-y-0 right-14 left-0" style={DOTTED} />
-      <div ref={box} className="relative w-full" style={{ height }} role="img" aria-label="ETH's last 30 days replayed from today's price, with the plan's levels and where each would have acted" />
+      <div ref={box} className="relative w-full" style={{ height }} role="img" aria-label="ETH's last 30 days replayed from today's price as daily candles, with the plan's levels and where each would have acted" />
       <div aria-hidden className="flex justify-between pr-14 pl-1 text-[11px] text-neutral2">
         <span>Day 1</span>
         <span>Day 15</span>

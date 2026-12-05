@@ -175,6 +175,7 @@ export function SwapForm({ pair, owner, side = "sell" }: { pair: Pair; owner: Ad
           error={amtErr}
           fix={short.fix}
           connected={!!owner}
+          worth={market ? { perUnit: sellBase ? market : 1 / market, symbol: tOut.symbol, at: market, verb: "Max sell" } : null}
         />
         {short.dialogs}
         <button

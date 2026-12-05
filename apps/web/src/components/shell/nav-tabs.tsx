@@ -3,7 +3,7 @@
 // hover (75 ms in, 150 ms out) and closes on a route change. Each tab names the paths it
 // lights on; a wallet opened from the Copy boards lights Copy, someone else's portfolio lights nothing.
 
-import { ActivityIcon, ArrowLeftRightIcon, CoinsIcon, CrosshairIcon, RepeatIcon, ScaleIcon, CompassIcon, CopyIcon, LayersIcon, type LucideIcon, PlusIcon, ScrollTextIcon, TrendingUpIcon, UsersIcon, WalletIcon } from "lucide-react";
+import { ActivityIcon, ArrowLeftRightIcon, CoinsIcon, CompassIcon, CopyIcon, CrosshairIcon, LayersIcon, PlusIcon, RepeatIcon, ScaleIcon, ScrollTextIcon, TrendingUpIcon, UsersIcon, WalletIcon, ZapIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -12,9 +12,14 @@ import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useOnLeaders } from "@/hooks/use-on-leaders";
 import { cn } from "@/lib/utils";
 import { walletTabHref } from "@/lib/address";
+import { chainList } from "@/modes/testnet";
 
 export type NavItem = { label: string; href: string; icon: LucideIcon };
 export type NavTab = { key: string; label: string; href: string; icon: LucideIcon; items: NavItem[] };
+
+/** Add liquidity from the header: the first chain's busiest test pool (its main pool on Mainnet), its dialog open. */
+const firstChain = chainList[0]!;
+const ADD_LIQUIDITY = `/explore/pools/${firstChain.key}/${firstChain.pools[0]?.id ?? ""}?create=1`;
 
 export const NAV_TABS: NavTab[] = [
   {
@@ -38,6 +43,7 @@ export const NAV_TABS: NavTab[] = [
       { label: "Tokens", href: "/explore/tokens", icon: CoinsIcon },
       { label: "Pools", href: "/explore/pools", icon: LayersIcon },
       { label: "Transactions", href: "/explore/transactions", icon: ActivityIcon },
+      { label: "Rules acting", href: "/explore/activity", icon: ZapIcon },
     ],
   },
   {
@@ -52,13 +58,14 @@ export const NAV_TABS: NavTab[] = [
     ],
   },
   {
+    // Pool is the pools: every pool we watch, each with Add liquidity; your own positions live in Portfolio
     key: "pool",
     label: "Pool",
-    href: "/positions",
+    href: "/explore/pools",
     icon: LayersIcon,
     items: [
-      { label: "View positions", href: "/positions", icon: LayersIcon },
-      { label: "Create position", href: "/explore/pools", icon: PlusIcon },
+      { label: "Pools", href: "/explore/pools", icon: LayersIcon },
+      { label: "Add liquidity", href: ADD_LIQUIDITY, icon: PlusIcon },
     ],
   },
   {
@@ -82,8 +89,8 @@ export function useActiveTab(): string | null {
   const { address } = useConnectedWallet();
   if (onLeaders) return "copy";
   if (pathname.startsWith("/trade")) return "trade";
+  if (pathname.startsWith("/explore/pools")) return "pool";
   if (pathname.startsWith("/explore")) return "explore";
-  if (pathname.startsWith("/positions")) return "pool";
   if (pathname === "/portfolio" || (address && pathname.toLowerCase().startsWith(`/portfolio/${address.toLowerCase()}`))) return "portfolio";
   return null;
 }

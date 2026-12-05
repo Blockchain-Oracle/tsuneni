@@ -2,7 +2,7 @@
 
 import { TapTip } from "@/components/marks/info-tip";
 import { useQueries } from "@tanstack/react-query";
-import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon, Repeat2Icon, ScaleIcon, ShieldIcon, UsersIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, ExternalLinkIcon, EyeIcon, PlusIcon, Repeat2Icon, ScaleIcon, SearchIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { Pager, usePaged } from "@/components/ui/pager";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -121,7 +122,7 @@ export function AccountScreen({ address }: { address: string }) {
   const fromLeaders = search.get("from") === "leaders";
   // no ?tab: the page's own default (Positions, or Trades for a leader's page, known once its data is in)
   // "following" is the Copying tab's old name, kept for links already shared
-  const tabFor = (p: string | null) => (p === "following" ? "copying" : p === "positions" || p === "rules" || p === "activity" || p === "tokens" || p === "copying" || p === "trades" || p === "swaps" ? p : null);
+  const tabFor = (p: string | null) => (p === "following" ? "copying" : p === "orders" ? "rules" : p === "positions" || p === "rules" || p === "activity" || p === "tokens" || p === "copying" || p === "trades" || p === "swaps" ? p : null);
   const [tab, setTab] = useState(tabFor(tabParam));
   // a link to this page with another ?tab (the bell, ⌘K) switches it while the page stays open
   const [tabFrom, setTabFrom] = useState(tabParam);
@@ -172,15 +173,37 @@ export function AccountScreen({ address }: { address: string }) {
     .map((q) => q.data)
     .filter((l): l is NonNullable<typeof l> => !!l && !!l.owner && l.owner.toLowerCase() === address.toLowerCase())
     .map(valued);
-  const open = rows
-    .filter((v) => v.live.liquidity > 0n)
-    .sort((a, b) => Number(!!b.frame) - Number(!!a.frame) || Number(a.inRange) - Number(b.inRange) || (b.value ?? 0) - (a.value ?? 0));
-  const [outOnly, setOutOnly] = useState(false);
+  const openRows = rows.filter((v) => v.live.liquidity > 0n);
+  // positions a rule is watching now (today's Executor): these lead the list, then in range, then by value
+  const watchedKeys = useMemo(
+    () =>
+      new Set(
+        (idx.data?.rules ?? [])
+          .filter((r) => r.tokenId && r.tokenId !== "0" && ["watching", "mirroring"].includes(stateOf(r)) && r.executor.toLowerCase() === chainById(r.chainId)?.executor.toLowerCase())
+          .map((r) => `${r.chainId}-${r.tokenId}`),
+      ),
+    [idx.data?.rules],
+  );
+  const guarded = (v: (typeof openRows)[number]) => watchedKeys.has(`${v.live.chain.id}-${v.live.tokenId}`);
+  const open = [...openRows].sort(
+    (a, b) => Number(guarded(b)) - Number(guarded(a)) || Number(!!b.frame) - Number(!!a.frame) || Number(b.inRange) - Number(a.inRange) || (b.value ?? 0) - (a.value ?? 0),
+  );
+  // Positions: a filter (with rules, out of range) and a search (pair, fee, chain or #id), six a page
+  const [rangeFilter, setRangeFilter] = useState<"all" | "ruled" | "out">("all");
+  const [posQuery, setPosQuery] = useState("");
   // Uniswap v3 positions this wallet holds in our tokens: each can move to v4 with rules
   const v3 = useQueries({
     queries: chainList.map((c) => ({ queryKey: ["v3", c.id, address.toLowerCase()], queryFn: () => readV3Positions(c, address as Address), staleTime: 30_000 })),
   });
-  const shown = open.filter((v) => (chainFilter === "all" || v.live.chain.key === chainFilter) && (!outOnly || (v.frame && !v.inRange)));
+  const needle = posQuery.trim().toLowerCase().replace(/^#/, "");
+  const shown = open.filter(
+    (v) =>
+      (chainFilter === "all" || v.live.chain.key === chainFilter) &&
+      (rangeFilter === "all" || (rangeFilter === "ruled" ? guarded(v) : !!v.frame && !v.inRange)) &&
+      (!needle ||
+        [v.live.tokenId.toString(), v.frame ? `${v.frame.base.symbol}/${v.frame.quote.symbol}` : "", v.live.chain.name, `${v.live.poolKey.fee / 10_000}%`].some((x) => x.toLowerCase().includes(needle))),
+  );
+  const posPage = usePaged(shown, 6, { resetOn: `${rangeFilter}-${needle}-${chainFilter}` });
   const emptied = rows.filter((v) => v.live.liquidity === 0n);
   const replaced = (idx.data?.positions ?? []).filter((p) => p.state === "replaced" && p.replacedBy);
   // which chains' explorers didn't answer (Base's Blockscout refuses browsers behind its bot check): the index's list
@@ -242,7 +265,10 @@ export function AccountScreen({ address }: { address: string }) {
     return st !== "stopped" ? isOrder(r) || openHere.has(`${r.chainId}-${r.tokenId}`) : openHere.has(`${r.chainId}-${r.tokenId}`);
   });
   // the Rules tab: everything that isn't over (live, paused, needing you), and stops on closed positions for the record
-  const listedRules = rules.filter((r) => !["completed", "retired"].includes(stateOf(r)) && (chainFilter === "all" || chainById(r.chainId)?.key === chainFilter));
+  // the Orders tab: orders that aren't on a position (a position's rules show on its row and its page), everything not
+  // over (live, paused, needing you)
+  const listedRules = rules.filter((r) => isOrder(r) && !["completed", "retired"].includes(stateOf(r)) && (chainFilter === "all" || chainById(r.chainId)?.key === chainFilter));
+  const liveOrders = liveRules.filter(isOrder);
   const frameOf = (r: RuleRow) => {
     const chain = chainById(r.chainId);
     const pool = chain && r.actionPool ? poolOn(chain, r.actionPool) : undefined;
@@ -320,7 +346,8 @@ export function AccountScreen({ address }: { address: string }) {
   // else's wallet that holds no position, with its board figures in place of an LP's zeros
   const showSwaps = onTraderBoard && !showTrades;
   const traderPage = showSwaps && !mine && !positionsLoading && open.length === 0;
-  const defaultTab = leaderView ? "trades" : traderPage ? "swaps" : "positions";
+  // your positions come first; a trader's page with none opens on their trades
+  const defaultTab = positionsLoading || open.length > 0 ? "positions" : leaderView ? "trades" : traderPage ? "swaps" : "positions";
   const shownTab = tab ?? defaultTab;
   // a phone scrolls the tab row sideways: its right edge fades while more tabs sit past it
   const tabRow = useRef<HTMLDivElement>(null);
@@ -687,6 +714,23 @@ export function AccountScreen({ address }: { address: string }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* a phone scrolls the tabs in their own row rather than the page sideways */}
               <TabsList ref={tabRow} className={cn("max-w-full overflow-x-auto", tabsMore && "[mask-image:linear-gradient(to_right,black_85%,transparent)]")}>
+                <TabsTrigger value="positions">
+                  Positions{" "}
+                  <span className={cn("ml-1 text-ink-3 num", !open.length && !lookupError.length && "max-sm:hidden")}>{lookupError.length && !open.length ? "—" : open.length}</span>
+                  {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-wait-soft px-1 text-xs text-wait num">{outOfRange.length} out</span>}
+                </TabsTrigger>
+                <TabsTrigger value="rules">
+                  Orders <span className={cn("ml-1 text-ink-3 num", !indexDown && !liveOrders.length && "max-sm:hidden")}>{indexDown ? "—" : liveOrders.length}</span>
+                </TabsTrigger>
+                {(mine || liveLeaders > 0) && (
+                  <TabsTrigger value="copying">
+                    Copying <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveLeaders}</span>
+                  </TabsTrigger>
+                )}
+                <TabsTrigger value="tokens">
+                  Tokens <span className="ml-1 text-ink-3 num">{chainList.length * 3}</span>
+                </TabsTrigger>
+                <TabsTrigger value="activity">Activity</TabsTrigger>
                 {showTrades && (
                   <TabsTrigger value="trades">
                     Trades <span className="ml-1 text-ink-3 num">{lead.data?.stats?.trades ?? lead.data?.events.length ?? "—"}</span>
@@ -695,23 +739,6 @@ export function AccountScreen({ address }: { address: string }) {
                 {showSwaps && (
                   <TabsTrigger value="swaps">
                     Trades <span className="ml-1 text-ink-3 num">{traderRow?.trades ?? "—"}</span>
-                  </TabsTrigger>
-                )}
-                <TabsTrigger value="positions">
-                  Positions{" "}
-                  <span className={cn("ml-1 text-ink-3 num", !open.length && !lookupError.length && "max-sm:hidden")}>{lookupError.length && !open.length ? "—" : open.length}</span>
-                  {outOfRange.length > 0 && <span className="ml-1 rounded-[4px] bg-wait-soft px-1 text-xs text-wait num">{outOfRange.length} out</span>}
-                </TabsTrigger>
-                <TabsTrigger value="tokens">
-                  Tokens <span className="ml-1 text-ink-3 num">{chainList.length * 3}</span>
-                </TabsTrigger>
-                <TabsTrigger value="rules">
-                  Rules <span className={cn("ml-1 text-ink-3 num", !indexDown && !liveRules.length && "max-sm:hidden")}>{indexDown ? "—" : liveRules.length}</span>
-                </TabsTrigger>
-                <TabsTrigger value="activity">Activity</TabsTrigger>
-                {(mine || liveLeaders > 0) && (
-                  <TabsTrigger value="copying">
-                    Copying <span className="ml-1 text-ink-3 num">{indexDown ? "—" : liveLeaders}</span>
                   </TabsTrigger>
                 )}
               </TabsList>
@@ -781,11 +808,30 @@ export function AccountScreen({ address }: { address: string }) {
               </TabsContent>
             )}
             <TabsContent value="positions" className="mt-4 flex flex-col gap-3">
+              {open.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-0 flex-1 basis-48 sm:max-w-72">
+                    <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral2" aria-hidden />
+                    <Input value={posQuery} onChange={(e) => setPosQuery(e.target.value)} placeholder="Search pair, fee or #id" aria-label="Search positions" className="h-9 rounded-full pl-9" />
+                  </div>
+                  <ToggleGroup type="single" size="sm" variant="outline" spacing={0} value={rangeFilter} onValueChange={(v) => v && setRangeFilter(v as typeof rangeFilter)} aria-label="Range">
+                    <ToggleGroupItem value="all" className="px-3 text-xs">
+                      All <span className="ml-1 text-neutral2 num">{open.length}</span>
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="ruled" className="px-3 text-xs">
+                      With rules <span className="ml-1 text-neutral2 num">{open.filter(guarded).length}</span>
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="out" className="px-3 text-xs">
+                      Out of range <span className={cn("ml-1 num", outOfRange.length ? "text-warning" : "text-neutral2")}>{outOfRange.length}</span>
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+              )}
               <div className="overflow-hidden rounded-lg border bg-card">
                 <div className={cn("hidden gap-x-4 border-b bg-surface2 px-4 py-3 text-sm text-neutral2", ROW_GRID, (shown.length || positionsLoading) && "lg:grid")}>
                   <span />
                   <span>Pool</span>
-                  <span title="Each position's range, and the prices its rules act at">Range</span>
+                  <span title="Each position's range, and today's price">Range</span>
                   <span className="flex flex-col items-end gap-0.5">
                     Value
                     <Unit symbol="USDC" size={10} className="normal-case tracking-normal" />
@@ -808,7 +854,7 @@ export function AccountScreen({ address }: { address: string }) {
                   </div>
                 ) : shown.length ? (
                   <div className="divide-y">
-                    {shown.map((v) => (
+                    {posPage.rows.map((v) => (
                       <PositionRow
                         key={`${v.live.chain.id}-${v.live.tokenId}`}
                         v={v}
@@ -828,7 +874,11 @@ export function AccountScreen({ address }: { address: string }) {
                             ? `No open positions on ${answered.join(" and ")}`
                             : "Can't list positions right now"
                           : open.length
-                          ? "None on this chain"
+                          ? needle
+                            ? `No position matches “${posQuery.trim()}”`
+                            : rangeFilter !== "all"
+                              ? `${rangeFilter === "ruled" ? "No position with a rule watching" : "None out of range"}${chainFilter === "all" ? "" : " on this chain"}`
+                              : "None on this chain"
                           : lookupFailed
                             ? "No positions in the pools Tsuneni watches"
                             : mine
@@ -867,15 +917,10 @@ export function AccountScreen({ address }: { address: string }) {
                   </Empty>
                 )}
               </div>
+              <Pager p={posPage} noun="positions" />
               <V3List positions={v3.flatMap((q) => q.data ?? [])} mine={mine} />
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <Lookup unlisted={lookupDown} />
-                {outOfRange.length > 0 && (
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
-                    <Switch checked={outOnly} onCheckedChange={setOutOnly} />
-                    Only out of range ({outOfRange.length})
-                  </label>
-                )}
                 {(emptied.length > 0 || replaced.length > 0) && (
                   <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
                     <Switch checked={showClosed} onCheckedChange={setShowClosed} />
@@ -937,15 +982,11 @@ export function AccountScreen({ address }: { address: string }) {
                 follows={idx.data?.follows ?? []}
                 unavailable={indexDown}
                 empty={actKind === "all" && chainFilter === "all" ? undefined : "nothing matches these filters"}
+                // ten a page; the index sends the latest 40, and older ones load 40 at a time as the pages reach them
+                pageSize={10}
+                more={{ has: totalActions > actions.length + older.rows.length && !older.end, loading: older.loading, next: showOlder }}
+                resetOn={`${actKind}-${chainFilter}`}
               />
-              {/* the index sends the latest 40; older ones page in, 40 at a time, until there are none */}
-              {totalActions > actions.length + older.rows.length && !older.end && (
-                <div className="mt-3 flex justify-center">
-                  <Button variant="outline" size="sm" disabled={older.loading} onClick={showOlder}>
-                    {older.loading ? "Loading…" : `Show older · ${totalActions - actions.length - older.rows.length} more`}
-                  </Button>
-                </div>
-              )}
               {older.error && <p className="mt-2 text-center text-xs text-down">Can&apos;t load older activity right now. Try again.</p>}
             </TabsContent>
           </Tabs>
@@ -1006,8 +1047,16 @@ function RulesList({ rules, mine, capSpent, onPick }: { rules: RuleRow[]; mine: 
     return (
       <Empty className="border border-dashed py-10">
         <EmptyHeader>
-          <EmptyTitle>No rules yet</EmptyTitle>
+          <EmptyTitle>No open orders</EmptyTitle>
         </EmptyHeader>
+        <EmptyDescription>An order waits for a price and sells or buys a token. A position&apos;s rules show on the position.</EmptyDescription>
+        {mine && (
+          <EmptyContent>
+            <Button variant="outline" asChild>
+              <Link href="/trade?tab=order">Place an order</Link>
+            </Button>
+          </EmptyContent>
+        )}
       </Empty>
     );
   return (

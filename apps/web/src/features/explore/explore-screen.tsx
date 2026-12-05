@@ -1,6 +1,6 @@
 "use client";
 // Explore, stacked as the reference stacks it: the stats strip, the "Rules acting now" shelf, then the tabs (Tokens ·
-// Pools · Transactions, each its own path) with their filters on the right, and the table. Opening a tab's path
+// Pools · Transactions · Activity, each its own path) with their filters on the right, and the table. Opening a tab's path
 // scrolls to the tabs; the network and search live in the URL (`?chain=`, `?q=`) and carry across tabs.
 
 import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { chainList, IS_TESTNET } from "@/modes/testnet";
 import { knownPools } from "@/features/pools/pool-stats";
+import { ActivityTable } from "./activity-table";
 import { usePoolEntries } from "./explore-data";
 import { ActingNow, StatsStrip } from "./explore-hero";
 import { NetworkSelect } from "./network-select";
@@ -18,11 +19,12 @@ import { PoolsTable } from "./pools-table";
 import { TokensTable } from "./tokens-table";
 import { TransactionsTable } from "./transactions-table";
 
-export type ExploreTab = "tokens" | "pools" | "transactions";
+export type ExploreTab = "tokens" | "pools" | "transactions" | "activity";
 const TABS: { key: ExploreTab; label: string; path: string }[] = [
   { key: "tokens", label: "Tokens", path: "/explore/tokens" },
   { key: "pools", label: "Pools", path: "/explore/pools" },
   { key: "transactions", label: "Transactions", path: "/explore/transactions" },
+  { key: "activity", label: "Activity", path: "/explore/activity" },
 ];
 
 /** Where "New position" goes: the first pool's open flow (the standalone create page replaces it). */
@@ -97,15 +99,16 @@ export function ExploreScreen({ tab }: { tab: ExploreTab }) {
             </Button>
           )}
           <NetworkSelect value={net} onChange={(v) => setParam("chain", v)} className="max-lg:ml-auto max-lg:first:ml-0" />
-          {tab !== "transactions" && <ExpandSearch value={q} onChange={(v) => setParam("q", v)} placeholder={tab === "pools" ? "Search pools" : "Search tokens"} />}
+          {tab !== "transactions" && tab !== "activity" && <ExpandSearch value={q} onChange={(v) => setParam("q", v)} placeholder={tab === "pools" ? "Search pools" : "Search tokens"} />}
         </div>
       </div>
       <div className="mt-4">
         {tab === "tokens" && <TokensTable entries={entries} net={net} q={q} statsLoading={stats.isPending} onRetry={() => stats.refetch()} />}
         {tab === "pools" && <PoolsTable entries={entries} loading={stats.isPending || (stats.isError && !stats.data)} error={stats.isError} onRetry={() => stats.refetch()} q={q} />}
-        {tab === "transactions" && <TransactionsTable chainId={net === "all" ? undefined : chainList.find((c) => c.key === net)?.id} />}
+        {tab === "transactions" && <TransactionsTable chainId={net === "all" ? undefined : chainList.find((c) => c.key === net)?.id} pageSize={25} />}
+        {tab === "activity" && <ActivityTable chainId={net === "all" ? undefined : chainList.find((c) => c.key === net)?.id} />}
       </div>
-      {tab !== "transactions" && <Counted now={now} />}
+      {tab !== "transactions" && tab !== "activity" && <Counted now={now} />}
     </div>
   );
 }

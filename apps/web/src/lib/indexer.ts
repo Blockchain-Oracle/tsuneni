@@ -441,6 +441,21 @@ export type WalletTrade = { chainId: number; poolId: string; time: number; tx: s
 export type WalletPnl = { kind: LeaderKind; window: LeaderWindow; points: { t: number; v: number }[]; change: number | null };
 export type LeadersData<R> = { now: number; kind: LeaderKind; window: LeaderWindow; chain: number | null; total: number; leftOut: number; rows: R[]; me: R | null };
 
+/** One Reactive action on Explore's Activity: the action, its proof, its rule, and the three transactions' links. */
+export type ActivityRow = ActionRow & { rule: RuleRow | null; links: { origin: string | null; reactive: string | null; callback: string } };
+export type ActivityStats = {
+  walletsWithRules: number;
+  rulesWatching: number;
+  /** in the last 24 h */
+  actionsToday: number;
+  actionsTotal: number;
+  loops: number;
+  medianMs: number | null;
+  p90Ms: number | null;
+  bot: { measuredAt: string; method: string; botPollMs: number; reactive: BotRun; bot: BotRun } | null;
+};
+export type ActivityPage = { rows: ActivityRow[]; next: string | null; stats?: ActivityStats };
+
 export const indexer = {
   /** the board: LPs by profit to date, or traders by a window's result at today's price; `me` adds that wallet's row */
   leaders: <K extends LeaderKind>(kind: K, o: { window?: LeaderWindow; chain?: number; me?: string } = {}) =>
@@ -481,4 +496,7 @@ export const indexer = {
   latency: () => get<LatencyData>(`/latency`),
   /** the latest reactions anyone's rules got, with proof and rule */
   recent: () => get<(ActionRow & { rule: RuleRow | null })[]>(`/recent`),
+  /** every Reactive action, newest first, paged by a "ms:id" cursor; the first page carries the figures over it */
+  activity: (o: { before?: string | null; chainId?: number; limit?: number } = {}) =>
+    get<ActivityPage>(`/activity?limit=${o.limit ?? 30}${o.chainId ? `&chain=${o.chainId}` : ""}${o.before ? `&before=${encodeURIComponent(o.before)}` : ""}`),
 };

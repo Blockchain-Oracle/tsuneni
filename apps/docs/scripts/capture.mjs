@@ -8,7 +8,8 @@
 // focus it), e.g. a level typed past the market; HOVER="Copy" rests the pointer on that link or button last (a tab's
 // hover menu).
 // Clicks match a button, radio, tab, menu item, switch, label or link by its whole text or aria-label, and press it with
-// the mouse; a link that leaves the page is followed.
+// the mouse; a link that leaves the page is followed. A click written "type:0.5" types into the focused field instead,
+// so a flow can type mid-way (an amount, then Next) before its later clicks.
 import { spawn } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -51,6 +52,12 @@ if (process.env.KEY) {
 // A click is a real press at the element's centre (menus open on pointer-down, which el.click() never sends); an element
 // covered by something else, or off screen, gets el.click() instead.
 for (const c of clicks.split(",").filter(Boolean)) {
+  if (c.startsWith("type:")) {
+    await send("Input.insertText", { text: c.slice(5) });
+    console.log("type", c.slice(5));
+    await wait(+(process.env.CLICK_WAIT ?? 2500));
+    continue;
+  }
   const at = await evalJs(`(async()=>{const f=()=>[...document.querySelectorAll('button,[role=radio],[role=tab],[role=menuitem],[role=switch],label,a[href]')].find(e=>e.textContent.trim()===${JSON.stringify(c)}||e.getAttribute('aria-label')===${JSON.stringify(c)});for(let i=0;i<60&&!f();i++)await new Promise(r=>setTimeout(r,250));const el=f();if(!el)return null;el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;const top=document.elementFromPoint(x,y);if(top&&(el===top||el.contains(top)))return {x,y};el.click();return {clicked:true}})()`);
   if (at && !at.clicked) {
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
@@ -81,6 +88,8 @@ if (process.env.HOVER) {
 }
 if (scrollTo) console.log("scroll", await evalJs(`(()=>{const el=[...document.querySelectorAll('*')].find(e=>e.textContent.trim()===${JSON.stringify(scrollTo)}&&e.children.length===0);el?.scrollIntoView({block:'start'});window.scrollBy(0,-140);return !!el})()`));
 await wait(+(process.env.SHOT_WAIT ?? 1200));
+// EVAL=<expression>: prints what it returns (JSON) just before the shot, to measure what the shot shows
+if (process.env.EVAL) console.log("eval", JSON.stringify(await evalJs(process.env.EVAL)));
 const shot = await send("Page.captureScreenshot", { format: "png" });
 writeFileSync(out, Buffer.from(shot.result.data, "base64"));
 console.log("wrote", out, "at", await evalJs("location.href"));

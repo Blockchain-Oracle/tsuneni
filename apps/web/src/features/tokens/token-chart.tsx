@@ -1,15 +1,15 @@
 "use client";
 // A token's chart, as the reference's token page draws it: Price (a line, or candles), Volume and TVL, 356 px tall
-// with its figure over the top-left corner. Under it, the period pill on the left and, on the right, the line/candle
-// toggle and the chart pill; on a phone the toggle stays and the other two become small menus. The chart is kept in
+// with its figure over the top-left corner. Price opens as candles (volume along the bottom, the live price dotted
+// with its tag on the axis). Under it, the period pill on the left and, on the right, Candles | Line, the candle size
+// and the chart pill; on a phone the toggle stays and the others become small menus. The chart is kept in
 // `?chart=` (Price on arrival). Price is the chain's ETH price in the pool it is read from (USDC is every figure's
 // unit, so it holds at 1); Volume adds up every pool the token trades in; TVL is what those pools hold of it.
-// Ours on top: each of your orders' levels is drawn on the price line.
+// Ours on top: each of your orders' levels is drawn on the price, tagged with its name and price.
 
-import { CheckIcon, ChartCandlestickIcon, ChartSplineIcon, ChevronDownIcon, InfoIcon } from "lucide-react";
+import { InfoIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useMemo, useState } from "react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -17,12 +17,14 @@ import { TestPrice } from "@/features/ticket/test-price";
 import { money, stable } from "@/features/explore/money";
 import { ChartError, Delta, HEIGHT } from "@/features/pools/pool-chart-section";
 import { hoverTime, tokenColor, VolumeChart } from "@/features/pools/pool-charts";
-import { type Period, PERIOD_WORDS, PERIODS } from "@/features/pools/pool-series";
+import { intervalLabel, intervalsFor, type Period, PERIOD_WORDS, PERIODS, periodSpan } from "@/features/pools/pool-series";
+import { CandleChart } from "@/features/charts/candle-chart";
+import { ChartStyleToggle, Pick, useChartStyle } from "@/features/charts/chart-controls";
+import { useNow } from "@/hooks/use-now";
 import { type ChartLine, PriceChart } from "@/features/position/price-chart";
 import { cn } from "@/lib/utils";
 import type { Pool } from "@/modes/testnet";
-import { CandleChart } from "./candle-chart";
-import { type TokenChart, type TokenPoint, tokenPoints, useTokenSeries } from "./token-series";
+import { type TokenChart, type TokenPoint, tokenCandles, tokenPoints, useTokenSeries } from "./token-series";
 import type { ChainToken } from "./tokens";
 
 const KINDS: { key: TokenChart; label: string }[] = [
@@ -31,35 +33,13 @@ const KINDS: { key: TokenChart; label: string }[] = [
   { key: "tvl", label: "TVL" },
 ];
 
-/** A phone's chart and period pickers: a small pill that opens a menu of its choices. */
-function Pick<K extends string>({ label, value, options, onPick }: { label: string; value: K; options: { key: K; label: string }[]; onPick: (k: K) => void }) {
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger
-        aria-label={label}
-        className="flex h-8 items-center gap-1.5 rounded-full border border-surface3 pr-2.5 pl-3 text-sm outline-none hover:bg-surface1-hovered focus-visible:outline-1 focus-visible:outline-neutral2 data-[state=open]:bg-surface1-hovered"
-      >
-        {options.find((o) => o.key === value)?.label}
-        <ChevronDownIcon className="size-4 text-neutral2" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[120px] p-1.5">
-        {options.map((o) => (
-          <DropdownMenuItem key={o.key} onSelect={() => onPick(o.key)}>
-            {o.label}
-            {o.key === value && <CheckIcon className="ml-auto text-accent1-ink" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 export function TokenChartSection({
   t,
   pools,
   historySince,
   ethToday,
   lines,
+  busy,
 }: {
   t: ChainToken;
   /** the pools this token trades in on its chain */
@@ -70,6 +50,8 @@ export function TokenChartSection({
   ethToday: number | null;
   /** your orders' levels, drawn on the price line */
   lines: ChartLine[];
+  /** the period to open on: the shortest its pools traded in */
+  busy?: Period;
 }) {
   const { chain, token } = t;
   const params = useSearchParams();
@@ -82,16 +64,27 @@ export function TokenChartSection({
     else next.set("chart", k);
     router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
   };
-  const [candles, setCandles] = useState(false);
-  const [period, setPeriod] = useState<Period>("1d");
+  const [style, setStyle] = useChartStyle();
+  // a stable token holds at 1: its own chart stays a line
+  const candles = style === "candles" && !token.stable;
+  // until a period is picked, the shortest one its pools traded in (a quiet Testnet day would draw a flat line)
+  const [chosen, setPeriod] = useState<Period | null>(null);
+  const period: Period = chosen ?? busy ?? "1d";
+  // the candle size: the period's own until one is picked (kept while it still fits)
+  const clock = useNow();
+  const nowS = clock > 0 ? Math.floor(clock / 1000) : 0;
+  const intervals = nowS ? intervalsFor(nowS - periodSpan(period, nowS, historySince).since) : [];
+  const [interval, setInterval] = useState<number | null>(null);
+  const pickedInterval = interval && intervals.some((i) => i.s === interval) ? interval : null;
   const [hover, setHover] = useState<{ t: number; value: number; candle?: TokenPoint } | null>(null);
 
   // native ETH on Testnet, and WETH on Mainnet, trade in none of our pools: Volume and TVL have nothing to add up
   const noPools = kind !== "price" && pools.length === 0;
-  const q = useTokenSeries({ chain, token, pools, period, kind, historySince, enabled: !noPools, candles });
+  const q = useTokenSeries({ chain, token, pools, period, kind, historySince, enabled: !noPools, candles, interval: pickedInterval });
   const points = useMemo(() => (q.data ? tokenPoints(q.data.by, { chain, token, pools, ethToday, since: q.data.since, step: q.data.step }) : []), [q.data, chain, token, pools, ethToday]);
   const live = token.stable ? 1 : ethToday;
   const color = tokenColor(token.symbol);
+  const candlePoints = useMemo(() => (kind === "price" && candles ? tokenCandles(points, live) : []), [kind, candles, points, live]);
 
   const loading = !noPools && !q.data && !q.isError;
   const failed = q.isError && !q.data;
@@ -100,7 +93,7 @@ export function TokenChartSection({
   const periodNote =
     clamped && since ? (
       <span className="inline-flex items-center gap-1">
-        Since {new Date(since * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+        Since {new Date(since * 1000).toLocaleDateString("en-GB", { month: "short", day: "numeric" })}
         <Tooltip>
           <TooltipTrigger aria-label="Why it starts there" className="pointer-events-auto text-neutral3 hover:text-neutral2">
             <InfoIcon className="size-3.5" />
@@ -115,7 +108,7 @@ export function TokenChartSection({
   let caption: ReactNode = null;
   if (kind === "price") {
     const at = hover?.value ?? live;
-    const from = points[0]?.open ?? null;
+    const from = (candles ? candlePoints[0]?.open : points[0]?.open) ?? null;
     figure = (
       <div className="flex flex-col gap-1">
         <span className="text-[36px] leading-10 num below-451:text-[28px] below-451:leading-9">{at == null ? "—" : stable(at, { compact: false })}</span>
@@ -127,11 +120,11 @@ export function TokenChartSection({
     );
     caption = hover
       ? hover.candle
-        ? `${hoverTime(hover.t)} · O ${money(hover.candle.open, { compact: false })} H ${money(hover.candle.high, { compact: false })} L ${money(hover.candle.low, { compact: false })} C ${money(hover.candle.close, { compact: false })}`
+        ? `${hoverTime(hover.t)} · O ${money(hover.candle.open, { compact: false })} H ${money(hover.candle.high, { compact: false })} L ${money(hover.candle.low, { compact: false })} C ${money(hover.candle.close, { compact: false })}${hover.candle.volume > 0 ? ` · Vol ${stable(hover.candle.volume)}` : ""}`
         : hoverTime(hover.t)
       : token.stable
         ? `${token.symbol} is the unit every price here is in`
-        : periodNote;
+        : (periodNote ?? (candles && q.data ? `${PERIOD_WORDS[period]} · ${intervalLabel(q.data.step)} candles` : null));
   } else if (kind === "volume") {
     const total = points.reduce((s, p) => s + p.volume, 0);
     figure = <span className="text-2xl leading-7 num">{stable(hover ? hover.value : q.data ? total : null)}</span>;
@@ -165,7 +158,7 @@ export function TokenChartSection({
   else if (kind !== "volume" && points.length < 3) body = <ChartError line="There isn't enough historical data for this token to show a chart." />;
   else if (kind === "price" && candles)
     body = (
-      <CandleChart height={HEIGHT} headroom={pad} candles={points} onHover={(c) => setHover(c ? { t: c.t, value: c.close, candle: c } : null)} />
+      <CandleChart height={HEIGHT} headroom={pad} candles={candlePoints} lines={lines} live={!token.stable} volume={!token.stable} onHover={(c) => setHover(c ? { t: c.t, value: c.close, candle: c } : null)} />
     );
   else if (kind === "price")
     body = (
@@ -184,15 +177,26 @@ export function TokenChartSection({
     setHover(null);
     setKind(k);
   };
-  const lineToggle = kind === "price" && (
-    <ToggleGroup type="single" variant="outline" size="sm" value={candles ? "candle" : "line"} onValueChange={(v) => v && setCandles(v === "candle")} aria-label="Price style">
-      <ToggleGroupItem value="line" aria-label="Line" className="px-2">
-        <ChartSplineIcon className="size-[18px]" />
-      </ToggleGroupItem>
-      <ToggleGroupItem value="candle" aria-label="Candles" className="px-2">
-        <ChartCandlestickIcon className="size-4" />
-      </ToggleGroupItem>
-    </ToggleGroup>
+  const lineToggle = kind === "price" && !token.stable && (
+    <div className="flex items-center gap-2">
+      <ChartStyleToggle
+        value={style}
+        onChange={(v) => {
+          setHover(null);
+          setStyle(v);
+        }}
+      />
+      {candles && intervals.length > 0 && (
+        <Pick
+          label="Candle size"
+          heading="Candle size"
+          value={pickedInterval ?? 0}
+          shown={q.data ? intervalLabel(q.data.step) : "Auto"}
+          options={[{ key: 0, label: "Auto" }, ...intervals.map((i) => ({ key: i.s, label: i.label }))]}
+          onPick={(k) => setInterval(k || null)}
+        />
+      )}
+    </div>
   );
   return (
     <section className="flex flex-col" aria-label="Chart">

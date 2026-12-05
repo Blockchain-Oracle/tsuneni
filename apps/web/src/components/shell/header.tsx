@@ -1,7 +1,7 @@
 "use client";
 // The header (B1): 72 px, sticky, a line under it once the page scrolls. Left: the logo's menu and the tabs. Centre,
-// from 1560 px: the search field. Right: search (an icon under 1560 px), the preferences while disconnected, the
-// wrench while Testnet mode is on, and the wallet. The tabs fold into the logo's menu under 640 px (680 while
+// from 1560 px: the search field. Right: search (an icon under 1560 px), the preferences while disconnected, Live (the
+// last action's seconds, its story on hover), the wrench while Testnet mode is on, and the wallet. The tabs fold into the logo's menu under 640 px (680 while
 // disconnected, where the Connect button is wider).
 
 import { EllipsisIcon, SearchIcon } from "lucide-react";
@@ -20,6 +20,7 @@ import { usePageMedia } from "@/hooks/use-media";
 import { cn } from "@/lib/utils";
 import { AccountDrawerProvider, useAccountDrawer, WalletButton } from "./account-drawer";
 import { CompanyMenu } from "./company-menu";
+import { LiveChip } from "./live-chip";
 import { NavTabs } from "./nav-tabs";
 import { SettingsList } from "./settings-panel";
 import { TestnetModeConfirmHost, TestnetPill } from "./testnet-mode";
@@ -51,7 +52,7 @@ function SearchIconButton() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" onClick={palette.open} aria-label="Search" className="size-10 rounded-[20px] from-1560:hidden">
+        <Button variant="ghost" size="icon" onClick={palette.open} aria-label="Search" className="size-10 rounded-[20px] below-451:hidden from-1560:hidden">
           <SearchIcon className="size-5 text-neutral2" />
         </Button>
       </TooltipTrigger>
@@ -93,7 +94,7 @@ function Bar() {
   }, []);
   return (
     <header className={cn("sticky top-0 z-40 border-b bg-surface1 transition-[border-color] duration-200", scrolled ? "border-surface3" : "border-transparent")}>
-      <div className="grid h-[72px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 sm:px-3">
+      <div className="grid h-[72px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 below-451:grid-cols-[auto_0px_minmax(0,1fr)] below-451:gap-x-1 below-451:px-3 sm:px-3">
         <div className="flex min-w-0 items-center gap-3">
           <CompanyMenu tabsHidden={tabsHidden} icons={fold} />
           <NavTabs className={fold.tabs} />
@@ -104,6 +105,9 @@ function Bar() {
           <AskButton />
           <SearchIconButton />
           {!address && <PreferencesMenu open={prefs} onOpenChange={setPrefs} />}
+          {/* a phone's bar is narrow: Search moves into the menu under 451 px, and under 380 px the chip steps aside (the
+              menu's Status row keeps the live dot) */}
+          <LiveChip className="below-451:gap-1 below-451:px-2 below-380:hidden" />
           <TestnetPill onOpen={() => (address ? drawer.show("settings") : setPrefs(true))} />
           <WalletButton />
         </div>

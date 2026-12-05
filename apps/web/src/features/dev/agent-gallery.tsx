@@ -166,6 +166,8 @@ export function AgentGallery() {
     void checkOnce([{ kind: "order", chain: "base", side: "sell", type: "sl", trailPct: 5, amount: 0.001 }], null).then((r) => setMarket("plan" in r ? (r.plan.path?.[0]?.price ?? null) : null));
   }, []);
   const none = () => {};
+  // the speaking orb's mouth in the gallery: a level that rises and falls like speech (the live one reads its audio)
+  const talking = () => 0.3 + 0.35 * Math.abs(Math.sin(performance.now() / 130) * Math.sin(performance.now() / 410));
   return (
     <section className="flex flex-col gap-4 border-t border-surface3 pt-6">
       <h2 className="text-sm text-neutral2">Ask Tsuneni · plan card</h2>
@@ -183,11 +185,25 @@ export function AgentGallery() {
             <Conversation market={market} />
             <div className="flex w-full max-w-[400px] flex-col gap-3">
               <VoiceBar at="mic" heard="" left={0} onEnd={none} />
-              <VoiceBar at="listening" heard="Sell my ETH if it drops five percent" left={274} onEnd={none} />
-              <VoiceBar at="thinking" heard="" left={262} onEnd={none} />
-              <VoiceBar at="speaking" heard="" left={251} onEnd={none} />
+              <VoiceBar at="connecting" heard="" left={0} onEnd={none} onMute={none} onType={none} />
+              <VoiceBar at="listening" heard="" left={300} onEnd={none} onMute={none} onType={none} />
+              <VoiceBar at="listening" heard="Sell my ETH if it drops five percent" left={274} onEnd={none} onMute={none} onType={none} />
+              <VoiceBar at="thinking" heard="Sell my ETH if it drops five percent" left={262} onEnd={none} onMute={none} onType={none} />
+              <VoiceBar
+                at="speaking"
+                heard="Sell my ETH if it drops five percent"
+                saying="Done. A stop loss on all your ETH at 4,255, five percent under today's 4,479. The card below has it; press Save when it looks right."
+                left={251}
+                level={talking}
+                onEnd={none}
+                onMute={none}
+                onType={none}
+              />
+              <Labelled title="Muted: it stops hearing you">
+                <VoiceBar at="listening" heard="" muted left={240} onEnd={none} onMute={none} onType={none} />
+              </Labelled>
               <Labelled title="Talked over: it stops and listens">
-                <VoiceBar at="listening" heard="Actually, make it three percent" left={248} onEnd={none} />
+                <VoiceBar at="listening" heard="Actually, make it three percent" left={248} onEnd={none} onMute={none} onType={none} />
               </Labelled>
               <Labelled title="Voice stopped, or couldn't start">
                 <div className="flex flex-col">
@@ -211,9 +227,9 @@ export function AgentGallery() {
                   onRetry={none}
                 />
               </Labelled>
-              <Labelled title="Started over (the bin)">
+              <Labelled title="Started over (the bin), with voice on">
                 <div className="rounded-xl border border-surface3 bg-surface1 p-4">
-                  <AskEmpty page={{ path: "/trade", chain: "base", label: null }} offline={false} cleared onPick={none} />
+                  <AskEmpty page={{ path: "/trade", chain: "base", label: null }} offline={false} cleared onPick={none} onTalk={none} />
                 </div>
               </Labelled>
             </div>

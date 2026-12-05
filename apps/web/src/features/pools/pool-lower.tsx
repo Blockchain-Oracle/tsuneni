@@ -11,6 +11,7 @@ import { getAddress } from "viem";
 import { PairLogo } from "@/components/marks/token-pair";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Pager, usePaged } from "@/components/ui/pager";
 import { rowClass, TableFrame, TableRow, TableState } from "@/features/explore/explore-table";
 import type { PoolEntry } from "@/features/explore/explore-data";
 import { poolHref } from "@/features/explore/pools-table";
@@ -115,6 +116,9 @@ export function PoolTables({
   const rules = [...live].sort((a, b) => Number(mine(b.owner)) - Number(mine(a.owner)));
   const rulesOn = (id: string) => live.filter((r) => r.tokenId === id).length;
   const nowPrice = tick != null ? priceAt(shown, tick) : null;
+  // ten a page, as the Transactions tab: a busy pool's lists never run the page on
+  const posPage = usePaged(positions, 10);
+  const rulePage = usePaged(rules, 10);
   const tabs: { key: PoolTable; label: string }[] = [
     { key: "transactions", label: "Transactions" },
     { key: "positions", label: `Positions${detail ? ` (${positions.length})` : ""}` },
@@ -170,7 +174,7 @@ export function PoolTables({
           ) : positions.length === 0 ? (
             <TableState grid={POS_GRID} cols={5} state="empty" empty="No positions open in this pool" />
           ) : (
-            positions.map((p) => {
+            posPage.rows.map((p) => {
               const [lo, hi] = p.lower != null && p.upper != null ? rangeAt(shown, p.lower, p.upper) : [null, null];
               const inRange = tick != null && p.lower != null && p.upper != null ? tick >= p.lower && tick < p.upper : null;
               const href = `/positions/v4/${chain.key}/${p.tokenId}`;
@@ -197,6 +201,7 @@ export function PoolTables({
           )}
         </TableFrame>
       )}
+      {table === "positions" && <Pager p={posPage} className="-mt-3" />}
       {table === "rules" && (
         <TableFrame
           grid={RULE_GRID}
@@ -219,7 +224,7 @@ export function PoolTables({
           ) : rules.length === 0 ? (
             <TableState grid={RULE_GRID} cols={6} state="empty" empty="No rules watch this pool" />
           ) : (
-            rules.map((r: RuleRow) => {
+            rulePage.rows.map((r: RuleRow) => {
               const g = glyphOf(r, shown);
               const st = stateOf(r);
               const href = r.tokenId ? `/positions/v4/${chain.key}/${r.tokenId}` : null;
@@ -248,6 +253,7 @@ export function PoolTables({
           )}
         </TableFrame>
       )}
+      {table === "rules" && <Pager p={rulePage} className="-mt-3" />}
     </section>
   );
 }

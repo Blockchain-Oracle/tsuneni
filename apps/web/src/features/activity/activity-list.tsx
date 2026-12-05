@@ -1,5 +1,6 @@
 "use client";
 
+import { Pager, usePaged } from "@/components/ui/pager";
 import { ChevronRightIcon, ExternalLinkIcon, FuelIcon, MinusCircleIcon, PlusCircleIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { getAddress } from "viem";
@@ -192,6 +193,9 @@ export function ActivityList({
   ledger = [],
   copies = [],
   follows = [],
+  pageSize,
+  more,
+  resetOn,
 }: {
   actions: ActionRow[];
   rules: RuleRow[];
@@ -205,6 +209,11 @@ export function ActivityList({
   copies?: CopyRow[];
   /** the follows the ledger's follow rows name */
   follows?: FollowRow[];
+  /** rows a page, with ‹ › under the list (Portfolio's Activity tab); `more` loads older ones from the index */
+  pageSize?: number;
+  more?: { has: boolean; loading: boolean; next: () => unknown };
+  /** a filter's key: changing it goes back to page 1 */
+  resetOn?: string;
 }) {
   const href = useProofHref();
   const byKey = new Map(rules.map((r) => [r.id, r]));
@@ -222,7 +231,8 @@ export function ActivityList({
     ...ledger.map((l) => ({ ...none, at: Number(l.time) * 1000, l })),
     ...copies.map((c) => ({ ...none, at: Number(c.callbackTimeMs ?? c.originTimeMs ?? 0), c })),
   ].sort((x, y) => y.at - x.at);
-  const entries = limit ? merged.slice(0, limit) : merged;
+  const paged = usePaged(merged, pageSize ?? Math.max(1, merged.length), { more, resetOn });
+  const entries = limit ? merged.slice(0, limit) : pageSize ? paged.rows : merged;
   if (!entries.length)
     return (
       <p className="rounded-lg border border-dashed px-4 py-3 text-sm text-ink-2">
@@ -230,6 +240,7 @@ export function ActivityList({
       </p>
     );
   return (
+    <div className="flex flex-col gap-3">
     <ul className="divide-y rounded-lg border bg-card">
       {entries.map((e) => {
         if (e.f) return <FlowRow key={e.f.id} f={e.f} />;
@@ -311,5 +322,7 @@ export function ActivityList({
         );
       })}
     </ul>
+    {pageSize && <Pager p={paged} />}
+    </div>
   );
 }

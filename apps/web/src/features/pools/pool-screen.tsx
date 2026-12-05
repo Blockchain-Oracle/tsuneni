@@ -1,6 +1,6 @@
 "use client";
 // A pool's page, as the reference lays it out: the breadcrumb and header, then a 680 px column (the chart, More pools,
-// the tables) beside a 360 px rail (Add liquidity, the order book on Depth, Stats, Links), 80 px apart. At 1024 px and
+// the tables) beside a 360 px rail (Add liquidity, the book: Order book · Trades, Stats, Links), 80 px apart. At 1024 px and
 // below it is one column (chart, More pools, tables, Stats, Links) and the actions move to a bar fixed at the bottom.
 // Ours on top: every live rule on this pool is drawn on Price and Liquidity, counted in Stats, and listed in Rules.
 // `?create=1` opens Add liquidity straight away (a link from Pools lands there); `?chart=` keeps the chart.
@@ -19,10 +19,10 @@ import { useQueryFlag } from "@/hooks/use-query-flag";
 import { indexer } from "@/lib/indexer";
 import { flipFrame, priceAt } from "@/lib/price";
 import { stateOf, triggerTicks } from "@/lib/rules";
-import { jobName } from "@/lib/words";
+import { jobName, orderSize } from "@/lib/words";
 import type { ChainConfig, Pool } from "@/modes/testnet";
 import { CreatePositionDialog } from "./create-position";
-import { OrderBook } from "./pool-charts";
+import { BookPanel } from "./book-panel";
 import { CHART_TABS, type ChartTab, PoolChartSection, type RuleMark } from "./pool-chart-section";
 import { depthOf } from "./depth";
 import { PoolHeader } from "./pool-header";
@@ -71,21 +71,24 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             mine: !!me && r.owner.toLowerCase() === me.toLowerCase(),
             title: jobName(r, shown),
             rule: r.id,
+            size: orderSize(r) ?? undefined,
           })),
         ),
     [detail.data, shown, me],
   );
+  // the side panel's order book reads the same liquidity as the Depth chart, whichever chart is open
   const depth = useMemo(
-    () => (tab === "depth" && detail.data && tick != null && sqrt ? depthOf(detail.data.ranges, shown, tick, sqrt, pool.key.tickSpacing) : null),
-    [tab, detail.data, shown, tick, sqrt, pool.key.tickSpacing],
+    () => (detail.data && tick != null && sqrt ? depthOf(detail.data.ranges, shown, tick, sqrt, pool.key.tickSpacing) : null),
+    [detail.data, shown, tick, sqrt, pool.key.tickSpacing],
   );
   const related = all.entries
     .filter((e) => !(e.chain.id === chain.id && e.pool.id.toLowerCase() === pool.id.toLowerCase()))
     .sort((a, b) => Number(b.chain.id === chain.id) - Number(a.chain.id === chain.id) || (b.day.tvl ?? 0) - (a.day.tvl ?? 0));
-  const showRules = () => {
-    setTable("rules");
+  const showTable = (t: PoolTable) => {
+    setTable(t);
     document.getElementById("pool-tables")?.scrollIntoView({ behavior: "smooth" });
   };
+  const showRules = () => showTable("rules");
 
   const actions = (primary: boolean) => (
     <Button variant={primary ? "signal" : "signal-soft"} className="h-[46px] w-full gap-2 rounded-2xl px-4 text-base" onClick={() => setCreating(true)}>
@@ -136,11 +139,9 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
         </div>
         <aside className="flex w-[360px] shrink-0 flex-col gap-6 below-1025:mt-11 below-1025:w-full" aria-label="Pool details">
           <div className="below-1025:hidden">{actions(false)}</div>
-          {tab === "depth" && depth && (
-            <div className="below-1025:hidden">
-              <OrderBook depth={depth} frame={shown} fee={day.fee} />
-            </div>
-          )}
+          <div className="below-1025:hidden">
+            <BookPanel chain={chain} poolId={pool.id} frame={shown} fee={day.fee} depth={depth} onAll={() => showTable("transactions")} />
+          </div>
           <PoolStatsCard day={day} shown={shown} loading={detail.isPending} />
           <PoolLinks chain={chain} shown={shown} />
         </aside>

@@ -154,10 +154,12 @@ type ViewProps = {
   failure: ChecklistFailure;
   onRequest: () => void;
   checkHost?: React.Ref<HTMLDivElement>;
+  /** fold the per-chain list behind a disclosure (Portfolio's card while funding is stuck) */
+  fold?: boolean;
 };
 
 /** The checklist as a plain view of its state (the /dev gallery renders each state from it). */
-export function ChecklistView({ address, testWallet, chains, loaded, done, pending, secs, failure, onRequest, checkHost }: ViewProps) {
+export function ChecklistView({ address, testWallet, chains, loaded, done, pending, secs, failure, onRequest, checkHost, fold }: ViewProps) {
   // a short line the faucet can still fill today (not at the day's limit, not while the reserve refills)
   const anyShort = chains.some((c) => c.lines.some((l) => l.state === "short") && !["limit", "empty"].includes(c.grant?.status ?? ""));
   return (
@@ -187,18 +189,32 @@ export function ChecklistView({ address, testWallet, chains, loaded, done, pendi
           tone={g.tone}
         />
       ))}
-      <div className="grid gap-5 sm:grid-cols-2">
-        {chains.map((c) => (
-          <ChainColumn key={c.chain.id} c={c} />
-        ))}
-      </div>
+      {fold ? (
+        // stuck (the faucet is out, or today's limit): the per-chain list would be all zeros, so it folds away
+        <details className="group text-sm">
+          <summary className="w-fit cursor-pointer list-none text-neutral2 hover:text-neutral1 [&::-webkit-details-marker]:hidden">
+            <span className="underline decoration-dotted underline-offset-4">What this wallet holds on each chain</span>
+          </summary>
+          <div className="mt-3 grid gap-5 sm:grid-cols-2">
+            {chains.map((c) => (
+              <ChainColumn key={c.chain.id} c={c} />
+            ))}
+          </div>
+        </details>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2">
+          {chains.map((c) => (
+            <ChainColumn key={c.chain.id} c={c} />
+          ))}
+        </div>
+      )}
       <div ref={checkHost} />
     </div>
   );
 }
 
 /** The checklist; `testWallet` asks for funds by itself, your own wallet with a button. */
-export function FundsChecklist({ address, testWallet }: { address: Address; testWallet: boolean }) {
+export function FundsChecklist({ address, testWallet, fold }: { address: Address; testWallet: boolean; fold?: boolean }) {
   const f = useTestFunds(address, { auto: testWallet });
   const now = useNow();
   const host = useRef<HTMLDivElement>(null);
@@ -216,6 +232,7 @@ export function FundsChecklist({ address, testWallet }: { address: Address; test
       failure={failureOf(f.failure)}
       onRequest={() => void f.requestFunds()}
       checkHost={host}
+      fold={fold}
     />
   );
 }
@@ -239,7 +256,7 @@ export function FundsCard({ address, testWallet }: { address: Address; testWalle
   if (seen === "before" && !stuck && !f.pending) return null;
   if (seen === "now" && f.done && !f.requestedAt) return null; // funded before we ever asked: nothing to show
   return (
-    <section aria-label="Test funds" className="rounded-lg border bg-card p-5">
+    <section aria-label="Test funds" className="rounded-lg border bg-card px-5 py-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-medium">
           <span className="size-1.5 rounded-full bg-testnet" aria-hidden /> Test funds
@@ -250,7 +267,7 @@ export function FundsCard({ address, testWallet }: { address: Address; testWalle
           </Button>
         )}
       </div>
-      <FundsChecklist address={address} testWallet={testWallet} />
+      <FundsChecklist address={address} testWallet={testWallet} fold={stuck && !f.pending} />
     </section>
   );
 }

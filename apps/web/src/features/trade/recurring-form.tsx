@@ -24,7 +24,7 @@ import { useTokenBalance } from "./use-balance";
 
 const TIMES = [5, 10, 30] as const;
 
-const dateIn = (s: number) => new Date(Date.now() + s * 1000).toLocaleDateString("en-US", { day: "numeric", month: "short" });
+const dateIn = (s: number) => new Date(Date.now() + s * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const everyWords = (s: Every) => EVERY.find((e) => e.s === s)!.label;
 
 export function RecurringForm({ pair, owner, side, onSide }: { pair: Pair; owner: Address | undefined; side: Side; onSide: (s: Side) => void }) {
@@ -76,7 +76,13 @@ export function RecurringForm({ pair, owner, side, onSide }: { pair: Pair; owner
 
   return (
     <div className="flex flex-col gap-4">
-      <SideSwitch side={side} onSide={onSide} sellDisabled={noSell} sellReason={`A recurring order can't sell native ${base.symbol}: Permit2 moves tokens like USDC only.`} />
+      <SideSwitch
+        side={side}
+        onSide={onSide}
+        sellDisabled={noSell}
+        sellReason={`A recurring order can't sell native ${base.symbol}: Permit2 moves tokens like USDC only.`}
+        hints={{ buy: `With ${quote.symbol}`, sell: `${base.symbol} you hold` }}
+      />
       <Headline
         title={side === "buy" ? `Buys ${base.symbol} with the same amount on a clock.` : `Sells the same amount of ${base.symbol} on a clock.`}
         example={market ? (side === "buy" ? `50 ${quote.symbol} a day buys ≈ ${fmtAmount(50 / market, 4)} ${base.symbol} at today's price.` : `0.01 ${base.symbol} a day sells for ≈ ${fmtAmount(0.01 * market, 4)} ${quote.symbol} at today's price.`) : null}
@@ -92,6 +98,7 @@ export function RecurringForm({ pair, owner, side, onSide }: { pair: Pair; owner
         error={err}
         fix={short.fix}
         connected={!!owner}
+        worth={market ? (side === "sell" ? { perUnit: market, symbol: quote.symbol, at: market, verb: "Max sell" } : { perUnit: 1 / market, symbol: base.symbol, at: market, verb: "Max buy" }) : null}
       />
       {short.dialogs}
       <Row label="Every">

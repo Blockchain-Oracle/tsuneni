@@ -1,21 +1,30 @@
 ---
 title: Status
-description: "The Watcher's and the Copier's health and fuel, each Executor's house float, how fast the loop is against a polling bot, Try's reserve, the price mover's reserve and every contract with its verified source."
+description: "Whether your rules run right now, at a glance; how fast the loop is against a polling bot; the latest reactions, the pools the Watcher watches and every contract, a chain and a page at a time; the Watcher's, the Executors' and the index's health; and on Testnet the faucet and the price mover."
 icon: Activity
 ---
 
-<Shot src="/shots/wide/status.webp" alt="Status: How fast on the left (5 paired swaps on Base Sepolia, Reactive median 1,200 ms and p90 1,800 ms beside a bot polling every 1 s at 1,000 and 2,200 ms, then every loop by chain pair); on the right the Watcher on Reactive, active with about 52 reactions of fuel left (2.64 lREACT), both Executors active, each house float at 0.0015 ETH with no debt, each chain's indexed block, and the pools it watches with their rules" caption="Status, open to anyone." />
+<Shot src="/shots/wide/status.webp" alt="Status: the health strip (All systems live; index in step, the Watcher active with about 53 reactions of fuel, Executors clear, median 1.4 s), How fast with its verdict and a two-row comparison against a bot checking every second, every route five a page, then Latest reactions six a page with a chain toggle; on the right The parts (Watcher, Executors, Index) and Test tools for one chain" caption="Status, open to anyone." />
 
-| Card | What it shows |
+A strip across the top says at a glance whether your rules run right now: **All systems live** (or what's wrong), then the index (in step, or minutes behind), the Watcher (reacting, no fuel, paused or in debt, with about how many reactions its fuel covers), the Executors (clear, or how many are paused or in debt), and the median loop over every chain with nine in ten.
+
+Nothing on the page grows with the data: each list shows a few rows a page, one chain at a time, so a thousand watched pools read as well as ten.
+
+| Part | What it shows |
 |---|---|
-| **The Watcher on Reactive** | Active, paused or in debt; its fuel in lREACT and about how many reactions it covers (amber when low; the footer says so on every page); each Executor's **house float**, red at zero, and whether the guardian has **paused** its actions (withdrawals, claims and leaving always work); each chain's latest block and how fresh the index is |
-| **The Copier on Reactive** | [Copy trading](/docs/guide/follow)'s own reactive contract: **Copying**, **Fuel low · copies wait** (under its floor it stops sending copies; rules keep running), paused or in debt, with its fuel and about how many trades' copies it covers |
-| **How fast** | The paired run against a bot polling every second, and every loop on record by chain pair, with median, p90 and its spread from 0 to 5 s in half-second bars ([the method](/docs/how-it-works/latency)) |
-| **Latest reactions** | The last dozen rules Reactive acted on, anyone's, with their latency; each opens its proof |
-| **Try's reserve** | How many new test wallets each chain's funder can still fund, what limits it, how many days that lasts at this week's pace of grants, and the gas left for sending grants |
-| **The price mover** | What Move the price swaps from on each chain, token by token. A move that would draw one side too low stops short and says it's refilling, with a link here |
-| **Contracts** | Each Executor and CopyExecutor, price mover and funder, the Watcher, the Copier and the demo mover, linked to its explorer and its verified source on Sourcify (the linked libraries are on [Contracts](/docs/build/contracts)) |
+| **How fast** | The verdict first (*a bot's speed, with no server to run*, and by how much it leads or trails at the median and at nine in ten), then the same swaps on Base Sepolia timed both ways, Tsuneni beside a bot on a server checking every second (each swap set off one Reactive order and one bot order). Under it every route on record (Base → Base, Unichain → Base…), five a page, with its median, nine in ten and its spread from 0 to 5 s in half-second bars (≈ marks a route Unichain or Lasna stamps in whole seconds; hover it, or the bars' header, for the detail; a phone keeps the median and nine in ten) ([the method](/docs/how-it-works/latency)) |
+| **Latest reactions** | Every action Reactive took on anyone's rule, newest first, six a page (older ones load as you page), each with its pool, owner, age and latency; each opens its proof. **Every action** opens Explore's Activity tab |
+| **What it watches** | The pools a live rule triggers on, busiest first, with how many rules each swap there checks, and the totals |
+| **Contracts** | Each Executor and CopyExecutor, price mover and funder, the Watcher, the Copier and the demo mover, linked to its explorer and its verified source on Sourcify (the linked libraries are on [Contracts](/docs/build/contracts)). `/status#contracts` opens this tab |
 
-<Shot src="/shots/wide/status-recent.webp" alt="Status: every loop by chain pair with its median, p90 and spread in half-second bars (Base to Base: 66 loops, median 1.2 s), and Latest reactions: Re-ranged, Moved, Sold and Skipped, each with its chain, pool, owner, age and latency in seconds; beside them Try's reserve per chain" caption="Every loop, and the latest reactions anyone's rules got." />
+A toggle beside the three tabs picks the chain (All, Base, Unichain; Contracts adds Reactive's own).
 
-<Shot src="/shots/wide/status-contracts.webp" alt="Status, lower: the price mover's reserve per chain and every contract with its Verified source link" caption="Try's reserve and every contract, each with its verified source." />
+On the right, **The parts** holds three tabs:
+
+| Tab | What it shows |
+|---|---|
+| **Watcher** | Reacting, paused or in debt; its fuel in lREACT and about how many reactions it covers (amber when low); [Copy trading](/docs/guide/follow)'s **Copier** (copying, or fuel low and copies waiting, while rules keep running) and the Watcher's address on Reactive |
+| **Executors** | Per chain: acting or paused by the guardian (withdrawals, claims and leaving always work), and its **house float** (red at zero) and any debt |
+| **Index** | Each chain's latest indexed block and how fresh it is |
+
+On Testnet, **Test tools** shows one chain at a time: how many more test wallets the faucet can fund and how many it sent a day this week, what it holds, and what the price mover behind Move the price holds. When the faucet runs short it says which token, with public faucets to use meanwhile. `/status#mover` lands here.

@@ -99,6 +99,12 @@
     @slot;
   }
 }
+/* a narrow phone (iPhone SE, mini; small Android) */
+@custom-variant below-380 {
+  @container page (width < 380px) {
+    @slot;
+  }
+}
 @custom-variant from-451 {
   @container page (width >= 451px) {
     @slot;
@@ -170,5 +176,81 @@ body {
   to {
     outline: 2px solid transparent;
     outline-offset: 8px;
+  }
+}
+
+/* The voice's orb (features/agent/voice-orb.tsx): --lvl (0 to 1) is the audio level, written every frame. */
+.voice-orb-halo {
+  opacity: calc(0.12 + var(--lvl) * 0.35);
+  transform: scale(calc(1.04 + var(--lvl) * 0.32));
+  transition: transform 80ms linear;
+}
+.voice-orb-waking svg {
+  animation: voice-orb-breathe 1.8s ease-in-out infinite;
+}
+.voice-orb-mouth {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(calc(0.25 + var(--lvl) * 0.9));
+}
+.voice-orb-eyes-blink {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: voice-orb-blink 4.2s ease-in-out infinite;
+}
+.voice-orb-eyes-drift {
+  animation: voice-orb-drift 2.4s ease-in-out infinite;
+}
+@keyframes voice-orb-breathe {
+  0%,
+  100% {
+    transform: scale(0.94);
+  }
+  50% {
+    transform: scale(1);
+  }
+}
+@keyframes voice-orb-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes voice-orb-drift {
+  0%,
+  100% {
+    transform: translate(-1.8px, -1px);
+  }
+  50% {
+    transform: translate(1.8px, -1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-orb-waking svg,
+  .voice-orb-eyes-blink,
+  .voice-orb-eyes-drift {
+    animation: none;
+  }
+}
+
+/* A row that just arrived at the top of a live list (transactions, activity) flashes once in the brand colour. */
+.row-arrive {
+  animation: row-arrive 2.4s ease-out;
+}
+@keyframes row-arrive {
+  from {
+    background-color: color-mix(in srgb, var(--accent1) 16%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-arrive {
+    animation: none;
   }
 }
