@@ -2,7 +2,7 @@
 // card's data (src/mcp/views.ts). The same sources and words as the app: the index for rules and actions, the chain
 // for live price and amounts (lib/chain), lib/rules and lib/actions for every sentence. Read-only: nothing here signs.
 import replay from "@tsuneni/shared/latency/price-replay.json";
-import type { Address, Hex } from "viem";
+import { type Address, getAddress, type Hex } from "viem";
 import { actionTitle, backLine, swapLine } from "@/lib/actions";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { boardFigure, tiedRanks } from "@tsuneni/shared";
@@ -17,10 +17,11 @@ import { valued } from "@/lib/valued";
 import { mainnetLive } from "@/modes/mainnet";
 import { DOCS_URL, IS_TESTNET, LIVE_LOOP, MODE, MODE_NAME, OTHER_MODE_URL, chainById, chainList, explorerTx, poolOn, testnet } from "@/modes/testnet";
 import { LOOP_LIMITS, type LoopRow, loopState } from "@/server/loop";
-import type { ActionV, ActivityData, CopyV, FollowingData, Frame, Hash, LeaderData, LeaderRowV, LeadersData, LoopData, LoopRowV, PositionData, PositionV, PositionsData, RuleRowV, RuleV, RulesData, WhyData } from "./views";
+import type { ActionV, ActivityData, CopyV, CopyingData, Frame, Hash, LeaderData, LeaderRowV, LeadersData, LoopData, LoopRowV, PositionData, PositionV, PositionsData, RuleRowV, RuleV, RulesData, WhyData } from "./views";
 import { COPY_LP, copyTitle, copyWhy, followWhere, leaderWords, swapWords } from "@/features/follow/copy-words";
 import { followState, followStateLabel } from "@/features/follow/follow";
 import type { CopyRow } from "@/lib/indexer";
+import { walletTabHref } from "@/lib/address";
 
 /** Positions a list reads live (each is two multicall rounds on its chain). */
 export const LIST_MAX = 8;
@@ -503,12 +504,12 @@ function copyV(c: CopyRow, app: string): CopyV {
   };
 }
 
-/** Whom a wallet follows, how each follow stands today, and its latest copies with their three transactions. */
-export async function followingData(address: string, app: string): Promise<FollowingData> {
+/** Whom a wallet copies, how each copy stands today, and its latest copied trades with their three transactions. */
+export async function copyingData(address: string, app: string): Promise<CopyingData> {
   const a = await indexer.account(address).catch(() => null);
   const counts = a?.copyCounts ?? [];
   const sum = (key: string, state: CopyRow["state"] | null, field: "count" | "today") => counts.filter((x) => x.followKey === key && (!state || x.state === state)).reduce((n, x) => n + Number(x[field]), 0);
-  const follows = (a?.follows ?? [])
+  const copying = (a?.follows ?? [])
     .filter((f) => f.status !== 5)
     .map((f) => ({
       leader: f.leader,
@@ -520,21 +521,21 @@ export async function followingData(address: string, app: string): Promise<Follo
       skipped: sum(f.id, "skipped", "count"),
     }));
   return {
-    view: "following",
+    view: "copying",
     frame: frameOf(app),
     address,
-    follows,
+    copying,
     copies: (a?.copies ?? []).slice(0, 10).map((c) => copyV(c, app)),
-    followedBy: a?.followedBy ?? 0,
-    accountUrl: `${app}/portfolio/${address}?tab=copying`,
+    copiedBy: a?.followedBy ?? 0,
+    accountUrl: `${app}${walletTabHref(address, "copying")}`,
   };
 }
 
-/** A wallet as a leader: who follows it, whether the Copier watches it, what it did lately and how its copies went.
+/** A wallet as a leader: who copies it, whether the Copier watches it, what it did lately and how its copies went.
  *  Without an address on Testnet: Tsuneni's demo trader. */
 export async function leaderData(address: string | undefined, app: string): Promise<LeaderData> {
   const who = (address ?? testnet.demoLeader ?? "").toLowerCase();
-  if (!who) throw new NotFound("Pass the wallet to follow (0x…).");
+  if (!who) throw new NotFound("Pass the wallet to copy (0x…).");
   const d = await indexer.leader(who).catch(() => null);
   const active = (d?.followers ?? []).filter((f) => f.status === 1);
   return {
@@ -542,7 +543,7 @@ export async function leaderData(address: string | undefined, app: string): Prom
     frame: frameOf(app),
     address: who,
     demo: who === testnet.demoLeader?.toLowerCase(),
-    followers: { positions: active.filter((f) => f.action === 8).reduce((n, f) => n + f.count, 0), swaps: active.filter((f) => f.action === 9).reduce((n, f) => n + f.count, 0) },
+    copiers: { positions: active.filter((f) => f.action === 8).reduce((n, f) => n + f.count, 0), swaps: active.filter((f) => f.action === 9).reduce((n, f) => n + f.count, 0) },
     watchedOn: (d?.watched ?? []).filter((w) => w.positions || w.swaps).map((w) => chainById(w.chainId)?.name ?? `chain ${w.chainId}`),
     events: (d?.events ?? []).slice(0, 8).map((e) => ({
       kind: e.kind === "swap" ? "swapped" : e.kind === "close" ? "closed a position" : "opened a position",
@@ -552,7 +553,7 @@ export async function leaderData(address: string | undefined, app: string): Prom
       at: e.timeMs ? Number(e.timeMs) : null,
       copies: e.copies,
     })),
-    followUrl: `${app}/portfolio/${who}?follow=1`,
+    copyUrl: `${app}/portfolio/${who}?copy=1`,
   };
 }
 
@@ -573,11 +574,11 @@ function lpRowV(r: LpLeader, app: string, fig: Fig): LeaderRowV {
     `${fig(r.pnl)} USDC PnL to date`,
     r.open ? `${quoteValue(r.value)} USDC in ${plural(r.open, "open position")}` : "no open positions",
     r.fees > 0.005 ? `${quoteValue(r.fees)} USDC fees uncollected` : "",
-    r.rules ? `${plural(r.rules, "rule")} live` : "",
+    r.rules ? `${plural(r.rules, "rule")} watching` : "",
     r.unpriced ? `${plural(r.unpriced, "position")} not priced (no deposit on record)` : "",
   ];
-  const short = [r.open ? `${plural(r.open, "open position")}` : "no open positions", r.rules ? `${plural(r.rules, "rule")} live` : "", r.followers ? plural(r.followers, "copier") : ""];
-  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.pnl, figure: fig(r.pnl), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/portfolio/${r.wallet}`, followUrl: `${app}/portfolio/${r.wallet}?follow=1` };
+  const short = [r.open ? `${plural(r.open, "open position")}` : "no open positions", r.rules ? `${plural(r.rules, "rule")} watching` : "", r.followers ? plural(r.followers, "copier") : ""];
+  return { rank: r.rank, wallet: getAddress(r.wallet), label: r.label, score: r.pnl, figure: fig(r.pnl), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), copiers: r.followers, accountUrl: `${app}/portfolio/${r.wallet}`, copyUrl: `${app}/portfolio/${r.wallet}?copy=1` };
 }
 
 function traderRowV(r: TraderLeader, app: string, fig: Fig): LeaderRowV {
@@ -590,7 +591,7 @@ function traderRowV(r: TraderLeader, app: string, fig: Fig): LeaderRowV {
     r.copiesLanded ? `${plural(r.copiesLanded, "copy", "copies")} of it landed so far` : "",
   ];
   const short = [plural(r.trades, "trade"), `${quoteValue(r.volume)} USDC traded`, r.followers ? plural(r.followers, "copier") : ""];
-  return { rank: r.rank, wallet: r.wallet, label: r.label, score: r.result, figure: fig(r.result), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), followers: r.followers, accountUrl: `${app}/portfolio/${r.wallet}`, followUrl: `${app}/portfolio/${r.wallet}?follow=1` };
+  return { rank: r.rank, wallet: getAddress(r.wallet), label: r.label, score: r.result, figure: fig(r.result), words: parts.filter(Boolean).join(" · "), short: short.filter(Boolean).join(" · "), copiers: r.followers, accountUrl: `${app}/portfolio/${r.wallet}`, copyUrl: `${app}/portfolio/${r.wallet}?copy=1` };
 }
 
 /** The board: LPs by profit to date, or traders by a window's trades marked at today's price, from the indexer. */

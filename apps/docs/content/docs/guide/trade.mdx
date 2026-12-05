@@ -4,7 +4,7 @@ description: "One ticket for acting on a price: an order that waits for a level,
 icon: ArrowLeftRight
 ---
 
-<Shot src="/shots/wide/trade.webp" alt="Trade: WETH/USDC on Base Sepolia at 4,479.1 USDC. On the left the pool's price chart with the stop being typed drawn on it, and the pool's recent trades under it; on the right the ticket on Order, Sell, Stop loss: sell when 1 WETH falls to 4,255.6 USDC, 5 % under today's price" caption="Trade: the pool's chart on the left, the ticket on the right." />
+<Shot src="/shots/wide/trade.webp" alt="Trade: WETH/USDC on Base Sepolia at 4,479.1 USDC. On the left the pool's price chart with the stop being typed drawn on it, and the pool's recent trades under it; on the right the ticket on Order, Sell, Stop loss: sell when 1 WETH falls to 4,255.6 USDC, 5% under today's price" caption="Trade: the pool's chart on the left, the ticket on the right." />
 
 **Trade** is the first tab in the header. Pick a pair at the top (every pool Tsuneni watches, on both chains, with its live price), then one of the ticket's four tabs:
 
@@ -29,13 +29,13 @@ Choose **Buy** or **Sell**, then the kind of order. Each kind opens with one lin
 | Buy | **Buy the dip** | WETH falls to your price |
 | Buy | **Buy the pump** | WETH rises to your price (a breakout) |
 
-**The price.** Type it, or press a chip (±1, 5, 10 %). The card shows how far it is from today's price, live. A price on the wrong side of today's, which would act at once, is refused as you type. A pool only acts on its own price steps (0.6 % apart on a 0.30 % pool), so a price is moved onto the step it will act at when you leave the field. Until then the card shows that step: *acts at 4,255.6, this pool's nearest price step*. If that step is already past today's price, the price stays as you typed it and the card says it's too close, since it would act at once. While today's price is still being read, the card waits for it, and so does the button; if the network doesn't answer, the card says it's retrying.
+**The price.** On Testnet, today's price is the test pool's own (marked **Test price**: test tokens, moved only by trades in the pool), and its card shows ETH's market price beside it. Type it, or press a chip (±1, 5, 10%). The card shows how far it is from today's price, live. A price on the wrong side of today's, which would act at once, is refused as you type. A pool only acts on its own price steps (0.6% apart on a 0.30% pool), so a price is moved onto the step it will act at when you leave the field. Until then the card shows that step: *acts at 4,255.6, this pool's nearest price step*. If that step is already past today's price, the price stays as you typed it and the card says it's too close, since it would act at once. While today's price is still being read, the card waits for it, and so does the button; if the network doesn't answer, the card says it's retrying.
 
 **Trailing.** Stop loss and Buy the dip can trail instead of waiting at a fixed price. A trailing stop sells after WETH drops your % from its highest price since you set it; a trailing buy buys after it bounces your % from its lowest. The card shows today's peak (or low) and the level it would act at now.
 
-**The amount.** A sell takes an amount of WETH, or **All of it when it fires** (whatever the wallet holds then). A buy spends USDC. With a wallet connected, the card shows your balance, Max and a 0–100 % slider. Ask for more than you hold and the card says so, with the way to get it: **Wrap ETH** when your wallet has the ETH, **Swap USDC for WETH** (or the other way) when it holds the pool's other token, and on Testnet **Get test funds** when it holds neither.
+**The amount.** A sell takes an amount of WETH, or **All of it when it fires** (whatever the wallet holds then). A buy spends USDC. With a wallet connected, the card shows your balance, Max and a 0–100% slider. Ask for more than you hold and the card says so, with the way to get it: **Wrap ETH** when your wallet has the ETH, **Swap USDC for WETH** (or the other way) when it holds the pool's other token, and on Testnet **Get test funds** when it holds neither.
 
-**Then protect what you buy.** On a buy, one switch adds a second step, and the ticket numbers them: **1 · Buy when**, then **2 · Then sell when** it rises to a take profit **or when** it falls to a stop, whichever comes first. Both prices start from the buy's level (+10 % and −5 %), and you can change them. The sell is sized to what the buy brings at its worst fill, so it never sells more than that. If the buy fills for less (a part fill, or the price moved before it filled), the sell can include WETH you already held, and the ticket says so in one line under the two prices. Both steps are saved together; the second waits until the first completes. A trailing buy can't be protected this way: its fill price isn't known until it fills.
+**Then protect what you buy.** On a buy, one switch adds a second step, and the ticket numbers them: **1 · Buy when**, then **2 · Then sell when** it rises to a take profit **or when** it falls to a stop, whichever comes first. Both prices start from the buy's level (+10% and −5%), and you can change them. The sell is sized to what the buy brings at its worst fill, so it never sells more than that. If the buy fills for less (a part fill, or the price moved before it filled), the sell can include WETH you already held, and the ticket says so in one line under the two prices. Both steps are saved together; the second waits until the first completes. A trailing buy can't be protected this way: its fill price isn't known until it fills.
 
 **Ends in** 7, 30 or 90 days. Then the ticket lists what will happen, line by line: *If WETH falls to 4,255.6: you get ≈ 0.0425 USDC*. The button stays on screen while you fill in the ticket, pinned to the bottom edge, and reads **Connect wallet** until a wallet is connected (on Testnet the same dialog offers a test wallet).
 
@@ -47,7 +47,7 @@ Choose **Buy** or **Sell**, then the kind of order. Each kind opens with one lin
 
 | Row | What it is |
 |---|---|
-| **Max slippage** | 0.5, 1 or 3 % from the price when it acts. What can't fill within it stays in your wallet |
+| **Max slippage** | 0.5, 1 or 3% from the price when it acts. What can't fill within it stays in your wallet |
 | **Watching** | This pool's price, another pool's on the same chain, or the same pair's pool on the other chain (Base ↔ Unichain). Trailing reads this chain's pools only |
 | **Gas budget** | Each action is a callback paid from your gas budget on the chain; the ticket tops it up in the same transaction when it's short |
 | **Network fee** | The fee to save it, read live |
@@ -75,9 +75,9 @@ Your orders show under the chart with their state, the next level and how far it
 
 ## Swap
 
-<Shot src="/shots/wide/trade-swap.webp" alt="Swap: sell WETH, buy USDC in the WETH/USDC 0.30% pool on Base Sepolia, with Details open: max slippage 0.5 %, you get at least, the pool fee, the route and the permission, exactly this WETH for 30 minutes" caption="Swap: a quote every 4 seconds, in this pool." />
+<Shot src="/shots/wide/trade-swap.webp" alt="Swap: sell WETH, buy USDC in the WETH/USDC 0.30% pool on Base Sepolia, with Details open: max slippage 0.5%, you get at least, the pool fee, the route and the permission, exactly this WETH for 30 minutes" caption="Swap: a quote every 4 seconds, in this pool." />
 
-A swap now, in the pair's pool, through Uniswap v4's Universal Router. The quote refreshes every 4 seconds and shows the rate against the pool's price. **Details** holds the max slippage (0.1, 0.5 or 1 %), the least you'll get, the pool fee, the route and the permission: one Permit2 signature for exactly this amount, valid 30 minutes. If the quote moves while you review, **Quote updated · Accept** asks before you sign. A pool too thin for the amount says so and asks for a smaller one.
+A swap now, in the pair's pool, through Uniswap v4's Universal Router. The quote refreshes every 4 seconds and shows the rate against the pool's price. **Details** holds the max slippage (0.1, 0.5 or 1%), the least you'll get, the pool fee, the route and the permission: one Permit2 signature for exactly this amount, valid 30 minutes. If the quote moves while you review, **Quote updated · Accept** asks before you sign. A pool too thin for the amount says so and asks for a smaller one.
 
 ## Recurring
 
@@ -87,14 +87,14 @@ Buy WETH with the same amount of USDC (or sell the same amount of WETH) every ho
 
 ## Keep a mix
 
-<Shot src="/shots/wide/trade-mix.webp" alt="Keep a mix: keep WETH and USDC at 50 / 50 by value, act when off by 5 %, check at most every 6 hours, for 30 days" caption="Keep a mix: a split by value, kept within a band." />
+<Shot src="/shots/wide/trade-mix.webp" alt="Keep a mix: keep WETH and USDC at 50 / 50 by value, act when off by 5%, check at most every 6 hours, for 30 days" caption="Keep a mix: a split by value, kept within a band." />
 
 Keeps your WETH and USDC at a split by value, say 50 / 50, valued at the pool's price. It trades only the excess, and the tokens stay in your wallet.
 
 | Setting | What it does |
 |---|---|
 | **Keep** | The split, on one slider |
-| **Act when off by** | 2, 5 or 10 %. Inside the band nothing trades, so small moves never cost a swap |
+| **Act when off by** | 2, 5 or 10%. Inside the band nothing trades, so small moves never cost a swap |
 | **Act at most every** | 1 h, 6 h or a day. It's checked on the pool's swaps and on Reactive's cron (about every 18 min), and acts at most once in this time |
 | **Ends in** | 7, 30 or 90 days |
 

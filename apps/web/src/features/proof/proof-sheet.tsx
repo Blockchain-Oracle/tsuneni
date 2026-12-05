@@ -26,6 +26,7 @@ import { frameFor, priceAt, rangeAt } from "@/lib/price";
 import { describe, glyphOf, outcome, reasonText, stateLabel, stateOf } from "@/lib/rules";
 import { jobName } from "@/lib/words";
 import { chainById, explorerTx, testnet, tokenOn, poolOn } from "@/modes/testnet";
+import { walletTabHref } from "@/lib/address";
 
 function Hash({ chainId, hash }: { chainId: number; hash: string }) {
   return (
@@ -352,7 +353,7 @@ function Body({ data }: { data: ActionData }) {
               {owner && (
                 <>
                   {" · "}
-                  <Link href={`/portfolio/${owner}?tab=tokens`} className="text-signal-ink hover:underline">
+                  <Link href={walletTabHref(owner, "tokens")} className="text-signal-ink hover:underline">
                     See the wallet
                   </Link>
                 </>

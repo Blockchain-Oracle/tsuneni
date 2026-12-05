@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TestPrice } from "@/features/ticket/test-price";
 import { stable } from "@/features/explore/money";
 import { useNow } from "@/hooks/use-now";
 import { type ChartLine, DOTTED, PriceChart } from "@/features/position/price-chart";
@@ -42,9 +43,12 @@ export function Delta({ value, amount, className }: { value: number | null; /** 
   const flat = Math.abs(value) < 0.005;
   return (
     <span className={cn("inline-flex items-center gap-1 text-base text-neutral2 num", className)}>
-      <svg viewBox="0 0 10 10" className={cn("size-3", flat ? "text-neutral3" : value > 0 ? "text-success" : "rotate-180 text-critical")} aria-hidden>
-        <path d="M5 1.5 9 8.5H1z" fill="currentColor" />
-      </svg>
+      {/* no direction to show at zero: no arrow */}
+      {!flat && (
+        <svg viewBox="0 0 10 10" className={cn("size-3", value > 0 ? "text-success" : "rotate-180 text-critical")} aria-hidden>
+          <path d="M5 1.5 9 8.5H1z" fill="currentColor" />
+        </svg>
+      )}
       {amount ? `${amount} (${Math.abs(value).toFixed(2)}%)` : `${Math.abs(value).toFixed(2)}%`}<span className="sr-only">{flat ? " unchanged" : value > 0 ? " up" : " down"}</span>
     </span>
   );
@@ -81,6 +85,7 @@ export function PoolChartSection({
   marks,
   indexedAt,
   onRules,
+  testMark = true,
 }: {
   chain: ChainConfig;
   pool: Pool;
@@ -95,6 +100,8 @@ export function PoolChartSection({
   /** this chain's last indexed block time (unix s), for the outdated warning */
   indexedAt: number | null;
   onRules: () => void;
+  /** mark a Testnet price as the test pool's own (off where the page's header already does: Trade) */
+  testMark?: boolean;
 }) {
   const clock = useNow();
   const [chosen, setPeriod] = useState<Period>("1d");
@@ -159,7 +166,9 @@ export function PoolChartSection({
   ) : null;
   if (tab === "price" || tab === "depth") {
     const at = tab === "price" ? (priceHover?.price ?? now) : (levelHover?.price ?? now);
-    const from = tab === "price" ? (pricePoints[0]?.price ?? null) : dayAgo;
+    // over a day, the same start as the header's 24 h change (the pool's price a day ago), so the page shows one figure;
+    // a longer period counts from its first point
+    const from = tab === "price" ? (period === "1d" && dayAgo ? dayAgo : (pricePoints[0]?.price ?? null)) : dayAgo;
     figure = (
       <div className="flex flex-wrap items-center gap-x-2">
         <span className="truncate text-2xl leading-7 num">
@@ -167,6 +176,7 @@ export function PoolChartSection({
           {at != null ? fmtPrice(at) : "—"} {shown.quote.symbol}
         </span>
         <Delta value={at != null && from ? ((at - from) / from) * 100 : null} />
+        {testMark && <TestPrice />}
       </div>
     );
     if (tab === "price") caption = priceHover ? hoverTime(priceHover.time) : (periodNote ?? PERIOD_WORDS[period]);
@@ -276,7 +286,7 @@ export function PoolChartSection({
       <TabsContent value={tab} className="relative text-base">
         <div className="pointer-events-none absolute top-0 left-0 z-[4] flex max-w-full flex-col gap-1 pr-2 pb-2">
           {loading && !failed ? <Skeleton className="h-8 w-56" /> : figure}
-          {caption && <span className="text-base text-neutral2 max-[451px]:text-sm [&_button]:pointer-events-auto">{caption}</span>}
+          {caption && <span className="text-base text-neutral2 below-451:text-sm [&_button]:pointer-events-auto">{caption}</span>}
         </div>
         {body}
         {stale && !loading && !failed && (
@@ -285,7 +295,7 @@ export function PoolChartSection({
           </div>
         )}
       </TabsContent>
-      <div className="mt-3 flex w-full flex-row-reverse items-center justify-between gap-4 max-[641px]:flex-col max-[641px]:items-stretch">
+      <div className="mt-3 flex w-full flex-row-reverse items-center justify-between gap-4 below-641:flex-col below-641:items-stretch">
         {zoomable ? (
           <ZoomControls
             onOut={() => (tab === "liquidity" ? setHalf(Math.min((half ?? defaultHalf) * 2, 60_000)) : setLevels(Math.min(levels * 2, 200)))}
@@ -302,7 +312,7 @@ export function PoolChartSection({
             value={period}
             onValueChange={(v) => v && setPeriod(v as Period)}
             aria-label="Period"
-            className="max-[641px]:w-full max-[641px]:[&>*]:flex-1"
+            className="below-641:w-full below-641:[&>*]:flex-1"
           >
             {PERIODS.filter((p) => !(tab === "price" && p.key === "1h")).map((p) => (
               <ToggleGroupItem key={p.key} value={p.key} className="min-w-10 px-2">
@@ -312,7 +322,7 @@ export function PoolChartSection({
           </ToggleGroup>
         )}
         {(tab === "price" || tab === "liquidity") && live_ > 0 && (
-          <button type="button" onClick={onRules} className="flex flex-wrap items-center gap-x-3 gap-y-1 self-start text-sm text-neutral2 hover:text-neutral1 max-[641px]:self-start">
+          <button type="button" onClick={onRules} className="flex flex-wrap items-center gap-x-3 gap-y-1 self-start text-sm text-neutral2 hover:text-neutral1 below-641:self-start">
             {mine > 0 && (
               <span className="flex items-center gap-2">
                 <span aria-hidden className="w-4 border-t-2 border-dashed border-accent1" />
@@ -322,7 +332,7 @@ export function PoolChartSection({
             {live_ - mine > 0 && (
               <span className="flex items-center gap-2">
                 <span aria-hidden className="w-4 border-t-2 border-dashed border-neutral3" />
-                {live_ - mine} {mine > 0 ? (live_ - mine === 1 ? "other" : "others") : `live ${live_ === 1 ? "rule" : "rules"}`} on this pool{offChart > 0 && ` · ${offChart} off the chart`}
+                {live_ - mine} {mine > 0 ? (live_ - mine === 1 ? "other" : "others") : `${live_ === 1 ? "rule" : "rules"} watching`} on this pool{offChart > 0 && ` · ${offChart} off the chart`}
               </span>
             )}
           </button>

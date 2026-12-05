@@ -11,6 +11,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useOnLeaders } from "@/hooks/use-on-leaders";
 import { cn } from "@/lib/utils";
+import { walletTabHref } from "@/lib/address";
 
 export type NavItem = { label: string; href: string; icon: LucideIcon };
 export type NavTab = { key: string; label: string; href: string; icon: LucideIcon; items: NavItem[] };
@@ -47,7 +48,7 @@ export const NAV_TABS: NavTab[] = [
     items: [
       { label: "Top traders", href: "/copy?kind=traders", icon: TrendingUpIcon },
       { label: "Top liquidity providers", href: "/copy", icon: UsersIcon },
-      { label: "Copying", href: "/portfolio?tab=copying", icon: CopyIcon },
+      { label: "Copying", href: walletTabHref(null, "copying"), icon: CopyIcon },
     ],
   },
   {
@@ -66,10 +67,10 @@ export const NAV_TABS: NavTab[] = [
     href: "/portfolio",
     icon: WalletIcon,
     items: [
-      { label: "Positions", href: "/portfolio?tab=positions", icon: LayersIcon },
-      { label: "Tokens", href: "/portfolio?tab=tokens", icon: CoinsIcon },
-      { label: "Rules", href: "/portfolio?tab=rules", icon: ScrollTextIcon },
-      { label: "Activity", href: "/portfolio?tab=activity", icon: ActivityIcon },
+      { label: "Positions", href: walletTabHref(null, "positions"), icon: LayersIcon },
+      { label: "Tokens", href: walletTabHref(null, "tokens"), icon: CoinsIcon },
+      { label: "Rules", href: walletTabHref(null, "rules"), icon: ScrollTextIcon },
+      { label: "Activity", href: walletTabHref(null, "activity"), icon: ActivityIcon },
     ],
   },
 ];
@@ -106,8 +107,12 @@ function Tab({ tab, active }: { tab: NavTab; active: boolean }) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setOpen(v), ms);
   };
-  // a route change closes it
-  useEffect(() => setOpen(false), [pathname]);
+  // a route change closes it (set while rendering, as React's docs adjust state to a prop, not in an effect)
+  const [openedOn, setOpenedOn] = useState(pathname);
+  if (pathname !== openedOn) {
+    setOpenedOn(pathname);
+    setOpen(false);
+  }
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
   return (
     <Popover open={open} onOpenChange={setOpen}>

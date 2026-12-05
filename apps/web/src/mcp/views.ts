@@ -1,6 +1,8 @@
 // What the AI connector's tools answer with: one shape per card, built on the server (src/mcp/data.ts, rule.ts) in the
 // app's own words and drawn by the card (src/mcp/card). Types only, so the card's bundle carries none of the server.
 
+import type { PlanView } from "@/agent/plan";
+import type { PlanStep } from "@/agent/steps";
 import type { GlyphKind } from "@/lib/rules";
 
 export type Mode = "testnet" | "mainnet";
@@ -233,7 +235,24 @@ export type WhyData = {
   url: string;
 };
 
-export type CardData = PositionsData | PositionData | LoopData | RuleData | WhyData;
+/** A plan drafted by tsuneni_plan, checked as Ask Tsuneni checks one (src/agent/plan.ts): each step in numbers, the
+ *  30-day replay, what the wallet will ask; and a link that opens it in the app's Ask panel, checked again for the
+ *  visitor's own wallet, with Approve. */
+export type PlanData = {
+  view: "plan";
+  frame: Frame;
+  /** the steps as asked, to check them again */
+  steps: PlanStep[];
+  plan: PlanView;
+  /** checked for the demo wallet (the card says so instead of its address) */
+  demo: boolean;
+  /** each save's network fee in wei (as plan.saves), estimated on the server; null when it couldn't be */
+  fees: (string | null)[];
+  /** opens it in Tsuneni's Ask panel, beside the first step's ticket */
+  openUrl: string;
+};
+
+export type CardData = PositionsData | PositionData | LoopData | RuleData | WhyData | PlanData;
 
 /** A rule with where it lives (its position, or none for a token order / rebalance). */
 export type RuleRowV = RuleV & { chainId: number; chainKey: "base" | "unichain"; chainName: string; tokenId: string | null; positionUrl: string | null; pair: string | null };
@@ -274,7 +293,7 @@ export type CopyV = {
   proofUrl: string;
 };
 
-export type FollowV = {
+export type CopyingV = {
   leader: string;
   leaderUrl: string;
   /** "Swaps in 0.30% · Base Sepolia" */
@@ -285,14 +304,14 @@ export type FollowV = {
   skipped: number;
 };
 
-export type FollowingData = {
-  view: "following";
+export type CopyingData = {
+  view: "copying";
   frame: Frame;
   address: string;
-  follows: FollowV[];
+  copying: CopyingV[];
   copies: CopyV[];
-  /** distinct wallets following this one now */
-  followedBy: number;
+  /** distinct wallets copying this one now */
+  copiedBy: number;
   accountUrl: string;
 };
 
@@ -302,12 +321,12 @@ export type LeaderData = {
   address: string;
   /** Tsuneni's demo trader on Testnet ("Make it trade") */
   demo: boolean;
-  followers: { positions: number; swaps: number };
+  copiers: { positions: number; swaps: number };
   /** the Copier watches this wallet on these chains */
   watchedOn: string[];
   events: { kind: string; chainName: string; tx: string; txUrl: string; at: number | null; copies: Partial<Record<CopyV["state"], number>> }[];
-  /** opens Follow for this wallet inside Tsuneni, to review and sign there */
-  followUrl: string;
+  /** opens Copy for this wallet inside Tsuneni, to review and sign there */
+  copyUrl: string;
 };
 
 /** One wallet on the board, in words ready to say. */
@@ -321,13 +340,13 @@ export type LeaderRowV = {
   /** the score as every surface shows it ("+0.0591", "0.0000", "+0.70"): under a cent anywhere on the board, every row
    *  keeps four decimals; rows whose figure reads the same share a rank (1, 2, 2, 4) */
   figure: string;
-  /** "+12.40 USDC PnL to date · 230.00 USDC open in 3 positions · 2 rules live" */
+  /** "+12.40 USDC PnL to date · 230.00 USDC open in 3 positions · 2 rules watching" */
   words: string;
-  /** the same in a few words, for a row: "3 open positions · 2 rules live" / "44 trades · 2.44 USDC traded" */
+  /** the same in a few words, for a row: "3 open positions · 2 rules watching" / "44 trades · 2.44 USDC traded" */
   short: string;
-  followers: number;
+  copiers: number;
   accountUrl: string;
-  followUrl: string;
+  copyUrl: string;
 };
 
 export type LeadersData = {

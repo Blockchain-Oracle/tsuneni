@@ -1,10 +1,11 @@
-// The bot's cards, 1200×630 on washi: each one a screen of the bot or an alert, in the app's look and words. The card
+// The bot's cards, 1200×630 on white: each one a screen of the bot or an alert, in the app's look and words. The card
 // carries the numbers; its caption adds at most a line the card lacks (context/product-fidelity/surfaces/telegram.md).
 import encodeQR from "qr";
 import type { ActionV, LeaderRowV, LoopData, PositionV, PositionsData, RuleRowV, WhyData } from "../data.ts";
 import { ago, date, money, pct, price, seconds, short, shortHash, signed } from "../format.ts";
-import { C, type El, MONO, SANS, type Style, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine } from "./draw.ts";
+import { C, type El, MONO, SANS, TAIL_L, type Style, type Tone, box, chainTag, chip, img, logo, pair, rangeChart, sealImg, stage, stopwatch, text, watchLine, wrench } from "./draw.ts";
 import { glyphUri } from "./glyph.ts";
+import { HERO, HERO_SUB } from "../words.ts";
 // one picture per wallet on every surface (the app's board draws the same disc); the image copies this one file
 import { walletPicture } from "../../../../packages/shared/src/board.ts";
 
@@ -23,17 +24,28 @@ const unit = (sym: string, size: number, style: Style = {}) =>
 const AMOUNT = /([+−-]?\d[\d,]*(?:\.[\d₀-₉]+)?)\s(ETH|WETH|USDC)\b/g;
 /** A line built as text ("+0.02 USDC · worth 1.80 USDC · …") with each amount's token logo beside it. Words stay
  *  separate boxes so the line still wraps. */
-function amountLine(style: Style, s: string, size: number): El {
-  const parts: El[] = [];
-  const words = (t: string) => t.split(/(?<= )/).filter(Boolean).forEach((w) => parts.push(box({ whiteSpace: "pre" }, w)));
-  let last = 0;
-  for (const m of s.matchAll(AMOUNT)) {
-    words(s.slice(last, m.index));
-    parts.push(box({ alignItems: "center", gap: Math.round(size * 0.28) }, m[1]!, unit(m[2]!, size)));
-    last = m.index! + m[0].length;
-  }
-  words(s.slice(last));
-  return box({ flexWrap: "wrap", alignItems: "center", ...style }, ...parts);
+function amountLine(style: Style, s: string, size: number, byParts = false): El {
+  // each run of words and amounts; `byParts` keeps every " · " part on one line, so a line breaks only between parts
+  const runOf = (t: string): El[] => {
+    const parts: El[] = [];
+    const words = (x: string) => x.split(/(?<= )/).filter(Boolean).forEach((w) => parts.push(box({ whiteSpace: "pre" }, w)));
+    let last = 0;
+    for (const m of t.matchAll(AMOUNT)) {
+      words(t.slice(last, m.index));
+      parts.push(box({ alignItems: "center", gap: Math.round(size * 0.28) }, m[1]!, unit(m[2]!, size)));
+      last = m.index! + m[0].length;
+    }
+    words(t.slice(last));
+    return parts;
+  };
+  if (!byParts) return box({ flexWrap: "wrap", alignItems: "center", ...style }, ...runOf(s));
+  // each part carries its dot in front; the row starts a dot's width to the left of the frame, which clips there, so
+  // every line's first dot is hidden and no line ends on one
+  const dot = Math.round(size * 0.95);
+  return box(
+    { flexDirection: "column", overflow: "hidden", ...style },
+    box({ flexWrap: "wrap", alignItems: "center", marginLeft: -dot }, ...s.split(" · ").map((t) => box({ alignItems: "center" }, box({ width: dot, justifyContent: "center" }, "·"), ...runOf(t)))),
+  );
 }
 
 /** Range, in the app's colours. */
@@ -55,10 +67,11 @@ function qrImg(url: string, size: number): El {
 export function bannerCard(medianMs: number | null): El {
   return stage(
     { testnet: TESTNET },
+    // the app's hero, word for word (apps/web/src/features/home/ways-in.tsx)
     box(
-      { flexDirection: "column", gap: 18 },
-      box({ fontSize: 30, color: C.seal, fontWeight: 600, letterSpacing: 1 }, "Always on. Nothing to run."),
-      box({ fontSize: 64, fontWeight: 600, letterSpacing: -2, lineHeight: 1.08, maxWidth: 1000 }, "Your own rules for your Uniswap positions, run on-chain in about a second."),
+      { flexDirection: "column", gap: 20 },
+      box({ fontSize: 64, fontWeight: 600, letterSpacing: -2, lineHeight: 1.08, maxWidth: 1000 }, HERO),
+      box({ fontSize: 30, color: C.ink2, lineHeight: 1.35, maxWidth: 940 }, HERO_SUB),
     ),
     box(
       { alignItems: "center", gap: 18, padding: "18px 24px", borderRadius: 18, background: C.card, border: `2px solid ${C.line}`, alignSelf: "flex-start" },
@@ -70,7 +83,7 @@ export function bannerCard(medianMs: number | null): El {
       box({ fontSize: 28, color: C.ink3 }, "→"),
       img(logo("base.svg"), 34, { borderRadius: 6 }),
       box({ fontSize: 28, color: C.ink2 }, "Callback on Base"),
-      box({ fontSize: 30, fontWeight: 600, color: C.signal, marginLeft: 8 }, medianMs != null ? `${seconds(medianMs)} median` : "about a second"),
+      box({ fontSize: 30, fontWeight: 600, color: C.signalInk, marginLeft: 8 }, medianMs != null ? `${seconds(medianMs)} median` : "about a second"),
     ),
   );
 }
@@ -127,7 +140,7 @@ export function homeCard(d: PositionsData, label: string, need = d.summary.unwat
         { flexDirection: "column", gap: 10, alignItems: "flex-end" },
         need ? chip(`${need} need${need === 1 ? "s" : ""} you`, "wait") : null,
         s.open ? chip(s.outOfRange ? `${s.outOfRange} out of range` : "All in range", s.outOfRange ? "wait" : "up") : null,
-        s.watching ? chip(`${s.watching} rule${s.watching === 1 ? "" : "s"} watching`, "signal") : null,
+        s.watching ? chip(`${s.watching} rule${s.watching === 1 ? "" : "s"} watching`, "muted") : null,
       ),
     ),
     s.open
@@ -192,7 +205,7 @@ export function positionCard(p: PositionV, prices: number[], last: ActionV | nul
             )
           : [box({ fontSize: 30, color: C.wait }, "No rule watches this position")]),
       ),
-      last && last.latencyMs != null ? box({ flexDirection: "column", alignItems: "flex-end", gap: 4 }, box({ fontSize: 30, color: C.ink3 }, `last action ${ago(last.at)}`), stopwatch(last.latencyMs, [!!last.swap, !!last.reaction, true], 44)) : null,
+      last && last.latencyMs != null ? box({ flexDirection: "column", alignItems: "flex-start", gap: 4 }, box({ fontSize: 30, color: C.ink3 }, `Last action ${ago(last.at)}`), stopwatch(last.latencyMs, [!!last.swap, !!last.reaction, true], 44)) : null,
     ),
   );
 }
@@ -222,7 +235,7 @@ export function actedCard(o: {
       { justifyContent: "space-between", alignItems: "flex-start" },
       box(
         { flexDirection: "column", gap: 10 },
-        box({ alignItems: "center", gap: 12, fontSize: 28, color: C.signal, fontWeight: 600, letterSpacing: 2 }, glyph(o.glyph, 40), o.ruleName.toUpperCase()),
+        box({ alignItems: "center", gap: 12, fontSize: 30, color: C.signalInk, fontWeight: 600 }, glyph(o.glyph, 40), o.ruleName),
         amountLine({ fontSize: 58, fontWeight: 600, letterSpacing: -2 }, o.headline.split(" · ")[0]!, 50),
         o.headline.includes(" · ") ? amountLine({ fontSize: 30, color: C.ink2, marginTop: -6 }, o.headline.split(" · ").slice(1).join(" · "), 28) : null,
         stopwatch(o.latencyMs, [!!o.swap, !!o.reaction, true], 110, o.precision),
@@ -255,9 +268,9 @@ export function needsCard(o: { glyph: string; ruleName: string; tokenId: string;
     { testnet: TESTNET, right: chainTag(chainLogo(o.chainName), o.chainName) },
     box(
       { flexDirection: "column", gap: 14 },
-      box({ alignItems: "center", gap: 12, fontSize: 28, color: C.down, fontWeight: 600, letterSpacing: 2 }, img(glyphUri(o.glyph, C.down), 40, { height: 28 }), `${o.ruleName.toUpperCase()} · #${o.tokenId}`),
+      box({ alignItems: "center", gap: 12, fontSize: 30, color: C.down, fontWeight: 600 }, img(glyphUri(o.glyph, C.down), 40, { height: 28 }), `${o.ruleName} · #${o.tokenId}`),
       box({ fontSize: 64, fontWeight: 600, letterSpacing: -2 }, "Needs you"),
-      box({ fontSize: 32, color: C.ink2, maxWidth: 1040 }, o.why),
+      box({ fontSize: 32, color: C.ink2, maxWidth: 1040, textWrap: "balance" }, o.why),
     ),
     box({ alignItems: "center", gap: 14, padding: "16px 22px", borderRadius: 16, background: C.downSoft, color: C.down, fontSize: 28, fontWeight: 500, alignSelf: "flex-start" }, `Fix: ${o.fix}`),
   );
@@ -268,18 +281,18 @@ export function statusCard(w: WhyData, watcher: { state: string; balance: number
   return stage(
     { title: "Status", testnet: TESTNET },
     box(
-      { justifyContent: "space-between", alignItems: "flex-end" },
+      { justifyContent: "space-between", alignItems: "flex-end", width: "100%" },
       box(
         { flexDirection: "column", gap: 8 },
-        box({ fontSize: 30, color: C.ink3 }, "Swap → Reactive → callback, measured median"),
+        box({ fontSize: 30, color: C.ink3 }, "Measured median"),
         stopwatch(w.median?.ms ?? null, [true, true, true], 120),
-        box({ fontSize: 30, color: C.ink2 }, w.median ? `p90 ${seconds(w.median.p90)} · ${w.median.samples} loops on Base Sepolia` : "—"),
+        box({ fontSize: 30, color: C.ink2 }, w.median ? `p90 ${seconds(w.median.p90)} · ${w.median.samples} loops on Base` : "—"),
       ),
       box(
         { flexDirection: "column", gap: 12, alignItems: "flex-end" },
         box({ alignItems: "center", gap: 12, fontSize: 30 }, img(logo("reactive-mark.svg"), 36), TESTNET ? "Watcher on Reactive Lasna" : "Watcher on Reactive"),
         chip(watcher.state, watcher.state === "active" ? "up" : "down", 28),
-        box({ alignItems: "baseline", gap: 8, fontSize: 30, color: C.ink2 }, watcher.balance != null ? `fuel ${watcher.balance.toFixed(2)}` : "fuel —", box({ fontFamily: MONO, fontSize: 28 }, watcher.fuel)),
+        box({ alignItems: "baseline", gap: 8, fontSize: 30, color: C.ink2 }, watcher.balance != null ? `fuel ${watcher.balance.toFixed(2)}` : "fuel —", box({ fontFamily: MONO, fontSize: 28, alignItems: "baseline" }, ...(watcher.fuel.startsWith("l") ? [box({ fontFamily: TAIL_L, fontWeight: 500 }, "l"), watcher.fuel.slice(1)] : [watcher.fuel]))),
       ),
     ),
     w.bot ? box({ fontSize: 30, color: C.ink2 }, `A bot polling every ${seconds(w.bot.pollMs)}: p90 ${seconds(w.bot.p90Ms)}, and a server to run`) : null,
@@ -296,7 +309,7 @@ export function loopCard(d: LoopData, label: string): El {
       { justifyContent: "space-between", alignItems: "flex-end" },
       box(
         { flexDirection: "column", gap: 8 },
-        box({ fontSize: 30, color: C.ink3 }, done ? `Swap → callback · ${label}` : "Swap → callback, measured median"),
+        box({ fontSize: 30, color: C.ink3 }, done ? label.charAt(0).toUpperCase() + label.slice(1) : "Measured median"),
         stopwatch(done ? last!.latencyMs : (d.median?.ms ?? null), done ? [!!last!.swap, !!last!.reaction, !!last!.callback] : [true, true, true], 120),
       ),
       d.position ? box({ flexDirection: "column", alignItems: "flex-end", gap: 10 }, pairOf(d.position, 52), box({ fontSize: 30, color: C.ink2 }, `#${d.position.tokenId} · Follow the price`)) : null,
@@ -320,9 +333,9 @@ export function pnlCard(p: PositionV, actions: number, medianMs: number | null):
           pairOf(p, 56),
           box({ flexDirection: "column" }, box({ fontSize: 34, fontWeight: 600 }, `${p.pair} · #${p.tokenId}`), box({ fontSize: 30, color: C.ink3 }, p.pnl ? `since ${date(p.pnl.since)}` : "")),
         ),
-        // the hero figure in Sans: Plex Mono's full-width "1" and "." open gaps at this size ("+1 . 1%")
+        // the hero figure in the sans: a monospace's full-width "1" and "." open gaps at this size ("+1 . 1%")
         box({ fontFamily: SANS, fontSize: 140, fontWeight: 600, letterSpacing: -4, lineHeight: 1, color: tone }, big),
-        amountLine({ fontSize: 30, color: C.ink2, maxWidth: 820 }, `${p.pnl ? `${signed(p.pnl.amount)} ${p.quoteSymbol} · ` : ""}worth ${p.value != null ? money(p.value) : "—"} ${p.quoteSymbol}${actions ? ` · ${actions} action${actions === 1 ? "" : "s"} by ${p.rules.length ? "its" : "earlier"} rules${medianMs != null ? `, median ${seconds(medianMs)}` : ""}` : ""}`, 30),
+        amountLine({ fontSize: 30, color: C.ink2, maxWidth: 820 }, `${p.pnl ? `${signed(p.pnl.amount)} ${p.quoteSymbol} · ` : ""}worth ${p.value != null ? money(p.value) : "—"} ${p.quoteSymbol}${actions ? ` · ${actions} rule action${actions === 1 ? "" : "s"}${medianMs != null ? `, median ${seconds(medianMs)}` : ""}` : ""}`, 30, true),
         ...(p.rules.length
           ? [box({ alignItems: "center", gap: 12, fontSize: 30 }, glyph(p.rules[0]!.glyph, 38), box({ fontWeight: 600 }, p.rules[0]!.name), box({ color: C.ink3 }, `· ${p.rules[0]!.state}${p.rules.length > 1 ? ` · +${p.rules.length - 1} more` : ""}`))]
           : []),
@@ -426,7 +439,7 @@ export function leadersCard(rows: LeaderRowV[], title: string, me?: { wallet: st
           {
             mark: box(
               { alignItems: "center", gap: 14 },
-              box({ width: 44, justifyContent: "center", fontSize: 34, fontWeight: 500, fontFamily: MONO, color: r.rank === 1 ? C.signal : C.ink3 }, String(r.rank)),
+              box({ width: 44, justifyContent: "center", fontSize: 34, fontWeight: 500, fontFamily: MONO, color: r.rank === 1 ? C.signalInk : C.ink3 }, String(r.rank)),
               walletDisc(r.wallet, 46),
             ),
             title: r.label ?? short(r.wallet),
@@ -490,10 +503,33 @@ export function stripCard(o: { title: string; big: string; line?: string; sub?: 
 /** The empty-chat picture (BotFather's description picture, 640×360): the seal, the promise, the loop. */
 export function descriptionPicture(medianMs: number | null): El {
   return box(
-    { width: "100%", height: "100%", flexDirection: "column", justifyContent: "space-between", padding: "30px 34px", background: C.bg, color: C.ink, fontFamily: SANS },
-    box({ alignItems: "center", gap: 12, fontSize: 24, fontWeight: 600 }, sealImg(36), "Tsuneni", TESTNET ? box({ marginLeft: 10, padding: "3px 10px", borderRadius: 999, background: C.testnet, fontSize: 14, fontWeight: 600, letterSpacing: 1 }, "TESTNET") : null),
-    box({ flexDirection: "column", gap: 8 }, box({ fontSize: 16, color: C.seal, fontWeight: 600 }, "Always on. Nothing to run."), box({ fontSize: 32, fontWeight: 600, letterSpacing: -1, lineHeight: 1.1 }, "Your own rules for your Uniswap positions, run on-chain in about a second.")),
-    box({ alignItems: "center", gap: 12, fontSize: 17, color: C.ink2 }, "swap → Reactive → callback", box({ fontWeight: 600, color: C.signal }, medianMs != null ? `${seconds(medianMs)} median` : "")),
+    { width: "100%", height: "100%", flexDirection: "column", background: C.bg, color: C.ink, fontFamily: SANS },
+    TESTNET
+      ? box(
+          { height: 26, background: C.testnetSoft, borderBottom: `1px solid ${C.testnetLine}`, alignItems: "center", justifyContent: "center", gap: 6, fontSize: 13, color: C.testnetInk },
+          wrench(13, C.testnet),
+          box({ fontWeight: 600 }, "Testnet"),
+          box({}, "·"),
+          box({}, "test funds, test prices"),
+        )
+      : null,
+    box(
+      { flex: 1, flexDirection: "column", justifyContent: "space-between", padding: "22px 34px 26px" },
+      box({ alignItems: "center", gap: 12, fontSize: 24, fontWeight: 600 }, sealImg(36), "Tsuneni"),
+      box({ flexDirection: "column", gap: 10 }, box({ fontSize: 32, fontWeight: 600, letterSpacing: -1, lineHeight: 1.1 }, HERO), box({ fontSize: 17, color: C.ink2, lineHeight: 1.35 }, HERO_SUB)),
+      box(
+        { alignItems: "center", gap: 8, fontSize: 16, color: C.ink2 },
+        img(logo("base.svg"), 18, { borderRadius: 4 }),
+        "Swap on Base",
+        box({ color: C.ink3 }, "→"),
+        img(logo("reactive-mark.svg"), 18),
+        "Reactive",
+        box({ color: C.ink3 }, "→"),
+        img(logo("base.svg"), 18, { borderRadius: 4 }),
+        "Callback on Base",
+        box({ fontWeight: 600, color: C.signalInk, marginLeft: 4 }, medianMs != null ? `${seconds(medianMs)} median` : ""),
+      ),
+    ),
   );
 }
 

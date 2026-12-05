@@ -56,7 +56,7 @@ export function MixForm({ pair, owner }: { pair: Pair; owner: Address | undefine
 
   const build = (expiresAt: number) => [mixInput({ pool: pool.key, inverted: frame.inverted, quotePct, driftPct: band, interval: every, cap0, cap1, expiresAt })];
   const fee = useNetworkFee(ready && owner ? { address: chain.executor, abi: executorAbi as Abi, functionName: "createRules", args: [build(0), emptyPermits], value: topUp, chainId: chain.id } : null, owner);
-  const label = `Keep ${100 - quotePct} % ${base.symbol} · ${quotePct} % ${quote.symbol}`;
+  const label = `Keep ${100 - quotePct}% ${base.symbol} · ${quotePct}% ${quote.symbol}`;
 
   const today =
     total == null || nowPct == null
@@ -78,7 +78,7 @@ export function MixForm({ pair, owner }: { pair: Pair; owner: Address | undefine
         chain={chain}
         phase={ph}
         title="Mix saved"
-        line={`${label}, ±${band} %. Checked from the next swap; your tokens stay in your wallet.`}
+        line={`${label}, ±${band}%. Checked from the next swap; your tokens stay in your wallet.`}
         onFix={() => ph.at === "done" && void save.fix(chain, ph.short, ph.until, ph.hash)}
         onAnother={save.reset}
       />
@@ -93,7 +93,7 @@ export function MixForm({ pair, owner }: { pair: Pair; owner: Address | undefine
           <InfoTip label="Why a mix can't be kept here">Keep a mix draws both tokens through Permit2, which moves tokens like WETH and USDC only. This pool trades native {base.symbol}.</InfoTip>
         </p>
       )}
-      <Headline title={`Holds your ${base.symbol} and ${quote.symbol} at a split by value.`} example={market ? `At 50 / 50 with a 5 % band, a rally that takes you to 56 / 44 sells the 6 % back to ${quote.symbol}. It trades only the excess.` : null} />
+      <Headline title={`Holds your ${base.symbol} and ${quote.symbol} at a split by value.`} example={market ? `At 50 / 50 with a 5% band, a rally that takes you to 56 / 44 sells the 6% back to ${quote.symbol}. It trades only the excess.` : null} />
       {/* in a pool it can't keep, the controls stay visible (so it's clear what it would do) but can't be set */}
       <fieldset disabled={!!blocked} className="contents">
       <div className={cn(card, blocked && "pointer-events-none opacity-50")} aria-disabled={!!blocked}>
@@ -108,16 +108,16 @@ export function MixForm({ pair, owner }: { pair: Pair; owner: Address | undefine
         </p>
         <div className="num flex justify-between text-sm text-neutral2">
           <span>
-            {base.symbol} {100 - quotePct} %
+            {base.symbol} {100 - quotePct}%
           </span>
           <span>
-            {quotePct} % {quote.symbol}
+            {quotePct}% {quote.symbol}
           </span>
         </div>
         <Slider className="mt-3" value={[100 - quotePct]} min={0} max={100} step={5} disabled={!!blocked} onValueChange={([v]) => setQuotePct(100 - (v ?? 50))} aria-label={`Share kept in ${base.symbol}`} />
       </div>
       <Row label="Act when off by">
-        <Choices label="Act when off by" value={band} options={BANDS.map((x) => ({ key: x, label: `${x} %` }))} onPick={setBand} />
+        <Choices label="Act when off by" value={band} options={BANDS.map((x) => ({ key: x, label: `${x}%` }))} onPick={setBand} />
       </Row>
       <Row label="Act at most every">
         <Choices label="Act at most every" value={every} options={MIX_EVERY.map((e) => ({ key: e.s, label: e.label }))} onPick={setEvery} />

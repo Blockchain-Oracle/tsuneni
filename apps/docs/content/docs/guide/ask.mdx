@@ -1,0 +1,62 @@
+---
+title: Ask Tsuneni
+description: "Say what should happen when the price moves, in your words or out loud. Tsuneni plans it in numbers, checks it against ETH's last 30 days, and your own wallet approves it."
+icon: MessageSquareText
+---
+
+<Shot src="/shots/wide/ask-plan.webp" alt="Trade on WETH/USDC with the Ask Tsuneni panel open beside it: a stop loss plan card with ETH's last 30 days replayed from today's price, the stop at 4,255.6 drawn on it and a Sell dot on day 1; under it Sell 0.001 WETH, When WETH falls to 4,255.6 USDC in large type, −5.0% · you get about 4.24 USDC, the replay's line, what the wallet will ask with the network fee, and Try with a test wallet over Not now and Connect a wallet" caption="A plan in the panel, beside the page it's about." />
+
+**Ask** sits in the header on every page. It opens a panel that knows what you're looking at: a pool, a position, a wallet or the ticket's pair. The chip above the box names it (a wallet by whose it is: "Your wallet 0x…", "Demo wallet 0xeB56…3664" on Portfolio with no wallet connected, or "Wallet 0x…"); × leaves it out. From a 1025 px window the panel stands beside the page, and the page lays itself out in the room left, as it would on a tablet; on a phone or a narrower window it is a full-height sheet over the page.
+
+## Ask it
+
+Type what should happen, the way you'd say it: "Protect my ETH: sell it if it drops 5%", "Buy 10 USDC of ETH every day this week", "Keep #34637 in range". **Enter** sends, **Shift+Enter** breaks a line, **Esc** closes. Empty, the panel offers three starters for the page you're on, in today's prices, on the pool's price steps and in the pool's token names ("Sell 0.01 WETH if it falls to 4,255.6"). On a wallet's page the first is what that wallet needs, with its figure, in the page's own words: positions out of range with no rule first, then one near its edge ("6 out of range with no rule: what would keep them in range?"). On someone else's position the starters ask rather than set up, since only its owner can sign.
+
+It reads what it needs first (your wallet, a position, today's prices, what your rules did), each as one quiet line you can open, then drafts a plan. It plans what the app's own tickets can set up, with the same checks:
+
+| You say | It plans |
+|---|---|
+| Sell at a price, stop loss, take profit, or both | An [order](/docs/guide/trade#order) |
+| Buy the dip or the pump, or a trailing stop or buy | An order, at a fixed price or a trail |
+| Buy, then protect it | A buy and, once it fills, a sell of what it bought at a take profit or a stop |
+| Every hour, day or week | A [recurring](/docs/guide/trade#recurring) buy or sell |
+| Keep it 50 / 50 | [Keep a mix](/docs/guide/trade#keep-a-mix) |
+| Keep my position in range, close it at a price, collect its fees | A [rule](/docs/guide/rules) on the position |
+| Copy 0x… | [Copy](/docs/guide/follow), signed on that wallet's page |
+
+It doesn't give advice or predict prices. Your conversation stays in this browser, per wallet; the bin starts over, and the rules you saved from it keep running.
+
+## The plan card
+
+- **The chart**: ETH's real last 30 days, replayed from today's pool price (marked **Today** where the line starts, clear of the level lines; on Testnet that's the test pool's own price, and "the test price" under the chart opens ETH's market price beside it), with each level as a line and a dot wherever a rule would have acted. Green is a buy, red a sell or a close. The axis counts days, never dates: it's a replay, not a forecast. With two chains, the caption names the chart's chain, and the other chain's step says its own ("3,203.5 today on Unichain").
+- **Each step, figures first**: what it sells or buys, then each level in large type with how far it is from today and what you'd get ("4,255.6 USDC · −5.0% · you get ≈ 4.24 USDC"), then one line on how it went in the replay ("it sells on day 1; three days later ETH is at 4,145.7"). A buy's then-steps also say the most they sell ("sells ≤ 0.000229 WETH"): only what the buy brought in. The pool links to its page.
+- **Your wallet will ask**: each prompt in order; the save carries its network fee and what it adds to your gas budget, which pays each action. A plan with no wallet yet shows what a new wallet's first save adds.
+- **Checked for**: the wallet whose balances it was checked against. More than the wallet holds offers **Use** what it holds, and for your own wallet the way to get the rest (Wrap ETH, Swap the other token, Get test funds on Testnet). A level on the wrong side of today's price stays on the chart, grey, with a one-tap fix: the same distance on the right side ("Set 4,345.2 (−3.0%)").
+- **Change** edits a step's figures in place, opening each price as the card reads it. While you change one, Approve reads "Check the change first": it comes back once the card has checked the new figures, so it never signs the old ones.
+- **The buttons** stay at the foot of the panel while a tall card scrolls under them, and a new plan shows from its top. While more of the card sits under them, a line over the buttons gives the cost ("Adds 0.0003 ETH to your gas budget, plus network fee"); press it to scroll down to what your wallet will ask.
+- **Approve** opens your wallet, and each prompt ticks off as you sign. Only the button approves: nothing typed or said does. The card then shows how it ended: saved (each chain's transaction and See your rules), partly saved (what didn't go through on the other chain, and why), not now, or failed and why. Not now and failed keep an **Approve again**.
+
+No wallet on Testnet? **Try with a test wallet** makes one in this browser, funds it with test ETH, WETH and USDC, and it signs here with no pop-up; its rules run 7 days and renew while you visit. **Connect a wallet** takes your own.
+
+## What needs you
+
+<Shot src="/shots/wide/ask-needs.webp" alt="Needs you, read live from the demo wallet: #34582 is 1.0% from its range edge, six positions are out of range with nothing keeping them in range, and an order wasn't filled; each with Plan it" caption="What needs a wallet now, each with Plan it." />
+
+The account drawer lists what needs your wallet now: a position out of range or within 2% of its edge with nothing keeping it in range, an order that met no liquidity, a rule that stopped or expired, a gas budget running low. Each has **Plan it**, which opens Ask with that event as the first message. The panel's empty state shows the same, up to three.
+
+## Voice
+
+The mic beside the box lets you talk instead, up to 5 minutes a session. What it hears goes into the same conversation, the same assistant answers, and the plan lands on the same card; the voice reads one or two figures back and points to the card for the rest. Talk over it and it stops to listen. A spoken yes never approves.
+
+It ends after a minute of quiet, at the session's 5 minutes, when the connection drops, or when you leave the page, and it never reconnects by itself; the panel says which, with **Start again**, and the conversation stays. The day's 10 minutes come back at midnight UTC. A blocked or missing microphone says how to fix it, and typing works the same.
+
+## Limits and offline
+
+- 40 questions an hour from one network address, 10 minutes of voice a day, and a daily spending ceiling for the whole app.
+- When it's offline or out of budget, the panel says so before you type, and each starter opens what does it by hand: a set-up opens its ticket filled in, and a question on a wallet's or a position's page opens the part of the page that answers it (its positions, its activity), or the wallet's Copy dialog. The page scrolls there and rings the place for a moment, even when it was already on screen.
+
+<Phone src="/shots/phone/ask-empty.webp" alt="Ask Tsuneni on a phone: When the price moves, what should happen? Then the note that the assistant is offline, and three starters in today's prices that open their tickets filled in: sell 0.01 WETH if it falls to 4,255.6, buy WETH with 10 USDC at 4,255.6, take profit at 4,836.7 or stop at 4,255.6" caption="On a phone, offline: each starter opens its ticket filled in." />
+
+## From your AI app
+
+The [connector](/docs/guide/ai)'s `tsuneni_plan` drafts a plan the same way and returns a link. The link opens here, in the panel, checked again for your wallet, with **Approve**.

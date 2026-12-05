@@ -38,6 +38,7 @@ import { LiveLoopGallery } from "@/features/dev/live-loop-gallery";
 import { DesignGallery } from "@/features/dev/design-gallery";
 import { ShellGallery } from "@/features/dev/shell-gallery";
 import { TicketGallery } from "@/features/dev/ticket-gallery";
+import { AgentGallery } from "@/features/dev/agent-gallery";
 
 const KINDS: GlyphKind[] = ["keep", "exit-falls", "exit-rises", "either", "trailing", "fees", "order", "order-rises", "move", "rebalance", "price-trigger"];
 
@@ -88,6 +89,8 @@ export function Gallery() {
       <ShellGallery />
 
       <TicketGallery />
+
+      <AgentGallery />
 
       <Section title="Rule glyphs">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

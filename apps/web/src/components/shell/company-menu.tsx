@@ -10,13 +10,14 @@ import Image from "next/image";
 import { GithubMark, TelegramMark } from "@/components/marks/brand-marks";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Seal } from "@/components/brand/seal";
 import { LiveDot, type Tone } from "@/components/marks/status-chip";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { REPO, reportUrl, TOUR_EVENT } from "@/features/tour/tour";
-import { useMedia } from "@/hooks/use-media";
+import { usePageMedia } from "@/hooks/use-media";
+import { useNow } from "@/hooks/use-now";
 import { indexer } from "@/lib/indexer";
 import { cn } from "@/lib/utils";
 import { DOCS_URL, WATCHER_LOW } from "@/modes/testnet";
@@ -27,9 +28,10 @@ export function useHealth(): { tone: Tone; text: string } {
   const status = useQuery({ queryKey: ["indexer-status"], queryFn: indexer.status, refetchInterval: 30_000 });
   const watcher = useQuery({ queryKey: ["watcher"], queryFn: indexer.watcher, refetchInterval: 60_000 });
   const w = watcher.data;
+  const now = useNow();
   if (status.isError) return { tone: "down", text: "Index unreachable" };
   if (w?.state === "in-debt" || w?.state === "paused") return { tone: "down", text: `Watcher ${w.state === "paused" ? "paused" : "in debt"}` };
-  const behind = status.data ? Object.values(status.data).some((c) => Date.now() / 1000 - c.block.timestamp > 120) : false;
+  const behind = status.data && now > 0 ? Object.values(status.data).some((c) => now / 1000 - c.block.timestamp > 120) : false;
   if (behind) return { tone: "wait", text: "Index catching up" };
   if (w?.balance && BigInt(w.balance) < WATCHER_LOW) return { tone: "wait", text: "Watcher fuel low" };
   if (!status.data || !w) return { tone: "muted", text: "Checking…" };
@@ -159,8 +161,8 @@ function MenuBody({ showApp, onGo }: { showApp: boolean; onGo: () => void }) {
 /** The logo and its menu. `tabsHidden` turns the chevron into a hamburger and adds the app's places to the panel. */
 export function CompanyMenu({ tabsHidden, icons }: { tabsHidden: boolean; icons: { menu: string; chevron: string } }) {
   const [open, setOpen] = useState(false);
-  const hover = useMedia("(min-width: 1025px)");
-  const sheet = useMedia("(max-width: 449px)");
+  const hover = usePageMedia("(min-width: 1025px)");
+  const sheet = usePageMedia("(max-width: 449px)");
   const pathname = usePathname();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const later = (v: boolean, ms: number) => {
@@ -168,14 +170,19 @@ export function CompanyMenu({ tabsHidden, icons }: { tabsHidden: boolean; icons:
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setOpen(v), ms);
   };
-  useEffect(() => setOpen(false), [pathname]);
+  // a route change closes it (set while rendering, not in an effect)
+  const [openedOn, setOpenedOn] = useState(pathname);
+  if (pathname !== openedOn) {
+    setOpenedOn(pathname);
+    setOpen(false);
+  }
   const close = () => setOpen(false);
 
   const trigger = (
-    <div className="flex items-center gap-1 p-2 max-[640px]:py-3" onPointerEnter={(e) => e.pointerType === "mouse" && later(true, 75)} onPointerLeave={(e) => e.pointerType === "mouse" && later(false, 150)}>
+    <div className="flex items-center gap-1 p-2 below-640:py-3" onPointerEnter={(e) => e.pointerType === "mouse" && later(true, 75)} onPointerLeave={(e) => e.pointerType === "mouse" && later(false, 150)}>
       <Link href="/" aria-label="Tsuneni home" className="flex items-center gap-1 rounded-md outline-none focus-visible:outline-1 focus-visible:outline-neutral2">
         <Seal size={32} />
-        <span className="hidden text-lg font-normal text-accent1-ink min-[1281px]:inline">Tsuneni</span>
+        <span className="hidden text-lg font-normal text-accent1-ink from-1281:inline">Tsuneni</span>
       </Link>
       <button
         type="button"

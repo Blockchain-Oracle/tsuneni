@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TestPrice } from "@/features/ticket/test-price";
 import { money, stable } from "@/features/explore/money";
 import { ChartError, Delta, HEIGHT } from "@/features/pools/pool-chart-section";
 import { hoverTime, tokenColor, VolumeChart } from "@/features/pools/pool-charts";
@@ -117,8 +118,11 @@ export function TokenChartSection({
     const from = points[0]?.open ?? null;
     figure = (
       <div className="flex flex-col gap-1">
-        <span className="text-[36px] leading-10 num max-[451px]:text-[28px] max-[451px]:leading-9">{at == null ? "—" : stable(at, { compact: false })}</span>
-        {!token.stable && <Delta value={at != null && from ? ((at - from) / from) * 100 : null} amount={at != null && from != null ? money(Math.abs(at - from), { compact: false }) : undefined} />}
+        <span className="text-[36px] leading-10 num below-451:text-[28px] below-451:leading-9">{at == null ? "—" : stable(at, { compact: false })}</span>
+        <div className="flex items-center gap-2">
+          {!token.stable && <Delta value={at != null && from ? ((at - from) / from) * 100 : null} amount={at != null && from != null ? money(Math.abs(at - from), { compact: false }) : undefined} />}
+          {!token.stable && <TestPrice />}
+        </div>
       </div>
     );
     caption = hover
@@ -137,7 +141,7 @@ export function TokenChartSection({
     const from = points[0]?.tvl ?? null;
     figure = (
       <div className="flex flex-col gap-1">
-        <span className="text-[36px] leading-10 num max-[451px]:text-[28px] max-[451px]:leading-9">{stable(at)}</span>
+        <span className="text-[36px] leading-10 num below-451:text-[28px] below-451:leading-9">{stable(at)}</span>
         <Delta value={at != null && from ? ((at - from) / from) * 100 : null} />
       </div>
     );
@@ -195,11 +199,11 @@ export function TokenChartSection({
       <div className="relative">
         <div className="pointer-events-none absolute top-0 left-0 z-[4] flex max-w-full flex-col gap-1 pr-2 pb-2">
           {loading ? <Skeleton className="h-10 w-56" /> : figure}
-          {caption && !loading && <span className="text-base text-neutral2 max-[451px]:text-sm">{caption}</span>}
+          {caption && !loading && <span className="text-base text-neutral2 below-451:text-sm">{caption}</span>}
         </div>
         {body}
       </div>
-      <div className="mt-3 flex w-full flex-row-reverse items-center justify-between gap-4 max-[641px]:hidden">
+      <div className="mt-3 flex w-full flex-row-reverse items-center justify-between gap-4 below-641:hidden">
         <div className="flex items-center gap-2">
           {lineToggle}
           <ToggleGroup type="single" variant="outline" size="sm" value={kind} onValueChange={(v) => v && choose(v as TokenChart)} aria-label="Chart">
@@ -210,7 +214,7 @@ export function TokenChartSection({
             ))}
           </ToggleGroup>
         </div>
-        <ToggleGroup type="single" variant="outline" size="sm" value={period} onValueChange={(v) => v && setPeriod(v as Period)} aria-label="Period" className="max-[769px]:flex-1 max-[769px]:[&>*]:flex-1">
+        <ToggleGroup type="single" variant="outline" size="sm" value={period} onValueChange={(v) => v && setPeriod(v as Period)} aria-label="Period" className="below-769:flex-1 below-769:[&>*]:flex-1">
           {PERIODS.map((p) => (
             <ToggleGroupItem key={p.key} value={p.key} className="min-w-10 px-2">
               {p.label}
@@ -218,7 +222,7 @@ export function TokenChartSection({
           ))}
         </ToggleGroup>
       </div>
-      <div className={cn("mt-3 flex w-full items-center gap-2 min-[641px]:hidden", kind === "price" ? "justify-between" : "justify-end")}>
+      <div className={cn("mt-3 flex w-full items-center gap-2 from-641:hidden", kind === "price" ? "justify-between" : "justify-end")}>
         {lineToggle}
         <div className="flex items-center gap-1.5">
           <Pick label="Chart" value={kind} options={KINDS} onPick={choose} />

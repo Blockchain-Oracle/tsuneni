@@ -57,7 +57,8 @@ for (const c of clicks.split(",").filter(Boolean)) {
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
   }
   console.log("click", c, at ? (at.clicked ? "el.click()" : "pressed") : false);
-  await wait(2500);
+  // CLICK_WAIT / SHOT_WAIT (ms): shorter to catch a passing state (a ring that fades after a press)
+  await wait(+(process.env.CLICK_WAIT ?? 2500));
 }
 if (process.env.TYPE) {
   await send("Input.insertText", { text: process.env.TYPE });
@@ -79,7 +80,7 @@ if (process.env.HOVER) {
   await wait(1500);
 }
 if (scrollTo) console.log("scroll", await evalJs(`(()=>{const el=[...document.querySelectorAll('*')].find(e=>e.textContent.trim()===${JSON.stringify(scrollTo)}&&e.children.length===0);el?.scrollIntoView({block:'start'});window.scrollBy(0,-140);return !!el})()`));
-await wait(1200);
+await wait(+(process.env.SHOT_WAIT ?? 1200));
 const shot = await send("Page.captureScreenshot", { format: "png" });
 writeFileSync(out, Buffer.from(shot.result.data, "base64"));
 console.log("wrote", out, "at", await evalJs("location.href"));

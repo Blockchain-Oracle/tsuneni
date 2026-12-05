@@ -150,7 +150,7 @@ export function AmountCard({
                 onClick={() => setPct(s)}
                 className={cn("num text-xs text-neutral3 outline-none hover:text-neutral1 focus-visible:text-neutral1 disabled:pointer-events-none", Math.abs(pct - s) < 0.5 && "text-neutral1")}
               >
-                {s} %
+                {s}%
               </button>
             ))}
           </div>

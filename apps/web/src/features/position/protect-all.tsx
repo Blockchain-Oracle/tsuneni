@@ -36,6 +36,7 @@ import { ACTION, TRIGGER, stateOf } from "@/lib/rules";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import { type ChainConfig, IS_TESTNET, chainById, chainList, explorerTx, poolOn, testnet } from "@/modes/testnet";
 import { PUBLIC_FAUCETS, TRY_RULE_TTL_S } from "@/modes/try";
+import { walletTabHref } from "@/lib/address";
 
 // the same budget rule as an order or a Rebalance: a short budget is topped up with the save (repaying what's owed first)
 const SHORT_BUDGET = parseEther("0.0001");
@@ -322,7 +323,7 @@ export function ProtectAllDialog({
             )}
             <p className="text-ink-2">
               They show under{" "}
-              <Link href={`/portfolio/${owner}?tab=rules`} className="text-signal-ink hover:underline" onClick={onClose}>
+              <Link href={walletTabHref(owner, "rules")} className="text-signal-ink hover:underline" onClick={onClose}>
                 Rules
               </Link>
               ; if one isn&apos;t watching after a minute, its Resend there lists it again.

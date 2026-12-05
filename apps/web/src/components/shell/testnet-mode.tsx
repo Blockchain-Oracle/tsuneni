@@ -74,7 +74,7 @@ export function TestnetModeConfirm({ open, onCancel, onConfirm }: { open: boolea
           </span>
           <DialogTitle>Turn on Testnet mode?</DialogTitle>
           <DialogDescription>
-            Pools, positions and rules on Base Sepolia and Unichain Sepolia, with test funds that aren&apos;t real money. Your Mainnet positions keep running.
+            Pools, positions and rules on Base Sepolia and Unichain Sepolia, with test funds that aren&apos;t real money. Test pools set their own prices, so ETH reads differently from the market. Your Mainnet positions keep running.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="flex-col gap-2 sm:flex-col sm:gap-2 [&>[data-slot=button]]:h-12 [&>[data-slot=button]]:flex-none">

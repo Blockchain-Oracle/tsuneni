@@ -2,7 +2,7 @@
 
 const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
 
-/** 0.0000016 → "0.0₅16": the zeros after the point counted in a subscript, from the Uniswap reference. Rounds to
+/** 0.0000016 → "0.0₅16": the zeros after the point counted in a subscript, as exchanges write it. Rounds to
  * `sig` significant digits through toExponential (toFixed would expose binary float error: 0.00007424 → …7423). */
 function subscriptZeros(x: number, sig: number) {
   const [mantissa, exp] = x.toExponential(sig - 1).split("e");
@@ -71,6 +71,17 @@ export function pct(x: number, signed = false): string {
   if (!Number.isFinite(x)) return "—";
   const v = Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(1);
   return (signed && x > 0 ? "+" : x < 0 ? "−" : "") + v.replace("-", "") + "%";
+}
+
+/** A line that never parts a figure from its unit or counted word ("0.0003 ETH", "5 times", "4 Jan"), nor a wait's
+ *  parts ("20 h 21 min"), nor a sign or a short word from the figure it leads to ("≈ 1.27", "≤ 0.001", "at 4,836.7",
+ *  "falls to 4,255.6"): the space between them becomes a no-break space. */
+export function keepUnits(s: string): string {
+  return s
+    .replace(/(\d) (?=[A-Za-z%])/g, "$1\u00a0")
+    .replace(/\b(h|min|d) (?=\d)/g, "$1\u00a0")
+    .replace(/([≈≤≥~]) (?=[+−-]?\d|$)/g, "$1\u00a0")
+    .replace(/\b(at|to|from|by) (?=[+−-]?\d)/g, "$1\u00a0");
 }
 
 export function shortHash(h: string, head = 6, tail = 4) {

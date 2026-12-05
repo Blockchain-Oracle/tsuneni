@@ -22,11 +22,14 @@ export const COMMANDS = [
   { command: "status", description: "Measured latency and the Watcher" },
   { command: "help", description: "What I do, and what I can't" },
 ];
-export const ABOUT = "Your Uniswap rules, run on-chain. I tell you when they act, with the proof.";
+/** The app's hero (apps/web/src/features/home/ways-in.tsx), word for word: the bot's banners and its profile say the same. */
+export const HERO = "Your Uniswap rules, run on-chain in about a second.";
+export const HERO_SUB = "Re-range, exit or move when the price says. No bot, and it never leaves your wallet.";
+export const ABOUT = "Your Uniswap rules, run on-chain in about a second. I tell you when they act, with the proof.";
 // before Start: two lines (context/product-fidelity/surfaces/telegram.md T7)
-export const DESCRIPTION = `Your own rules for your Uniswap positions, run on-chain about a second after the swap.
+export const DESCRIPTION = `${HERO} ${HERO_SUB}
 
-I tell you when they act, with the proof. I can't touch your funds.${TESTNET ? " Testnet." : ""}`;
+I tell you when they act, with the proof. I can't touch your funds.${TESTNET ? " Testnet: test funds, and the test pools' own prices." : ""}`;
 
 const CHAINS: Record<number, { name: string; tx: string }> =
   MODE === "mainnet"

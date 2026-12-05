@@ -70,7 +70,13 @@ export function TokensTable({ entries, net, q, statsLoading, onRetry }: { entrie
     <>
       <span className="hidden lg:block">#</span>
       <span className={cn("text-left", pinnedCell, "bg-surface2 md:bg-transparent")}>Token</span>
-      <HeadCell label={`Price${unitNote()}`} k="price" sort={sort} onSort={setSort} />
+      <HeadCell
+        label={`Price${unitNote()}`}
+        k="price"
+        sort={sort}
+        onSort={setSort}
+        tip={IS_TESTNET ? "Each chain's test pool price: test tokens, moved only by trades in the pool, so not ETH's market price. Mainnet shows the real pools." : undefined}
+      />
       <HeadCell label="1H" k="h1" sort={sort} onSort={setSort} />
       <HeadCell label="1D" k="d1" sort={sort} onSort={setSort} />
       <HeadCell label="TVL" k="tvl" sort={sort} onSort={setSort} tip="The token's value locked in the pools Tsuneni watches, at its chain's main pool price today (the strip above values each pool at its own)" />

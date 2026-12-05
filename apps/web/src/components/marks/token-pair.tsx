@@ -2,6 +2,7 @@
 // never a made-up mark.
 import Image from "next/image";
 import type { ChainConfig, Token } from "@/modes/testnet";
+import { keepUnits } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Marks we know by symbol, for pairs outside our token list (native ETH is address zero, in no list). */
@@ -64,12 +65,12 @@ export function Unit({
 const AMOUNT = /([+−-]?\d[\d,]*(?:\.[\d₀-₉]+)?) ?\s?(ETH|WETH|USDC)\b/g;
 
 /** A line built as text by the shared helpers (swapLine, backLine, the bell's lines): each amount gets its token's
- *  logo, the rest stays as written. */
+ *  logo, the rest stays as written, its other figures kept with their units. */
 export function AmountText({ text, size = 12 }: { text: string; size?: number }) {
   const out: React.ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(AMOUNT)) {
-    out.push(text.slice(last, m.index));
+    out.push(keepUnits(text.slice(last, m.index)));
     out.push(
       <span key={m.index} className="whitespace-nowrap">
         {m[1]} <Unit symbol={m[2]!} size={size} />
@@ -77,7 +78,7 @@ export function AmountText({ text, size = 12 }: { text: string; size?: number })
     );
     last = m.index! + m[0].length;
   }
-  out.push(text.slice(last));
+  out.push(keepUnits(text.slice(last)));
   return <>{out}</>;
 }
 

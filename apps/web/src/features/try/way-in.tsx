@@ -40,6 +40,8 @@ type WayIn = {
   open: (r?: WayInRequest) => void;
   /** straight to the wallet list (a connected test wallet steps aside; its key stays in this browser) */
   connectOwn: () => void;
+  /** straight to a test wallet (Testnet): the panel opens on its funding, as its own button does */
+  tryTest: (r?: WayInRequest) => void;
 };
 
 const Ctx = createContext<WayIn | null>(null);
@@ -209,7 +211,7 @@ function WalletRow({ c, tag, busy, onClick }: { c: Connector; tag?: string; busy
  *  Recent and Detected, which a browser without a wallet extension never shows). */
 export type WayInPreview = { step: "list" | "pending" | "error" | "qr"; tags?: boolean };
 
-function WayInDialog({ request, onClose, startOnList, preview }: { request: WayInRequest; onClose: () => void; startOnList?: boolean; preview?: WayInPreview }) {
+function WayInDialog({ request, onClose, startOnList, tryNow, preview }: { request: WayInRequest; onClose: () => void; startOnList?: boolean; tryNow?: boolean; preview?: WayInPreview }) {
   const router = useRouter();
   const mounted = useMounted();
   const { address, connector } = useAccount();
@@ -251,6 +253,15 @@ function WayInDialog({ request, onClose, startOnList, preview }: { request: WayI
       setBusy(false);
     }
   };
+
+  // opened by a "Try with a test wallet" button elsewhere: press its own button once
+  const autoTry = useRef(!!tryNow && !preview && mode === "testnet");
+  useEffect(() => {
+    if (!autoTry.current) return;
+    autoTry.current = false;
+    void tryIt();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
+  }, []);
 
   const done = (to: Address) => {
     onClose();
@@ -429,7 +440,7 @@ export function WayInPanelPreview({ preview, action }: { preview: WayInPreview; 
 }
 
 export function WayInProvider({ children }: { children: ReactNode }) {
-  const [request, setRequest] = useState<(WayInRequest & { list?: boolean }) | null>(null);
+  const [request, setRequest] = useState<(WayInRequest & { list?: boolean; tryNow?: boolean }) | null>(null);
   const { connector, isConnected } = useAccount();
   const { disconnectAsync } = useDisconnect();
 
@@ -440,11 +451,12 @@ export function WayInProvider({ children }: { children: ReactNode }) {
   }, [isConnected, connector, disconnectAsync]);
 
   const open = useCallback((r?: WayInRequest) => setRequest(r ?? {}), []);
+  const tryTest = useCallback((r?: WayInRequest) => setRequest({ ...r, tryNow: true }), []);
 
   return (
-    <Ctx.Provider value={{ open, connectOwn: () => void connectOwn() }}>
+    <Ctx.Provider value={{ open, connectOwn: () => void connectOwn(), tryTest }}>
       {children}
-      {request && <WayInDialog request={request} startOnList={request.list} onClose={() => setRequest(null)} />}
+      {request && <WayInDialog request={request} startOnList={request.list} tryNow={request.tryNow} onClose={() => setRequest(null)} />}
     </Ctx.Provider>
   );
 }

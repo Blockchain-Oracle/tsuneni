@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import { Suspense } from "react";
 import { Header, HeaderFrame } from "@/components/shell/header";
 import { OfflineBanner } from "@/components/shell/offline-banner";
+import { AskPanel } from "@/features/agent/ask-panel";
 import { ProofSheet } from "@/features/proof/proof-sheet";
 import { MODE_SCRIPT } from "@/modes/mode-script";
 import { Providers } from "./providers";
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col">
         <Providers>
+          {/* the page: the Ask panel, open from a 1025 px window, stands beside it and body narrows (globals.css) */}
           <div className="flex min-h-dvh flex-col">
             <Suspense fallback={<HeaderFrame />}>
               <Header />
@@ -43,6 +45,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
           <Suspense>
             <ProofSheet />
+          </Suspense>
+          <Suspense>
+            <AskPanel />
           </Suspense>
         </Providers>
       </body>

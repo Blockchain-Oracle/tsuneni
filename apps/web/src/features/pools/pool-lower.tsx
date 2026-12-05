@@ -32,7 +32,7 @@ export function RelatedPools({ entries, loading }: { entries: PoolEntry[]; loadi
   return (
     <section className="flex flex-col gap-4" aria-label="More pools">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl leading-7 max-[451px]:text-base max-[451px]:leading-5">More pools</h2>
+        <h2 className="text-2xl leading-7 below-451:text-base below-451:leading-5">More pools</h2>
         {entries.length > 3 && (
           <div className="flex gap-1 max-md:hidden">
             <button type="button" onClick={() => by(-1)} aria-label="Previous pools" className="flex size-8 items-center justify-center rounded-full border border-surface3 text-neutral2 hover:bg-surface1-hovered hover:text-neutral1">
@@ -142,7 +142,7 @@ export function PoolTables({
             role="tab"
             aria-selected={t.key === table}
             onClick={() => onTable(t.key)}
-            className={cn("text-2xl leading-7 outline-none focus-visible:underline max-[451px]:text-base max-[451px]:leading-5", t.key === table ? "text-neutral1" : "text-neutral2 hover:text-neutral1")}
+            className={cn("text-2xl leading-7 outline-none focus-visible:underline below-451:text-base below-451:leading-5", t.key === table ? "text-neutral1" : "text-neutral2 hover:text-neutral1")}
           >
             {t.label}
           </button>
@@ -217,7 +217,7 @@ export function PoolTables({
           ) : error && !detail ? (
             <TableState grid={RULE_GRID} cols={6} state="error" />
           ) : rules.length === 0 ? (
-            <TableState grid={RULE_GRID} cols={6} state="empty" empty="No live rules watch this pool" />
+            <TableState grid={RULE_GRID} cols={6} state="empty" empty="No rules watch this pool" />
           ) : (
             rules.map((r: RuleRow) => {
               const g = glyphOf(r, shown);

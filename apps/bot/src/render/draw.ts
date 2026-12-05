@@ -1,6 +1,6 @@
-// The bot's pictures: drawn with satori (layout to SVG) and resvg (SVG to PNG), in Tsuneni's light look ("Sumi & shu"):
-// a near-white page with cards a step darker, the vermilion seal, IBM Plex Sans for words, IBM Plex Mono for big figures
-// and hashes, the real chain and token logos,
+// The bot's pictures: drawn with satori (layout to SVG) and resvg (SVG to PNG), in the app's light look: a white page
+// with cards a step darker, the vermilion seal, Inter for words and figures (as the app sets both), the real chain and
+// token logos,
 // and the app's marks (the watch line, the three-leg stopwatch). 1200×630 with large type, so they survive Telegram's
 // compression; every picture's numbers are also in its caption.
 import { readFileSync } from "node:fs";
@@ -13,36 +13,41 @@ import { sealSvg } from "./seal.ts";
 
 export const SIZE = { width: 1200, height: 630 } as const;
 
-/** Tsuneni's light tokens (apps/web/src/app/theme.css, `:root`): a light card reads like the receipt it is, and stands
- *  apart from neon-on-black trading bots in a dark chat. */
+/** Tsuneni's light tokens (apps/web/src/app/theme.css, `:root`), with each translucent one laid on white: a light card
+ *  reads like the receipt it is, and stands apart from neon-on-black trading bots in a dark chat. */
 export const C = {
-  bg: "#fcfcfb",
-  card: "#efefeb",
+  bg: "#ffffff", // surface1
+  card: "#f9f9f9", // surface2
   raised: "#ffffff",
-  muted: "#e3e3de",
-  line: "#e0e0db",
-  lineStrong: "#cfcfc9",
-  ink: "#0c0c0e",
-  ink2: "#52525b",
-  ink3: "#5f5f67",
-  signal: "#b8330e",
-  signalSoft: "#fef3ee",
-  up: "#0a6e43",
-  upSoft: "#e2f3ea",
-  down: "#b8155f",
-  downSoft: "#fbe5ef",
-  wait: "#865500",
-  waitSoft: "#f8eed9",
-  testnet: "#f5b53d",
-  testnetSoft: "#fbf1da",
-  testnetInk: "#7a4e00",
-  testnetLine: "#f5b53d40",
-  seal: "#c93a12",
+  muted: "#f2f2f2", // surface3-solid
+  line: "#ececec", // surface3
+  lineStrong: "#c4c4c4", // a separator that still reads on white (the stopwatch's arrows)
+  ink: "#131313", // neutral1
+  ink2: "#6a6a6a", // neutral2
+  ink3: "#767676", // between neutral2 and neutral3: small labels must survive Telegram's compression (4.5:1)
+  signal: "#ff5b2e", // accent1: the brand's lines, notches and dots
+  signalInk: "#c43d14", // accent1-ink: brand words on white
+  signalSoft: "#fff2ee", // accent2-solid
+  up: "#0c8911", // success
+  upSoft: "#f1fbf4",
+  down: "#d61f45", // critical
+  downSoft: "#fdf2f4",
+  wait: "#996f01", // warning
+  waitSoft: "#fff9e8",
+  // Testnet reads green with a wrench, as the app marks it
+  testnet: "#0c8911",
+  testnetSoft: "#ecf6ec",
+  testnetInk: "#06742c", // success-hovered: the strip's words at 20 px need 4.5:1 on its pale green
+  testnetLine: "#0c891140",
+  seal: "#ff5b2e",
 } as const;
 
-/** The two faces: words, and figures (big numbers, hashes). */
-export const SANS = "IBM Plex Sans";
-export const MONO = "IBM Plex Mono";
+/** Words, and figures (big numbers, hashes): one family, as in the app. */
+export const SANS = "Inter";
+export const MONO = "Inter";
+/** One letter in another face: the l of "lREACT" in JetBrains Mono, whose l has a tail, so the token never reads as
+ *  "IREACT" (Inter's l is a plain bar, and satori can't switch on Inter's tailed alternate). */
+export const TAIL_L = "TailL";
 
 export interface El {
   type: string;
@@ -51,9 +56,15 @@ export interface El {
 type Child = El | string | number | null | undefined | false;
 export type Style = Record<string, string | number>;
 
+/** Inter's static fonts turn an x between figures into × ("0x1a79" → "0×1a79"), and satori can't turn that feature
+ *  off: a hash or address is drawn as two runs split at its "x", so the substitution never sees the figure before it. */
+const HEX_X = /(?<=\d)(?=x[0-9a-fA-F])/;
+const run = (s: string): El => ({ type: "div", props: { style: { display: "flex" }, children: s } });
+const keepX = (c: Child): Child => (typeof c === "string" && HEX_X.test(c) ? { type: "div", props: { style: { display: "flex" }, children: c.split(HEX_X).map(run) } } : c);
+
 /** A box: every box is a flex box, as satori needs for more than one child. */
 export function box(style: Style, ...children: Child[]): El {
-  return { type: "div", props: { style: { display: "flex", ...style }, children: children.filter((c) => c !== null && c !== undefined && c !== false) } };
+  return { type: "div", props: { style: { display: "flex", ...style }, children: children.filter((c) => c !== null && c !== undefined && c !== false).map(keepX) } };
 }
 export const text = (style: Style, s: string | number) => box(style, String(s));
 export function img(src: string, size: number, style: Style = {}): El {
@@ -91,13 +102,13 @@ export function pair(base: string, quote: string, chain: string, size = 56): El 
 
 export type Tone = "signal" | "up" | "down" | "wait" | "muted";
 const TONE: Record<Tone, [string, string]> = {
-  signal: [C.signal, C.signalSoft],
+  signal: [C.signalInk, C.signalSoft],
   up: [C.up, C.upSoft],
   down: [C.down, C.downSoft],
   wait: [C.wait, C.waitSoft],
   muted: [C.ink2, C.muted],
 };
-/** A status chip, in the app's colours: indigo for "the rules are on it", green/red for range, amber for waiting. */
+/** A status chip, in the app's colours: vermilion for "the rules are on it", green/red for range, amber for waiting. */
 export function chip(label: string, tone: Tone, size = 28): El {
   const [fg, bg] = TONE[tone];
   return box({ padding: `${Math.round(size * 0.25)}px ${Math.round(size * 0.55)}px`, borderRadius: 10, background: bg, color: fg, fontSize: size, fontWeight: 500 }, label);
@@ -105,7 +116,7 @@ export function chip(label: string, tone: Tone, size = 28): El {
 
 /**
  * The watch line (the app's components/marks/watch-line.tsx): a track, the range as a band (green in range, red out),
- * each rule's trigger as an indigo notch, and the price as a needle; the band's ends labelled.
+ * each rule's trigger as a vermilion notch, and the price as a needle; the band's ends labelled.
  */
 export function watchLine(o: { low: number; high: number; price: number | null; inRange: boolean; notches?: number[]; notchColor?: string; width: number; fmt: (x: number) => string }): El {
   const values = [o.low, o.high, ...(o.price != null ? [o.price] : []), ...(o.notches ?? [])].filter((v) => Number.isFinite(v) && v > 0);
@@ -117,6 +128,11 @@ export function watchLine(o: { low: number; high: number; price: number | null; 
   const x = (v: number) => Math.round(((v - lo) / (hi - lo)) * o.width);
   const band = o.inRange ? [C.up, C.upSoft] : [C.wait, C.waitSoft];
   const notch = o.notchColor ?? C.signal;
+  // today's price named beside its dot, on the right where there's room, else on the left (the range's own ends are
+  // named under the band); a mini line with no labels names nothing
+  const now = o.price != null ? o.fmt(o.price) : "";
+  const LABEL = 300;
+  const nowRight = o.price != null && x(o.price) + 14 + LABEL <= o.width;
   return box(
     { position: "relative", width: o.width, height: 92, flexDirection: "column" },
     box({ position: "absolute", left: 0, right: 0, top: 44, height: 2, background: C.line }),
@@ -124,6 +140,9 @@ export function watchLine(o: { low: number; high: number; price: number | null; 
     ...(o.notches ?? []).map((n) => box({ position: "absolute", left: x(n) - 2, top: 26, width: 4, height: 38, borderRadius: 2, background: notch })),
     o.price != null ? box({ position: "absolute", left: x(o.price) - 2, top: 18, width: 4, height: 52, background: C.ink }) : null,
     o.price != null ? box({ position: "absolute", left: x(o.price) - 8, top: 8, width: 16, height: 16, borderRadius: 999, border: `3px solid ${C.bg}`, background: o.inRange ? C.ink : C.wait }) : null,
+    o.price != null && now
+      ? box({ position: "absolute", top: 0, width: LABEL, fontSize: 26, lineHeight: 1, color: C.ink2, ...(nowRight ? { left: x(o.price) + 14 } : { left: x(o.price) - 14 - LABEL, justifyContent: "flex-end" }) }, `Today ${now}`)
+      : null,
     box({ position: "absolute", left: Math.max(0, x(o.low) - 140), width: 136, top: 64, justifyContent: "flex-end", fontSize: 26, color: C.ink3 }, o.fmt(o.low)),
     box({ position: "absolute", left: Math.min(o.width - 136, x(o.high) + 4), width: 136, top: 64, fontSize: 26, color: C.ink3 }, o.fmt(o.high)),
   );
@@ -151,8 +170,8 @@ export function rangeChart(o: { prices: number[]; low: number; high: number; inR
   const bottom = o.prices.some((p) => p < lo) ? ROOM : 2;
   const y = (v: number) => Math.min(H - bottom, Math.max(top, H - bottom - ((v - lo) / (hi - lo)) * (H - top - bottom)));
   const n = o.prices.length;
-  // where the week leaves the scale, the trace runs dashed along the edge (not a flat line that reads as a real price),
-  // and the edge is labelled with how far it went ("↑ 8,227.6")
+  // where the week leaves the scale, the trace stops at the edge (a line along it read as a level) and starts again
+  // where it comes back; the edge is labelled with how far it went ("↑ 8,227.6")
   const P = o.prices.map((p, i) => ({ x: ((i / Math.max(1, n - 1)) * W).toFixed(1), y: y(p).toFixed(1), off: p > hi ? 1 : p < lo ? -1 : 0 }));
   const runs: { dashed: boolean; pts: string[] }[] = [];
   for (let i = 1; i < n; i++) {
@@ -167,7 +186,7 @@ export function rangeChart(o: { prices: number[]; low: number; high: number; inR
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${o.width}" height="${H}" viewBox="0 0 ${o.width} ${H}">
 <rect x="0" y="${y(o.high).toFixed(1)}" width="${W}" height="${(y(o.low) - y(o.high)).toFixed(1)}" fill="${band[1]}" stroke="${band[0]}" stroke-opacity="0.5" stroke-width="2" rx="4"/>
 ${(o.triggers ?? []).map((t) => `<line x1="0" x2="${W}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" stroke="${C.signal}" stroke-width="2.5" stroke-dasharray="8 7"/>`).join("")}
-${runs.map((r) => `<polyline points="${r.pts.join(" ")}" fill="none" stroke="${r.dashed ? C.ink3 : C.ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"${r.dashed ? ` stroke-dasharray="3 9"` : ""}/>`).join("")}
+${runs.filter((r) => !r.dashed).map((r) => `<polyline points="${r.pts.join(" ")}" fill="none" stroke="${C.ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`).join("")}
 ${last != null ? `<circle cx="${W}" cy="${y(last).toFixed(1)}" r="7" fill="${o.inRange ? C.ink : C.wait}" stroke="${C.bg}" stroke-width="3"/>` : ""}
 </svg>`;
   // labels are drawn by satori (text inside an SVG image wouldn't get the font); a trigger's label wins over a range
@@ -180,7 +199,7 @@ ${last != null ? `<circle cx="${W}" cy="${y(last).toFixed(1)}" r="7" fill="${o.i
     placed.push(top);
     tags.push(box({ position: "absolute", left: W + 14, top, fontSize: 26, color, fontWeight: weight }, o.fmt(v)));
   };
-  for (const t of o.triggers ?? []) put(t, C.signal, 500);
+  for (const t of o.triggers ?? []) put(t, C.signalInk, 500);
   put(o.high, C.ink3, 400);
   put(o.low, C.ink3, 400);
   // the week's extreme past each clipped edge, above (or below) where it left the scale
@@ -208,12 +227,17 @@ export function stopwatch(ms: number | null, legs: [boolean, boolean, boolean], 
     box(
       { gap: 10, fontSize: Math.max(26, Math.round(size * 0.24)), color: C.ink3, alignItems: "center" },
       ...names.flatMap((n, i) => [
-        ...(i ? [box({ color: C.line }, "→")] : []),
+        ...(i ? [box({ color: C.lineStrong }, "→")] : []),
         box({ color: legs[i] ? C.ink2 : C.ink3 }, legs[i] ? n : `${n} (indexing)`),
       ]),
     ),
   );
 }
+
+/** The wrench the app marks Testnet with (lucide's, ISC). */
+const WRENCH = "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z";
+export const wrench = (size: number, color: string) =>
+  img(`data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${WRENCH}"/></svg>`)}`, size);
 
 /** The page every picture sits on: the slim Testnet strip across the top (the app's mode rule), the seal and
  *  "Tsuneni" with what this is, and what sits top right (a chain, a time). */
@@ -221,14 +245,14 @@ export function stage(o: { title?: string; testnet: boolean; right?: Child }, ..
   return box(
     { width: "100%", height: "100%", flexDirection: "column", color: C.ink, fontFamily: SANS, background: C.bg },
     o.testnet
-      ? // the app's strip: a pale band, an amber dot, the mode in mono, quiet amber words (not a saturated bar)
+      ? // the app's Testnet mark: a pale green band, the wrench, the mode, then what it means for the numbers
         box(
-          { height: 40, background: C.testnetSoft, borderBottom: `2px solid ${C.testnetLine}`, alignItems: "center", justifyContent: "center", gap: 12, fontSize: 20, color: C.testnetInk },
-          box({ width: 9, height: 9, borderRadius: 9, background: C.testnet }),
-          box({ fontFamily: MONO, letterSpacing: 2 }, "TESTNET"),
+          { height: 40, background: C.testnetSoft, borderBottom: `2px solid ${C.testnetLine}`, alignItems: "center", justifyContent: "center", gap: 10, fontSize: 20, color: C.testnetInk },
+          wrench(20, C.testnet),
+          box({ fontWeight: 600 }, "Testnet"),
           // separate boxes: bare strings side by side merge into one text run ("·test")
           box({}, "·"),
-          box({}, "test funds only"),
+          box({}, "test funds, test prices"),
         )
       : null,
     box(
@@ -253,12 +277,10 @@ function engine() {
     const f = (file: string) => readFile(asset(`fonts/${file}`));
     return {
       fonts: [
-        // no static Plex Sans Medium here: a 500 draws in SemiBold, so an emphasis still reads as one
-        { name: SANS, data: await f("IBMPlexSans-Regular.ttf"), weight: 400 as const, style: "normal" as const },
-        { name: SANS, data: await f("IBMPlexSans-SemiBold.ttf"), weight: 500 as const, style: "normal" as const },
-        { name: SANS, data: await f("IBMPlexSans-SemiBold.ttf"), weight: 600 as const, style: "normal" as const },
-        { name: MONO, data: await f("IBMPlexMono-Regular.ttf"), weight: 400 as const, style: "normal" as const },
-        { name: MONO, data: await f("IBMPlexMono-Medium.ttf"), weight: 500 as const, style: "normal" as const },
+        { name: SANS, data: await f("Inter-Regular.ttf"), weight: 400 as const, style: "normal" as const },
+        { name: SANS, data: await f("Inter-Medium.ttf"), weight: 500 as const, style: "normal" as const },
+        { name: SANS, data: await f("Inter-SemiBold.ttf"), weight: 600 as const, style: "normal" as const },
+        { name: TAIL_L, data: await f("JetBrainsMono-Medium.ttf"), weight: 500 as const, style: "normal" as const },
       ],
     };
   })();

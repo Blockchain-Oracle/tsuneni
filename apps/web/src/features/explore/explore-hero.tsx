@@ -49,7 +49,7 @@ export function StatsStrip({ entries, now, loading }: { entries: PoolEntry[]; no
   const stats: Stat[] = [
     { label: "1D volume", value: money(t.volume), unit, sub: today(t.volume, t.volumeThen, windowLabel("1d", t.covered)), tip: "Every swap in the pools Tsuneni watches, one side each, at today's price" },
     { label: "TVL", value: money(t.tvl), unit, sub: today(t.tvl, t.tvlThen, "in our pools"), tip: "What the pools Tsuneni watches hold, each valued at its own pool's price today" },
-    { label: "Rules live", value: t.rules.toLocaleString("en-US"), sub: <span className="text-neutral2">watching {entries.filter((e) => (e.stats?.rulesWatching ?? 0) > 0).length} pools</span> },
+    { label: "Rules watching", value: t.rules.toLocaleString("en-US"), sub: <span className="text-neutral2">on {entries.filter((e) => (e.stats?.rulesWatching ?? 0) > 0).length} pools</span> },
     { label: "Median loop", value: loop ? latency(loop.medianMs, loop.precision) : "—", sub: <span className="text-neutral2">{loops === 0 ? "no loop here yet" : `swap to action · ${loops?.toLocaleString("en-US") ?? "—"} loops`}</span>, tip: "From the swap that triggers a rule to its callback landing, measured on every loop" },
     ...(IS_TESTNET
       ? [{ label: "A polling bot", value: bot ? latency(bot.bot.medianMs, "ms") : "—", sub: <span className="text-neutral2">{bot ? `polling every ${bot.botPollMs / 1000} s, beside it` : "not measured yet"}</span>, tip: "The same orders, run by a bot that polls the chain, measured on the same swaps" }]

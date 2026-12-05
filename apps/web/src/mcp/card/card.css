@@ -20,6 +20,7 @@
 @source "../../components/ui/toggle.tsx";
 @source "../../components/ui/toggle-group.tsx";
 @source "../../components/marks/watch-line.tsx";
+@source "../../components/marks/dot-parts.tsx";
 @source "../../components/marks/stopwatch.tsx";
 @source "../../components/marks/rule-glyph.tsx";
 

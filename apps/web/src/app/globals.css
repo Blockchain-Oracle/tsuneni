@@ -5,3 +5,170 @@
 /* Tsuneni's tokens. Light is washi paper, dark is sumi ink. Every component reads the semantic roles in theme.css;
    our own roles (signal, up, down, wait, testnet, seal, sunken, ink-2, ink-3) sit beside shadcn's. */
 @import "./theme.css";
+
+/* The page lays itself out by its own width, not the window's. Body is the "page" container and every width variant
+   (sm…2xl, max-sm…max-lg, below-N, from-N) is a container query on it. With the Ask panel beside the page (from a
+   1025 px window, features/agent/ask-panel.tsx), body's padding takes the panel's width and the page takes the layout
+   its own width calls for: a 1280 px window with the panel open lays the page out at 880, as a tablet would. Script
+   that needs the same width reads usePageMedia (hooks/use-media.ts). The connector's card (src/mcp/card) compiles
+   theme.css alone and keeps the window's media queries.
+   Tailwind keeps sm…2xl in their own slot; the rest cascade in the order written here, maxima from the widest down,
+   then minima from the narrowest up, as Tailwind orders its own. */
+@custom-variant sm {
+  @container page (width >= 40rem) {
+    @slot;
+  }
+}
+@custom-variant md {
+  @container page (width >= 48rem) {
+    @slot;
+  }
+}
+@custom-variant lg {
+  @container page (width >= 64rem) {
+    @slot;
+  }
+}
+@custom-variant xl {
+  @container page (width >= 80rem) {
+    @slot;
+  }
+}
+@custom-variant 2xl {
+  @container page (width >= 96rem) {
+    @slot;
+  }
+}
+@custom-variant below-1025 {
+  @container page (width < 1025px) {
+    @slot;
+  }
+}
+@custom-variant below-1024 {
+  @container page (width < 1024px) {
+    @slot;
+  }
+}
+@custom-variant max-lg {
+  @container page (width < 64rem) {
+    @slot;
+  }
+}
+@custom-variant below-900 {
+  @container page (width < 900px) {
+    @slot;
+  }
+}
+@custom-variant below-841 {
+  @container page (width < 841px) {
+    @slot;
+  }
+}
+@custom-variant below-769 {
+  @container page (width < 769px) {
+    @slot;
+  }
+}
+@custom-variant max-md {
+  @container page (width < 48rem) {
+    @slot;
+  }
+}
+@custom-variant below-641 {
+  @container page (width < 641px) {
+    @slot;
+  }
+}
+@custom-variant below-640 {
+  @container page (width < 640px) {
+    @slot;
+  }
+}
+@custom-variant max-sm {
+  @container page (width < 40rem) {
+    @slot;
+  }
+}
+@custom-variant below-451 {
+  @container page (width < 451px) {
+    @slot;
+  }
+}
+@custom-variant below-450 {
+  @container page (width < 450px) {
+    @slot;
+  }
+}
+@custom-variant from-451 {
+  @container page (width >= 451px) {
+    @slot;
+  }
+}
+@custom-variant from-641 {
+  @container page (width >= 641px) {
+    @slot;
+  }
+}
+@custom-variant from-841 {
+  @container page (width >= 841px) {
+    @slot;
+  }
+}
+@custom-variant from-900 {
+  @container page (width >= 900px) {
+    @slot;
+  }
+}
+@custom-variant from-1025 {
+  @container page (width >= 1025px) {
+    @slot;
+  }
+}
+@custom-variant from-1281 {
+  @container page (width >= 1281px) {
+    @slot;
+  }
+}
+@custom-variant from-1560 {
+  @container page (width >= 1560px) {
+    @slot;
+  }
+}
+
+:root {
+  --ask-w: 400px;
+  /* what the panel takes from the right of the window: fixed page bars stop there (components/shell/mobile-bar.tsx) */
+  --ask-pad: 0px;
+}
+body {
+  container: page / inline-size;
+}
+@media (min-width: 1025px) {
+  html[data-ask="open"] {
+    --ask-pad: var(--ask-w);
+  }
+  html[data-ask="open"] body {
+    padding-right: var(--ask-pad);
+  }
+}
+
+/* A place a link or a starter just landed on (hooks/use-land-on.ts): a ring in the brand colour that fades, so a press
+   whose answer was already on screen still shows where it went. Focus moves there too, for a screen reader; a mouse
+   press draws no focus outline (the ring is the mark), a key press keeps the browser's. */
+[data-land]:focus:not(:focus-visible) {
+  outline: none;
+}
+[data-land][data-landed] {
+  border-radius: 16px;
+  animation: landed 1.6s ease-out;
+}
+@keyframes landed {
+  from {
+    outline: 2px solid var(--accent1);
+    outline-offset: 8px;
+  }
+  to {
+    outline: 2px solid transparent;
+    outline-offset: 8px;
+  }
+}

@@ -56,18 +56,18 @@ const otherFrame = frameFor(testnet.chains.unichain, other.key.currency0, other.
 const cases: [string, ReturnType<typeof orderInput>[]][] = [
   ["Sell · Take profit", [orderInput({ ...sell, condition: { kind: "one", fires: one("rises", 5) } })]],
   ["Sell · Stop loss", [orderInput({ ...sell, condition: { kind: "one", fires: one("falls", -5) } })]],
-  ["Sell · Stop loss · Trailing 5 %", [orderInput({ ...sell, condition: { kind: "trail", ticks: trailTicks("sell", 5, frame) } })]],
+  ["Sell · Stop loss · Trailing 5%", [orderInput({ ...sell, condition: { kind: "trail", ticks: trailTicks("sell", 5, frame) } })]],
   ["Sell · Both", [orderInput({ ...sell, condition: { kind: "both", below: both.below, above: both.above } })]],
   ["Sell · All of it", [orderInput({ ...sell, all: true, condition: { kind: "one", fires: one("falls", -5) } })]],
   ["Buy · Dip", [orderInput({ ...buy, condition: { kind: "one", fires: one("falls", -5) } })]],
-  ["Buy · Dip · Trailing 3 %", [orderInput({ ...buy, condition: { kind: "trail", ticks: trailTicks("buy", 3, frame) } })]],
+  ["Buy · Dip · Trailing 3%", [orderInput({ ...buy, condition: { kind: "trail", ticks: trailTicks("buy", 3, frame) } })]],
   ["Buy · Pump", [orderInput({ ...buy, condition: { kind: "one", fires: one("rises", 5) } })]],
   ["Buy, then protect", protectInputs({ ...buy, condition: { kind: "one", fires: one("falls", -5) } }, { below: Math.min(tp.tick, sl.tick), above: Math.max(tp.tick, sl.tick), tokenIn: frame.base.address, amount: protectSize(buy.amount, 6, 18, dipAt, 100, pool.key.fee), expiresAt: exp + 30 * 86400 })],
   ["Watching another pool (same chain)", [orderInput({ ...sell, condition: { kind: "one", fires: one("falls", -5) }, trigger: { chainId: chain.id, poolId: chain.tryPools[0]!.id } })]],
   ["Watching the other chain", [orderInput({ ...sell, condition: { kind: "one", fires: tickCondition(otherFrame, "falls", market * 0.95, other.key.tickSpacing) }, trigger: { chainId: testnet.chains.unichain.id, poolId: other.id } })]],
   ["Recurring buy, daily ×10", [recurringInput({ chainId: chain.id, pool: pool.key, tokenIn: frame.quote.address, perBuy: parseUnits("1", 6), total: parseUnits("10", 6), interval: 86400, expiresAt: exp })]],
   ["Recurring sell, hourly", [recurringInput({ chainId: chain.id, pool: pool.key, tokenIn: frame.base.address, perBuy: parseUnits("0.0001", 18), total: parseUnits("0.001", 18), interval: 3600, expiresAt: exp })]],
-  ["Keep a mix 50/50 ±5 %", [mixInput({ pool: pool.key, inverted: frame.inverted, quotePct: 50, driftPct: 5, interval: 21600, cap0: parseUnits("5", 6), cap1: parseUnits("0.001", 18), expiresAt: exp })]],
+  ["Keep a mix 50/50 ±5%", [mixInput({ pool: pool.key, inverted: frame.inverted, quotePct: 50, driftPct: 5, interval: 21600, cap0: parseUnits("5", 6), cap1: parseUnits("0.001", 18), expiresAt: exp })]],
 ];
 for (const [name, inputs] of cases) {
   try {

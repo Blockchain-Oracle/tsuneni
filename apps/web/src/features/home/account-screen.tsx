@@ -6,6 +6,7 @@ import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, ExternalLinkIcon,
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
+import { useLandOn } from "@/hooks/use-land-on";
 import { useMemo, useRef, useState } from "react";
 import { isNotable, useSeen } from "@/features/notifications/seen";
 import { toast } from "sonner";
@@ -50,6 +51,7 @@ import { readV3Positions } from "@/features/v3/v3";
 import { BudgetDialog } from "@/features/money/budget-dialog";
 import { PositionRow, PositionRowSkeleton, ROW_GRID, ReplacedRow } from "@/features/home/position-row";
 import { pnlOf } from "@/features/position/pnl";
+import { WALLET_TABS, walletTabHref } from "@/lib/address";
 import type { BudgetLine } from "@/lib/chain";
 import { chargePerAction, amount as fmt, quoteValue, shortHash, signedQuote } from "@/lib/format";
 import { type ActionRow, indexer, type RuleRow, type TraderLeader } from "@/lib/indexer";
@@ -113,6 +115,8 @@ export function AccountScreen({ address }: { address: string }) {
   // ?tab=rules|activity opens that tab (the bell's "All activity" lands here); the "away" line switches it too
   const search = useSearchParams();
   const tabParam = search.get("tab");
+  // a link that answers with a tab (#wallet-tabs) lands on the tabs, below the fold, once the page settles
+  useLandOn(WALLET_TABS, tabParam);
   // opened from the Leaders board: a way back to it
   const fromLeaders = search.get("from") === "leaders";
   // no ?tab: the page's own default (Positions, or Trades for a leader's page, known once its data is in)
@@ -137,8 +141,15 @@ export function AccountScreen({ address }: { address: string }) {
   const [keeping, setKeeping] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [protecting, setProtecting] = useState(false);
-  // "?follow=1" opens Follow on arrival (the AI connector's and the bot's Follow links)
-  const [followAsked, setFollowing] = useQueryFlag("follow");
+  // "?copy=1" opens Copy on arrival (the AI connector's, the agent's and the bot's Copy links); "?follow=1" is its old
+  // name, kept for links already sent
+  const [copyFlag, setCopyFlag] = useQueryFlag("copy");
+  const [followFlag, setFollowFlag] = useQueryFlag("follow");
+  const followAsked = copyFlag || followFlag;
+  const setFollowing = (on: boolean) => {
+    setFollowFlag(false);
+    setCopyFlag(on);
+  };
   // a token order's Pause / Resume / Delete, kept with the page so its done state outlives the row
   const [ruleTx, setRuleTx] = useState<{ call: RuleCall; r: RuleRow; name: string } | null>(null);
   // a test wallet's visit renews its rules near expiry (they lapse a week after the last visit)
@@ -381,7 +392,7 @@ export function AccountScreen({ address }: { address: string }) {
               !(me && myIdx.isPending) &&
               (followingThem && me ? (
                 <Button size="sm" variant="outline" className="font-sans" asChild>
-                  <Link href={`/portfolio/${me}?tab=copying`} title="Edit, pause or stop it in your Copying tab">
+                  <Link href={walletTabHref(me, "copying")} title="Edit, pause or stop it in your Copying tab">
                     <CheckIcon data-icon="inline-start" /> Copying
                   </Link>
                 </Button>
@@ -670,7 +681,8 @@ export function AccountScreen({ address }: { address: string }) {
       )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0">
+        {/* #wallet-tabs: a link that answers with a tab (Ask Tsuneni's starters, the bell) lands on it, below the fold */}
+        <div id={WALLET_TABS} data-land={WALLET_TABS} className="min-w-0 scroll-mt-24">
           <Tabs value={shownTab} onValueChange={pickTab}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* a phone scrolls the tabs in their own row rather than the page sideways */}

@@ -12,7 +12,7 @@ import { useMemo, useState } from "react";
 import { erc20Abi } from "viem";
 import { useBalance, useReadContract } from "wagmi";
 import { MobileBar } from "@/components/shell/mobile-bar";
-import { useMedia } from "@/hooks/use-media";
+import { usePageMedia } from "@/hooks/use-media";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAccountIndex, useBudgets, usePoolPrice } from "@/features/data/hooks";
@@ -106,7 +106,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
   // the level being typed in the rail's ticket, drawn on the chart as Trade draws it
   const [drafts, setDrafts] = useState<DraftLevel[]>([]);
   // only while the rail is on screen: under 1025 px it's hidden (the phone bar opens Trade instead)
-  const wide = useMedia("(min-width: 1025px)");
+  const wide = usePageMedia("(min-width: 1025px)");
   const shownLines = useMemo(() => (wide ? [...lines, ...drafts.map((d) => ({ price: d.price, tone: "wait" as const, title: d.title }))] : lines), [lines, drafts, wide]);
 
   // your balance: native ETH from the chain, a token from its contract
@@ -208,7 +208,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-col">
       <TokenHeader t={t} name={token.name} />
-      <div className="pt-8 max-[769px]:pt-4" />
+      <div className="pt-8 below-769:pt-4" />
       {t.native && !entries.length && (
         <Alert className="mb-6">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -219,10 +219,10 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           </AlertDescription>
         </Alert>
       )}
-      <div className="flex items-start gap-20 max-[1025px]:flex-col max-[1025px]:gap-0">
-        <div className="flex min-w-0 flex-1 flex-col gap-10 max-[1025px]:w-full max-[769px]:gap-8">
+      <div className="flex items-start gap-20 below-1025:flex-col below-1025:gap-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-10 below-1025:w-full below-769:gap-8">
           <TokenChartSection t={t} pools={pools} historySince={historySince} ethToday={ethToday} lines={shownLines} />
-          <div className="min-[1025px]:hidden">
+          <div className="from-1025:hidden">
             <TokenHoldings t={t} h={holdings} onOrder={order} onRule={(call, r) => setRuleTx({ call, r })} onConnect={() => wayIn.open({ action: "see your balance" })} />
           </div>
           <TokenStats
@@ -242,7 +242,7 @@ export function TokenScreen({ chain, t }: { chain: ChainConfig; t: ChainToken })
           <TokenAbout t={t} />
           <TokenActivity t={t} entries={entries} loading={all.stats.isPending} error={all.stats.isError} onRetry={() => all.stats.refetch()} />
         </div>
-        <aside className="flex w-[360px] shrink-0 flex-col gap-10 max-[1025px]:hidden" aria-label={`Your ${token.symbol}`}>
+        <aside className="flex w-[360px] shrink-0 flex-col gap-10 below-1025:hidden" aria-label={`Your ${token.symbol}`}>
           {canOrder && pair && (
             <section id="token-ticket" aria-label={`Order ${token.symbol} at a price`} className="flex flex-col gap-4 rounded-[24px] border border-surface3 p-4">
               <div className="flex items-center justify-between gap-2">

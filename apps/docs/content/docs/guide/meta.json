@@ -6,6 +6,7 @@
   "pages": [
     "index",
     "try",
+    "ask",
     "---Rules---",
     "rules",
     "price-triggers",

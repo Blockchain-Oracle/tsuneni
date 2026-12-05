@@ -29,6 +29,7 @@ import {
   ENDS_IN_DAYS,
   MAX_UINT160,
   type OrderType,
+  fillOut,
   orderInput,
   PROTECT_EXTRA_S,
   protectInputs,
@@ -48,7 +49,6 @@ const TYPE_LABEL: Record<OrderType, string> = { tp: "Take profit", sl: "Stop los
 const SEED_PCT: Record<OrderType, number> = { tp: 5, sl: -5, both: -5, dip: -5, pump: 5 };
 
 /** What a fill at `level` brings back, after the pool's fee: a sell gets quote, a buy gets base. */
-const fillOut = (side: Side, amount: number, level: number, feePips: number) => (side === "sell" ? amount * level : amount / level) * (1 - feePips / 1_000_000);
 
 /** A level being typed, drawn on the chart with what it is ("New stop", "Then take profit"). */
 export type DraftLevel = { price: number; title: string };
@@ -200,16 +200,16 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
   const head: Record<OrderType, { title: string; example: string | null }> = {
     tp: { title: `Sells your ${base.symbol} when it rises to your price.`, example: m ? `At ${fmtPrice(m)} today, set ${exStep(5)}: it sells near ${exStep(5)}.` : null },
     sl: trail
-      ? { title: `Your stop rises with ${base.symbol} and never falls back.`, example: m ? `From ${fmtPrice(m)}, a 5 % trail sells near ${ex(-5)}, and the stop rises with the price.` : null }
+      ? { title: `Your stop rises with ${base.symbol} and never falls back.`, example: m ? `From ${fmtPrice(m)}, a 5% trail sells near ${ex(-5)}, and the stop rises with the price.` : null }
       : { title: `Sells your ${base.symbol} if it falls to your stop.`, example: m ? `At ${fmtPrice(m)} today, set ${exStep(-5)}: it sells near ${exStep(-5)}.` : null },
     both: { title: "Sells at your profit or your stop, whichever comes first.", example: m ? `At ${fmtPrice(m)}, set ${exStep(5)} and ${exStep(-5)}.` : null },
     dip: trail
-      ? { title: `Your buy level falls with ${base.symbol} and never rises back.`, example: m ? `From ${fmtPrice(m)}, a 5 % trail buys near ${ex(5)}, and the level falls with the price.` : null }
+      ? { title: `Your buy level falls with ${base.symbol} and never rises back.`, example: m ? `From ${fmtPrice(m)}, a 5% trail buys near ${ex(5)}, and the level falls with the price.` : null }
       : { title: `Buys ${base.symbol} when it falls to your price.`, example: m ? `At ${fmtPrice(m)} today, set ${exStep(-5)}: it buys near ${exStep(-5)}.` : null },
     pump: { title: `Buys ${base.symbol} when it rises to your price.`, example: m ? `At ${fmtPrice(m)} today, set ${exStep(5)}: it buys near ${exStep(5)}.` : null },
   };
   const amtWords = sellAll ? `all your ${base.symbol}` : `${amountText || "…"} ${tokenIn.symbol}`;
-  const levelWords = trail ? `${trailPct || "…"} % trail` : type === "both" ? `${at(both?.rise.firesAt)} or ${at(both?.fall.firesAt)}` : at(firesAt);
+  const levelWords = trail ? `${trailPct || "…"}% trail` : type === "both" ? `${at(both?.rise.firesAt)} or ${at(both?.fall.firesAt)}` : at(firesAt);
   const label = side === "sell" ? `Sell ${amtWords} at ${levelWords}` : `Buy ${base.symbol} with ${amtWords} at ${levelWords}`;
 
   const fee6 = pool.key.fee;
@@ -220,7 +220,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
     return g == null ? "enter an amount" : side === "sell" ? `you get ≈ ${fmtAmount(g, 6)} ${quote.symbol}` : `you get ≈ ${fmtAmount(g, 6)} ${base.symbol}`;
   };
   const lines: OutcomeLine[] = [];
-  if (trail) lines.push({ when: side === "sell" ? `If ${base.symbol} drops ${trailPct} % from its peak (today ${at(trailAt)})` : `If ${base.symbol} bounces ${trailPct} % from its low (today ${at(trailAt)})`, then: getWords(trailAt), tone: side === "sell" ? "down" : "up" });
+  if (trail) lines.push({ when: side === "sell" ? `If ${base.symbol} drops ${trailPct}% from its peak (today ${at(trailAt)})` : `If ${base.symbol} bounces ${trailPct}% from its low (today ${at(trailAt)})`, then: getWords(trailAt), tone: side === "sell" ? "down" : "up" });
   else if (type === "both") {
     lines.push({ when: `If ${base.symbol} rises to ${at(both?.rise.firesAt)}`, then: getWords(both?.rise.firesAt), tone: "up" });
     lines.push({ when: `If it falls to ${at(both?.fall.firesAt)}`, then: getWords(both?.fall.firesAt), tone: "down" });
@@ -353,7 +353,7 @@ export function OrderForm({ pair, owner, side, type, onSide, onType, onLevel }: 
         rows={[
           {
             label: "Max slippage",
-            value: <Choices label="Max slippage" value={slip} options={SLIPPAGE_CHOICES.map((b) => ({ key: b, label: `${b / 100} %` }))} onPick={setSlip} className="justify-end" />,
+            value: <Choices label="Max slippage" value={slip} options={SLIPPAGE_CHOICES.map((b) => ({ key: b, label: `${b / 100}%` }))} onPick={setSlip} className="justify-end" />,
             tip: `It fills within this of the level, all at once. What can't fill stays in your wallet and the order stays armed.`,
           },
           {

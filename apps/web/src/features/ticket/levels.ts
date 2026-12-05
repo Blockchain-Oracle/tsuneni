@@ -71,4 +71,4 @@ export function trailTicks(side: "sell" | "buy", pct: number, frame: PriceFrame)
 export const trailLevel = (side: "sell" | "buy", from: number, pct: number) => (side === "sell" ? from * (1 - pct / 100) : from * (1 + pct / 100));
 
 /** A trailing % is between 0.1 and 50. */
-export const trailError = (pct: number) => (!(pct >= 0.1 && pct <= 50) ? "Between 0.1 % and 50 %" : null);
+export const trailError = (pct: number) => (!(pct >= 0.1 && pct <= 50) ? "Between 0.1% and 50%" : null);

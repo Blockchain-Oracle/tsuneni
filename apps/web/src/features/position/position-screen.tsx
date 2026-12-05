@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryFlag } from "@/hooks/use-query-flag";
+import { useLandOn } from "@/hooks/use-land-on";
+import { POSITION_ACTIVITY } from "@/lib/address";
 import { useLastDefined } from "@/hooks/use-last-defined";
 import { useEffect, useRef, useState } from "react";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
@@ -19,6 +21,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { TestPrice } from "@/features/ticket/test-price";
 import { ActivityList } from "@/features/activity/activity-list";
 import { OffRange } from "@/features/errors/off-range";
 import { useAccountIndex, useLivePosition, usePoolPrice, usePositionIndex, usePrices, valued } from "@/features/data/hooks";
@@ -99,6 +102,8 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
   // "?add=1" opens Add rule on arrival (the replaced position's "Add it again on #N" link); "?add=exit&falls=…" opens it
   // filled in (add-rule/seed.ts: the AI connector's "Open in Tsuneni")
   const search = useSearchParams();
+  // a link to what its rules did (#activity) lands on Activity once the page settles
+  useLandOn(POSITION_ACTIVITY, null);
   const [seed, setSeed] = useState(() => seedFromParams(search));
   const [adding, setAdding] = useState(search.get("add") === "1" || !!seed);
   // "?move=1" opens Move the price on arrival (Open with rules' next step)
@@ -417,7 +422,10 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
           <div className="label-micro">
             {frame ? `${frame.base.symbol} in ${frame.quote.symbol}` : "Price"} · {POOL_TAG}
           </div>
-          <div className="num-display text-2xl font-medium">{v?.price != null ? fmtPrice(v.price) : "…"}</div>
+          <div className="flex items-center gap-2">
+            <span className="num-display text-2xl font-medium">{v?.price != null ? fmtPrice(v.price) : "…"}</span>
+            {v?.price != null && <TestPrice />}
+          </div>
         </div>
         <ToggleGroup type="single" variant="outline" size="sm" value={interval} onValueChange={(x) => x && setInterval(x as keyof typeof INTERVALS)}>
           {Object.keys(INTERVALS).map((k) => (
@@ -604,7 +612,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
       <div className="hidden gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-6">
           {chart}
-          <section aria-labelledby="act-h" className="flex flex-col gap-3">
+          <section aria-labelledby="act-h" data-land={POSITION_ACTIVITY} className="flex scroll-mt-24 flex-col gap-3">
             <h2 id="act-h" className="text-base font-semibold">Activity</h2>
             {activity}
           </section>
@@ -625,7 +633,7 @@ export function PositionScreen({ chainId, tokenId }: { chainId: number; tokenId:
         <TabsContent value="rules" className="mt-4 flex flex-col gap-6">
           {rulesSection}
           {/* titled as on a desktop: an empty list alone read as "Nothing yet" about nothing */}
-          <section aria-labelledby="act-h-phone" className="flex flex-col gap-3">
+          <section aria-labelledby="act-h-phone" data-land={POSITION_ACTIVITY} className="flex scroll-mt-24 flex-col gap-3">
             <h2 id="act-h-phone" className="text-base font-semibold">Activity</h2>
             {activity}
           </section>

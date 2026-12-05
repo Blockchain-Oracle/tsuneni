@@ -63,7 +63,7 @@ export function TrailCard({ side, frame, market, value, onChange }: { side: "sel
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {CHIPS.map((c) => (
           <button key={c} type="button" className={chip} aria-pressed={Math.abs(pct - c) < 0.001 || undefined} onClick={() => onChange(String(c))}>
-            {c} %
+            {c}%
           </button>
         ))}
       </div>

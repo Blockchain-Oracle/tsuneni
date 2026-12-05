@@ -88,7 +88,7 @@ export function TicketButton({
  */
 export function TicketBar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-[24px] bg-surface1 px-4 pt-3 pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-surface1 before:to-transparent before:content-[''] max-[640px]:mb-0 max-[640px]:rounded-none max-[640px]:pb-[calc(12px+env(safe-area-inset-bottom))]">
+    <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-[24px] bg-surface1 px-4 pt-3 pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-surface1 before:to-transparent before:content-[''] below-640:mb-0 below-640:rounded-none below-640:pb-[calc(12px+env(safe-area-inset-bottom))]">
       {children}
     </div>
   );

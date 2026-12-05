@@ -22,7 +22,7 @@ import type { ChainToken } from "./tokens";
 
 function Stat({ label, tip, value, loading }: { label: string; tip: string; value: string; loading: boolean }) {
   return (
-    <div className="flex w-1/3 flex-col gap-2 pr-3 max-[451px]:w-1/2">
+    <div className="flex w-1/3 flex-col gap-2 pr-3 below-451:w-1/2">
       <span className="flex items-center gap-1 text-sm leading-[18px] text-neutral2">
         {label}
         <Tooltip>
@@ -32,7 +32,7 @@ function Stat({ label, tip, value, loading }: { label: string; tip: string; valu
           <TooltipContent className="max-w-64">{tip}</TooltipContent>
         </Tooltip>
       </span>
-      {loading ? <Skeleton className="h-7 w-24" /> : <span className="text-2xl leading-7 num max-[641px]:text-xl">{value}</span>}
+      {loading ? <Skeleton className="h-7 w-24" /> : <span className="text-2xl leading-7 num below-641:text-xl">{value}</span>}
     </div>
   );
 }
@@ -108,7 +108,7 @@ export function TokenAbout({ t }: { t: ChainToken }) {
       setTimeout(() => setCopied(false), 1500);
     });
   return (
-    <section className="flex flex-col gap-5 max-[641px]:gap-4" aria-label="About">
+    <section className="flex flex-col gap-5 below-641:gap-4" aria-label="About">
       <h2 className="text-2xl leading-7">About</h2>
       <p className="text-lg leading-6">{aboutText(t)}</p>
       <div className="flex flex-wrap gap-3">
@@ -149,7 +149,7 @@ export function TokenActivity({ t, entries, loading, error, onRetry }: { t: Chai
             role="tab"
             aria-selected={x.key === tab}
             onClick={() => setTab(x.key)}
-            className={cn("text-2xl leading-7 outline-none focus-visible:underline max-[451px]:text-xl", x.key === tab ? "text-neutral1" : "text-neutral2 hover:text-neutral1")}
+            className={cn("text-2xl leading-7 outline-none focus-visible:underline below-451:text-xl", x.key === tab ? "text-neutral1" : "text-neutral2 hover:text-neutral1")}
           >
             {x.label}
           </button>

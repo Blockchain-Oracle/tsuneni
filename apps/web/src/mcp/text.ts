@@ -1,7 +1,7 @@
 // Each card's answer as plain lines: what the model reads, and all that text-only clients (Claude Code, Codex, Gemini
 // CLI) show. Same facts as the card, every link absolute.
 import { price as fmtPrice, quoteValue } from "@/lib/format";
-import type { LeadersData, ActionV, ActivityData, CopyV, FollowingData, Hash, LeaderData, LoopData, PositionData, PositionV, PositionsData, RuleData, RulesData, WhyData } from "./views";
+import type { LeadersData, ActionV, ActivityData, CopyV, CopyingData, Hash, LeaderData, LoopData, PositionData, PositionV, PositionsData, RuleData, RulesData, WhyData } from "./views";
 
 const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 const hashLine = (h: Hash | null) => (h ? `${h.label} on ${h.chain}: ${h.url}` : null);
@@ -117,23 +117,23 @@ const copyLine = (c: CopyV) =>
   `- ${c.title} · ${c.chainName}: ${c.leaderDid}${c.moved ? `; ${c.moved}` : ""}${c.why ? `; ${c.state}: ${c.why}` : ""}${c.latencyMs != null ? ` · ${secs(c.latencyMs)} from their transaction to the copy` : ""}` +
   `${c.links.leader ? `\n  theirs ${c.links.leader}` : ""}${c.links.reactive ? `\n  reactive ${c.links.reactive}` : ""}${c.links.copy ? `\n  copy ${c.links.copy}` : ""}\n  proof ${c.proofUrl}`;
 
-export function followingText(d: FollowingData): string {
+export function copyingText(d: CopyingData): string {
   const lines = [
-    `${d.frame.modeName} · ${d.address} follows ${d.follows.length ? `${d.follows.length} wallet${d.follows.length === 1 ? "" : "s"}` : "nobody yet"}${d.followedBy ? `; ${d.followedBy} wallet${d.followedBy === 1 ? "" : "s"} follow it` : ""}.`,
+    `${d.frame.modeName} · ${d.address} copies ${d.copying.length ? `${d.copying.length} wallet${d.copying.length === 1 ? "" : "s"}` : "nobody yet"}${d.copiedBy ? `; ${d.copiedBy} wallet${d.copiedBy === 1 ? "" : "s"} copy it` : ""}.`,
   ];
-  for (const f of d.follows) lines.push(`- ${f.leader}: ${f.what} (${f.state}) · ${f.copiesToday} today, ${f.done} copied, ${f.skipped} skipped in all · ${f.leaderUrl}`);
+  for (const f of d.copying) lines.push(`- ${f.leader}: ${f.what} (${f.state}) · ${f.copiesToday} today, ${f.done} copied, ${f.skipped} skipped in all · ${f.leaderUrl}`);
   if (d.copies.length) {
     lines.push("Latest copies:");
     for (const c of d.copies) lines.push(copyLine(c));
   }
-  lines.push(`Manage follows in Tsuneni: ${d.accountUrl}`);
+  lines.push(`Pause, edit or stop each copy in Tsuneni: ${d.accountUrl}`);
   return lines.join("\n");
 }
 
 export function leaderText(d: LeaderData): string {
-  const n = d.followers.positions + d.followers.swaps;
+  const n = d.copiers.positions + d.copiers.swaps;
   const lines = [
-    `${d.frame.modeName} · ${d.demo ? "Tsuneni's demo trader " : ""}${d.address}: ${n ? `${n} copier${n === 1 ? "" : "s"} (${d.followers.swaps} copy its swaps, ${d.followers.positions} its positions)` : "no copiers yet"}${d.watchedOn.length ? `; the Copier on Reactive watches it on ${d.watchedOn.join(" and ")}` : ""}.`,
+    `${d.frame.modeName} · ${d.demo ? "Tsuneni's demo trader " : ""}${d.address}: ${n ? `${n} copier${n === 1 ? "" : "s"} (${d.copiers.swaps} copy its trades, ${d.copiers.positions} its liquidity)` : "no copiers yet"}${d.watchedOn.length ? `; the Copier on Reactive watches it on ${d.watchedOn.join(" and ")}` : ""}.`,
   ];
   if (d.events.length) {
     lines.push("Lately:");
@@ -142,8 +142,8 @@ export function leaderText(d: LeaderData): string {
       lines.push(`- ${e.kind} on ${e.chainName}${out ? ` · copies: ${out}` : ""} · ${e.txUrl}`);
     }
   }
-  lines.push(`To copy it: ${d.followUrl} opens Copy trades in Tsuneni (choose swaps or positions, the size and the daily caps; the follower signs there with their own wallet, and copies then run on-chain about a second after its transactions).`);
-  if (d.demo) lines.push(`On Testnet, a follower can press Make it trade on the demo trader's page to make it swap, and watch their copy land.`);
+  lines.push(`To copy it: ${d.copyUrl} opens Copy in Tsuneni (their trades or their liquidity, how much to put in and the most each copy uses; the copier signs there with their own wallet, and copies then run on-chain about a second after its transactions).`);
+  if (d.demo) lines.push(`On Testnet, a copier can press Make it trade on the demo trader's page to make it swap, and watch their copy land.`);
   return lines.join("\n");
 }
 
@@ -156,8 +156,8 @@ export function leadersText(d: LeadersData): string {
   const what = d.kind === "lp" ? "Top LPs" : `Top traders, ${({ "24h": "last 24 hours", "7d": "last 7 days", "30d": "last 30 days", all: "all time" } as const)[d.window ?? "7d"]}`;
   const lines = [`${d.frame.modeName} · ${what}${d.chainName ? ` on ${d.chainName}` : ""} (${d.total} on the board).`, d.scoring];
   if (!d.rows.length) lines.push(d.kind === "lp" ? "No LP positions in Tsuneni's pools yet." : "No trades in Tsuneni's pools in this window.");
-  for (const r of d.rows) lines.push(`${r.rank}. ${r.wallet}${tag(r.label, d.me?.wallet === r.wallet)}: ${r.words}${r.followers ? ` · ${r.followers} copier${r.followers === 1 ? "" : "s"}` : ""} · ${r.accountUrl}`);
+  for (const r of d.rows) lines.push(`${r.rank}. ${r.wallet}${tag(r.label, d.me?.wallet === r.wallet)}: ${r.words}${r.copiers ? ` · ${r.copiers} copier${r.copiers === 1 ? "" : "s"}` : ""} · ${r.accountUrl}`);
   if (d.me && !d.rows.some((r) => r.wallet === d.me?.wallet)) lines.push(`Your wallet: #${d.me.rank}, ${d.me.words} · ${d.me.accountUrl}`);
-  lines.push(`To copy one: its page opens Copy trades (${d.rows[0]?.followUrl ?? `${d.frame.app}/portfolio/<wallet>?follow=1`}); the follower picks swaps or positions, the size and the caps, and signs there with their own wallet.`);
+  lines.push(`To copy one: its link opens Copy (${d.rows[0]?.copyUrl ?? `${d.frame.app}/portfolio/<wallet>?copy=1`}); the copier picks their trades or their liquidity, how much to put in and the most each copy uses, and signs there with their own wallet.`);
   return lines.join("\n");
 }

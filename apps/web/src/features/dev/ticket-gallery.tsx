@@ -52,7 +52,7 @@ export function TicketGallery() {
   const someRule = demo.data?.rules[0];
   return (
     <div className="flex flex-col gap-10">
-      <Section title="Price card · seeded −5 % · past the market · too close for the pool's steps">
+      <Section title="Price card · seeded −5% · past the market · too close for the pool's steps">
         <div className="grid gap-4 lg:grid-cols-3">
           <PriceCard label={{ before: "Sell when", after: "falls to" }} frame={frame} market={market} direction="falls" value={seeded} onChange={setSeeded} error={ok.error} />
           <PriceCard label={{ before: "Sell when", after: "falls to" }} frame={frame} market={market} direction="falls" value={market ? seedLevel(market, 2) : ""} onChange={() => {}} error={past.error} />
@@ -95,7 +95,7 @@ export function TicketGallery() {
           <Details
             defaultOpen
             rows={[
-              { label: "Fills", value: "Within 1 % of the level", tip: "A price limit: what can't fill within it stays in your wallet and the order stays armed" },
+              { label: "Fills", value: "Within 1% of the level", tip: "A price limit: what can't fill within it stays in your wallet and the order stays armed" },
               { label: "Gas budget", value: "Tops up 0.0003 ETH" },
               { label: "Network fee", value: "≈ 0.000004 ETH" },
               { label: "Ends", value: "in 30 days" },

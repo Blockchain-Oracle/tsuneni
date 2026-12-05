@@ -11,12 +11,15 @@
     "card": "node scripts/build-card.mjs"
   },
   "dependencies": {
+    "@ai-sdk/openai": "4.0.127",
+    "@ai-sdk/react": "4.0.192",
     "@modelcontextprotocol/server": "2.4.0",
     "@rainbow-me/rainbowkit": "2.2.11",
     "@tanstack/react-query": "5.108.4",
     "@tsuneni/shared": "workspace:*",
     "@uniswap/sdk-core": "7.22.0",
     "@uniswap/v4-sdk": "2.4.7",
+    "ai": "7.0.187",
     "class-variance-authority": "0.7.1",
     "cmdk": "1.1.1",
     "cn": "0.5.2",

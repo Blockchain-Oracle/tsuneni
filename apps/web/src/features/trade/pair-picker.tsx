@@ -18,7 +18,7 @@ import { price as fmtPrice } from "@/lib/format";
 import { priceAt } from "@/lib/price";
 import { type Pair, tradePairs } from "./pairs";
 
-const feeText = (fee: number) => `${(fee / 10_000).toFixed(2)} %`;
+const feeText = (fee: number) => `${(fee / 10_000).toFixed(2)}%`;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** a pool kept for test wallets' first steps (and not one of the chain's own pools) */
 const isTry = (p: Pair) => p.chain.tryPools.some((t) => same(t.id, p.pool.id)) && !p.chain.pools.some((t) => same(t.id, p.pool.id));

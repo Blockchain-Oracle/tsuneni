@@ -1,10 +1,10 @@
 ---
 title: In your AI app
-description: "Add one address to Claude, ChatGPT, VS Code or Cursor: ask what your positions are doing, draft a rule in a sentence, and watch one fire, as Tsuneni cards in the chat."
+description: "Add one address to Claude, ChatGPT, VS Code or Cursor: ask what your positions are doing, plan what should happen when the price moves, and watch a rule fire, as Tsuneni cards in the chat."
 icon: Sparkles
 ---
 
-Tsuneni is also an MCP server. Add its address to an AI app, and you can ask about your positions and rules in plain words; the answers come as Tsuneni cards drawn in the app's own look, or as text in apps that don't draw cards. The AI never signs anything: a rule it drafts opens in Tsuneni filled in, and your own wallet signs it there.
+Tsuneni is also an MCP server. Add its address to an AI app, and you can ask about your positions and rules in plain words, or plan what should happen when the price moves; the answers come as Tsuneni cards drawn in the app's own look, or as text in apps that don't draw cards. The AI never signs anything: a plan or a rule it drafts opens in Tsuneni, checked again for your wallet, and your own wallet approves it there.
 
 ## Add it
 
@@ -35,25 +35,29 @@ No sign-in and no key: every tool reads public chain and index data, or builds t
 | `tsuneni_position` | "Show me position 34622 on Base" | Price against the range, every rule, and the latest actions, each with the swap that triggered it, Reactive's reaction and the callback (explorer links) and the measured latency. A re-ranged id follows its lineage to the position it became |
 | `tsuneni_rules` | "Which of my rules need me?" | Every current rule on both chains, what needs you first, each with its position, pair, state, next trigger, and links that open its Edit, Pause, Resume or Delete step in Tsuneni (`/position/base/34595?rule=33&do=pause`) |
 | `tsuneni_activity` | "What did my rules do today?" | The wallet's latest actions, newest first: what each did, on which position, how fast from the swap, with its proof; and the wallet's total and median |
+| `tsuneni_plan` | "Sell my ETH if it falls 5%, and buy 10 USDC of it every day this week" | A plan in numbers, checked the way [Ask Tsuneni](/docs/guide/ask) checks one: orders (stop loss, take profit, both, buy the dip or the pump, trailing, buy then protect), recurring buys or sells, Keep a mix, rules on a position, and copying a wallet. Each step against today's price and, with `owner`, that wallet's balances, replayed over ETH's real last 30 days, with what the wallet will ask. A link (`/trade?plan=…`) opens it in Tsuneni's Ask panel, checked again for the visitor's wallet, with **Approve** |
 | `tsuneni_set_rule` | "Close if WETH falls to 3,900" | The rule drafted and checked the way Add rule checks it (the price on the right side, levels snapped to the pool, no duplicate level), read back in words, with a link that opens Add rule filled in. With `owner`, the unsigned transactions for that wallet |
 | `tsuneni_live_loop` | "Show me a rule firing" | Testnet only: the live loop, with **Run it now** in the card |
-| `tsuneni_following` | "Whom do I follow, and how did the copies go?" | The wallets it follows (swaps or positions, which pool, its state, copies today), and its latest copies: what each did or why it skipped, the time from the leader's transaction to the copy, and the three transactions with the proof |
-| `tsuneni_leader` | "Should I follow 0x…?" | A wallet as a leader: how many follow it, whether the Copier watches it, what it did lately and how its copies went, and a link that opens **Copy trades** for it in Tsuneni (`/account/0x…?follow=1`), where you choose and sign. Without an address on Testnet: the demo trader |
-| `tsuneni_leaders` | "Who are the best LPs to follow?" | The board: LPs ranked by PnL to date (open positions at today's price, uncollected fees and withdrawals, minus deposits), or traders by a window's swaps marked at today's price (`window`: 24h, 7d, 30d or all). Each row in words with the wallet's page, where **Copy trades** opens. With `me`, that wallet's own place |
+| `tsuneni_copying` | "Whom do I copy, and how did the copies go?" | The wallets it copies (trades or liquidity, which pool, its state, copies today), and its latest copies: what each did or why it skipped, the time from the leader's transaction to the copy, and the three transactions with the proof. The old name, `tsuneni_following`, still answers |
+| `tsuneni_leader` | "Should I copy 0x…?" | A wallet as a leader: how many copy it, whether the Copier watches it, what it did lately and how its copies went, and a link that opens **Copy** for it in Tsuneni (`/portfolio/0x…?copy=1`), where you choose and sign. Without an address on Testnet: the demo trader |
+| `tsuneni_leaders` | "Who are the best LPs to copy?" | The board: LPs ranked by PnL to date (open positions at today's price, uncollected fees and withdrawals, minus deposits), or traders by a window's swaps marked at today's price (`window`: 24h, 7d, 30d or all). Each row in words with the wallet's page, where **Copy** opens. With `me`, that wallet's own place |
 | `tsuneni_why_omni` | "Why does a stop-loss need Reactive Omni?" | The measured loop next to a polling bot, and what each second of waiting cost in 30 days of ETH's 1-second prices |
 
-The connector sets up **Follow the price** (with an optional stop-loss beside it), **Close at a price** (falls to, rises to, or whichever first), **Trailing close** and **Collect fees** (collect or compound on a schedule, with a minimum). Orders, Move it, Keep a mix and copying a wallet are set up in the app; the connector reads them all.
+`tsuneni_set_rule` sets up one rule on a position: **Follow the price** (with an optional stop-loss beside it), **Close at a price** (falls to, rises to, or whichever first), **Trailing close** and **Collect fees** (collect or compound on a schedule, with a minimum). `tsuneni_plan` covers the rest of what the app's tickets set up, several steps at once and across both chains. Move it is set up in the app; the connector reads it.
 
 ## The card
 
-One card, four views, in Tsuneni's theme and following the chat app's light or dark:
+One card, five views, in Tsuneni's theme and following the chat app's light or dark:
 
 <Shot src="/shots/wide/ai-position.webp" alt="The Tsuneni card for position #34637: 0.91 USDC, in range, its watch line with Keep in range's two levels marked, the rule watching with its next trigger at 4,518.7 USDC, and its re-ranges with the swap, Reactive's reaction and the callback, each timed from swap to callback" caption="A position in the card: its range, where its rule acts, and each action with the swap, Reactive's reaction and the callback." />
 
 - **Positions**: tap one to open it in the card.
 - **A position**: its rules and latest actions with the three transactions; **Set up a rule** drafts one right there.
 - **A rule**: what it will do, in words, with its prices editable in place and checked again on the server; **Review and sign in Tsuneni** opens Add rule filled in (`/position/base/34622?add=exit&falls=3900`).
+- **A plan**: ETH's last 30 days replayed with each level on it, every step led by its prices in large type with what each brings and how it went in the replay, and what the wallet will ask; **Review and approve in Tsuneni** opens it in the Ask panel, and **Copy link** copies that address.
 - **The live loop**: **Run it now** presses the loop from your own browser, so your network's daily presses count, not the chat app's servers. The swap, the reaction and the callback fill in as they land.
+
+<Shot src="/shots/wide/ai-plan.webp" alt="A plan in the card: Take profit or stop on Base, ETH's last 30 days from the test price with Today 4,479.1 where it starts, the take profit at 4,836.7 and the stop at 4,255.6 drawn on it, a Sell dot on day 1 and a price axis; Sell 0.0003 WETH with both levels in large type, each with how far from today and what you get, the replay's line, what the wallet will ask with the fee, and Review and approve in Tsuneni" caption="A plan from a sentence: checked like the app's tickets, then approved in Tsuneni by your own wallet." />
 
 <Shot src="/shots/wide/ai-rule.webp" alt="A rule drafted in the card: Exit whichever first on #34637, exits if WETH falls to 3,912.7 or rises to 4,393.9 USDC, both levels marked on the position's line, each field saying how far from now and where the pool fires (why that level, in its tooltip), paid out in USDC, with Review and sign in Tsuneni" caption="A rule drafted from a sentence: each price as the pool will fire on it, checked on the server; Review and sign opens Add rule filled in." />
 

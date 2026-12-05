@@ -29,7 +29,7 @@ const compact = (x: number) =>
 
 function Item({ label, tip, children, delta }: { label: string; tip?: string; children: React.ReactNode; delta?: number | null }) {
   return (
-    <div className="flex min-w-[180px] flex-col gap-2 max-[1025px]:flex-1 max-[1025px]:basis-0 max-[641px]:min-w-[150px]">
+    <div className="flex min-w-[180px] flex-col gap-2 below-1025:flex-1 below-1025:basis-0 below-641:min-w-[150px]">
       <span className="flex items-center gap-1 text-lg leading-6 text-neutral2">
         {label}
         {tip && (
@@ -41,8 +41,8 @@ function Item({ label, tip, children, delta }: { label: string; tip?: string; ch
           </Tooltip>
         )}
       </span>
-      <span className="flex flex-wrap items-center gap-x-2 max-[1025px]:flex-col max-[1025px]:items-start">
-        <span className="text-4xl leading-[44px] font-[485] num max-[1025px]:text-xl max-[1025px]:leading-7">{children}</span>
+      <span className="flex flex-wrap items-center gap-x-2 below-1025:flex-col below-1025:items-start">
+        <span className="text-4xl leading-[44px] font-[485] num below-1025:text-xl below-1025:leading-7">{children}</span>
         {delta !== undefined && <Delta value={delta} className="py-1 text-lg" />}
       </span>
     </div>
@@ -54,7 +54,7 @@ export function PoolStatsCard({ day, shown, loading }: { day: PoolView; shown: P
   const now = useNow();
   if (loading || !s)
     return (
-      <section className="flex flex-col gap-6 rounded-[20px] bg-surface2 p-5 max-[1025px]:bg-transparent max-[1025px]:px-0" aria-label="Stats">
+      <section className="flex flex-col gap-6 rounded-[20px] bg-surface2 p-5 below-1025:bg-transparent below-1025:px-0" aria-label="Stats">
         <Skeleton className="h-6 w-28" />
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="flex flex-col gap-2">
@@ -90,23 +90,23 @@ export function PoolStatsCard({ day, shown, loading }: { day: PoolView; shown: P
   const partial = day.covered > 0 && day.covered < 86_400;
   return (
     <section
-      className="flex flex-col gap-6 rounded-[20px] bg-surface2 p-5 max-[1025px]:flex-row max-[1025px]:flex-wrap max-[1025px]:justify-between max-[1025px]:bg-transparent max-[1025px]:px-0"
+      className="flex flex-col gap-6 rounded-[20px] bg-surface2 p-5 below-1025:flex-row below-1025:flex-wrap below-1025:justify-between below-1025:bg-transparent below-1025:px-0"
       aria-label="Stats"
     >
-      <h2 className="text-2xl leading-9 max-[1025px]:w-full">Stats</h2>
-      <div className="flex min-w-[180px] flex-col gap-2 max-[1025px]:w-full">
+      <h2 className="text-2xl leading-9 below-1025:w-full">Stats</h2>
+      <div className="flex min-w-[180px] flex-col gap-2 below-1025:w-full">
         <span className="text-lg leading-6 text-neutral2">Pool balances</span>
         <div className="flex items-center justify-between gap-3 text-base num">
           {side.map((t, i) => (
             <span key={t.address} className="flex items-center gap-1.5">
-              <span className="min-[1025px]:hidden">
+              <span className="from-1025:hidden">
                 <TokenLogo token={t} size={20} />
               </span>
               {compact(amounts[i]!)} {t.symbol}
             </span>
           ))}
         </div>
-        <div className="flex h-2 gap-px overflow-hidden rounded-[5px] max-[1025px]:hidden" aria-hidden>
+        <div className="flex h-2 gap-px overflow-hidden rounded-[5px] below-1025:hidden" aria-hidden>
           <span style={{ width: `${share * 100}%`, background: tokenColor(side[0]!.symbol) }} />
           <span className="flex-1" style={{ background: tokenColor(side[1]!.symbol) }} />
         </div>
@@ -137,8 +137,8 @@ function LinkRow({ chain, token }: { chain: ChainConfig; token: Token }) {
     <div className="flex items-center justify-between gap-3">
       <Link href={t ? tokenHref(t) : "/explore/tokens"} className="flex min-w-0 items-center gap-2 text-base hover:text-neutral2">
         <TokenLogo token={token} size={20} />
-        <span className="truncate text-neutral2 min-[451px]:max-[1025px]:inline hidden">{token.name}</span>
-        <span className="max-[451px]:text-neutral1 max-[1025px]:text-neutral2">{token.symbol}</span>
+        <span className="truncate text-neutral2 from-451:below-1025:inline hidden">{token.name}</span>
+        <span className="below-451:text-neutral1 below-1025:text-neutral2">{token.symbol}</span>
         <ChevronRightIcon className="size-4 shrink-0 text-neutral2" aria-hidden />
       </Link>
       <div className="flex shrink-0 items-center gap-2">
@@ -173,7 +173,7 @@ function LinkRow({ chain, token }: { chain: ChainConfig; token: Token }) {
 
 export function PoolLinks({ chain, shown }: { chain: ChainConfig; shown: PriceFrame }) {
   return (
-    <section className="flex flex-col gap-6 p-5 max-[1025px]:p-0" aria-label="Links">
+    <section className="flex flex-col gap-6 p-5 below-1025:p-0" aria-label="Links">
       <h2 className="text-2xl leading-8">Links</h2>
       <div className="flex flex-col gap-4">
         <LinkRow chain={chain} token={shown.base} />

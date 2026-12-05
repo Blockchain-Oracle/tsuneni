@@ -29,7 +29,7 @@ export function PoolHeader({ chain, pool, shown, fee, tag, onFlip }: { chain: Ch
   const tokenHref = (t: PriceFrame["base"]) => `/explore/tokens/${chain.key}/${t.address === zeroAddress ? "eth" : t.address.toLowerCase()}`;
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 pt-6 text-base text-neutral2 max-[641px]:pt-0">
+      <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 pt-6 text-base text-neutral2 below-641:pt-0">
         <Link href="/explore/pools" className="hover:text-neutral1">
           Pools
         </Link>

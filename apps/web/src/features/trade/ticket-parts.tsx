@@ -62,7 +62,7 @@ export function Headline({ title, example }: { title: string; example: string | 
 /** A row in the ticket: a label on the left and its control on the right; on a narrow phone the control goes under. */
 export function Row({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm max-[450px]:flex-col max-[450px]:items-start">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm below-450:flex-col below-450:items-start">
       <span className="text-neutral2">{label}</span>
       {children}
     </div>

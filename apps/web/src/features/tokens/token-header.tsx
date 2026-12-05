@@ -40,7 +40,7 @@ export function TokenHeader({ t, name }: { t: ChainToken; name: string }) {
   const shareText = `${token.symbol} on ${chain.name}, with orders and rules that act in about a second`;
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 pt-6 text-base text-neutral2 max-[641px]:pt-0">
+      <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 pt-6 text-base text-neutral2 below-641:pt-0">
         <Link href="/explore/tokens" className="hover:text-neutral1">
           Tokens
         </Link>
@@ -57,17 +57,17 @@ export function TokenHeader({ t, name }: { t: ChainToken; name: string }) {
       </nav>
       <StickyDetails compact={compact}>
         <header className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4 max-[451px]:gap-3">
-            <span className="max-[641px]:hidden">
+          <div className="flex min-w-0 items-center gap-4 below-451:gap-3">
+            <span className="below-641:hidden">
               <TokenMark token={token} chain={chain} size={compact ? 40 : 56} />
             </span>
-            <span className="min-[641px]:hidden">
+            <span className="from-641:hidden">
               <TokenMark token={token} chain={chain} size={compact ? 32 : 48} />
             </span>
             <div className="flex min-w-0 flex-col gap-1">
               <div className="flex min-w-0 items-baseline gap-2">
-                <h1 className={cn("truncate font-normal transition-[font-size] duration-200", compact ? "text-lg leading-6" : "text-2xl leading-8 max-[641px]:text-lg max-[641px]:leading-6")}>{name}</h1>
-                <h2 className={cn("shrink-0 text-lg leading-6 text-neutral2 uppercase max-[641px]:hidden", compact && "hidden")}>{token.symbol}</h2>
+                <h1 className={cn("truncate font-normal transition-[font-size] duration-200", compact ? "text-lg leading-6" : "text-2xl leading-8 below-641:text-lg below-641:leading-6")}>{name}</h1>
+                <h2 className={cn("shrink-0 text-lg leading-6 text-neutral2 uppercase below-641:hidden", compact && "hidden")}>{token.symbol}</h2>
               </div>
               <div className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-neutral2", compact && "hidden")}>
                 {elsewhere.length > 1 ? (
@@ -92,8 +92,8 @@ export function TokenHeader({ t, name }: { t: ChainToken; name: string }) {
                 )}
                 {address && (
                   <>
-                    <span className="mx-1 h-4 w-px bg-surface3 max-[641px]:hidden" aria-hidden />
-                    <button type="button" onClick={() => meta.copy(address)} className="flex items-center gap-1 num hover:text-neutral1 max-[641px]:hidden" aria-label={`Copy ${token.symbol}'s address`}>
+                    <span className="mx-1 h-4 w-px bg-surface3 below-641:hidden" aria-hidden />
+                    <button type="button" onClick={() => meta.copy(address)} className="flex items-center gap-1 num hover:text-neutral1 below-641:hidden" aria-label={`Copy ${token.symbol}'s address`}>
                       {short}
                       {meta.copied ? <CheckIcon className="size-3.5 text-success" /> : <CopyIcon className="size-3.5" />}
                     </button>

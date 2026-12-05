@@ -30,7 +30,7 @@ import { FollowDialog } from "@/features/follow/follow-dialog";
 import { heldPools } from "@/features/follow/follow";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
 import { useNow } from "@/hooks/use-now";
-import { asAddress } from "@/lib/address";
+import { asAddress, walletTabHref } from "@/lib/address";
 import { ago, indexStart, quoteValue, shortHash } from "@/lib/format";
 import { type LeaderKind, type LeaderWindow, type LpLeader, type TraderLeader, indexer } from "@/lib/indexer";
 import { glyphOf } from "@/lib/rules";
@@ -182,7 +182,7 @@ export function LeadersScreen() {
   // the index's first swap: Mainnet's began 4 Dec, so positions opened before it have no deposit on record (not ranked),
   // and every trader window that reaches past it counts from there
   const since = useIndexStart();
-  const reachesBack = since != null && (window === "all" || Date.now() / 1000 - WINDOW_SECONDS[window] < since);
+  const reachesBack = since != null && (window === "all" || (now > 0 && now / 1000 - WINDOW_SECONDS[window] < since));
   const indexNote =
     since == null
       ? null
@@ -384,7 +384,7 @@ export function LeadersScreen() {
                         !canFollow || (me && r.wallet === me.toLowerCase())
                           ? null
                           : followed.has(r.wallet)
-                            ? { state: "following", href: `/portfolio/${me}?tab=copying` }
+                            ? { state: "following", href: walletTabHref(me, "copying") }
                             : { state: opening === r.wallet ? "opening" : "follow", onClick: () => openFollow(r.wallet) }
                       }
                     />

@@ -248,7 +248,7 @@ export async function copyMessage(c: Copy, label: string | null) {
   const what = lp ? (c.closing ? "closing a copy" : "a position copy") : "a swap copy";
   const fix = c.reason != null ? COPY_NEEDS[c.reason] : undefined;
   if (c.state === "failed" || fix) {
-    kb.url(`⚠️ ${fix ?? "See what happened"} ↗`, fix ? `${APP_URL}/portfolio/${c.owner}?tab=following` : copyProof(c)).danger().row();
+    kb.url(`⚠️ ${fix ?? "See what happened"} ↗`, fix ? `${APP_URL}/portfolio/${c.owner}?tab=copying` : copyProof(c)).danger().row();
     kb.url("Why ↗", copyProof(c));
     const text = `⚠️ <b>Copying ${esc(who)} needs you</b>: ${esc(why)}${c.state === "failed" ? ", the copy failed" : ""}${hashtag}`;
     return { text, kb, complete: true, draw: null };
@@ -395,7 +395,7 @@ async function checkAddress(bot: Bot, address: string) {
     const c = chainCode(p.chainKey);
     const posButton = (kb: InlineKeyboard) => kb.text("📈 Position", `v1:o:p:${c}:${p.tokenId}`).text("🔕 Silence", `v1:pq:${c}:${p.tokenId}`);
     const hasKeep = p.rules.some((r) => r.glyph === "keep" && r.tone === "signal");
-    const range = p.low != null && p.high != null ? `${price(p.low)}–${price(p.high)} ${esc(p.quoteSymbol)}` : "its range";
+    const range = p.low != null && p.high != null ? `${price(p.low)}–${price(p.high)} ${esc(p.quoteSymbol)}${TESTNET ? " (test prices)" : ""}` : "its range";
     const prev = await swapState(address, `pos:${pk}`, p.closed ? "closed" : p.inRange ? "in" : "out");
     if (prev === "in" && !p.inRange && !p.closed && !hasKeep) {
       await tell(
@@ -431,7 +431,7 @@ async function checkAddress(bot: Bot, address: string) {
         if (was === "far" && d <= near) {
           const r = p.rules.find((x) => x.glyph === n.kind) ?? p.rules[0];
           await tell(bot, address, "trigger", (label) => ({
-            text: `🎯 <b>${esc(r?.name ?? "A rule")} on #${p.tokenId} is ${d.toFixed(1)}% from its trigger</b> · ${price(n.price)} ${esc(p.quoteSymbol)}${tag(label)}`,
+            text: `🎯 <b>${esc(r?.name ?? "A rule")} on #${p.tokenId} is ${d.toFixed(1)}% from its trigger</b> · ${price(n.price)} ${esc(p.quoteSymbol)}${TESTNET ? " (test price)" : ""}${tag(label)}`,
             kb: posButton(new InlineKeyboard().url("✏️ Edit in Tsuneni ↗", r ? `${p.url}?rule=${r.ruleId}&do=edit` : p.url).row()),
           }), pk);
         }

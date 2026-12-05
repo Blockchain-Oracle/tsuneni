@@ -18,7 +18,7 @@ export const chip =
 export const card = "flex flex-col gap-1 rounded-xl bg-surface2 p-4";
 
 /** A signed % with one decimal ("−7.8 %", "+3.0 %"). */
-export const signed = (d: number) => `${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0)} %`;
+export const signed = (d: number) => `${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0)}%`;
 
 export function PriceCard({
   label,
@@ -161,7 +161,7 @@ export function PriceCard({
         {presets.map((p) => (
           <button key={p} type="button" className={chip} aria-pressed={near(sign * p) || undefined} disabled={!market || disabled} onClick={() => set(sign * p)}>
             {sign > 0 ? "+" : "−"}
-            {p} %
+            {p}%
           </button>
         ))}
       </div>

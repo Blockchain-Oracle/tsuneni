@@ -110,7 +110,7 @@ export function RecurringForm({ pair, owner, side, onSide }: { pair: Pair; owner
       />
       <Details
         rows={[
-          { label: "Max slippage", value: <Choices label="Max slippage" value={slip} options={SLIPPAGE_CHOICES.map((b) => ({ key: b, label: `${b / 100} %` }))} onPick={setSlip} className="justify-end" />, tip: "Each one fills within this of the price then; what can't fill stays in your wallet. A skipped one (an empty wallet, a thin pool) waits for the next." },
+          { label: "Max slippage", value: <Choices label="Max slippage" value={slip} options={SLIPPAGE_CHOICES.map((b) => ({ key: b, label: `${b / 100}%` }))} onPick={setSlip} className="justify-end" />, tip: "Each one fills within this of the price then; what can't fill stays in your wallet. A skipped one (an empty wallet, a thin pool) waits for the next." },
           { label: "Gas budget", value: !owner ? "With a wallet" : topUp > 0n ? `Tops up ${units(topUp, 18, 3)} ETH` : budgetRead ? "Covered" : "Reading…", tip: `Each ${verb.toLowerCase()} pays its gas from your budget with Tsuneni on this chain.` },
           { label: "Network fee", value: fee.data != null ? `≈ ${units(fee.data, 18, 2)} ETH · ${MODE_NAME}` : "When you sign" },
           { label: "Permission", value: total > 0n ? `${units(total, tokenIn.decimals, 6)} ${tokenIn.symbol} until ${dateIn(life)}` : "—", tip: "One Permit2 signature for the total, lasting until the last one can run. Revoke it in Settings." },

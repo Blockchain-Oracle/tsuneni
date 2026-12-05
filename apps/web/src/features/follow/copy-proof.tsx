@@ -14,10 +14,11 @@ import type { CopyData } from "@/lib/indexer";
 import { chainById, poolOn, testnet } from "@/modes/testnet";
 import { copyChip, copyTitle, copyWhy, leaderTrade, leaderWords, swapWords } from "./copy-words";
 import { capsLine } from "./follow";
+import { walletTabHref } from "@/lib/address";
 
 /** Where a skipped copy's fix lives, by its reason. */
 function fixFor(reason: number | null, owner: string | null) {
-  const following = owner ? `/portfolio/${owner}?tab=copying` : null;
+  const following = owner ? walletTabHref(owner, "copying") : null;
   if (!following) return null;
   if (reason === 5) return { href: following, text: "Top up your copy budget" };
   if (reason === 38 || reason === 41 || reason === 42) return { href: following, text: "Raise its limits (Edit on Copying)" };

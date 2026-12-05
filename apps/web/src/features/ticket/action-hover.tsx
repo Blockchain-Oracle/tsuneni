@@ -15,7 +15,7 @@ import { actionStory, actionVerb, chargedLine, jobName, loopTime } from "@/lib/w
 import { chainById, configFor, explorerTx, modeOfChain } from "@/modes/testnet";
 
 /** Opens on a mouse's hover and on a tap; a click after a hover keeps it open. */
-function HoverPop({ trigger, children, label, className }: { trigger: React.ReactNode; children: React.ReactNode; label: string; className?: string }) {
+export function HoverPop({ trigger, children, label, className }: { trigger: React.ReactNode; children: React.ReactNode; label: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const hovered = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

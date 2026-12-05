@@ -1,20 +1,28 @@
 "use client";
 // What your rules did and what needs you, for the account drawer (the shell's notification centre). Needs-you items
 // come first, each with its fix: a rule that stopped on an open position, a token allowance an order fills from that
-// ends soon, a chain's gas budget running low while rules run there. Then the latest actions, each opening its proof.
+// ends soon, a chain's gas budget running low while rules run there, and the bot's position checks (out of range or
+// near an edge with nothing keeping it in range, an order not filled). Each has Plan it for Ask Tsuneni. Then the
+// latest actions, each opening its proof.
 // Unread = since you last opened the drawer in this browser (useSeen).
 
-import { TriangleAlertIcon } from "lucide-react";
+import { useQueries } from "@tanstack/react-query";
+import { MessageSquareTextIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { useAsk } from "@/features/agent/ask-context";
+import { DotParts } from "@/components/marks/dot-parts";
 import { AmountText, ChainBadge } from "@/components/marks/token-pair";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccountIndex, useBudgets } from "@/features/data/hooks";
 import { useNow } from "@/hooks/use-now";
 import { whyNot } from "@/lib/actions";
+import { walletTabHref } from "@/lib/address";
+import { readSlot0 } from "@/lib/chain";
 import { amount as fmtAmount, toNumber } from "@/lib/format";
 import type { ActionRow, RuleRow } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
@@ -123,18 +131,38 @@ export function useActionToasts(address: string, inbox: Inbox) {
   }, [data, address]);
 }
 
-export type NeedItem = { key: string; href: string; tone: "down" | "wait"; title: string; detail: string; at: number };
+/** One thing that needs you, with its fix (href) and, for Ask Tsuneni, the words its Plan it opens the panel with. */
+export type NeedItem = { key: string; href: string; tone: "down" | "wait"; title: string; detail: string; at: number; ask?: string };
+
+/** How near a range edge counts as near (the bot's default threshold): 2 % of the price, ≈ 198 ticks. */
+const NEAR_EDGE_PCT = 2;
+/** An order that met no liquidity stays a suggestion this long. */
+const UNFILLED_FOR_MS = 3 * 86_400_000;
+const pctOfTicks = (d: number) => (1.0001 ** d - 1) * 100;
+const bare = (name: string | undefined) => name?.replace(/ Sepolia$/, "") ?? "";
 
 /** Everything the drawer and the wallet button read: what needs you, the latest actions and the unread count. */
 export function useInbox(address: string) {
   const idx = useAccountIndex(address);
   const budgets = useBudgets(address);
+  const nowMs = useNow();
   const [seen, markSeen] = useSeen(address);
   const rules = new Map((idx.data?.rules ?? []).map((r) => [r.id, r]));
   const actions = (idx.data?.actions ?? []).filter(isNotable).sort((x, y) => Number(y.callbackTimeMs ?? 0) - Number(x.callbackTimeMs ?? 0));
   const live = (idx.data?.rules ?? []).filter((r) => stateOf(r) === "watching" || stateOf(r) === "mirroring");
   // a rule stops when its position closes too: only those on a position still open need you
   const open = new Set((idx.data?.positions ?? []).filter((p) => p.state === "open").map((p) => `${p.chainId}-${p.tokenId}`));
+  // today's price of each pool an open position sits in, to tell in range from out (the same cache as the pool pages)
+  const openIn = (idx.data?.positions ?? []).filter((p) => p.state === "open" && p.pool && p.lower != null && p.upper != null);
+  const pools = [...new Set(openIn.map((p) => `${p.chainId}:${p.pool}`))];
+  const slots = useQueries({
+    queries: pools.map((k) => {
+      const [chainId, poolId] = k.split(":") as [string, `0x${string}`];
+      return { queryKey: ["slot0", Number(chainId), poolId], queryFn: () => readSlot0(Number(chainId), poolId), refetchInterval: 15_000 };
+    }),
+  });
+  const tickOf = (chainId: number, pool: string) => slots[pools.indexOf(`${chainId}:${pool}`)]?.data?.tick;
+  const watched = new Set(live.filter((r) => r.action === ACTION.RERANGE).map((r) => `${r.chainId}-${r.tokenId}`));
   const needs: NeedItem[] = [];
   for (const r of idx.data?.rules ?? []) {
     const st = stateOf(r);
@@ -144,13 +172,80 @@ export function useInbox(address: string) {
     const c = chainById(r.chainId);
     needs.push({
       key: r.id,
-      href: order ? `/portfolio/${address}?tab=rules` : `/positions/v4/${c?.key}/${r.tokenId}`,
+      href: order ? walletTabHref(address, "rules") : `/positions/v4/${c?.key}/${r.tokenId}`,
       tone: "down",
       title: `${order ? "Order" : jobName(r)} ${st === "expired" ? "expired" : st === "unlisted" ? "isn't watched" : "stopped"}${order ? "" : ` on #${r.tokenId}`}`,
       detail: `${c?.name ?? ""} · ${canRenew(r) ? "see why and renew it" : "see why"}`,
       at: Number(r.updatedAt) * 1000,
+      ask: `${order ? "My order" : `${jobName(r)} on my position #${r.tokenId}`} on ${bare(c?.name)} ${st === "expired" ? "expired" : "stopped"}. Why, and how do I set it again?`,
     });
     if (needs.length >= 3) break;
+  }
+  // the bot's position checks (apps/bot/src/alerts.ts), on today's state: out of range, or near an edge, with nothing
+  // keeping it in range. Past two out of range they're one item (a wallet that let many drift reads as one job)
+  const outs: { p: (typeof openIn)[number]; chain: ReturnType<typeof chainById> }[] = [];
+  let edges = 0;
+  for (const p of openIn) {
+    if (watched.has(`${p.chainId}-${p.tokenId}`)) continue;
+    const tick = tickOf(p.chainId, p.pool!);
+    if (tick == null) continue;
+    const c = chainById(p.chainId);
+    if (tick < p.lower! || tick >= p.upper!) {
+      outs.push({ p, chain: c });
+      continue;
+    }
+    const pct = pctOfTicks(Math.min(tick - p.lower!, p.upper! - tick));
+    if (pct > NEAR_EDGE_PCT || edges++ >= 2) continue;
+    needs.push({
+      key: `edge-${p.id}`,
+      href: `/positions/v4/${c?.key}/${p.tokenId}`,
+      tone: "wait",
+      title: `#${p.tokenId} is ${pct.toFixed(1)}% from its range edge`,
+      detail: `${c?.name ?? ""} · nothing keeps it in range`,
+      at: 0,
+      ask: `My position #${p.tokenId} on ${bare(c?.name)} is ${pct.toFixed(1)}% from its range edge with no rule on it. Plan keeping it in range.`,
+    });
+  }
+  if (outs.length > 2) {
+    const where = [...new Set(outs.map((o) => o.chain?.name ?? ""))].join(", ");
+    const list = outs.map((o) => `#${o.p.tokenId} on ${bare(o.chain?.name)}`).join(", ");
+    needs.push({
+      key: "out-many",
+      href: walletTabHref(address, "positions"),
+      tone: "wait",
+      title: `${outs.length} positions are out of range`,
+      detail: `${where} · earning no fees · nothing keeps them in range`,
+      at: 0,
+      ask: `${outs.length} of my positions are out of range and nothing watches them: ${list}. Plan keeping them in range.`,
+    });
+  } else
+    for (const { p, chain: c } of outs)
+      needs.push({
+        key: `out-${p.id}`,
+        href: `/positions/v4/${c?.key}/${p.tokenId}`,
+        tone: "wait",
+        title: `#${p.tokenId} is out of range`,
+        detail: `${c?.name ?? ""} · earning no fees · nothing keeps it in range`,
+        at: 0,
+        ask: `My position #${p.tokenId} on ${bare(c?.name)} is out of range and nothing watches it. Plan keeping it in range.`,
+      });
+  // a token order that met no liquidity within its slippage: its tokens came back and it completed (once the clock
+  // reads: useNow is 0 on the server)
+  for (const a of nowMs ? actions : []) {
+    const r = a.ruleKey ? rules.get(a.ruleKey) : undefined;
+    const at = Number(a.callbackTimeMs ?? 0);
+    if (r?.action !== ACTION.SWAP || a.status !== OUTCOME.DONE || a.swappedIn !== "0" || nowMs - at > UNFILLED_FOR_MS) continue;
+    const c = chainById(a.chainId);
+    needs.push({
+      key: `unfilled-${a.id}`,
+      href: `/portfolio/${address}?action=${a.id}`,
+      tone: "wait",
+      title: "Order not filled",
+      detail: `${c?.name ?? ""} · no liquidity within its slippage · tokens sent back`,
+      at,
+      ask: `My order on ${bare(c?.name)} wasn't filled: no liquidity within its slippage, and the tokens came back. Plan it again.`,
+    });
+    break;
   }
   // a token allowance a live order (or waiting next step) fills from, ending within three days
   const ordersLive = (idx.data?.rules ?? []).filter((r) => r.action === ACTION.SWAP && ["watching", "mirroring", "waiting"].includes(stateOf(r)));
@@ -168,7 +263,15 @@ export function useInbox(address: string) {
     }
     // Try's top-up threshold: the rules there skip once it runs out
     if (b.balance < TRY_GRANT.budget.below && live.some((r) => r.chainId === b.chain.id))
-      needs.push({ key: `gas-${b.executor}`, href: `/portfolio/${address}`, tone: "wait", title: `Gas budget low on ${b.chain.name}`, detail: "Your rules there skip when it runs out · Top up", at: 0 });
+      needs.push({
+        key: `gas-${b.executor}`,
+        href: `/portfolio/${address}`,
+        tone: "wait",
+        title: `Gas budget low on ${b.chain.name}`,
+        detail: "Your rules there skip when it runs out · Top up",
+        at: 0,
+        ask: `My gas budget on ${bare(b.chain.name)} is low. How long will it last, and what does topping it up cost?`,
+      });
   }
   const unread = actions.filter((a) => Number(a.callbackTimeMs ?? 0) > seen).length + needs.filter((n) => n.at > seen).length;
   const markRead = () => {
@@ -180,20 +283,38 @@ export function useInbox(address: string) {
 
 export type Inbox = ReturnType<typeof useInbox>;
 
-/** Needs-you items, each with its fix. */
-export function NeedsYou({ inbox, onGo }: { inbox: Inbox; onGo?: () => void }) {
-  if (inbox.needs.length === 0) return null;
+/** Needs-you items, each with its fix, and Plan it: Ask Tsuneni opens with that event as the first message (the model
+ *  runs only then). */
+export function NeedsYou({ needs, onGo, limit }: { needs: NeedItem[]; onGo?: () => void; limit?: number }) {
+  const ask = useAsk();
+  if (needs.length === 0) return null;
   return (
     <ul className="flex flex-col gap-1">
-      {inbox.needs.map((n) => (
-        <li key={n.key}>
-          <Link href={n.href} onClick={onGo} className="flex items-start gap-3 rounded-md bg-surface2 px-3 py-2.5 hover:bg-surface2-hovered">
+      {needs.slice(0, limit).map((n) => (
+        <li key={n.key} className="flex items-center gap-1 rounded-md bg-surface2 pr-2 hover:bg-surface2-hovered">
+          <Link href={n.href} onClick={onGo} className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5">
             <TriangleAlertIcon className={cn("mt-0.5 size-4 shrink-0", n.tone === "down" ? "text-critical" : "text-warning")} aria-hidden />
             <span className="min-w-0">
-              <span className={cn("block text-sm font-medium", n.tone === "down" && "text-critical")}>{n.title}</span>
-              <span className="block text-xs text-neutral2">{n.detail}</span>
+              {/* the title's last two words stay together; the detail breaks only between its "·" parts, no line ending on a dot */}
+              <span className={cn("block text-sm font-medium text-balance", n.tone === "down" && "text-critical")}>{n.title.replace(/ (\S+)$/, "\u00a0$1")}</span>
+              <DotParts parts={n.detail.split(" · ")} className="text-xs text-neutral2" />
             </span>
           </Link>
+          {n.ask && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="shrink-0 gap-1"
+              onClick={() => {
+                onGo?.();
+                ask.ask(n.ask!);
+              }}
+            >
+              {/* the header's Ask mark: Plan it opens that same panel */}
+              <MessageSquareTextIcon className="size-4 text-neutral2" aria-hidden />
+              Plan it
+            </Button>
+          )}
         </li>
       ))}
     </ul>

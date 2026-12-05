@@ -20,6 +20,7 @@ import { ArrowLeftIcon, ArrowUpRightIcon, CheckIcon, ChevronRightIcon, CopyIcon,
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { Seal } from "@/components/brand/seal";
+import { DotParts } from "@/components/marks/dot-parts";
 import { RuleGlyph } from "@/components/marks/rule-glyph";
 import { LiveDot, StatusChip, type Tone } from "@/components/marks/status-chip";
 import { Stopwatch } from "@/components/marks/stopwatch";
@@ -29,9 +30,9 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { ago, price as fmtPrice, quoteValue, shortHash } from "@/lib/format";
+import { ago, price as fmtPrice, keepUnits, quoteValue, shortHash } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { ActionV, CardData, Hash, LoopData, LoopRowV, Mode, PositionData, PositionV, PositionsData, RuleData, RuleKind } from "@/mcp/views";
+import type { ActionV, CardData, Hash, LoopData, LoopRowV, Mode, PlanData, PositionData, PositionV, PositionsData, RuleData, RuleKind } from "@/mcp/views";
 
 type Config = { app: string; mode: Mode };
 const config = (window as unknown as { TSUNENI_CARD?: Config }).TSUNENI_CARD ?? { app: "", mode: "testnet" };
@@ -64,6 +65,8 @@ function callFor(d: CardData): Call | null {
       return { name: "tsuneni_set_rule", args: { chain: d.position.chainKey, tokenId: d.position.tokenId, ...ruleArgs(d.draft.kind, d.draft.settings), ...(d.owner ? { owner: d.owner } : {}) } };
     case "loop":
       return { name: "tsuneni_live_loop", args: {} };
+    case "plan":
+      return { name: "tsuneni_plan", args: { steps: d.steps, ...(d.plan.owner ? { owner: d.plan.owner } : {}) } };
     default:
       return null;
   }
@@ -94,7 +97,7 @@ function ruleArgs(kind: RuleKind, s: Record<string, string | number | boolean>):
 
 function isCard(x: unknown): x is CardData {
   const v = (x as { view?: unknown } | null)?.view;
-  return v === "positions" || v === "position" || v === "rule" || v === "loop";
+  return v === "positions" || v === "position" || v === "rule" || v === "loop" || v === "plan";
 }
 
 /** Ask the server, and draw what comes back: on top of the stack (opening), or in place (refresh, edit, mode). */
@@ -370,7 +373,7 @@ function PositionsView({ d }: { d: PositionsData }) {
           <span className="font-medium">No open positions</span>
           <span className="text-ink-2">Open one with rules in Try on Testnet: no wallet or funds of your own needed.</span>
           <span className="flex flex-wrap items-center gap-3">
-            <Button size="sm" onClick={() => open(d.tryUrl)}>
+            <Button variant="signal" size="sm" onClick={() => open(d.tryUrl)}>
               Try on Testnet <ArrowUpRightIcon data-icon="inline-end" />
             </Button>
             <Ext url={d.demoUrl} className="text-xs">
@@ -1039,7 +1042,7 @@ function RuleView({ d }: { d: RuleData }) {
         </Button>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={!sound || dirty} onClick={() => open(d.openUrl)}>
+        <Button variant="signal" disabled={!sound || dirty} onClick={() => open(d.openUrl)}>
           Review and sign in Tsuneni <ArrowUpRightIcon data-icon="inline-end" />
         </Button>
         <Button variant="ghost" onClick={() => void navigator.clipboard?.writeText(d.openUrl).then(() => set({ note: "Link copied." }))}>
@@ -1070,6 +1073,250 @@ function RuleView({ d }: { d: RuleData }) {
           ))}
         </section>
       )}
+    </Frame>
+  );
+}
+
+// ── a plan (tsuneni_plan) ──
+type PlanV = PlanData["plan"];
+/** wei as ETH to `sig` significant figures; `keep` keeps a trailing zero (one rule for every fee: "0.0000020"). */
+const ethOf = (wei: bigint, sig: number, keep: boolean) => (Number(wei) / 1e18).toLocaleString("en-US", { maximumSignificantDigits: sig, ...(keep ? { minimumSignificantDigits: sig } : {}) });
+const PLAN_TONE = { up: "var(--up)", down: "var(--down)", neutral: "var(--neutral2)" } as const;
+
+/** ETH's last 30 days replayed from today's price, drawn as the app's plan card draws it: the plan's levels (on the
+ *  chart's chain) as dashed lines named at their right end, a price axis, today's price where the replay starts, and
+ *  a dot wherever a rule would have acted, named ("Sell", "Buy · Stop"). The card carries no chart library: the line
+ *  is an SVG stretched to the plot (its strokes don't scale), and every label is HTML over it, so text keeps its size
+ *  at any card width. The axis counts days, never dates. */
+function PlanSpark({ p }: { p: PlanV }) {
+  const path = p.path;
+  if (!path?.length) return null;
+  const here = (st: PlanV["steps"][number]) => st.chainId == null || p.pathChainId == null || st.chainId === p.pathChainId;
+  const levels = p.steps.filter(here).flatMap((st) => st.levels);
+  const TOP = 22; // headroom over the highest line, so today's label fits above its point as in the app's chart
+  const AXIS = 44; // px for the price axis at the right
+  const prices = [...path.map((x) => x.price), ...levels.map((l) => l.price)];
+  const t0 = path[0]!.t;
+  const t1 = path[path.length - 1]!.t;
+  const xPct = (t: number) => 2 + ((t - t0) / Math.max(1, t1 - t0)) * 96;
+  // the axis: about five round prices, and the scale runs from one below the lowest point to one above the highest,
+  // so the path never runs past the last label
+  const raw = (Math.max(...prices) - Math.min(...prices)) / 5;
+  const mag = 10 ** Math.floor(Math.log10(Math.max(raw, 1e-9)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((v) => v >= raw) ?? raw;
+  const lo = Math.floor(Math.min(...prices) / step) * step;
+  const hi = Math.ceil(Math.max(...prices) / step) * step;
+  const ticks: number[] = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(v);
+  // levels a few px apart read as one line and push their names off it: the plot grows (to 230 px) until neighbouring
+  // levels are a name's height apart
+  const lv = [...new Set(levels.map((l) => l.price))].sort((a, b) => a - b);
+  const minGap = lv.slice(1).reduce((m, v, i) => Math.min(m, v - lv[i]!), Infinity);
+  const H = minGap > 0 && Number.isFinite(minGap) ? Math.min(230, Math.max(146, Math.ceil(TOP + 8 + (15 * (hi - lo)) / minGap))) : 146;
+  const y = (v: number) => TOP + (1 - (v - lo) / Math.max(1e-9, hi - lo)) * (H - TOP - 8);
+  const line = path.map((q, i) => `${i ? "L" : "M"}${(xPct(q.t) * 10).toFixed(1)},${y(q.price).toFixed(1)}`).join("");
+  const lineYs = levels.map((l) => y(l.price));
+  const crossed = (a: number, b: number) => lineYs.some((ly) => ly >= a - 3 && ly <= b + 3);
+  const clear = (top: number) => top >= 0 && top + 14 <= H && !crossed(top, top + 14);
+  // today's label: above the line's start, or under it, so that no level's line runs between it and its point (across
+  // it, the label read as on the line's other side); with lines close on both sides, beside the point
+  const y0 = y(path[0]!.price);
+  const up = Math.max(-Infinity, ...lineYs.filter((ly) => ly <= y0));
+  const down = Math.min(Infinity, ...lineYs.filter((ly) => ly >= y0));
+  const gap = down - up >= 16 && Number.isFinite(up) && Number.isFinite(down);
+  // beside the point when lines crowd both sides, in the gap between them when it fits; else above the top line, in
+  // the plot's headroom, with a hairline down to its point
+  const roof = Math.max(0, Math.min(...lineYs) - 17);
+  const today: { top: number; dx: number; lead?: [number, number] } =
+    y0 - 19 >= 0 && !crossed(y0 - 19, y0) ? { top: y0 - 19, dx: 0 } : y0 + 19 <= H && !crossed(y0, y0 + 19) ? { top: y0 + 5, dx: 0 } : gap ? { top: (up + down) / 2 - 7, dx: 10 } : { top: roof, dx: 0, lead: [roof + 14, y0 - 4] };
+  const todayTop = today.top;
+  // level names at the line's right end; names closer than a line apart stack downwards
+  const tags = levels
+    .map((l) => ({ text: `${l.title} ${fmtPrice(l.price)}`, tone: l.tone, y: y(l.price) }))
+    .sort((a, b) => a.y - b.y)
+    .reduce<{ text: string; tone: keyof typeof PLAN_TONE; y: number }[]>((acc, t) => [...acc, { ...t, y: acc.length && t.y - acc.at(-1)!.y < 14 ? acc.at(-1)!.y + 14 : t.y }], []);
+  // dots close in time share one name, on the first ("Buy · Stop"); every dot stays
+  const marks = p.steps
+    .filter(here)
+    .flatMap((st) => st.check?.markers ?? [])
+    .map((m) => ({ ...m, text: m.label as string }))
+    .sort((a, b) => a.t - b.t);
+  let lead: (typeof marks)[number] | null = null;
+  for (const m of marks) {
+    if (lead && m.t - lead.t < (t1 - t0) * 0.1) {
+      if (!lead.text.split(" · ").includes(m.text)) lead.text += ` · ${m.text}`;
+      m.text = "";
+    } else lead = m;
+  }
+  // a name goes above its dot (near the start, on the side away from today's label), or the other side when a level's
+  // line is in the way; each word in its own colour ("Buy · Stop")
+  const tones = Object.fromEntries(marks.map((m) => [m.label, m.tone])) as Record<string, keyof typeof PLAN_TONE>;
+  const nameTop = (m: (typeof marks)[number]) => {
+    const my = y(m.price);
+    const [first, other] = xPct(m.t) < 14 && todayTop < y0 ? [my + 6, my - 21] : [my - 21, my + 6];
+    if (clear(first)) return first;
+    if (clear(other)) return other;
+    // lines on both sides: under the lowest line close below the dot, so no line runs through the name
+    const near = lineYs.filter((ly) => ly >= my - 3 && ly <= my + 40);
+    const under = near.length ? Math.max(...near) + 4 : first;
+    return under + 14 <= H ? under : first;
+  };
+  const chainName = p.pathChainId != null && new Set(p.steps.map((st) => st.chainId).filter((c) => c != null)).size > 1 ? p.steps.find((st) => st.chainId === p.pathChainId)?.chain?.replace(/ Sepolia$/, "") : null;
+  return (
+    <figure className="flex flex-col gap-1">
+      <div className="relative" style={{ height: H }} role="img" aria-label="ETH's last 30 days replayed from today's price, with the plan's levels and where each would have acted">
+        <div className="absolute inset-y-0 left-0" style={{ right: AXIS }}>
+          <svg viewBox={`0 0 1000 ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+            {levels.map((l, i) => (
+              <line key={i} x1={0} x2={1000} y1={y(l.price)} y2={y(l.price)} stroke={PLAN_TONE[l.tone]} strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+            ))}
+            <path d={line} fill="none" stroke="var(--accent1)" strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+          {marks.map((m, i) => (
+            <span key={i} aria-hidden className="absolute size-2 -translate-1/2 rounded-full ring-1 ring-card" style={{ left: `${xPct(m.t)}%`, top: y(m.price), background: PLAN_TONE[m.tone] }} />
+          ))}
+          {marks
+            .filter((m) => m.text)
+            .map((m, i) => (
+              <span key={`n${i}`} aria-hidden className={cn("absolute rounded-sm bg-card px-0.5 text-[10px] leading-[14px] whitespace-nowrap", xPct(m.t) < 14 ? "-translate-x-0.5" : "-translate-x-1/2")} style={{ left: `${xPct(m.t)}%`, top: nameTop(m), color: PLAN_TONE[m.tone] }}>
+                {m.text.split(" · ").map((w, j) => (
+                  <span key={j} style={{ color: PLAN_TONE[tones[w] ?? m.tone] }}>
+                    {j > 0 && <span className="text-ink-2"> · </span>}
+                    {w}
+                  </span>
+                ))}
+              </span>
+            ))}
+          {today.lead && today.lead[1] > today.lead[0] && <span aria-hidden className="absolute w-px bg-ink-3/60" style={{ left: `${xPct(t0)}%`, top: today.lead[0], height: today.lead[1] - today.lead[0] }} />}
+          <span aria-hidden className="absolute -translate-x-0.5 rounded-sm bg-card px-0.5 text-[10px] leading-[14px] whitespace-nowrap text-ink-2 num" style={{ left: `calc(${xPct(t0)}% + ${today.dx}px)`, top: todayTop }}>
+            Today {fmtPrice(path[0]!.price)}
+          </span>
+          {tags.map((t, i) => (
+            <span key={`t${i}`} aria-hidden className="absolute right-0 -translate-y-1/2 rounded-sm bg-card pl-1 text-[10px] leading-3 whitespace-nowrap num" style={{ top: t.y, color: PLAN_TONE[t.tone] }}>
+              {t.text}
+            </span>
+          ))}
+        </div>
+        {ticks.map((v) => (
+          <span key={v} aria-hidden className="absolute right-0 -translate-y-1/2 text-[10px] leading-3 text-ink-2 num" style={{ top: y(v) }}>
+            {fmtPrice(v)}
+          </span>
+        ))}
+      </div>
+      <div aria-hidden className="flex justify-between text-[10px] text-ink-2" style={{ paddingRight: AXIS }}>
+        <span>Day 1</span>
+        <span>Day 15</span>
+        <span>Day 30</span>
+      </div>
+      <figcaption className="text-xs text-ink-2">
+        {chainName ? `${chainName} · ` : ""}
+        {/* the card has no hover: the test price is said in words */}
+        {p.pathNote.replace("from the test price", "from the test pool's own price, not ETH's market price")}
+      </figcaption>
+    </figure>
+  );
+}
+
+function PlanCardView({ d }: { d: PlanData }) {
+  const p = d.plan;
+  const ts = p.steps.map((x, i) => (i ? x.title.charAt(0).toLowerCase() + x.title.slice(1) : x.title));
+  const title = ts.length > 3 ? `${ts.length} steps` : ts.length < 2 ? (ts[0] ?? "Plan") : `${ts.slice(0, -1).join(", ")} and ${ts[ts.length - 1]}`;
+  return (
+    <Frame
+      d={d}
+      title={title}
+      footer={
+        <>
+          {/* with no wallet, the button above already says where it's approved */}
+          <span>{p.owner ? `Checked for ${d.demo ? "the demo wallet" : shortHash(p.owner)}` : "Balances checked once you connect"}</span>
+          {p.owner && <span>Your own wallet approves it in Tsuneni</span>}
+        </>
+      }
+    >
+      <PlanSpark p={p} />
+      {p.steps.map((st, i) => (
+        <section key={i} className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-sm">
+              <AmountText text={st.head || st.words || st.title} app={config.app} size={13} />
+            </p>
+            {st.pool && (
+              <span className="flex shrink-0 items-center gap-1 text-[11px] text-ink-2">
+                {st.chain ? `${st.chain.replace(/ Sepolia$/, "")} · ` : ""}
+                {st.poolId && st.chainId != null ? (
+                  <Ext url={`${config.app}/explore/pools/${st.chainId === 1301 || st.chainId === 130 ? "unichain" : "base"}/${st.poolId}`} className="text-[11px]">
+                    Pool {st.pool.replace(/^\S+\s/, "")}
+                  </Ext>
+                ) : (
+                  <>Pool {st.pool.replace(/^\S+\s/, "")}</>
+                )}
+              </span>
+            )}
+          </div>
+          {/* the step's figures in large type, as the app's card leads them: each level, with what it brings */}
+          {st.lead.length > 0 && (
+            <div className={cn("grid gap-x-3 gap-y-2", st.lead.length > 1 && "grid-cols-2")}>
+              {st.lead.map((l, j) => (
+                <div key={j} className={cn("flex min-w-0 flex-col", st.lead.length === 3 && j === 0 && "col-span-2")}>
+                  <span className="flex items-center gap-1.5 text-[11px] text-ink-2">
+                    <span className="size-1.5 shrink-0 rounded-full" style={{ background: PLAN_TONE[l.tone] }} aria-hidden />
+                    {l.label}
+                  </span>
+                  <span className="flex flex-wrap items-baseline gap-x-1.5">
+                    <span className={cn("num font-medium", st.lead.length === 1 || (st.lead.length === 3 && j === 0) ? "text-2xl" : "text-lg")}>{l.value}</span>
+                    {l.unit && (KNOWN[l.unit] ? <Unit sym={l.unit} src={`${config.app}${KNOWN[l.unit]}`} size={13} /> : <span className="text-xs text-ink-2">{l.unit}</span>)}
+                  </span>
+                  {/* breaks between "·" parts, never inside one, and no line ends on a dot */}
+                  {l.sub && <DotParts parts={l.sub.split(" · ")} className="text-[11px] text-ink-2" render={(part) => <AmountText text={part} app={config.app} />} />}
+                </div>
+              ))}
+            </div>
+          )}
+          {st.check?.lines.map((l, j) => (
+            <p key={j} className="text-xs text-ink-2">
+              {l}
+            </p>
+          ))}
+          {st.problems.map((x, j) => (
+            <p key={j} className="text-xs text-down">
+              {x}
+            </p>
+          ))}
+          {st.link && (
+            <Ext url={st.link.href} className="text-xs">
+              {st.link.label} <ArrowUpRightIcon className="size-3" />
+            </Ext>
+          )}
+          {st.ends && <p className="text-[11px] text-ink-2">{st.ends}</p>}
+        </section>
+      ))}
+      {p.saves.map((sv, k) => {
+        // as the app's card says it: the save adds its gas-budget top-up, and carries its network fee
+        const last = sv.prompts.length - 1;
+        const topUp = BigInt(sv.topUp);
+        const fee = d.fees?.[k];
+        return (
+          <section key={sv.chainId} className="flex flex-col gap-1">
+            <h3 className="label-micro">Your wallet will ask{p.saves.length > 1 ? ` on ${sv.chain.replace(/ Sepolia$/, "")}` : ""}</h3>
+            {sv.prompts.map((t, j) => (
+              <p key={j} className="flex items-start gap-2 text-xs">
+                <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] num">{j + 1}</span>
+                <span className="flex-1">{keepUnits(j === last ? `${t.replace(/(, adding to your gas budget)? \(network fee\)$/, "")}${topUp > 0n ? `, adding ${ethOf(topUp, 2, false)} ETH to your gas budget` : ""}` : t)}</span>
+                {j === last && <span className="shrink-0 text-ink-2 num">{fee ? `fee ≈ ${ethOf(BigInt(fee), 2, true)} ETH` : "fee in your wallet"}</span>}
+              </p>
+            ))}
+          </section>
+        );
+      })}
+      {!p.ok && <p className="text-xs text-ink-2">Ask again with new figures to fix what&apos;s marked; nothing can be approved until it checks out.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="signal" disabled={!p.ok} onClick={() => open(d.openUrl)}>
+          Review and approve in Tsuneni <ArrowUpRightIcon data-icon="inline-end" />
+        </Button>
+        <Button variant="ghost" onClick={() => void navigator.clipboard?.writeText(d.openUrl).then(() => set({ note: "Link copied." }))}>
+          <CopyIcon data-icon="inline-start" /> Copy link
+        </Button>
+      </div>
     </Frame>
   );
 }
@@ -1219,7 +1466,7 @@ function LoopView({ d }: { d: LoopData }) {
             </span>
           )}
         </div>
-        <Button onClick={() => void press()} disabled={!ready || pressing !== "idle"}>
+        <Button variant="signal" onClick={() => void press()} disabled={!ready || pressing !== "idle"}>
           {pressing !== "idle" ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
           Run it now
         </Button>
@@ -1309,6 +1556,7 @@ function Card() {
       {d.view === "position" && <PositionView key={`${d.position.chainId}:${d.position.tokenId}`} d={d} />}
       {d.view === "rule" && <RuleView key={JSON.stringify(d.draft.settings) + (d.owner ?? "")} d={d} />}
       {d.view === "loop" && <LoopView d={d} />}
+      {d.view === "plan" && <PlanCardView key={d.plan.id} d={d} />}
     </div>
   );
 }
@@ -1316,7 +1564,7 @@ function Card() {
 // ── wiring: handlers first, then connect (results can arrive during the handshake) ──
 let gotResult = false;
 /** the tool the host called, read from its arguments (the card isn't told the name) */
-const toolFor = (input: Record<string, unknown>) => ("kind" in input ? "tsuneni_set_rule" : "tokenId" in input ? "tsuneni_position" : "address" in input ? "tsuneni_positions" : null);
+const toolFor = (input: Record<string, unknown>) => ("steps" in input ? "tsuneni_plan" : "kind" in input ? "tsuneni_set_rule" : "tokenId" in input ? "tsuneni_position" : "address" in input ? "tsuneni_positions" : null);
 app.ontoolinput = ({ arguments: args }) => {
   const input = (args ?? {}) as Record<string, unknown>;
   const name = toolFor(input);

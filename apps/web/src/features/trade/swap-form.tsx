@@ -219,15 +219,15 @@ export function SwapForm({ pair, owner, side = "sell" }: { pair: Pair; owner: Ad
           <span>
             1 {frame.base.symbol} = {fmtPrice(rate)} {frame.quote.symbol}
           </span>
-          {impact != null && Math.abs(impact) >= 0.01 && <span className={impact > 3 ? "text-critical" : undefined}>{impact.toFixed(2)} % below the pool&apos;s price</span>}
+          {impact != null && Math.abs(impact) >= 0.01 && <span className={impact > 3 ? "text-critical" : undefined}>{impact.toFixed(2)}% below the pool&apos;s price</span>}
         </p>
       )}
 
       <Details
         rows={[
-          { label: "Max slippage", value: <Choices label="Max slippage" value={slip} options={SLIPPAGE.map((b) => ({ key: b, label: `${b / 100} %` }))} onPick={setSlip} className="justify-end" />, tip: "If the price moves more than this before the swap lands, it reverts and nothing is swapped." },
+          { label: "Max slippage", value: <Choices label="Max slippage" value={slip} options={SLIPPAGE.map((b) => ({ key: b, label: `${b / 100}%` }))} onPick={setSlip} className="justify-end" />, tip: "If the price moves more than this before the swap lands, it reverts and nothing is swapped." },
           { label: "You get at least", value: minOut != null ? `${units(minOut, tOut.decimals, 6)} ${tOut.symbol}` : "—" },
-          { label: "Pool fee", value: `${(pool.key.fee / 10_000).toFixed(2)} %` },
+          { label: "Pool fee", value: `${(pool.key.fee / 10_000).toFixed(2)}%` },
           { label: "Route", value: `${tIn.symbol} → ${tOut.symbol} in one pool on ${chain.name}` },
           ...(!isNative(tIn) ? [{ label: "Permission", value: `Exactly this ${tIn.symbol}, for 30 minutes`, tip: "One Permit2 signature lets the swap router take exactly this amount in this transaction." }] : []),
         ]}

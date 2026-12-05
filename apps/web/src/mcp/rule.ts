@@ -3,13 +3,13 @@
 // wallet, turned into the unsigned transactions that wallet signs. The server never signs and holds no key.
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { type Abi, type Address, BaseError, ContractFunctionRevertedError, encodeFunctionData, formatEther, getAddress, isAddress, parseEther } from "viem";
-import { type Draft, check, defaultDraft, encode, emptyPermits, parsePrice } from "@/features/position/add-rule/encode";
+import { type Draft, type RuleInputArg, check, defaultDraft, encode, emptyPermits, parsePrice } from "@/features/position/add-rule/encode";
 import { type Seed, seedQuery } from "@/features/position/add-rule/seed";
-import { clientFor, positionManagerAbi, readPosition } from "@/lib/chain";
+import { type LivePosition, clientFor, positionManagerAbi, readPosition } from "@/lib/chain";
 import { withHeadroom } from "@/lib/executor-gas";
 import { price as fmtPrice, shortHash } from "@/lib/format";
 import { type RuleRow, indexer } from "@/lib/indexer";
-import { priceAt, tickCondition } from "@/lib/price";
+import { type PriceFrame, priceAt, tickCondition } from "@/lib/price";
 import { type GlyphKind, TRIGGER, describe, glyphOf, refusal, ruleName, stateOf, triggerTicks, watchesElsewhere } from "@/lib/rules";
 import { jobName } from "@/lib/words";
 import { valued } from "@/lib/valued";
@@ -91,7 +91,10 @@ function revertText(e: unknown): string {
   return "The check against the contract failed.";
 }
 
-export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
+/** What a sound draft saves, for a caller that builds its own transaction (the agent's plan check). */
+export type Drafted = { inputs: RuleInputArg[]; live: LivePosition; frame: PriceFrame; price: number | null };
+
+export async function ruleData(ask: RuleAsk, app: string, collect?: (d: Drafted) => void): Promise<RuleData> {
   const chain = chainById(ask.chainId);
   if (!chain) throw new NotFound(`Tsuneni on ${MODE_NAME} runs on ${chainList.map((c) => c.name).join(" and ")}.`);
   const [live, idx] = await Promise.all([readPosition(chain.id, BigInt(ask.tokenId)).catch(() => null), indexer.position(chain.id, ask.tokenId).catch(() => null)]);
@@ -193,6 +196,11 @@ export async function ruleData(ask: RuleAsk, app: string): Promise<RuleData> {
     topUpEth: null,
     blocked: null,
   };
+  if (collect && input && !problems.length) {
+    const inputs = [{ ...input, nextIndex: 0 }];
+    if (alsoExit) inputs.push({ ...encode(stopDraft, live, frame, null, 0, v.price), nextIndex: 0 });
+    collect({ inputs, live, frame, price: v.price });
+  }
   if (!ask.owner) return base;
 
   // the owner's steps: allow Tsuneni on the position (once), then save the rule with its budget, both from the owner

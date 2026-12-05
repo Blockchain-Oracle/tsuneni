@@ -6,14 +6,16 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { IS_TESTNET, MODE, MODE_NAME, chainList } from "@/modes/testnet";
 import { CARD_SHELL, CARD_VERSION } from "./generated/card";
-import { NotFound, activityData, followingData, leaderData, leadersData, loopData, positionData, positionsData, rulesData, whyData } from "./data";
+import { NotFound, activityData, copyingData, leaderData, leadersData, loopData, positionData, positionsData, rulesData, whyData } from "./data";
+import { planSteps } from "@/agent/steps";
 import { forward } from "./forward";
+import { planCardText, planData } from "./plan";
 import { ruleData } from "./rule";
-import { activityText, followingText, leaderText, leadersText, loopText, positionText, positionsText, ruleText, rulesText, whyText } from "./text";
+import { activityText, copyingText, leaderText, leadersText, loopText, positionText, positionsText, ruleText, rulesText, whyText } from "./text";
 import type { CardData } from "./views";
 
 /** Hosts cache a card by its URI: a card that reads a different shape gets a new one. */
-export const CARD_URI = "ui://tsuneni/card-v1.html";
+export const CARD_URI = "ui://tsuneni/card-v2.html";
 const CARD_META = { ui: { resourceUri: CARD_URI }, "ui/resourceUri": CARD_URI, "openai/outputTemplate": CARD_URI };
 const MCP_APP_MIME = "text/html;profile=mcp-app";
 const FONTS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
@@ -22,11 +24,13 @@ const chains = chainList.map((c) => `"${c.key}" (${c.name})`).join(" or ");
 
 const INSTRUCTIONS = [
   `Tsuneni (${MODE_NAME}): your own rules on your Uniswap v4 positions, run on-chain by Reactive Network about a second after the swap that triggers them, with no bot, no backend and no operator holding the position. Positions stay in the owner's wallet.`,
-  "Rules: Follow the price (re-range when the price leaves the range), Close at a price (stop-loss, take-profit, or whichever comes first), Trailing close, Collect or compound fees on a schedule. More (orders, Move it across chains, Keep a mix) are set up in the app.",
+  "Rules: Follow the price (re-range when the price leaves the range), Close at a price (stop-loss, take-profit, or whichever comes first), Trailing close, Collect or compound fees on a schedule.",
+  "tsuneni_plan drafts anything in plain steps: orders on a token (stop loss, take profit, both, buy the dip or the pump, trailing, buy then protect), recurring buys or sells, keeping a mix, rules on a position, copying a wallet. It checks each against today's price (and, with owner, that wallet's balances), replays it over ETH's real last 30 days, and returns a link that opens it in Tsuneni, where the person's own wallet approves it.",
   "Flow: tsuneni_positions (pass the person's wallet address; without one it shows Tsuneni's demo wallet, and says so) → tsuneni_position for one position's rules and its latest actions, each with its three transactions (the swap, Reactive's reaction, the callback) → tsuneni_set_rule to draft a rule.",
   "tsuneni_set_rule never signs: it returns the rule in words, a link that opens it filled in inside Tsuneni (the person reviews and signs there with their own wallet), and, with `owner`, the unsigned transactions for that wallet. Keep each step's gas limit: it has headroom for the Executor's own calls.",
+  IS_TESTNET ? "Testnet prices are the test pools' own (test tokens, moved only by trades in each pool), not ETH's market price: plan in them, and if someone asks why ETH looks off, say so. Rules act on the pool's own price, so they behave as on Mainnet, whose pools are the real ones." : "",
   IS_TESTNET ? "tsuneni_live_loop shows a rule firing for real: its card's Run it now presses the loop from the person's own browser, and the three transactions appear within a few seconds." : "",
-  "Copy trading: tsuneni_following shows whom a wallet follows and its latest copies (each with the leader's transaction, Reactive's reaction and the copy); tsuneni_leader shows a wallet as a leader (its followers, what it did lately, how the copies went) and a link that opens Copy trades for it inside Tsuneni, where the follower signs. tsuneni_leaders is the board to pick one from: top LPs by PnL to date, top traders by a window's PnL at today's price.",
+  "Copy: tsuneni_copying shows whom a wallet copies and its latest copied trades (each with the leader's transaction, Reactive's reaction and the copy); tsuneni_leader shows a wallet as a leader (its copiers, what it did lately, how the copies went) and a link that opens Copy for it inside Tsuneni, where the copier signs. tsuneni_leaders is the board to pick one from: top LPs by PnL to date, top traders by a window's PnL at today's price.",
   "tsuneni_why_omni gives the measured latency, a polling bot beside it, and what a slower stop costs in ETH's own price history.",
   `Chains: ${chains}. Pass mode "${MODE === "testnet" ? "mainnet" : "testnet"}" to ask the other Tsuneni; it answers only once that one is live.`,
   "When a card shows, point the person to it instead of repeating it. Never ask anyone for a seed phrase or a private key.",
@@ -77,7 +81,7 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
   server.registerResource(
     "tsuneni-card",
     CARD_URI,
-    { title: "Tsuneni card", description: "Positions, rules and their proof, a rule to review, and the live loop, drawn in Tsuneni's own look", mimeType: MCP_APP_MIME },
+    { title: "Tsuneni card", description: "Positions, rules and their proof, a rule or a plan to review, and the live loop, drawn in Tsuneni's own look", mimeType: MCP_APP_MIME },
     async (uri) => {
       const ui: Record<string, unknown> = {
         prefersBorder: false,
@@ -176,6 +180,31 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
     },
   );
 
+  server.registerTool(
+    "tsuneni_plan",
+    {
+      title: "Plan it",
+      description:
+        "Draft a plan in plain steps and check it the way Tsuneni's tickets do: orders on a token (stop loss, take profit, both, buy the dip or the pump, trailing, buy then protect), recurring buys or sells, keep a mix, rules on a position (protect), and copying a wallet. Prices are in the quote token (USDC per ETH), amounts in the token spent. Each step is checked against today's price and, with owner, that wallet's balances, then replayed over ETH's real last 30 days (a replay, not a forecast). Returns the plan in numbers and a link that opens it in Tsuneni's Ask panel, where the person's own wallet approves it. Nothing is signed here.",
+      inputSchema: z.object({
+        steps: planSteps,
+        owner: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().describe("The wallet that would approve it: checks its balances"),
+        mode: modeArg,
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      _meta: CARD_META,
+    },
+    async (args) => {
+      if (args.mode && args.mode !== MODE) return forward("tsuneni_plan", args);
+      try {
+        const d = await planData(args.steps, args.owner ?? null, app);
+        return answer(d, planCardText(d));
+      } catch (e) {
+        return failed(e);
+      }
+    },
+  );
+
   if (IS_TESTNET) {
     server.registerTool(
       "tsuneni_live_loop",
@@ -236,32 +265,37 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
     },
   );
 
-  server.registerTool(
-    "tsuneni_following",
-    {
-      title: "Whom a wallet follows, and its copies",
-      description:
-        "The wallets an address follows (copying their swaps or their positions), how each follow stands today, and its latest copies newest first: what each did or why it skipped, the time from the leader's transaction to the copy, and the leader's transaction, Reactive's reaction and the copy.",
-      inputSchema: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("The follower's wallet (0x…)"), mode: modeArg }),
-      annotations: { readOnlyHint: true, openWorldHint: true },
-    },
-    async (args) => {
-      if (args.mode && args.mode !== MODE) return forward("tsuneni_following", args);
-      try {
-        const d = await followingData(args.address.toLowerCase(), app);
-        return answer(d as unknown as CardData, followingText(d));
-      } catch (e) {
-        return failed(e);
-      }
-    },
-  );
+  // tsuneni_copying, and its old name for connectors set up before Follow became Copy
+  for (const [name, title] of [
+    ["tsuneni_copying", "Whom a wallet copies, and its copies"],
+    ["tsuneni_following", "Whom a wallet copies (old name of tsuneni_copying)"],
+  ] as const)
+    server.registerTool(
+      name,
+      {
+        title,
+        description:
+          "The wallets an address copies (their trades or their liquidity), how each copy stands today, and its latest copied trades newest first: what each did or why it skipped, the time from the leader's transaction to the copy, and the leader's transaction, Reactive's reaction and the copy.",
+        inputSchema: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).describe("The copier's wallet (0x…)"), mode: modeArg }),
+        annotations: { readOnlyHint: true, openWorldHint: true },
+      },
+      async (args) => {
+        if (args.mode && args.mode !== MODE) return forward(name, args);
+        try {
+          const d = await copyingData(args.address.toLowerCase(), app);
+          return answer(d as unknown as CardData, copyingText(d));
+        } catch (e) {
+          return failed(e);
+        }
+      },
+    );
 
   server.registerTool(
     "tsuneni_leader",
     {
-      title: "A wallet to follow",
-      description: `A wallet as a leader: how many follow it, whether Reactive's Copier watches it, what it did lately and how the copies went, and a link that opens Copy trades for it inside Tsuneni (the follower picks swaps or positions, size and caps, and signs there).${IS_TESTNET ? " Without an address: Tsuneni's demo trader, which a follower can make trade from its page." : ""}`,
-      inputSchema: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().describe("The wallet to follow (0x…)"), mode: modeArg }),
+      title: "A wallet to copy",
+      description: `A wallet as a leader: how many copy it, whether Reactive's Copier watches it, what it did lately and how the copies went, and a link that opens Copy for it inside Tsuneni (the copier picks their trades or their liquidity, how much to put in and the most each copy uses, and signs there).${IS_TESTNET ? " Without an address: Tsuneni's demo trader, which a copier can make trade from its page." : ""}`,
+      inputSchema: z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().describe("The wallet to copy (0x…)"), mode: modeArg }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async (args) => {
@@ -280,7 +314,7 @@ export function createTsuneniServer(app: string, forClaude: boolean): McpServer 
     {
       title: "Top LPs and traders",
       description:
-        "Tsuneni's board of wallets to follow: LPs ranked by PnL to date (open positions at today's price, uncollected fees, withdrawals, minus deposits), or traders ranked by a window's swaps marked at today's price. Each row has the wallet's page, where Copy trades opens. Pass `me` to get that wallet's own place.",
+        "Tsuneni's board of wallets to copy: LPs ranked by PnL to date (open positions at today's price, uncollected fees, withdrawals, minus deposits), or traders ranked by a window's swaps marked at today's price. Each row has the wallet's page and a link that opens Copy for it. Pass `me` to get that wallet's own place.",
       inputSchema: z.object({
         kind: z.enum(["lp", "trader"]).optional().describe("lp (liquidity providers, the default) or trader"),
         window: z.enum(["24h", "7d", "30d", "all"]).optional().describe("Traders only: the window of trades (7d when left out)"),

@@ -58,6 +58,7 @@ import {
   readCopyAccess,
   readGasPrices,
 } from "./follow";
+import { walletTabHref } from "@/lib/address";
 
 const STEPS = ["What", "Where", "Size", "Protect", "Sign"] as const;
 type Run = FollowStep & { state: StepState; hash?: Hex };
@@ -1038,7 +1039,7 @@ export function FollowDialog({ leader, leaderPools, onClose, edit, prefer }: { l
           {saved ? (
             <>
               <Button variant="outline" asChild>
-                <Link href={`/portfolio/${me}?tab=copying`} onClick={onClose}>
+                <Link href={walletTabHref(me, "copying")} onClick={onClose}>
                   See Copying
                 </Link>
               </Button>

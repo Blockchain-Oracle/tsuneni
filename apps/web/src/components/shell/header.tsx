@@ -12,10 +12,11 @@ import { Seal } from "@/components/brand/seal";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { AskButton } from "@/features/agent/ask-panel";
 import { usePalette } from "@/features/palette/command-palette";
 import { TourHost } from "@/features/tour/tour";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
-import { useMedia } from "@/hooks/use-media";
+import { usePageMedia } from "@/hooks/use-media";
 import { cn } from "@/lib/utils";
 import { AccountDrawerProvider, useAccountDrawer, WalletButton } from "./account-drawer";
 import { CompanyMenu } from "./company-menu";
@@ -23,11 +24,10 @@ import { NavTabs } from "./nav-tabs";
 import { SettingsList } from "./settings-panel";
 import { TestnetModeConfirmHost, TestnetPill } from "./testnet-mode";
 
-// the tabs fold, and the logo's chevron becomes a hamburger, at the same width (CSS, so the server's render is right too)
-const FOLD = {
-  connected: { tabs: "max-[640px]:hidden", menu: "min-[641px]:hidden", chevron: "max-[640px]:hidden" },
-  disconnected: { tabs: "max-[680px]:hidden", menu: "min-[681px]:hidden", chevron: "max-[680px]:hidden" },
-} as const;
+// the tabs fold, and the logo's chevron becomes a hamburger, at the same width (CSS, so the server's render is right
+// too): at 840 px and under, where the tabs (they end about 500 px in) meet the right group (Ask, search, preferences or
+// the wallet, the Testnet pill: about 310 px with the padding), measured 2026-12-05
+const FOLD = { tabs: "below-841:hidden", menu: "from-841:hidden", chevron: "below-841:hidden" } as const;
 
 function SearchTrigger() {
   const palette = usePalette();
@@ -36,7 +36,7 @@ function SearchTrigger() {
       <button
         type="button"
         onClick={palette.open}
-        className="col-start-2 hidden h-10 w-80 items-center gap-2 rounded-[20px] border border-surface3 bg-surface2 px-3 text-left text-base text-neutral2 outline-none hover:bg-surface1-hovered focus-visible:outline-1 focus-visible:outline-neutral2 min-[1560px]:flex"
+        className="col-start-2 hidden h-10 w-80 items-center gap-2 rounded-[20px] border border-surface3 bg-surface2 px-3 text-left text-base text-neutral2 outline-none hover:bg-surface1-hovered focus-visible:outline-1 focus-visible:outline-neutral2 from-1560:flex"
       >
         <SearchIcon className="size-5 shrink-0" aria-hidden />
         <span className="flex-1 truncate">Search Tsuneni</span>
@@ -51,7 +51,7 @@ function SearchIconButton() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" onClick={palette.open} aria-label="Search" className="size-10 rounded-[20px] min-[1560px]:hidden">
+        <Button variant="ghost" size="icon" onClick={palette.open} aria-label="Search" className="size-10 rounded-[20px] from-1560:hidden">
           <SearchIcon className="size-5 text-neutral2" />
         </Button>
       </TooltipTrigger>
@@ -83,8 +83,8 @@ function Bar() {
   const drawer = useAccountDrawer();
   const [prefs, setPrefs] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const fold = address ? FOLD.connected : FOLD.disconnected;
-  const tabsHidden = useMedia(address ? "(max-width: 640px)" : "(max-width: 680px)");
+  const fold = FOLD;
+  const tabsHidden = usePageMedia("(max-width: 840px)");
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 0);
     on();
@@ -100,7 +100,8 @@ function Bar() {
         </div>
         <SearchTrigger />
         {/* pinned to the third column: the search field above is display:none under 1560 px and leaves the grid */}
-        <div className="col-start-3 flex items-center justify-end gap-3 max-[640px]:gap-0.5">
+        <div className="col-start-3 flex items-center justify-end gap-3 below-640:gap-0.5">
+          <AskButton />
           <SearchIconButton />
           {!address && <PreferencesMenu open={prefs} onOpenChange={setPrefs} />}
           <TestnetPill onOpen={() => (address ? drawer.show("settings") : setPrefs(true))} />

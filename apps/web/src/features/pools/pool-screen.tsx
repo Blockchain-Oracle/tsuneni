@@ -104,8 +104,8 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
           </AlertDescription>
         </Alert>
       )}
-      <div className="flex items-start gap-20 max-[1025px]:flex-col max-[1025px]:gap-0">
-        <div className="flex min-w-0 flex-1 flex-col gap-10 min-[1025px]:max-w-[780px] max-[1025px]:w-full">
+      <div className="flex items-start gap-20 below-1025:flex-col below-1025:gap-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-10 from-1025:max-w-[780px] below-1025:w-full">
           <PoolChartSection
             chain={chain}
             pool={pool}
@@ -134,10 +134,10 @@ export function PoolScreen({ chain, pool }: { chain: ChainConfig; pool: Pool }) 
             tick={tick}
           />
         </div>
-        <aside className="flex w-[360px] shrink-0 flex-col gap-6 max-[1025px]:mt-11 max-[1025px]:w-full" aria-label="Pool details">
-          <div className="max-[1025px]:hidden">{actions(false)}</div>
+        <aside className="flex w-[360px] shrink-0 flex-col gap-6 below-1025:mt-11 below-1025:w-full" aria-label="Pool details">
+          <div className="below-1025:hidden">{actions(false)}</div>
           {tab === "depth" && depth && (
-            <div className="max-[1025px]:hidden">
+            <div className="below-1025:hidden">
               <OrderBook depth={depth} frame={shown} fee={day.fee} />
             </div>
           )}

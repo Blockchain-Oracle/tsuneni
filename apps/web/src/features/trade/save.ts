@@ -8,22 +8,23 @@ import { useQueryClient } from "@tanstack/react-query";
 import { executorAbi } from "@tsuneni/shared/abis/executor";
 import { useState } from "react";
 import { toast } from "sonner";
-import { type Address, type Hex, parseEther } from "viem";
+import type { Address, Hex } from "viem";
 import { useAccount } from "wagmi";
-import { waitForTransactionReceipt, writeContract } from "wagmi/actions";
+import { readContract, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { useBudgets } from "@/features/data/hooks";
 import { refreshWhenIndexed } from "@/features/data/when-indexed";
 import { emptyPermits, type RuleInputArg } from "@/features/position/add-rule/encode";
 import { isTestWallet } from "@/features/try/way-in";
+import { topUpFor } from "./budget";
+import { mergePulls } from "./pulls";
 import { PERMIT2, permit2Abi } from "@/lib/permit2-abi";
 import { approvePermit2, needsPermit2Approval, permit2Allowance, signPermit2Batch } from "@/lib/permit2";
+import { positionManagerAbi } from "@/lib/chain";
 import { txError } from "@/lib/tx-error";
 import { executorGas, onChain, wagmiConfig } from "@/lib/wagmi";
 import type { ChainConfig, Token } from "@/modes/testnet";
 import { TRY_RULE_TTL_S } from "@/modes/try";
 
-const SHORT_BUDGET = parseEther("0.0001");
-const TOP_UP = parseEther("0.0003");
 export const nowS = () => Math.floor(Date.now() / 1000);
 
 /** What the Executor may pull for this save: `amount` is signed into the permit; `approve` is what the token's approval
@@ -40,11 +41,17 @@ export type SaveRequest = {
   until: number;
   /** the order in words, for the toast once it's saved */
   summary: string;
+  /** rules on positions: the wallet must first allow the Executor on its positions (once per wallet and chain) */
+  positions?: boolean;
 };
+
+/** What a save ended in, from its receipt: what the Ask panel's plan card hands back to the agent. */
+export type SaveResult = { ok: true; hash: Hex; rules: number; short: Pull[] } | { ok: false; reason: string };
 
 export type SavePhase =
   | { at: "idle" }
   | { at: "approving"; symbol: string }
+  | { at: "allowing" }
   | { at: "signing" }
   | { at: "saving" }
   | { at: "confirming"; hash: Hex }
@@ -52,40 +59,55 @@ export type SavePhase =
   | { at: "fixing" }
   | { at: "error"; text: string };
 
-export const busyPhase = (p: SavePhase) => p.at === "approving" || p.at === "signing" || p.at === "saving" || p.at === "confirming" || p.at === "fixing";
+export const busyPhase = (p: SavePhase) => p.at === "approving" || p.at === "allowing" || p.at === "signing" || p.at === "saving" || p.at === "confirming" || p.at === "fixing";
 
 /** The gas budget this chain's Executor holds for `owner`: a short one is topped up by the save (repaying what's owed
  *  first, as the Executor's _credit does). `ready` is false until it's read, so Save never guesses. */
 export function useTopUp(owner: Address | undefined, chainId: number) {
   const budgets = useBudgets(owner ?? "0x0000000000000000000000000000000000000000");
   const current = budgets.find((q) => q.data?.[0]?.chain.id === chainId)?.data?.find((b) => b.current);
-  const topUp = current && current.balance < SHORT_BUDGET ? TOP_UP + current.owed : 0n;
+  const topUp = current ? topUpFor(current.balance, current.owed) : 0n;
   return { topUp, ready: !!owner && !!current };
 }
 
 export function useSave() {
   const qc = useQueryClient();
-  const { connector } = useAccount();
+  const { connector, address: account } = useAccount();
   const testWallet = isTestWallet(connector);
   const [phase, setPhase] = useState<SavePhase>({ at: "idle" });
 
-  const run = async (req: SaveRequest, topUp: bigint) => {
+  const run = async (req: SaveRequest, topUp: bigint): Promise<SaveResult> => {
     const { chain, owner } = req;
+    // the rules go to whoever sends createRules: only the wallet the plan was checked for may save it
+    if (!account || account.toLowerCase() !== owner.toLowerCase()) {
+      const text = `This was checked for ${owner.slice(0, 6)}…${owner.slice(-4)}; the wallet connected now is another one. Check it again for this wallet.`;
+      setPhase({ at: "error", text });
+      return { ok: false, reason: text };
+    }
+    const pulls = mergePulls(req.pulls);
     try {
       await onChain(chain.id);
-      for (const p of req.pulls) {
+      if (req.positions) {
+        const allowed = await readContract(wagmiConfig, { address: chain.positionManager, abi: positionManagerAbi, functionName: "isApprovedForAll", args: [owner, chain.executor], chainId: chain.id });
+        if (!allowed) {
+          setPhase({ at: "allowing" });
+          const h = await writeContract(wagmiConfig, { address: chain.positionManager, abi: positionManagerAbi, functionName: "setApprovalForAll", args: [chain.executor, true], chainId: chain.id });
+          await waitForTransactionReceipt(wagmiConfig, { hash: h, chainId: chain.id });
+        }
+      }
+      for (const p of pulls) {
         if (await needsPermit2Approval(chain.id, owner, p.token.address, p.approve ?? p.amount, chain.executor)) {
           setPhase({ at: "approving", symbol: p.token.symbol });
           await approvePermit2(chain.id, p.token.address);
         }
       }
       setPhase({ at: "signing" });
-      const permits = req.pulls.length
+      const permits = pulls.length
         ? await signPermit2Batch(
             chain.id,
             owner,
             chain.executor,
-            req.pulls.map((p) => ({ token: p.token.address, amount: p.amount })),
+            pulls.map((p) => ({ token: p.token.address, amount: p.amount })),
             req.until,
           )
         : null;
@@ -107,15 +129,18 @@ export function useSave() {
       // the permission read back: what the Executor may pull now, against what this order needs
       const now = nowS();
       const short: Pull[] = [];
-      for (const p of req.pulls) {
+      for (const p of pulls) {
         const a = await permit2Allowance(chain.id, owner, p.token.address, chain.executor);
         if (a.expiration <= now || a.amount < p.amount) short.push(p);
       }
       setPhase({ at: "done", hash, short, until: req.until });
       toast.success(short.length ? "Saved; its permission needs a fix" : "Saved", { description: req.summary });
       void refreshWhenIndexed(qc, chain.id, receipt.blockNumber, [["account"], ["budgets"]]);
+      return { ok: true, hash, rules: rules.length, short };
     } catch (e) {
-      setPhase({ at: "error", text: txError(e, "Nothing was saved.") });
+      const text = txError(e, "Nothing was saved.");
+      setPhase({ at: "error", text });
+      return { ok: false, reason: text };
     }
   };
 

@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { useMode } from "@/modes/mode-root";
 import { SettingsList } from "./settings-panel";
 import { TestnetBanner } from "./testnet-mode";
+import { walletTabHref } from "@/lib/address";
 
 type View = "main" | "settings";
 type Drawer = { open: boolean; view: View; show: (v?: View) => void; close: () => void; setView: (v: View) => void };
@@ -174,7 +175,7 @@ function MainView({ address, test, inbox, freshAfter, drawer }: { address: strin
         </p>
       )}
       {/* what's waiting on you first, under the banner */}
-      <NeedsYou inbox={inbox} onGo={drawer.close} />
+      <NeedsYou needs={inbox.needs} onGo={drawer.close} />
       <div className="flex items-start justify-between">
         <WalletPicture address={address} size={48} />
         <span className="flex items-center gap-1">
@@ -239,7 +240,7 @@ function MainView({ address, test, inbox, freshAfter, drawer }: { address: strin
         <h3 className="text-sm text-neutral2">Recent activity</h3>
         <ActivityRows address={address} inbox={inbox} limit={3} freshAfter={freshAfter} onGo={drawer.close} />
         {inbox.actions.length > 0 && (
-          <Link href={`/portfolio/${address}?tab=activity`} onClick={drawer.close} className="pt-1 text-sm font-medium text-accent1-ink hover:underline">
+          <Link href={walletTabHref(address, "activity")} onClick={drawer.close} className="pt-1 text-sm font-medium text-accent1-ink hover:underline">
             View all activity
           </Link>
         )}

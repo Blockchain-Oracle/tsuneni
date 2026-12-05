@@ -256,7 +256,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
     localStorage.setItem(recentKey(mode), JSON.stringify(next));
     onClose();
     if (h.href === "#tour") window.dispatchEvent(new Event(TOUR_EVENT));
-    else if (h.href.startsWith("http")) window.location.href = h.href;
+    else if (h.href.startsWith("http")) window.location.assign(h.href);
     else router.push(h.href);
   };
 
@@ -283,7 +283,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="top-3 bottom-auto flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-lg border-b p-0 before:hidden sm:top-[88px] sm:max-h-[520px] sm:max-w-[540px] sm:translate-y-0 sm:rounded-xl sm:p-0 min-[1281px]:sm:max-w-[640px]"
+        className="top-3 bottom-auto flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-lg border-b p-0 before:hidden sm:top-[88px] sm:max-h-[520px] sm:max-w-[540px] sm:translate-y-0 sm:rounded-xl sm:p-0 from-1281:sm:max-w-[640px]"
       >
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription className="sr-only">Tokens, pools, wallets and positions</DialogDescription>

@@ -24,10 +24,10 @@ export function MobileBar({ children, className }: { children: ReactNode; classN
   }, []);
   return (
     <>
-      <div aria-hidden className="h-[calc(72px+env(safe-area-inset-bottom))] min-[1025px]:hidden" />
+      <div aria-hidden className="h-[calc(72px+env(safe-area-inset-bottom))] from-1025:hidden" />
       <div
         className={cn(
-          "fixed inset-x-0 bottom-0 z-30 flex max-h-[calc(100px+env(safe-area-inset-bottom))] items-center gap-2 border-t border-surface3 bg-surface1 px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] transition-transform duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)] min-[1025px]:hidden [&>*]:flex-1",
+          "fixed bottom-0 left-0 right-(--ask-pad) z-30 flex max-h-[calc(100px+env(safe-area-inset-bottom))] items-center gap-2 border-t border-surface3 bg-surface1 px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] transition-transform duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)] from-1025:hidden [&>*]:flex-1",
           className,
         )}
         style={{ transform: hidden ? `translateY(calc(${MAX}px + env(safe-area-inset-bottom)))` : undefined }}

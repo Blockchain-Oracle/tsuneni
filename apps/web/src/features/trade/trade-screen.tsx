@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TestPrice } from "@/features/ticket/test-price";
 import { usePoolPrice } from "@/features/data/hooks";
 import { type ChartTab, Delta, PoolChartSection, type RuleMark } from "@/features/pools/pool-chart-section";
 import { useConnectedWallet } from "@/hooks/use-connected-wallet";
@@ -73,12 +74,13 @@ export function TradeScreen() {
       marks={marks}
       indexedAt={indexedAt}
       onRules={() => router.push(`/explore/pools/${chain.key}/${pool.id}?table=rules#pool-tables`)}
+      testMark={false}
     />
   );
 
   // the ticket: framed from 640 px; on a phone it's the page itself, edge to edge inside the page's margin
   const ticket = (
-    <section aria-label="Ticket" className="rounded-[24px] border border-surface3 bg-surface1 p-4 max-[640px]:rounded-none max-[640px]:border-0 max-[640px]:bg-transparent max-[640px]:p-0">
+    <section aria-label="Ticket" className="rounded-[24px] border border-surface3 bg-surface1 p-4 below-640:rounded-none below-640:border-0 below-640:bg-transparent below-640:p-0">
       <Tabs value={t.tab} onValueChange={(v) => t.set({ tab: v as TradeTab })} className="gap-4">
         {/* one row at every width: it scrolls sideways (fading at the cut edge) before it would wrap */}
         <TabsList aria-label="What to do" className="h-auto! w-full justify-start gap-1 overflow-x-auto bg-transparent p-0 [scrollbar-width:none]">
@@ -86,7 +88,7 @@ export function TradeScreen() {
             <TabsTrigger
               key={x.key}
               value={x.key}
-              className="h-9 flex-none rounded-full px-3.5 text-base font-[535] shadow-none! data-active:border-transparent data-active:bg-surface3 max-[640px]:px-3 max-[640px]:text-sm"
+              className="h-9 flex-none rounded-full px-3.5 text-base font-[535] shadow-none! data-active:border-transparent data-active:bg-surface3 below-640:px-3 below-640:text-sm"
             >
               {x.label}
             </TabsTrigger>
@@ -109,8 +111,8 @@ export function TradeScreen() {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 max-[900px]:max-w-[560px]">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 min-[900px]:flex min-[900px]:gap-x-6">
+    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 below-900:max-w-[560px]">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 from-900:flex from-900:gap-x-6">
         <PairPicker
           pair={t.pair}
           onPick={(p) => {
@@ -120,18 +122,18 @@ export function TradeScreen() {
         />
         <div className="col-start-1 row-start-2 flex items-baseline gap-2 whitespace-nowrap">
           {market ? (
-            <span className="num text-2xl text-neutral1 max-[640px]:text-xl">{fmtPrice(market)}</span>
+            <span className="num text-2xl text-neutral1 below-640:text-xl">{fmtPrice(market)}</span>
           ) : slot.isError ? (
             // the chain's RPC didn't answer: a muted dash that says why, as the ticket's price card does
             <Tooltip>
-              <TooltipTrigger className="num text-2xl text-neutral3 outline-none focus-visible:outline-1 focus-visible:outline-neutral2 max-[640px]:text-xl" aria-label="Today's price: can't read it yet, retrying">
+              <TooltipTrigger className="num text-2xl text-neutral3 outline-none focus-visible:outline-1 focus-visible:outline-neutral2 below-640:text-xl" aria-label="Today's price: can't read it yet, retrying">
                 —
               </TooltipTrigger>
               <TooltipContent>Can&apos;t read today&apos;s price yet. Retrying…</TooltipContent>
             </Tooltip>
           ) : (
             // an invisible price at the price's size holds the row's baseline, so "USDC" doesn't jump when it arrives
-            <span className="num relative text-2xl text-transparent select-none max-[640px]:text-xl" aria-hidden>
+            <span className="num relative text-2xl text-transparent select-none below-640:text-xl" aria-hidden>
               0,000.00
               <Skeleton className="absolute inset-x-0 top-1/2 h-7 -translate-y-1/2" />
             </span>
@@ -145,29 +147,30 @@ export function TradeScreen() {
           ) : detail.isPending ? (
             <Skeleton className="h-4 w-20 self-center" />
           ) : null}
+          {market && <TestPrice className="self-center" />}
         </div>
-        <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="inline-flex items-center gap-0.5 text-sm whitespace-nowrap text-neutral2 hover:text-neutral1 max-[900px]:hidden min-[900px]:ml-auto">
+        <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="inline-flex items-center gap-0.5 text-sm whitespace-nowrap text-neutral2 hover:text-neutral1 below-900:hidden from-900:ml-auto">
           Pool page <ChevronRightIcon className="size-4" aria-hidden />
         </Link>
-        <Button variant="secondary" size="sm" className="col-start-2 row-start-1 h-10 gap-1.5 self-center px-3.5 ring-inset aria-expanded:ring-1 aria-expanded:ring-neutral1 min-[900px]:hidden" aria-expanded={chartOnPhone} aria-controls="trade-chart" onClick={() => setChartOnPhone((o) => !o)}>
+        <Button variant="secondary" size="sm" className="col-start-2 row-start-1 h-10 gap-1.5 self-center px-3.5 ring-inset aria-expanded:ring-1 aria-expanded:ring-neutral1 from-900:hidden" aria-expanded={chartOnPhone} aria-controls="trade-chart" onClick={() => setChartOnPhone((o) => !o)}>
           {chartOnPhone ? <XIcon className="size-4" aria-hidden /> : <ChartSplineIcon className="size-4" aria-hidden />} Chart
         </Button>
       </header>
       {chartOnPhone && (
-        <div id="trade-chart" className="min-[900px]:hidden">
+        <div id="trade-chart" className="from-900:hidden">
           {chart}
         </div>
       )}
 
-      <div className="flex items-start gap-8 max-[900px]:flex-col max-[900px]:gap-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-10 max-[900px]:order-2 max-[900px]:w-full">
-          <div className="max-[900px]:hidden">{chart}</div>
+      <div className="flex items-start gap-8 below-900:flex-col below-900:gap-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-10 below-900:order-2 below-900:w-full">
+          <div className="below-900:hidden">{chart}</div>
           {owner && (
             <div id="trade-orders">
               <OpenOrders pair={t.pair} owner={owner} />
             </div>
           )}
-          <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="inline-flex w-fit items-center gap-0.5 text-sm text-neutral2 hover:text-neutral1 min-[900px]:hidden">
+          <Link href={`/explore/pools/${chain.key}/${pool.id}`} className="inline-flex w-fit items-center gap-0.5 text-sm text-neutral2 hover:text-neutral1 from-900:hidden">
             {pool.label} pool page <ChevronRightIcon className="size-4" aria-hidden />
           </Link>
           <section aria-labelledby="trade-activity" className="flex flex-col gap-3">
@@ -177,7 +180,7 @@ export function TradeScreen() {
             <TransactionsTable chainId={chain.id} poolId={pool.id} frame={frame} />
           </section>
         </div>
-        <div className="w-[420px] shrink-0 max-[900px]:order-1 max-[900px]:w-full">{ticket}</div>
+        <div className="w-[420px] shrink-0 below-900:order-1 below-900:w-full">{ticket}</div>
       </div>
     </div>
   );

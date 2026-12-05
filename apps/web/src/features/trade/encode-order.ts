@@ -127,6 +127,9 @@ export function protectSize(spendRaw: bigint, quoteDecimals: number, baseDecimal
   return BigInt(Math.floor(out * 10 ** Math.min(baseDecimals, 12))) * 10n ** BigInt(Math.max(0, baseDecimals - 12));
 }
 
+/** What a fill at `level` brings (before slippage): a sell gets quote, a buy gets base, less the pool's fee. */
+export const fillOut = (side: Side, amount: number, level: number, feePips: number) => (side === "sell" ? amount * level : amount / level) * (1 - feePips / 1_000_000);
+
 /** Buy, then protect: the buy (step 1) names the sell (step 2) as its next; the sell waits until the buy completes,
  *  then sells at most `sellAmount` at whichever of its two levels comes first. */
 export function protectInputs(buy: OrderSpec, sell: { below: number; above: number; tokenIn: Address; amount: bigint; expiresAt: number; slippageBps?: number }): RuleInputArg[] {

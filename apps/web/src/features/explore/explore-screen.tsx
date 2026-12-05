@@ -78,7 +78,7 @@ export function ExploreScreen({ tab }: { tab: ExploreTab }) {
               scroll={false}
               aria-current={t.key === tab ? "page" : undefined}
               className={cn(
-                "text-2xl leading-8 font-normal transition-opacity duration-100 outline-none focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-neutral2 max-[640px]:text-xl max-[450px]:text-lg max-[450px]:leading-6",
+                "text-2xl leading-8 font-normal transition-opacity duration-100 outline-none focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-neutral2 below-640:text-xl below-450:text-lg below-450:leading-6",
                 t.key === tab ? "text-neutral1" : "text-neutral2 hover:opacity-80",
               )}
             >

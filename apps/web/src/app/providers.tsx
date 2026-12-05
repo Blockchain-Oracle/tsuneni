@@ -6,6 +6,7 @@ import { type ReactNode, useEffect } from "react";
 import { WagmiProvider } from "wagmi";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AskProvider } from "@/features/agent/ask-context";
 import { PaletteProvider } from "@/features/palette/command-palette";
 import { SwitchArrival, WayInProvider } from "@/features/try/way-in";
 import { wagmiConfig } from "@/lib/wagmi";
@@ -28,7 +29,9 @@ export function Providers({ children }: { children: ReactNode }) {
           <TooltipProvider delayDuration={200}>
             <WayInProvider>
               <SwitchArrival />
-              <PaletteProvider>{children}</PaletteProvider>
+              <PaletteProvider>
+                <AskProvider>{children}</AskProvider>
+              </PaletteProvider>
             </WayInProvider>
             <Toaster />
           </TooltipProvider>
