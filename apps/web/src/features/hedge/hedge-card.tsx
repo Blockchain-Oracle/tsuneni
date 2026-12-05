@@ -8,7 +8,7 @@
 import { hedgeExecutorAbi } from "@tsuneni/shared/abis/hedgeExecutor";
 import { hyperAccountAbi } from "@tsuneni/shared/abis/hyperAccount";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PlayIcon, PlusIcon, RefreshCwIcon, XIcon } from "lucide-react";
+import { ArrowUpDownIcon, CheckIcon, CopyIcon, ExternalLinkIcon, Loader2Icon, MoreHorizontalIcon, PauseIcon, PlayIcon, PlusIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -236,6 +236,7 @@ const liqShort = (px: number, size: number, margin: number) => px + (margin - MA
 const BANDS = [1, 2, 5] as const;
 const BUDGET = parseEther("0.05");
 const fmtEth = (x: number) => `${x.toFixed(4)} ETH`;
+const trimEth = (x: number) => x.toFixed(4).replace(/\.?0+$/, "");
 const fmtLev = (x: number) => `${x < 10 ? x.toFixed(1) : Math.round(x)}×`;
 /** A HyperEVM write's failure in plain words; the gas there is HYPE, not ETH. */
 const hyperError = (e: unknown) => (/insufficient funds|exceeds the balance/i.test(String(e)) ? "Not enough HYPE on HyperEVM for this and its network fee. Nothing changed." : txError(e, "Nothing changed."));
@@ -282,6 +283,8 @@ export function HedgeDialog({
 
   const [pct, setPct] = useState(100);
   const [usdText, setUsdText] = useState<string | null>(null);
+  // the size is typed in dollars or in ETH, switched under the field as a swap box does; the other shows under it
+  const [unit, setUnit] = useState<"usd" | "eth">("usd");
   const [marginText, setMarginText] = useState<string | null>(null);
   const [band, setBand] = useState<(typeof BANDS)[number]>(2);
   const [busy, setBusy] = useState<{ k: StepKey; at: "sign" | "wait" } | null>(null);
@@ -310,12 +313,15 @@ export function HedgeDialog({
   const mostUsd = mostEth * px;
   // the cap the account enforces: everything the position could ever hold at this share, plus a tenth (0.0001 ETH units)
   const maxSz = (toSz(shortMost) * 11n) / 10n + 1n;
-  const typedUsd = usdText != null ? Number(usdText || "0") : null;
+  const typed = usdText != null ? Number(usdText || "0") : null;
+  const typedUsd = typed == null ? null : unit === "usd" ? typed : typed * px;
   const sizeError =
     heldUsd === 0
       ? null
       : typedUsd != null && typedUsd > heldUsd + 0.5
-        ? `More than the ${usd(heldUsd)} of ETH it holds`
+        ? unit === "usd"
+          ? `More than the ${usd(heldUsd)} of ETH it holds`
+          : `More than the ${fmtEth(heldEth)} it holds`
         : pct === 0 || typedUsd === 0
           ? "Enter a size"
           : shortUsd < 10
@@ -325,7 +331,12 @@ export function HedgeDialog({
     const c = t.replace(/[^0-9.]/g, "");
     setUsdText(c);
     const n = Number(c);
-    if (heldUsd > 0 && Number.isFinite(n)) setPct(Math.min(100, Math.max(0, (n / heldUsd) * 100)));
+    const inUsd = unit === "usd" ? n : n * px;
+    if (heldUsd > 0 && Number.isFinite(inUsd)) setPct(Math.min(100, Math.max(0, (inUsd / heldUsd) * 100)));
+  };
+  const flip = () => {
+    setUsdText(null);
+    setUnit((u) => (u === "usd" ? "eth" : "usd"));
   };
   const slide = (p: number) => {
     setUsdText(null);
@@ -439,7 +450,9 @@ export function HedgeDialog({
         ? "Open account"
         : step === "margin"
           ? keepUnits(`Deposit ${add.toLocaleString("en-GB")} USDC`)
-          : keepUnits(`Short ${usd(shortUsd)} of ETH`);
+          : unit === "eth"
+            ? keepUnits(`Short ${trimEth(shortEth)} ETH`)
+            : keepUnits(`Short ${usd(shortUsd)} of ETH`);
   const shorting = step === "hedge" && !move;
   const blocked = !busy && (move ? false : step === "account" ? !!sizeError : step === "margin" ? !!marginError : !!sizeError || !!marginError);
   const oldShort = m.data ? Math.abs(m.data.szi) : null;
@@ -529,15 +542,17 @@ export function HedgeDialog({
                 <span className="num text-xs text-neutral2">{keepUnits(`Position holds ${fmtEth(heldEth)}`)}</span>
               </div>
               <div className="flex items-center gap-1">
-                <span className={cn("num text-[32px] leading-10 font-[485]", heldUsd > 0 ? "text-neutral1" : "text-neutral3")} aria-hidden>
-                  $
-                </span>
+                {unit === "usd" && (
+                  <span className={cn("num text-[32px] leading-10 font-[485]", heldUsd > 0 ? "text-neutral1" : "text-neutral3")} aria-hidden>
+                    $
+                  </span>
+                )}
                 <input
                   inputMode="decimal"
                   autoComplete="off"
                   spellCheck={false}
-                  aria-label="How much ETH to short, in US dollars"
-                  value={usdText ?? (heldUsd > 0 && shortUsd > 0 ? String(Math.round(shortUsd)) : "")}
+                  aria-label={unit === "usd" ? "How much ETH to short, in US dollars" : "How much ETH to short, in ETH"}
+                  value={usdText ?? (heldUsd > 0 && shortUsd > 0 ? (unit === "usd" ? String(Math.round(shortUsd)) : trimEth(shortEth)) : "")}
                   placeholder="0"
                   disabled={heldUsd === 0}
                   onChange={(e) => typeUsd(e.target.value)}
@@ -549,7 +564,19 @@ export function HedgeDialog({
                 </span>
               </div>
               <div className="num min-h-5 text-sm text-neutral2">
-                {sizeError && usdText != null ? <span className="text-critical">{sizeError}</span> : heldUsd === 0 ? "It holds no ETH now: the short opens as ETH falls into its range" : keepUnits(`${fmtEth(shortEth)} · ${Math.round(pct)}% of its ETH`)}
+                {sizeError && usdText != null ? (
+                  <span className="text-critical">{sizeError}</span>
+                ) : heldUsd === 0 ? (
+                  "It holds no ETH now: the short opens as ETH falls into its range"
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <button type="button" onClick={flip} aria-label={unit === "usd" ? "Type the size in ETH" : "Type the size in dollars"} className="inline-flex items-center gap-1 rounded-md text-neutral1 outline-none hover:text-neutral1 focus-visible:ring-1 focus-visible:ring-neutral3">
+                      {unit === "usd" ? fmtEth(shortEth) : usd(shortUsd)}
+                      <ArrowUpDownIcon className="size-3.5 text-neutral2" aria-hidden />
+                    </button>
+                    <span>{keepUnits(`${Math.round(pct)}% of its ETH`)}</span>
+                  </span>
+                )}
               </div>
               <div className="mt-2 flex flex-col gap-1.5">
                 <Slider value={[pct]} min={0} max={100} step={1} onValueChange={([p]) => slide(p ?? 0)} aria-label="Share of the ETH your position holds" />
@@ -566,8 +593,11 @@ export function HedgeDialog({
             {/* the margin behind it, on HyperEVM; the first deposit opens the account on Hyperliquid */}
             <div className={cn(card, "p-3", marginError && "ring-1 ring-critical/60")}>
               <div className={row}>
-                <span className="text-sm text-neutral2">{inAccount > 0 ? keepUnits(`Margin · ${usd(inAccount)} in, add`) : "Margin"}</span>
-                <span className="num text-xs text-neutral2">{keepUnits(`Avbl ${usdcAvbl == null ? "…" : usdcAvbl.toLocaleString("en-GB", { maximumFractionDigits: 2 })} USDC`)}</span>
+                <span className="text-sm text-neutral2">{inAccount > 0 ? "Add margin" : "Margin"}</span>
+                <span className="num text-xs text-neutral2">
+                  {inAccount > 0 && keepUnits(`${usd(inAccount)} in the account · `)}
+                  {keepUnits(`Avbl ${usdcAvbl == null ? "…" : usdcAvbl.toLocaleString("en-GB", { maximumFractionDigits: 2 })} USDC`)}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <input
