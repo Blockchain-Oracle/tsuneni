@@ -3,14 +3,13 @@
 // the token, its value, the wallet's balance and Max. With both tokens, either card can be typed and the other follows
 // the range's ratio. A press on a token chip picks putting in just one token; the other card then shows what about
 // half of it turns into first (a swap in this pool, within 1%). A split bar under the cards says how the deposit
-// divides. On arrival a hint points at the chip until it has been pressed once.
+// divides. On arrival a line on the first card points down at its chip until a chip has been pressed once.
 
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { formatUnits } from "viem";
 import { PairLogo, TokenLogo } from "@/components/marks/token-pair";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { amount as fmtAmount, quoteValue } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Token } from "@/modes/testnet";
@@ -91,14 +90,14 @@ export function DepositCards({
               onChange={(t) => onType(which, t)}
               onMax={() => onMax(which)}
               autoFocus={i === typedIdx}
+              // it steps aside once an amount is typed, and returns next time until a chip has been pressed
+              hint={i === 0 && !seen && !busy && !sides[typedIdx]!.text}
               chip={
                 <TokenChip
                   token={s.token}
                   base={base}
                   quote={quote}
                   mode={mode}
-                  // it steps aside once an amount is typed, and returns next time until a chip has been pressed
-                  hint={i === 0 && !seen && !busy && !sides[typedIdx]!.text}
                   disabled={busy}
                   onOpen={markSeen}
                   onPick={(m) => {
@@ -144,6 +143,7 @@ function TokenCard({
   onChange,
   onMax,
   autoFocus,
+  hint,
   chip,
 }: {
   side: DepositSide;
@@ -154,6 +154,8 @@ function TokenCard({
   onChange: (t: string) => void;
   onMax: () => void;
   autoFocus: boolean;
+  /** on arrival, a line on the label row pointing down at the chip (inside the card, so it covers nothing) */
+  hint: boolean;
   chip: React.ReactNode;
 }) {
   const { token, text, balance, value, error } = side;
@@ -161,9 +163,16 @@ function TokenCard({
   const bad = !!error && text.trim() !== "";
   return (
     <div className={cn("flex flex-col gap-1 rounded-xl p-4", swapped ? "border border-dashed border-surface3" : "bg-surface2", bad && "ring-1 ring-critical/60")}>
-      <label htmlFor={id} className="text-sm text-neutral2">
-        {label}
-      </label>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={id} className="text-sm text-neutral2">
+          {label}
+        </label>
+        {hint && (
+          <span className="flex items-center gap-1 text-xs text-accent1-ink">
+            Tap a token to put in just one <ArrowDownIcon className="size-3" aria-hidden />
+          </span>
+        )}
+      </div>
       <div className="flex items-center gap-2">
         <input
           id={id}
@@ -205,7 +214,6 @@ function TokenChip({
   base,
   quote,
   mode,
-  hint,
   disabled,
   onOpen,
   onPick,
@@ -214,7 +222,6 @@ function TokenChip({
   base: Token;
   quote: Token;
   mode: DepositMode;
-  hint: boolean;
   disabled: boolean;
   onOpen: () => void;
   onPick: (m: DepositMode) => void;
@@ -226,23 +233,16 @@ function TokenChip({
   ];
   return (
     <DropdownMenu onOpenChange={(o) => o && onOpen()}>
-      <Tooltip open={hint}>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild disabled={disabled}>
-            <button
-              type="button"
-              aria-label={`${token.symbol}: put in both tokens or only one`}
-              className="flex shrink-0 items-center gap-1.5 rounded-full border border-surface3 bg-surface1 py-1 pr-2 pl-1 text-base font-[535] text-neutral1 outline-none hover:bg-surface2 focus-visible:outline-1 focus-visible:outline-neutral2 data-[state=open]:bg-surface2"
-            >
-              <TokenLogo token={token} size={24} /> {token.symbol}
-              <ChevronDownIcon className="size-4 text-neutral2" aria-hidden />
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" align="end" className="max-w-56 text-xs">
-          Tap a token to put in just one
-        </TooltipContent>
-      </Tooltip>
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        <button
+          type="button"
+          aria-label={`${token.symbol}: put in both tokens or only one`}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-surface3 bg-surface1 py-1 pr-2 pl-1 text-base font-[535] text-neutral1 outline-none hover:bg-surface2 focus-visible:outline-1 focus-visible:outline-neutral2 data-[state=open]:bg-surface2"
+        >
+          <TokenLogo token={token} size={24} /> {token.symbol}
+          <ChevronDownIcon className="size-4 text-neutral2" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         {items.map((x) => (
           <DropdownMenuItem key={x.m} onSelect={() => onPick(x.m)} className="items-center gap-3">
