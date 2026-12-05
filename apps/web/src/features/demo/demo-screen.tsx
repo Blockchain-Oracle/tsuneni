@@ -21,6 +21,7 @@ import { actionLine, shortTime } from "@/features/notifications/inbox";
 import { knownPools } from "@/features/pools/pool-stats";
 import { REPO } from "@/features/tour/tour";
 import { useWayIn } from "@/features/try/way-in";
+import { usePageMedia } from "@/hooks/use-media";
 import { useNow } from "@/hooks/use-now";
 import { keepUnits, latency } from "@/lib/format";
 import type { ActivityPage, ActivityRow, LatencyData } from "@/lib/indexer";
@@ -49,7 +50,7 @@ export function DemoScreen({ youtube }: { youtube: string | null }) {
 // is on the first screen
 function Hero() {
   return (
-    <header className="grid grid-cols-[minmax(0,1fr)] gap-6 pt-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16 lg:pt-8">
+    <header className="grid grid-cols-[minmax(0,1fr)] gap-6 pt-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16 lg:pt-4">
       <div>
         <p className="label-micro flex flex-wrap items-center gap-x-2 gap-y-1">
           <Image src="/logos/reactive-mark.svg" alt="" width={12} height={12} className="size-3" />
@@ -70,11 +71,10 @@ function Pitch({ className }: { className?: string }) {
   const wayIn = useWayIn();
   return (
     <div className={className}>
-      <p className="max-w-[48ch] text-base text-ink-2 md:text-lg">
-        A swap crosses the line you set on a Uniswap position. About a second later Reactive has called Tsuneni back, and the position has re-ranged, closed or traded. No bot, no
-        server, and it never leaves your wallet.
+      <p className="max-w-[44ch] text-base text-pretty text-ink-2 md:text-lg">
+        Your rule on a Uniswap position acts about a second after the swap that crosses it. No bot, and the position never leaves your wallet.
       </p>
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
         {IS_TESTNET ? (
           <Button variant="signal" size="xl" className="col-span-2" onClick={() => wayIn.open()}>
             <FlaskConicalIcon data-icon="inline-start" /> Try it on Testnet
@@ -120,6 +120,8 @@ function Stage({ youtube }: { youtube: string | null }) {
   // the film's start (a chapter or a shared moment re-mounts the player there); the walk-through seeks in place
   const [start, setStart] = useState<number | null>(null);
   const [now, setNow] = useState(0);
+  // the walk-through's big Play stays over the poster until the first play
+  const [started, setStarted] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -131,12 +133,13 @@ function Stage({ youtube }: { youtube: string | null }) {
     document.getElementById("watch")?.scrollIntoView({ block: "start" });
   }, [film, length, youtube]);
 
+  const play = () => void video.current?.play().catch(() => {});
   const go = (at: number) => {
     setNow(at);
     if (film) setStart(at);
     else if (video.current) {
       video.current.currentTime = at;
-      void video.current.play().catch(() => {});
+      play();
     }
   };
   // the last chapter that has started
@@ -156,10 +159,12 @@ function Stage({ youtube }: { youtube: string | null }) {
   const at = Math.floor(film ? (start ?? 0) : now);
 
   return (
-    <section id="watch" aria-label="Demo video" className="mt-6 scroll-mt-24 md:mt-12">
-      <div className="rounded-[28px] border border-surface3 bg-surface2 p-2 sm:p-3">
+    <section id="watch" aria-label="Demo video" className="mt-6 scroll-mt-24 md:mt-10">
+      {/* a screen, dark in both themes. From 1024 px its width follows the window's height, so on a laptop the player's
+          controls and the caption under it are on the first screen (the hero above is about 300 px) */}
+      <div className="dark mx-auto w-full rounded-[28px] border border-surface3 bg-surface2 p-2 text-neutral1 sm:p-3 lg:max-w-[max(760px,calc((100dvh_-_372px)_*_16_/_9_+_334px))]">
         <div className={cn("grid gap-3", chapters.length > 0 && "lg:grid-cols-[minmax(0,1fr)_296px]")}>
-          <div className="aspect-video min-w-0 overflow-hidden rounded-[20px] bg-black">
+          <div className="relative aspect-video min-w-0 overflow-hidden rounded-[20px] bg-black">
             {film ? (
               <iframe
                 ref={frame}
@@ -172,36 +177,44 @@ function Stage({ youtube }: { youtube: string | null }) {
                 allowFullScreen
               />
             ) : (
-              <video
-                ref={video}
-                className="size-full"
-                controls
-                playsInline
-                muted
-                preload="metadata"
-                poster={WALKTHROUGH.poster}
-                onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
-                aria-label="Captioned walk-through of Tsuneni"
-              >
-                <source src={WALKTHROUGH.src} type="video/mp4" />
-              </video>
+              <>
+                <video
+                  ref={video}
+                  className="size-full"
+                  controls={started}
+                  playsInline
+                  muted
+                  preload="metadata"
+                  poster={WALKTHROUGH.poster}
+                  onPlay={() => setStarted(true)}
+                  onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+                  aria-label="Captioned walk-through of Tsuneni"
+                >
+                  <source src={WALKTHROUGH.src} type="video/mp4" />
+                </video>
+                {!started && (
+                  <button
+                    type="button"
+                    onClick={play}
+                    aria-label={`Play the walk-through, ${length}`}
+                    className="group absolute inset-0 flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-accent1 focus-visible:ring-inset"
+                  >
+                    <span className="inline-flex items-center gap-2.5 rounded-full bg-accent1-fill px-5 py-3 text-base font-medium text-white shadow-[0_12px_40px_-8px_rgb(0_0_0/0.6)] transition-transform group-hover:scale-[1.04] group-active:scale-[0.98] sm:px-7 sm:py-4 sm:text-lg">
+                      <PlayIcon className="size-5 fill-current" aria-hidden />
+                      Play <span className="font-normal text-white/80 num">{length}</span>
+                    </span>
+                  </button>
+                )}
+              </>
             )}
           </div>
           {chapters.length > 0 && <Chapters chapters={chapters} length={length} playing={playing} onGo={go} />}
         </div>
       </div>
-      <div className="mt-4 flex flex-col gap-3 px-1 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-        <p className="flex min-w-0 flex-col items-start gap-2 text-sm text-ink-2 sm:flex-row sm:gap-2.5">
-          <span
-            className={cn(
-              "mt-px inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium",
-              film ? "bg-accent2 text-accent1-ink" : "bg-surface3 text-neutral1",
-            )}
-          >
-            <PlayIcon className="size-3 fill-current" aria-hidden />
-            {film ? `Demo${length ? ` · ${length}` : ""}` : `Walk-through · ${length}`}
-          </span>
-          <span>{film ? FILM.blurb : `${WALKTHROUGH.blurb} The narrated demo plays here once it's up.`}</span>
+      <div className="mx-auto mt-3 flex w-full flex-col gap-2 px-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6 lg:max-w-[max(760px,calc((100dvh_-_372px)_*_16_/_9_+_334px))]">
+        <p className="flex min-w-0 items-baseline gap-2 text-sm text-ink-2">
+          <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", film ? "bg-accent2 text-accent1-ink" : "bg-surface3 text-neutral1")}>{film ? "Demo" : "Walk-through"}</span>
+          <span className="text-pretty">{film ? FILM.blurb : WALKTHROUGH.blurb}</span>
         </p>
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <button type="button" onClick={share} className="inline-flex min-h-9 items-center gap-1.5 text-ink-2 hover:text-neutral1">
@@ -224,37 +237,62 @@ function Stage({ youtube }: { youtube: string | null }) {
   );
 }
 
-/** Beside the player from 1024 px (as tall as it, scrolling inside); under it, a row of moments to swipe. */
+/** Beside the player from 1024 px (as tall as it, scrolling inside, a fade at the foot while there's more); under it,
+ *  a row of moments to swipe. The chapter playing keeps itself in view as the film runs. */
 function Chapters({ chapters, length, playing, onGo }: { chapters: Chapter[]; length: string; playing: Chapter | undefined; onGo: (at: number) => void }) {
+  const list = useRef<HTMLOListElement>(null);
+  const [atEnd, setAtEnd] = useState(false);
+  useEffect(() => {
+    const ol = list.current;
+    const li = ol?.querySelector<HTMLElement>("[aria-current=true]")?.parentElement;
+    if (!ol || !li) return;
+    // only the list scrolls, never the page
+    if (ol.scrollHeight > ol.clientHeight + 1) {
+      if (li.offsetTop < ol.scrollTop || li.offsetTop + li.offsetHeight > ol.scrollTop + ol.clientHeight) ol.scrollTo({ top: li.offsetTop - ol.clientHeight / 3, behavior: "smooth" });
+    } else if (ol.scrollWidth > ol.clientWidth + 1) {
+      if (li.offsetLeft < ol.scrollLeft || li.offsetLeft + li.offsetWidth > ol.scrollLeft + ol.clientWidth) ol.scrollTo({ left: li.offsetLeft - 8, behavior: "smooth" });
+    }
+  }, [playing?.at]);
   return (
     <nav aria-label="Chapters" className="flex min-w-0 flex-col lg:relative">
       <div className="flex min-h-0 flex-col lg:absolute lg:inset-0">
-        <p className="label-micro flex items-center justify-between px-3 pt-2 pb-2 max-lg:px-1">
+        <p className="label-micro flex items-center justify-between px-3 pt-1.5 pb-1.5 max-lg:px-1">
           <span>Chapters</span>
           {length && <span className="num">{length}</span>}
         </p>
-        <ol className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] max-lg:px-1 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-0 lg:overflow-y-auto lg:pb-2 [&::-webkit-scrollbar]:hidden">
-          {chapters.map((c) => {
-            const on = c === playing;
-            return (
-              <li key={c.at} className="shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onGo(c.at)}
-                  aria-current={on ? "true" : undefined}
-                  className={cn(
-                    "flex w-full items-baseline gap-3 rounded-[14px] px-3 py-2 text-left text-sm leading-5 transition-colors outline-none focus-visible:outline-1 focus-visible:outline-neutral2",
-                    "max-lg:rounded-full max-lg:border max-lg:border-surface3 max-lg:whitespace-nowrap",
-                    on ? "bg-surface3 text-neutral1 max-lg:border-transparent" : "text-ink-2 hover:bg-surface1-hovered hover:text-neutral1",
-                  )}
-                >
-                  <span className={cn("w-9 shrink-0 font-code text-xs num max-lg:w-auto", on ? "text-accent1-ink" : "text-neutral3")}>{clock(c.at)}</span>
-                  <span>{c.title}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <ol
+            ref={list}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              setAtEnd(el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+            }}
+            className="relative flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] max-lg:px-1 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-0 lg:overflow-y-auto lg:pb-6 [&::-webkit-scrollbar]:hidden"
+          >
+            {chapters.map((c) => {
+              const on = c === playing;
+              return (
+                <li key={c.at} className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onGo(c.at)}
+                    aria-current={on ? "true" : undefined}
+                    className={cn(
+                      "flex w-full items-baseline gap-3 rounded-[14px] px-3 py-1.5 text-left text-sm leading-5 transition-colors outline-none focus-visible:outline-1 focus-visible:outline-neutral2",
+                      "max-lg:rounded-full max-lg:border max-lg:border-surface3 max-lg:py-2 max-lg:whitespace-nowrap",
+                      on ? "bg-surface3 text-neutral1 max-lg:border-transparent" : "text-ink-2 hover:bg-surface1-hovered hover:text-neutral1",
+                    )}
+                  >
+                    <span className={cn("w-9 shrink-0 font-code text-xs num max-lg:w-auto", on ? "font-medium text-neutral1" : "text-neutral2")}>{clock(c.at)}</span>
+                    <span>{c.title}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          {/* more below: the list scrolls (its bar is hidden), so its foot fades until the end */}
+          <span aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 hidden h-12 rounded-b-[14px] bg-gradient-to-t from-surface2 to-transparent transition-opacity lg:block", atEnd && "opacity-0")} />
+        </div>
       </div>
     </nav>
   );
@@ -328,7 +366,7 @@ function Head({ label, title, line, more }: { label: ReactNode; title: ReactNode
       <div className="max-w-[62ch]">
         <p className="label-micro flex items-center gap-2">{label}</p>
         <h2 className="display mt-3 text-[26px] md:text-[32px]">{title}</h2>
-        {line && <p className="mt-3 text-ink-2">{line}</p>}
+        {line && <p className="mt-3 text-pretty text-ink-2">{line}</p>}
       </div>
       {more}
     </div>
@@ -341,7 +379,7 @@ function poolOf(a: ActivityRow) {
   return chain && id ? knownPools(chain).find((p) => p.id.toLowerCase() === id) : undefined;
 }
 
-/** The loop's three transactions, each on its own explorer. */
+/** The proof sheet, then the loop's three transactions, each on its own explorer. */
 function Legs({ a }: { a: ActivityRow }) {
   const first = legNames(a.proof?.originKind)[0]!;
   const legs: [string, string | null][] = [
@@ -351,6 +389,9 @@ function Legs({ a }: { a: ActivityRow }) {
   ];
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm whitespace-nowrap md:justify-end">
+      <ProofLink id={a.id}>
+        Proof <ArrowRightIcon className="size-3.5" aria-hidden />
+      </ProofLink>
       {legs.map(([name, href]) =>
         href ? (
           <a key={name} href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-ink-2 hover:text-neutral1" aria-label={`${name} transaction on its explorer`}>
@@ -372,7 +413,7 @@ const nowrapArrows = (s: string) => s.replace(/ → /g, "\u00a0→\u00a0");
 
 /** An action's proof sheet: here on Testnet; on Mainnet, in Testnet, where the action is. */
 function ProofLink({ id, children }: { id: string; children: ReactNode }) {
-  const cls = "mt-0.5 block text-sm leading-5 text-ink-2 hover:text-neutral1";
+  const cls = "inline-flex items-center gap-0.5 font-medium text-accent1-ink hover:underline";
   return IS_TESTNET ? (
     <Link href={`/demo?action=${id}`} scroll={false} className={cls}>
       {children}
@@ -388,20 +429,25 @@ function Proof() {
   const q = useLatest();
   const now = useNow();
   const rows = q.data?.rows ?? [];
+  const wide = usePageMedia("(min-width: 768px)");
+  const age = (a: ActivityRow) => (now && a.callbackTimeMs ? shortTime(Number(a.callbackTimeMs), now) : "");
+  const newest = rows[0]?.callbackTimeMs ? Number(rows[0].callbackTimeMs) : 0;
+  // the dot pulses only while the newest action is under 10 minutes old
+  const fresh = !!now && newest > 0 && now - newest < 10 * 60_000;
   return (
     <section aria-labelledby="proof-title" className="mt-16 flex flex-col gap-8 md:mt-24">
       <Head
         label={
           <>
             <span className="relative flex size-2">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60 motion-reduce:hidden" />
-              <span className="relative inline-flex size-2 rounded-full bg-success" />
+              {fresh && <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60 motion-reduce:hidden" />}
+              <span className={cn("relative inline-flex size-2 rounded-full", fresh ? "bg-success" : "bg-neutral3")} />
             </span>
-            Live on Testnet
+            {fresh ? "Live on Testnet" : "Latest on Testnet"}
           </>
         }
         title={<span id="proof-title">Don&apos;t trust the video. Open the proof.</span>}
-        line="The latest rules that acted, newest first: the swap that set each one off, Reactive's reaction and the callback, each on its own explorer."
+        line="The latest rules that acted, each with its swap, Reactive's reaction and the callback on their own explorers."
         more={
           IS_TESTNET ? (
             <Link href="/explore/activity" className="inline-flex items-center gap-1 text-sm text-ink-2 hover:text-signal-ink">
@@ -457,18 +503,20 @@ function Proof() {
                     parts={[l.verb, nowrapArrows(keepUnits(l.caption))].filter(Boolean)}
                     render={(p) => (p === l.verb ? <span className={l.tone}>{p}</span> : <span className="text-sm text-ink-2">{p}</span>)}
                   />
-                  <ProofLink id={a.id}>
-                    <DotParts parts={[l.rule, pool?.label, chain?.name].filter((x): x is string => !!x)} />
-                  </ProofLink>
+                  <DotParts className="mt-0.5 text-sm leading-5 text-ink-2" parts={[l.rule, pool?.label, wide ? chain?.name : undefined].filter((x): x is string => !!x)} />
                 </span>
-                <span className={cn("text-right num", ms != null ? "text-success" : "text-neutral3")} title="From the swap that set the rule off to its action landing">
-                  {ms != null ? latency(ms, a.proof?.precision) : "—"}
+                <span className="flex flex-col items-end gap-0.5">
+                  <span className={cn("num", ms != null ? "text-success" : "text-neutral3")} title="From the swap that set the rule off to its action landing">
+                    {ms != null ? latency(ms, a.proof?.precision) : "—"}
+                  </span>
+                  <span className="text-xs text-ink-3 num md:hidden">{age(a)}</span>
                 </span>
-                <span className="col-span-2 col-start-2 md:col-span-1 md:col-start-auto">
+                {/* a phone's row is too narrow beside the icon for the four links (290 px): they take the card's width */}
+                <span className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto">
                   <Legs a={a} />
                 </span>
                 <span className="hidden text-right text-sm text-ink-3 num md:block" title={a.callbackTimeMs ? new Date(Number(a.callbackTimeMs)).toLocaleString() : undefined}>
-                  {now && a.callbackTimeMs ? shortTime(Number(a.callbackTimeMs), now) : ""}
+                  {age(a)}
                 </span>
               </div>
             );
@@ -490,10 +538,10 @@ function Proof() {
 /* ── Your turn ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const STEPS = [
-  ["Get a test wallet", "Made in this browser and funded on Base Sepolia and Unichain Sepolia in seconds. Nothing to install."],
-  ["Open a position with rules", "A WETH/USDC position centred on the price, with Follow the price and Close if it falls, minted to your wallet."],
-  ["Move the price", "Push the pool past your range yourself, from our reserve: never your tokens."],
-  ["See the proof", "About a second later the rule has acted. The proof shows the swap, Reactive's reaction and the callback."],
+  ["Get a test wallet", "Made in your browser, funded on both test chains."],
+  ["Open a position with rules", "WETH/USDC with Follow the price and Close if it falls."],
+  ["Move the price", "Push the pool past your range, from our reserve."],
+  ["See the proof", "The swap, Reactive's reaction and the callback."],
 ] as const;
 
 function YourTurn() {
@@ -512,7 +560,7 @@ function YourTurn() {
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent2 text-sm font-medium text-accent1-ink num">{i + 1}</span>
               <span className="flex flex-col gap-1 sm:gap-3">
                 <span className="font-medium">{title}</span>
-                <span className="text-sm text-ink-2">{text}</span>
+                <span className="text-sm text-pretty text-ink-2">{text}</span>
               </span>
             </li>
           ))}
@@ -549,10 +597,10 @@ function YourTurn() {
 
 /* ── Every other way in ────────────────────────────────────────────────────────────────────────────────────────── */
 
-function Way({ icon, title, line, href, external, onClick }: { icon: ReactNode; title: string; line: string; href?: string; external?: boolean; onClick?: () => void }) {
+function Way({ icon, title, line, href, external, onClick, brand }: { icon: ReactNode; title: string; line: string; href?: string; external?: boolean; onClick?: () => void; brand?: boolean }) {
   const body = (
     <>
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-accent2 text-accent1-ink [&_svg]:size-5">{icon}</span>
+      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-[12px] [&_svg]:size-5", brand ? "bg-surface3 text-neutral1" : "bg-accent2 text-accent1-ink")}>{icon}</span>
       <span className="flex min-w-0 flex-col gap-1">
         <span className="flex items-center gap-1 font-medium">
           {title}
@@ -562,7 +610,7 @@ function Way({ icon, title, line, href, external, onClick }: { icon: ReactNode; 
             <ArrowRightIcon className="size-4 text-neutral3 transition-transform group-hover:translate-x-0.5" aria-hidden />
           )}
         </span>
-        <span className="text-sm text-ink-2">{line}</span>
+        <span className="text-sm text-pretty text-ink-2">{line}</span>
       </span>
     </>
   );
@@ -590,7 +638,7 @@ function WaysIn() {
     <section aria-labelledby="ways-title" className="mt-16 flex flex-col gap-8 md:mt-24">
       <Head label="More ways in" title={<span id="ways-title">Set it up the way you like.</span>} />
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        <Way icon={<MessageSquareTextIcon />} title="Ask Tsuneni" line="Say what you want. It turns it into rules and tests them on the last 30 days of prices before you sign." onClick={ask.show} />
+        <Way icon={<MessageSquareTextIcon />} title="Ask Tsuneni" line="Say what you want; it plans the rules and tests them." onClick={ask.show} />
         <Way
           icon={
             <span className="flex -space-x-1">
@@ -599,21 +647,22 @@ function WaysIn() {
             </span>
           }
           title="In Claude or ChatGPT"
-          line="Add Tsuneni as a connector: read your positions and rules, and draft one from the chat."
+          brand
+          line="Your positions and rules, from the chat."
           href="/ai"
         />
-        <Way icon={<TelegramMark size={20} />} title="Telegram alerts" line="A message each time one of your rules acts, with its proof." href="https://t.me/TsuneniBot" external />
+        <Way icon={<TelegramMark size={20} />} brand title="Telegram alerts" line="A message when one of your rules acts." href="https://t.me/TsuneniBot" external />
         {OTHER_MODE_URL ? (
           IS_TESTNET ? (
-            <Way icon={<WalletIcon />} title="Mainnet beta" line="The same rules with real funds, in a separate app. Unaudited: use small amounts." href={OTHER_MODE_URL} external />
+            <Way icon={<WalletIcon />} title="Mainnet beta" line="Real funds, unaudited: use small amounts." href={OTHER_MODE_URL} external />
           ) : (
-            <Way icon={<FlaskConicalIcon />} title="Testnet" line="Every rule with test funds and a test wallet made in your browser." href={`${OTHER_MODE_URL}/demo`} external />
+            <Way icon={<FlaskConicalIcon />} title="Testnet" line="Every rule, with a test wallet and test funds." href={`${OTHER_MODE_URL}/demo`} external />
           )
         ) : (
           <Way icon={<PresentationIcon />} title="The pitch" line="Why a second matters, in a few slides." href="/pitch" />
         )}
-        <Way icon={<BookOpenIcon />} title="Read the docs" line="How it works, every rule, the contracts and every proof on record." href={DOCS_URL} external />
-        <Way icon={<GithubMark size={20} />} title="Source code" line="The contracts, the indexer, this app, the bot and the connector." href={REPO} external />
+        <Way icon={<BookOpenIcon />} title="Read the docs" line="How it works, every rule and every proof." href={DOCS_URL} external />
+        <Way icon={<GithubMark size={20} />} brand title="Source code" line="Contracts, indexer, app, bot and connector." href={REPO} external />
       </div>
     </section>
   );
