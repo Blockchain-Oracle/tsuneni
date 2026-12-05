@@ -83,7 +83,7 @@ export default function Home() {
 
       <Stats
         items={[
-          { value: "1.2 s", label: "median, swap to action on Base Sepolia (68 loops)" },
+          { value: "1.2 s", label: "median, swap to action on Base Sepolia (79 loops)" },
           { value: "0", label: "servers between your rule and your position" },
           { value: "2", label: "chains, one Watcher; triggers across them" },
           { value: "44", label: "contract tests on a Base Sepolia fork, 19 through Reactive's metered harness" },

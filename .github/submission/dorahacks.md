@@ -2,7 +2,7 @@
 
 # Tsuneni · 常に
 
-**Your Uniswap rules, run on-chain in about a second.** <!-- after-deploy -->Re-range, exit or move when the price says.<!-- /after-deploy --> No bot, and it never leaves your wallet.
+**Your Uniswap rules, run on-chain in about a second.** Re-range, exit or move when the price says. No bot, and it never leaves your wallet.
 
 **[Open the app](https://tsuneni.xyz)** · **[Try it on Testnet, nothing to install](https://tsuneni.xyz)** · **[Demo](https://tsuneni.xyz/demo)** · **[Docs](https://docs.tsuneni.xyz)** · **[Live status and latency](https://tsuneni.xyz/status)** · **[Every Reactive action, live](https://tsuneni.xyz/explore/activity)** · **[GitHub](https://github.com/Blockchain-Oracle/tsuneni)** · **[Telegram @TsuneniBot](https://t.me/TsuneniBot)** · **[Mainnet beta](https://tsuneni.xyz/?mode=mainnet)**
 
@@ -18,10 +18,10 @@ For Uniswap LPs and traders: set your own rules on a position (re-range, exit at
 |---|---|
 | **What it is** | A rule engine for Uniswap v4 positions and tokens. One Reactive contract (the Watcher) decides, an Executor on each chain acts, and a web app sets the rules, watches them and shows the proof |
 | **Who it's for** | Uniswap LPs who don't want to babysit a range, and traders who want an exit, an order at a price or a wallet to copy, without running a bot |
-| **Speed** | Swap to callback: median **1.2 s**, p90 1.8 s over 68 loops on Base Sepolia; about 2 s on Unichain Sepolia (it stamps whole seconds); a price on one chain acting on the other in 1.4 to 1.6 s; a followed wallet's trade to your copy, median 1.4 s |
-| **Proof** | **111 Reactive loops on Testnet**, each with its three transactions (origin, Reactive, callback): 74 acted, 23 token orders found no liquidity within their slippage (the tokens went back), 14 skipped by an on-chain check, none reverted; plus 9 copies |
+| **Speed** | Swap to callback: median **1.2 s**, p90 1.8 s over 79 loops on Base Sepolia; about 2 s on Unichain Sepolia (it stamps whole seconds); a price on one chain acting on the other in 1.4 to 1.6 s; a followed wallet's trade to your copy, median 1.4 s |
+| **Proof** | **131 Reactive loops on Testnet**, each with its three transactions (origin, Reactive, callback): 90 acted, 23 token orders found no liquidity within their slippage (the tokens went back), 17 skipped by an on-chain check, 1 action failed and was caught, no callback reverted; plus 20 copies |
 | **Custody** | None. Positions stay in your wallet (approve-for-all). The Executor holds your gas budget and any payout your wallet couldn't take (yours to claim), and a cross-chain Move's tokens pass through it within the action |
-| <!-- after-deploy -->**Where** | Testnet (judged): Reactive Lasna + Base Sepolia + Unichain Sepolia. Mainnet live beta since 4 Dec: Reactive mainnet + Base + Unichain, and Robinhood Chain since 5 Dec, in the same app (`?mode=mainnet`). Every contract verified on Sourcify<!-- /after-deploy --> |
+| **Where** | Testnet (judged): Reactive Lasna + Base Sepolia + Unichain Sepolia. Mainnet live beta since 4 Dec: Reactive mainnet + Base + Unichain, Robinhood Chain and Arbitrum since 5 Dec, and the hedge on Hyperliquid (HyperEVM), in the same app (`?mode=mainnet`). Every contract verified on Sourcify |
 | **Tests** | **100 Foundry tests**: 84 on a Base Sepolia fork, 48 of those through Reactive's metered test harness (swap, `react()`, callback, `pay()`), and 16 for the Mainnet hedge. CI runs all of them on every push |
 | **Try it** | [tsuneni.xyz](https://tsuneni.xyz) → **Try it on Testnet** → **Try with a test wallet**: a test wallet made and funded in your browser in about 5 seconds. Or press **Run it now** on the landing: no wallet, and the three transactions appear as they land |
 
@@ -67,7 +67,7 @@ You write the rule; the chain runs it. Every rule is saved on the Executor of th
 - **Ask Tsuneni:** an assistant in the app that turns what you say (typed or spoken) into rules, checks them against 30 days of real prices and opens them for you to sign in your own wallet.
 - **Away from the app:** the **AI connector** (`<app>/mcp`, 12 tools) shows positions, rules, leaders and their proof as cards in Claude, ChatGPT, Cursor and other MCP clients and drafts a rule from a sentence (signed in your own wallet); **[@TsuneniBot](https://t.me/TsuneniBot)** on Telegram keeps a panel of picture cards and alerts you when a rule acts, skips or needs you, with its three transactions.
 
-**On Mainnet:** the same contracts run as a live beta on Reactive mainnet with Base, Unichain and, since 5 Dec, Robinhood Chain (ETH/USDG, ETH/NVDA and SPY/USDG pools), in the same app (`?mode=mainnet`). <!-- after-deploy -->Built and tested, and switched on in the app as each deploys: Arbitrum, and a hedge on Hyperliquid (Mainnet only) that holds an ETH/USDC position's ETH short from your own HyperEVM account, adjusted by the same Watcher about a second after the price leaves its band.<!-- /after-deploy -->
+**On Mainnet:** the same contracts run as a live beta on Reactive mainnet with Base, Unichain and, since 5 Dec, Robinhood Chain (ETH/USDG, ETH/NVDA and SPY/USDG pools) and Arbitrum (ETH/USDC and WBTC/USDC), in the same app (`?mode=mainnet`). Also live since 5 Dec: a hedge on Hyperliquid (Mainnet only) that holds an ETH/USDC position's ETH short from your own HyperEVM account, adjusted by the same Watcher when a swap moves the price out of its band.
 
 
 ## One journey that proves it
@@ -104,7 +104,7 @@ From the live app, on Testnet unless marked.
 | ![Ask Tsuneni](https://raw.githubusercontent.com/Blockchain-Oracle/tsuneni/main/apps/docs/public/shots/wide/ask-plan.webp) | ![In Claude or ChatGPT](https://raw.githubusercontent.com/Blockchain-Oracle/tsuneni/main/apps/docs/public/shots/wide/ai-positions.webp) |
 | **Ask Tsuneni**: say it in words, get a plan to sign beside the page it's about | **In Claude or ChatGPT**: the MCP connector answers with Tsuneni's own cards |
 | ![Mainnet beta](https://raw.githubusercontent.com/Blockchain-Oracle/tsuneni/main/apps/docs/public/shots/wide/landing-mainnet.webp) | ![First visit](https://raw.githubusercontent.com/Blockchain-Oracle/tsuneni/main/apps/docs/public/shots/wide/tour.webp) |
-| **Mainnet beta**: the pools rules can watch on Base, Unichain and Robinhood Chain | **First visit**: a short tour on the real controls, skippable at every step |
+| **Mainnet beta**: the pools rules can watch on Base, Unichain, Robinhood Chain and Arbitrum | **First visit**: a short tour on the real controls, skippable at every step |
 
 **On a phone:**
 
@@ -129,7 +129,7 @@ One rule firing, from the swap to the callback:
 
 ![One rule firing: the swap, react(), the callback, the ack and pay()](https://raw.githubusercontent.com/Blockchain-Oracle/tsuneni/main/apps/docs/public/diagrams/loop-dark.png)
 
-**Built on:** Reactive Network Omni (`reactive-lib-omni`, the callback proxy, `reactive-test-lib` omni), Uniswap v4 (PoolManager, PositionManager, StateView, subscriber hooks), Permit2, Across (cross-chain Move), Uniswap Universal Router (copy trading), Foundry, Next.js 16 + wagmi + viem, Ponder (indexer).<!-- after-deploy --> The Mainnet hedge, built and tested, adds Hyperliquid's HyperEVM and HyperCore once its contracts deploy.<!-- /after-deploy -->
+**Built on:** Reactive Network Omni (`reactive-lib-omni`, the callback proxy, `reactive-test-lib` omni), Uniswap v4 (PoolManager, PositionManager, StateView, subscriber hooks), Permit2, Across (cross-chain Move), Uniswap Universal Router (copy trading), Foundry, Next.js 16 + wagmi + viem, Ponder (indexer). Hyperliquid (HyperEVM and HyperCore) for the Mainnet hedge.
 
 ## Why every second counts here
 
@@ -150,7 +150,7 @@ One rule firing, from the swap to the callback:
 
 ## Proof on Testnet
 
-Every loop is three transactions: the swap that set it off, the Watcher's reaction on Reactive Lasna, and the Executor's callback on the action chain. The journey's re-range above, then one of each other kind (all 111 are in the repository's `PROOFS.md` and on [Explore → Activity](https://tsuneni.xyz/explore/activity)):
+Every loop is three transactions: the swap that set it off, the Watcher's reaction on Reactive Lasna, and the Executor's callback on the action chain. The journey's re-range above, then one of each other kind (all 131 are in the repository's `PROOFS.md` and on [Explore → Activity](https://tsuneni.xyz/explore/activity)):
 
 | Rule | Chains | Origin | Reactive (Lasna) | Callback | Latency |
 |---|---|---|---|---|---|
@@ -169,7 +169,7 @@ The edge cases are on-chain too: a rule edited while its callback was in flight 
 
 ## Contracts
 
-All verified on Sourcify. Contracts are redeployed as generations; the 111 loops on record were fired by generations 1 to 5 (the repository's `apps/indexer/src/deployments.ts` lists every one).
+All verified on Sourcify. Contracts are redeployed as generations; the 131 loops on record were fired by generations 1 to 5 (the repository's `apps/indexer/src/deployments.ts` lists every one).
 
 **Testnet (judged), generation 5, live now**
 
@@ -185,25 +185,25 @@ All verified on Sourcify. Contracts are redeployed as generations; the 111 loops
 
 The test helpers (PriceMover, TestnetFunder) and the earlier generations (2 to 4), which fired the older proofs, are in the repository's README.
 
-**Mainnet (live beta since 4 Dec 2026)**, the same code as generation 5. Its Watcher reacts only to an allowlist of <!-- after-deploy -->six pools<!-- /after-deploy -->; unaudited, small amounts.
+**Mainnet (live beta since 4 Dec 2026)**, the same code as generation 5. Its Watcher reacts only to an allowlist of nine pools; unaudited, small amounts.
 
 | Contract | Network | Address |
 |---|---|---|
 | **Watcher** | Reactive mainnet (1597) | [0x4d42871Fa0b3b300E0712e9701249375E1FE95C8](https://reactscan.net/address/0x4d42871Fa0b3b300E0712e9701249375E1FE95C8) |
 | **Copier** | Reactive mainnet | [0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b](https://reactscan.net/address/0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b) |
-| **Executor** | Base (8453), Unichain (130) and Robinhood Chain (4663), the same address | [0x8c2816781B883aDdF46399fca45A9B2A2e3848d5](https://base.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) |
-| **CopyExecutor** | Base, Unichain and Robinhood Chain, the same address | [0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8](https://base.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) |
-| Libraries | Base, Unichain and Robinhood Chain | the same four addresses as on Testnet |
+| **Executor** | Base (8453), Unichain (130), Robinhood Chain (4663) and Arbitrum (42161), the same address | [0x8c2816781B883aDdF46399fca45A9B2A2e3848d5](https://base.blockscout.com/address/0x8c2816781B883aDdF46399fca45A9B2A2e3848d5) |
+| **CopyExecutor** | Base, Unichain, Robinhood Chain and Arbitrum, the same address | [0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8](https://base.blockscout.com/address/0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8) |
+| Libraries | Base, Unichain, Robinhood Chain and Arbitrum | the same four addresses as on Testnet |
+| **HedgeExecutor** (the hedge) | HyperEVM (999) | [0x969A396693942fDE1aed9581EFedeb3f7518a7E9](https://hyperevmscan.io/address/0x969A396693942fDE1aed9581EFedeb3f7518a7E9) |
+| **HyperAccountFactory** | HyperEVM | [0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b](https://hyperevmscan.io/address/0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b) |
 
-<!-- after-deploy: rows for Arbitrum, Robinhood Chain and HyperEVM go here --><!-- /after-deploy -->
-
-All 33 Mainnet deploy and wiring transactions, with their fees ($0.28 in all), are in the repository's `MAINNET.md`.
+All 70 Mainnet deploy and wiring transactions, with their fees (about $1.90 in all), are in the repository's `MAINNET.md`.
 
 ## How Tsuneni meets the judging
 
 | Criterion | How Tsuneni meets it | Check it |
 |---|---|---|
-| **Execution:** "We want to see the reactive transactions and the callbacks they trigger on-chain." | 111 Reactive actions on Testnet, every rule type, each with its origin, Reactive and callback transactions | The Proof table above · [Explore → Activity](https://tsuneni.xyz/explore/activity) |
+| **Execution:** "We want to see the reactive transactions and the callbacks they trigger on-chain." | 131 Reactive actions on Testnet, every rule type, each with its origin, Reactive and callback transactions | The Proof table above · [Explore → Activity](https://tsuneni.xyz/explore/activity) |
 | **Integration:** "Does the reactive contract do real work, or is it bolted on?" | The Watcher *is* the rule engine: it mirrors every rule, subscribes per pool, decides in `react()`, and keeps in-flight state, timeouts, backoff and auto-pause. Nothing off-chain decides | `contracts/src/Watcher.sol` |
 | **Usefulness:** "Does it solve a problem real users have?" | An LP's out-of-range, exit and fee chores and a trader's orders, without a bot, a backend or custody; live on Mainnet as a beta | The problem, above · [Mainnet app](https://tsuneni.xyz/?mode=mainnet) |
 | **Craft:** "Readable code, a working demo, and documentation someone else could follow." | A live app anyone can try with nothing installed, a docs site with captures of every screen, 100 focused contract tests run by CI, a README that links every claim to its code | [Docs](https://docs.tsuneni.xyz) · [llms-full.txt](https://docs.tsuneni.xyz/llms-full.txt) |
@@ -213,10 +213,10 @@ The track's ideas, and where they are: **stop-loss and take-profit for DEX posit
 
 ## Honest limits
 
-- **Mainnet is a beta:** the same code, unaudited; the app asks for small amounts, and its Watcher reacts only to <!-- after-deploy -->six pools<!-- /after-deploy -->. Try, Move the price, the live loop and the demo trader are Testnet only, and copies can't run on Mainnet's native-ETH pools yet (a copy pulls both tokens through Permit2).
+- **Mainnet is a beta:** the same code, unaudited; the app asks for small amounts, and its Watcher reacts only to nine pools. Try, Move the price, the live loop and the demo trader are Testnet only, and copies can't run on Mainnet's native-ETH pools yet (a copy pulls both tokens through Permit2).
 - **No Mainnet loop is on record yet.** Every proof here is on Testnet; `MAINNET.md` records the deploy and wiring transactions.
 - **Ask Tsuneni needs an OpenAI key on the server,** and is offline on the live app today.
-- **Test pools are thin, and their prices are their own.** A token order that finds no liquidity within its slippage gives the tokens back and says "Not filled"; 23 of the 111 loops ended that way. The app marks every Testnet price as a test price.
+- **Test pools are thin, and their prices are their own.** A token order that finds no liquidity within its slippage gives the tokens back and says "Not filled"; 23 of the 131 loops ended that way. The app marks every Testnet price as a test price.
 - **The bot comparison is five pairs**, from generation 3's contracts.
 - **One swap triggers at most four callbacks;** rules past that act on the pool's next swap.
 - **The Watcher's fuel is ours:** each reaction cost about 0.05 lREACT on Lasna; users pay only the callback's gas on the action chain.

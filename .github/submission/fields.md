@@ -8,7 +8,7 @@ Every field of the DoraHacks form, in its order, ready to paste. The form has tw
 |---|---|
 | Logo | The seal (常 on vermilion), `.github/submission/logo.png` (512 × 512) |
 | Name | Tsuneni |
-| Brief description (156 characters) | Your Uniswap rules, run on-chain by Reactive Network in about a second. <!-- after-deploy -->Re-range, exit or move when the price says.<!-- /after-deploy --> No bot, and it never leaves your wallet. |
+| Brief description (156 characters) | Your Uniswap rules, run on-chain by Reactive Network in about a second. Re-range, exit or move when the price says. No bot, and it never leaves your wallet. |
 | Tags | Reactive Network · Uniswap v4 · DeFi · Automation · Base · Unichain · Cross-chain · Copy trading |
 | Team info | **(Abu)** |
 | Project website | https://tsuneni.xyz |
@@ -26,7 +26,7 @@ Every field of the DoraHacks form, in its order, ready to paste. The form has tw
 
 ### Deployed contract addresses, and which network (Reactive mainnet or Lasna)? (required)
 
-Judged on **Reactive Lasna** (testnet), with **Base Sepolia** and **Unichain Sepolia** as the action chains. All verified on Sourcify. Also live as a beta on **Reactive mainnet** with Base, Unichain and Robinhood Chain (same code).
+Judged on **Reactive Lasna** (testnet), with **Base Sepolia** and **Unichain Sepolia** as the action chains. All verified on Sourcify. Also live as a beta on **Reactive mainnet** with Base, Unichain, Robinhood Chain and Arbitrum (same code), and a hedge on Hyperliquid (HyperEVM).
 
 Testnet, generation 5 (live now):
 - Watcher (the reactive contract that runs every rule), Lasna: 0x4B6f791d3CC1EAe892e590DE09A568562FF4966e
@@ -44,17 +44,18 @@ Earlier Testnet generations (they fired the older proofs):
 - Generation 3: Watcher 0x562997F336dcB0DAD8e21d43a314fCA705C83ec4; Executors 0x87C4aA23E698dA905D30dd1Be768cdcF29390945, 0x681165Ef2e04a969A4cB9640Ca65bf4F26764672
 - Generation 2: Watcher 0x7350d6a5ebA2A6305Ca8b0Fafd37f87f54fC0cb3; Executors 0x221a99AABF1D342B47215b74f0Fa15f315564c91, 0xa208543856F9C4b48324073CCB554cFefca069B8
 
-Mainnet beta (deployed 4 Dec 2026; Robinhood Chain 5 Dec):
+Mainnet beta (deployed 4 Dec 2026; Robinhood Chain, Arbitrum and the hedge 5 Dec):
 - Watcher, Reactive mainnet (1597): 0x4d42871Fa0b3b300E0712e9701249375E1FE95C8
 - Copier, Reactive mainnet: 0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b
-- Executor, Base (8453), Unichain (130) and Robinhood Chain (4663), same address: 0x8c2816781B883aDdF46399fca45A9B2A2e3848d5
-- CopyExecutor, Base, Unichain and Robinhood Chain, same address: 0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8
+- Executor, Base (8453), Unichain (130), Robinhood Chain (4663) and Arbitrum (42161), same address: 0x8c2816781B883aDdF46399fca45A9B2A2e3848d5
+- CopyExecutor, Base, Unichain, Robinhood Chain and Arbitrum, same address: 0xf139CcC14C23c9CD1eeCaAAeF797C3d80B6cB8D8
 - Libraries: the same four addresses as on Testnet
-<!-- after-deploy: lines for Arbitrum, Robinhood Chain and HyperEVM go here --><!-- /after-deploy -->
+- HedgeExecutor, HyperEVM (999): 0x969A396693942fDE1aed9581EFedeb3f7518a7E9
+- HyperAccountFactory, HyperEVM: 0xE9D4E12Ce5031AAAb68Df67061DF7FB8Bc469a2b
 
 ### Transaction hashes showing the full loop, from origin event to callback. (required)
 
-Origin (the swap) → Reactive (Lasna) → callback, all succeeded. 111 loops are on record, plus 10 copies; every one is listed with its three links in the repository's PROOFS.md and live at https://tsuneni.xyz/explore/activity
+Origin (the swap) → Reactive (Lasna) → callback, all succeeded. 131 loops are on record, plus 20 copies; every one is listed with its three links in the repository's PROOFS.md and live at https://tsuneni.xyz/explore/activity
 
 One of each kind:
 
@@ -81,10 +82,10 @@ Explorers: Base Sepolia https://base-sepolia.blockscout.com/tx/<hash>, Unichain 
 **How:** latency = the callback's block time minus the origin swap's block time, per action, from real transactions. Base Sepolia stamps milliseconds (200 ms blocks); Unichain Sepolia stamps whole seconds, so its figures are whole seconds. Lasna's clock isn't used for the total. Our indexer computes it for every action from the chains (live at https://indexer.tsuneni.xyz/latency and on https://tsuneni.xyz/status ); `contracts/script/proof.py` does the same for one action from the command line (origin receipt → the Watcher's request on Lasna → the Executor's acknowledgement).
 
 **Results (Testnet):**
-- Base Sepolia swap → Base Sepolia action: **median 1.2 s, p90 1.8 s over 68 loops** (fastest 600 ms).
-- Unichain Sepolia → Unichain Sepolia: about 2 s median, 3 s p90 (19 loops).
+- Base Sepolia swap → Base Sepolia action: **median 1.2 s, p90 1.8 s over 79 loops** (fastest 600 ms).
+- Unichain Sepolia → Unichain Sepolia: about 2 s median, 3 s p90 (24 loops).
 - A price on one chain acting on the other: 1.4 to 1.6 s median (4 loops).
-- A followed wallet's trade → the copy: median 1.4 s (9 copies).
+- A followed wallet's trade → the copy: median 1.4 s (20 copies).
 - A cross-chain Move through Across: 1.2 to 1.4 s from the swap to the Across deposit, then Across's own fill (in our first Move, the new position was open on the other chain with its rules about 3.8 s after the swap).
 
 **Against a polling bot:** the same five swaps each set off one Reactive order and one order on a bot's own Executor instance, polling every second from the same machine and RPC with the same action code. Reactive: median 1.2 s, p90 1.8 s. Bot: median 1.0 s, p90 2.2 s. The loop passes through Reactive and back and still matches the most aggressive practical bot, with a tighter tail and no server to run, pay for or breach (`apps/baseline`, raw rows in `packages/shared/latency/testnet-baseline.json`).
@@ -112,5 +113,4 @@ Explorers: Base Sepolia https://base-sepolia.blockscout.com/tx/<hash>, Unichain 
 3. Fill Team info, Contact info and, if wanted, X, plus the two organiser questions marked (Abu).
 4. Replace the Video link with the YouTube link if the narrated video is uploaded in time (and set it on the app's `/demo` through `FILM.youtube` or `NEXT_PUBLIC_DEMO_VIDEO`).
 5. If you want judges to skip Try's human check and per-IP limit, give them the judge link (the app's address with `?judge=<code>`: 10 wallets, until 20 Dec) in an organisers-only field. The code lives in your secrets; never put it in a public file.
-6. Paste fields without the `<!-- after-deploy -->` comments (they mark what changes once Arbitrum, Robinhood Chain and the hedge are live).
-7. Press **Submit** in the Build Submission dialog before 20:00 UTC (21:00 WAT).
+6. Press **Submit** in the Build Submission dialog before 20:00 UTC (21:00 WAT).
