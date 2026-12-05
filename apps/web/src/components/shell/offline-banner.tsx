@@ -12,7 +12,7 @@ export function TestnetBanner() {
   const { mode } = useMode();
   if (mode !== "testnet") return null;
   return (
-    <div role="status" className="flex min-h-9 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 border-b border-dashed border-surface3 bg-success-secondary px-4 py-1.5 text-center text-sm text-success">
+    <div role="status" className="flex min-h-9 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 border-b border-dashed border-surface3 bg-success-secondary px-4 py-1.5 text-center text-sm text-success-hovered dark:text-success">
       <WrenchIcon className="size-4 shrink-0" aria-hidden />
       <span>
         You&apos;re in Testnet mode<span className="below-640:hidden"> · test funds and test prices, not real money</span>

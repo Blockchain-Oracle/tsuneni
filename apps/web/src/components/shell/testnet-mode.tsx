@@ -107,7 +107,7 @@ export function TestnetPill({ onOpen }: { onOpen: () => void }) {
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" align="end">
-        You&apos;re in Testnet mode. Turn it off in Settings.
+        You&apos;re in Testnet mode. Switch to Mainnet in Settings.
       </TooltipContent>
     </Tooltip>
   );
