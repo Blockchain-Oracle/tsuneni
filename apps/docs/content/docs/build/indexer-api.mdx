@@ -4,7 +4,7 @@ description: Ponder indexes only Tsuneni's contracts and pools; the app reads it
 icon: Database
 ---
 
-Ponder 0.18.9 indexes both Executors and CopyExecutors, the Watcher and the Copier, the PriceMovers, the funders and our test pools into Postgres. It's read-only and never in the loop. Live at [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency).
+Ponder 0.18.9 indexes both Executors and CopyExecutors, the Watcher and the Copier, the PriceMovers, the funders and our test pools into Postgres. It's read-only and never in the loop. Live at [indexer-testnet.tsuneni…](https://indexer.tsuneni.xyz/latency).
 
 | Route | Returns |
 |---|---|
@@ -29,7 +29,7 @@ Ponder 0.18.9 indexes both Executors and CopyExecutors, the Watcher and the Copi
 | `/sql/*` | Ponder's read-only SQL over HTTP (what `@ponder/client` uses) |
 
 ```bash
-curl https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency
+curl https://indexer.tsuneni.xyz/latency
 ```
 
 Latency per action is the callback's block time minus the origin swap's, where the origin is read from the Watcher's reactive transaction; Base Sepolia gives milliseconds, the other chains whole seconds.

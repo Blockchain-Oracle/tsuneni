@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const PUBLIC_INDEXER = "https://indexer-testnet.tsuneni.84.46.247.92.sslip.io";
+const PUBLIC_INDEXER = "https://indexer.tsuneni.xyz";
 /** where to read (a local indexer while the deployed one is a generation behind); the files always link the public one */
 const INDEXER = process.env.INDEXER ?? PUBLIC_INDEXER;
 

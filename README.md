@@ -1,6 +1,6 @@
 <!-- after-deploy -->
 <p align="center">
-  <a href="https://app.tsuneni.84.46.247.92.sslip.io">
+  <a href="https://tsuneni.xyz">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
       <img src=".github/assets/banner-light.png" alt="Tsuneni. Your Uniswap rules, run on-chain in about a second. A 1.2 s median loop over 111 loops on record, and the proof sheet of a re-range 0.8 s after the swap: the swap, the Watcher's reaction on Reactive Lasna, the Executor's callback on Base Sepolia." width="100%">
@@ -14,11 +14,11 @@
 <p align="center"><b>Your Uniswap rules, run on-chain in about a second.</b><br><!-- after-deploy -->Re-range, exit or move when the price says.<!-- /after-deploy --> No bot, and it never leaves your wallet.</p>
 
 <p align="center">
-  <b><a href="https://app.tsuneni.84.46.247.92.sslip.io">Open the app</a></b> ·
+  <b><a href="https://tsuneni.xyz">Open the app</a></b> ·
   <b><a href="#demo-video">Demo</a></b> ·
-  <b><a href="https://docs.tsuneni.84.46.247.92.sslip.io">Docs</a></b> ·
-  <b><a href="https://app.tsuneni.84.46.247.92.sslip.io/status">Live status and latency</a></b> ·
-  <b><a href="https://app.tsuneni.84.46.247.92.sslip.io/explore/activity">Every Reactive action, live</a></b> ·
+  <b><a href="https://docs.tsuneni.xyz">Docs</a></b> ·
+  <b><a href="https://tsuneni.xyz/status">Live status and latency</a></b> ·
+  <b><a href="https://tsuneni.xyz/explore/activity">Every Reactive action, live</a></b> ·
   <b><a href="#proof-on-testnet">Every proof hash</a></b> ·
   <b><a href="#contracts">Contracts</a></b>
 </p>
@@ -43,9 +43,9 @@ Built for the **Reactive Omni Buildathon** · track **Every Second Counts** ([ho
 | **Proof** | **111 Reactive loops on Testnet**, each with its origin, Reactive and callback transactions: 74 acted, 23 token orders found no liquidity within their slippage (the tokens went back), 14 skipped by an on-chain check, none reverted; plus 9 copies. 20 of them [below](#proof-on-testnet), all in [PROOFS.md](PROOFS.md) |
 | **Tests** | **100 Foundry tests** ([`contracts/test`](contracts/test)): 84 on a Base Sepolia fork, 48 of those through Reactive's metered test harness (swap, `react()`, callback, `pay()`). CI runs all of them on every push ([`ci.yml`](.github/workflows/ci.yml)) |
 | **Size** | ≈ 6,900 lines of Solidity (+ 3,200 of tests), ≈ 51,000 of TypeScript in the web app (2,800 of them the UI kit), 4,200 in the indexer, 3,500 in the Telegram bot; first commit 1 Dec 2026 |
-| **Try it** | [Open the app](https://app.tsuneni.84.46.247.92.sslip.io) → **Try it on Testnet** → **Try with a test wallet**, then **Open a position with rules**. Or press **Run it now** on the landing: no wallet, and the three transactions appear as they land |
+| **Try it** | [Open the app](https://tsuneni.xyz) → **Try it on Testnet** → **Try with a test wallet**, then **Open a position with rules**. Or press **Run it now** on the landing: no wallet, and the three transactions appear as they land |
 
-**Reviewing with an AI assistant?** Give it this README and [`llms-full.txt`](https://docs.tsuneni.84.46.247.92.sslip.io/llms-full.txt), the whole documentation site as one text file ([`llms.txt`](https://docs.tsuneni.84.46.247.92.sslip.io/llms.txt) is the index). Every claim below links to the code that does it; [Everything Tsuneni does](#everything-tsuneni-does) and [Under the hood](#under-the-hood) are the full reference, and the [code map](#code-map) says where each piece lives.
+**Reviewing with an AI assistant?** Give it this README and [`llms-full.txt`](https://docs.tsuneni.xyz/llms-full.txt), the whole documentation site as one text file ([`llms.txt`](https://docs.tsuneni.xyz/llms.txt) is the index). Every claim below links to the code that does it; [Everything Tsuneni does](#everything-tsuneni-does) and [Under the hood](#under-the-hood) are the full reference, and the [code map](#code-map) says where each piece lives.
 
 ## The problem
 
@@ -68,7 +68,7 @@ You write the rule; the chain runs it. A rule is saved on the Executor of the ch
 
 Your job becomes setting the rule once. There's no bot to keep running, no backend to breach, and no one holding your position.
 
-**The journey that proves it, on the live app ([open it](https://app.tsuneni.84.46.247.92.sslip.io)):**
+**The journey that proves it, on the live app ([open it](https://tsuneni.xyz)):**
 
 1. **Try it on Testnet**, then **Try with a test wallet.** The app makes a test wallet in your browser and funds it on both test chains: ETH for gas, WETH, USDC and a gas budget.
 2. **Open a position with rules.** One step: a WETH/USDC position around the price, with *Follow the price* and *Close at* a price below it, minted to your test wallet.
@@ -81,13 +81,13 @@ Your job becomes setting the rule once. There's no bot to keep running, no backe
 | The Watcher reacted | Reactive Lasna | [`0x7f16151b…9dff`](https://lasna.reactscan.net/tx/0x7f16151b067f35e621f3b8a8aeb32154ca7a8682015e478bfb28df7e7a219dff) |
 | The Executor re-ranged it, +800 ms | Base Sepolia | [`0xe31f799c…6dac`](https://base-sepolia.blockscout.com/tx/0xe31f799c5d58a01588f3dac290750bbbf399fbd176e35e798345e5b02ccf6dac) |
 
-The new range is 2,115.4–2,349.6 USDC around a price of 2,233.9 (a test pool's own price). The rules moved to #34598, 0.0003 USDC + 0.0017 WETH that didn't fit went back to the wallet, and 0.0000064 ETH was charged to the rule's gas budget. The same proof opens in the app: [the proof sheet for this action](https://app.tsuneni.84.46.247.92.sslip.io/positions/v4/base/34598?action=84532-0xe31f799c5d58a01588f3dac290750bbbf399fbd176e35e798345e5b02ccf6dac).
+The new range is 2,115.4–2,349.6 USDC around a price of 2,233.9 (a test pool's own price). The rules moved to #34598, 0.0003 USDC + 0.0017 WETH that didn't fit went back to the wallet, and 0.0000064 ETH was charged to the rule's gas budget. The same proof opens in the app: [the proof sheet for this action](https://tsuneni.xyz/positions/v4/base/34598?action=84532-0xe31f799c5d58a01588f3dac290750bbbf399fbd176e35e798345e5b02ccf6dac).
 
 ## Demo video
 
 <!-- after-deploy -->
 <p align="center">
-  <a href="https://app.tsuneni.84.46.247.92.sslip.io/demo">
+  <a href="https://tsuneni.xyz/demo">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/demo-cover-dark.png">
       <img src=".github/assets/demo-cover-light.png" alt="Watch a rule fire, swap to callback: Tsuneni's proof sheet showing a re-range 800 ms after the swap" width="100%">
@@ -96,7 +96,7 @@ The new range is 2,115.4–2,349.6 USDC around a price of 2,233.9 (a test pool's
 </p>
 <!-- /after-deploy -->
 
-The cover opens [`/demo`](https://app.tsuneni.84.46.247.92.sslip.io/demo): a captioned walk-through (2:09, no sound) built from real screens of the live app and Reactive's explorer, with chapters you can link to (`/demo?t=<seconds>`); under it, the live figures and the latest rules that acted, each with its three transactions ([`demo-screen.tsx`](apps/web/src/features/demo/demo-screen.tsx)). To follow the proof yourself:
+The cover opens [`/demo`](https://tsuneni.xyz/demo): a captioned walk-through (2:09, no sound) built from real screens of the live app and Reactive's explorer, with chapters you can link to (`/demo?t=<seconds>`); under it, the live figures and the latest rules that acted, each with its three transactions ([`demo-screen.tsx`](apps/web/src/features/demo/demo-screen.tsx)). To follow the proof yourself:
 
 1. Open the app and press **Try it on Testnet**, then **Try with a test wallet**. Your test wallet is funded on both chains.
 2. Press **Open a position with rules**, pick Base Sepolia or Unichain Sepolia, and open it.
@@ -111,7 +111,7 @@ The cover opens [`/demo`](https://app.tsuneni.84.46.247.92.sslip.io/demo): a cap
     <img src=".github/assets/system-light.png" alt="System: you save rules on the Executor; the Watcher on Reactive Lasna mirrors them and watches every swap; it calls the Executor back, which acts on the position in your wallet" width="100%">
   </picture>
 </p>
-<p align="center"><a href="https://docs.tsuneni.84.46.247.92.sslip.io/docs/how-it-works">Open the detailed map</a> · <a href=".github/diagrams/readme-system.mmd">Edit the Mermaid source</a></p>
+<p align="center"><a href="https://docs.tsuneni.xyz/docs/how-it-works">Open the detailed map</a> · <a href=".github/diagrams/readme-system.mmd">Edit the Mermaid source</a></p>
 
 One rule firing, from the swap to the callback:
 
@@ -121,7 +121,7 @@ One rule firing, from the swap to the callback:
     <img src=".github/assets/loop-light.png" alt="Sequence: a swap crosses the rule's edge; the Watcher's react() requests a callback; the Executor re-checks and acts; it acknowledges and pay() charges the user's budget" width="100%">
   </picture>
 </p>
-<p align="center"><a href="https://docs.tsuneni.84.46.247.92.sslip.io/docs/how-it-works/watcher">Open the detailed map</a> · <a href=".github/diagrams/readme-loop.mmd">Edit the Mermaid source</a></p>
+<p align="center"><a href="https://docs.tsuneni.xyz/docs/how-it-works/watcher">Open the detailed map</a> · <a href=".github/diagrams/readme-loop.mmd">Edit the Mermaid source</a></p>
 
 Copy trading has its own pair: a second Reactive contract, the **Copier**, watches the wallets people follow and calls back each chain's **CopyExecutor**, which copies the trade into the follower's wallet within their caps. It is separate from the Watcher on purpose: what a stranger can make a followed wallet emit can spend the Copier's fuel, never the fuel that runs stop-losses ([`Copier.sol`](contracts/src/Copier.sol#L1-L20)).
 
@@ -207,7 +207,7 @@ The funding route is an onboarding helper on Testnet only; it never takes part i
 <details>
 <summary><b>The web app</b>: every place and what you can do there</summary>
 
-Next.js 16, wagmi 2 + RainbowKit, TanStack Query, viem. Light and dark, phone and desktop. One app serves both modes: Testnet, and Mainnet at [`?mode=mainnet`](https://app.tsuneni.84.46.247.92.sslip.io/?mode=mainnet).
+Next.js 16, wagmi 2 + RainbowKit, TanStack Query, viem. Light and dark, phone and desktop. One app serves both modes: Testnet, and Mainnet at [`?mode=mainnet`](https://tsuneni.xyz/?mode=mainnet).
 
 | Place | What you do | Where |
 |---|---|---|
@@ -243,7 +243,7 @@ It needs an OpenAI key on the server. Without one, as on the live app today, the
 <details>
 <summary><b>In your AI app and on Telegram</b>: the same rules and proof, away from the app</summary>
 
-**The AI connector** is an MCP server inside the web app: `https://app.tsuneni.84.46.247.92.sslip.io/mcp` (streamable HTTP, stateless, no sign-in). The app's [`/ai`](https://app.tsuneni.84.46.247.92.sslip.io/ai) page adds it to your client ([`server.ts`](apps/web/src/mcp/server.ts)).
+**The AI connector** is an MCP server inside the web app: `https://tsuneni.xyz/mcp` (streamable HTTP, stateless, no sign-in). The app's [`/ai`](https://tsuneni.xyz/ai) page adds it to your client ([`server.ts`](apps/web/src/mcp/server.ts)).
 
 | Tool | Answers with |
 |---|---|
@@ -264,11 +264,11 @@ Answers come as one MCP Apps card in Tsuneni's own theme, with a **Testnet / Mai
 <details>
 <summary><b>Mainnet</b>: the live beta, and what switches on next</summary>
 
-Deployed on 4 Dec 2026: the Watcher and the Copier on Reactive mainnet, and an Executor and a CopyExecutor at the same addresses on Base and Unichain, the same code as Testnet's generation 5 ([MAINNET.md](MAINNET.md), [`mainnet.json`](packages/shared/addresses/mainnet.json)). Robinhood Chain joined on 5 Dec with the same contracts at the same addresses and three pools of its own: ETH/USDG, ETH/NVDA and SPY/USDG, two of them stock tokens. The Watcher reacts only to an allowlist of those six pools, so a stranger can't make it pay for reactions on a pool nobody here uses ([`Watcher.sol` `allowPool`](contracts/src/Watcher.sol#L796-L807)). The app runs it at [`?mode=mainnet`](https://app.tsuneni.84.46.247.92.sslip.io/?mode=mainnet), with its own indexer. Copies can't run there yet: every Mainnet pool is native ETH, and a copy pulls both tokens through Permit2, so the CopyExecutor refuses it and the Copy dialog says so ([`CopyExecutor.sol`](contracts/src/CopyExecutor.sol#L232)).
+Deployed on 4 Dec 2026: the Watcher and the Copier on Reactive mainnet, and an Executor and a CopyExecutor at the same addresses on Base and Unichain, the same code as Testnet's generation 5 ([MAINNET.md](MAINNET.md), [`mainnet.json`](packages/shared/addresses/mainnet.json)). Robinhood Chain joined on 5 Dec with the same contracts at the same addresses and three pools of its own: ETH/USDG, ETH/NVDA and SPY/USDG, two of them stock tokens. The Watcher reacts only to an allowlist of those six pools, so a stranger can't make it pay for reactions on a pool nobody here uses ([`Watcher.sol` `allowPool`](contracts/src/Watcher.sol#L796-L807)). The app runs it at [`?mode=mainnet`](https://tsuneni.xyz/?mode=mainnet), with its own indexer. Copies can't run there yet: every Mainnet pool is native ETH, and a copy pulls both tokens through Permit2, so the CopyExecutor refuses it and the Copy dialog says so ([`CopyExecutor.sol`](contracts/src/CopyExecutor.sol#L232)).
 
 <!-- after-deploy -->A chain joins every picker, the landing's networks and the Mainnet indexer once its Executor's address is in the book ([`modes/mainnet.ts`](apps/web/src/modes/mainnet.ts), [`deployments.ts`](apps/indexer/src/deployments.ts)). **Arbitrum**, with three pools in the book, switches on that way when its contracts deploy. Robinhood Chain's stock tokens aren't offered to US persons, so the app asks once before the first signature there ([`non-us.ts`](apps/web/src/lib/non-us.ts)). Cross-chain Move stays between Base and Unichain.<!-- /after-deploy -->
 
-**A hedge on Hyperliquid (Mainnet only).** An ETH/USDC position holds more ETH the further ETH falls. The hedge holds that ETH short on Hyperliquid's ETH perp, from your own account, and the same Watcher adjusts it about a second after a swap moves the pool's price out of its band ([`contracts/src/hyper`](contracts/src/hyper), [how it works](https://docs.tsuneni.84.46.247.92.sslip.io/docs/guide/hedge)):
+**A hedge on Hyperliquid (Mainnet only).** An ETH/USDC position holds more ETH the further ETH falls. The hedge holds that ETH short on Hyperliquid's ETH perp, from your own account, and the same Watcher adjusts it about a second after a swap moves the pool's price out of its band ([`contracts/src/hyper`](contracts/src/hyper), [how it works](https://docs.tsuneni.xyz/docs/guide/hedge)):
 
 | Piece | What it does | Where |
 |---|---|---|
@@ -283,7 +283,7 @@ Deployed on 4 Dec 2026: the Watcher and the Copier on Reactive mainnet, and an E
 <details>
 <summary><b>The indexer</b>: history and latency, read-only, never in the loop</summary>
 
-Ponder 0.18.9 indexes our contracts (the Executors, Watcher, CopyExecutors, Copier, PriceMovers and funders), our pools' swaps and liquidity, and the PositionManager's transfers, into Postgres ([`ponder.schema.ts`](apps/indexer/ponder.schema.ts): 24 tables). One deployment per mode: [indexer-testnet.tsuneni…](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency) and [indexer-mainnet.tsuneni…](https://indexer-mainnet.tsuneni.84.46.247.92.sslip.io/status). 25 routes ([`src/api/index.ts`](apps/indexer/src/api/index.ts), [the reference](https://docs.tsuneni.84.46.247.92.sslip.io/docs/build/indexer-api)); the ones the README leans on:
+Ponder 0.18.9 indexes our contracts (the Executors, Watcher, CopyExecutors, Copier, PriceMovers and funders), our pools' swaps and liquidity, and the PositionManager's transfers, into Postgres ([`ponder.schema.ts`](apps/indexer/ponder.schema.ts): 24 tables). One deployment per mode: [indexer.tsuneni.xyz](https://indexer.tsuneni.xyz/latency) and [indexer-mainnet.tsuneni.xyz](https://indexer-mainnet.tsuneni.xyz/status). 25 routes ([`src/api/index.ts`](apps/indexer/src/api/index.ts), [the reference](https://docs.tsuneni.xyz/docs/build/indexer-api)); the ones the README leans on:
 
 | Route | Returns |
 |---|---|
@@ -361,12 +361,12 @@ The track, verbatim: *"Low-latency DeFi on Unichain Sepolia or Base Sepolia. Bui
 
 | Requirement or criterion (verbatim) | How Tsuneni meets it | Check it |
 |---|---|---|
-| "**Execution:** Does it run? We want to see the reactive transactions and the callbacks they trigger on-chain." | 111 loops on Testnet, every rule type, each with its origin, Reactive and callback transactions, on-chain and in the app; plus 9 copies | [Proof on Testnet](#proof-on-testnet) · [Explore → Activity](https://app.tsuneni.84.46.247.92.sslip.io/explore/activity) |
+| "**Execution:** Does it run? We want to see the reactive transactions and the callbacks they trigger on-chain." | 111 loops on Testnet, every rule type, each with its origin, Reactive and callback transactions, on-chain and in the app; plus 9 copies | [Proof on Testnet](#proof-on-testnet) · [Explore → Activity](https://tsuneni.xyz/explore/activity) |
 | "**Integration:** Does the reactive contract do real work, or is it bolted on?" | The Watcher *is* the rule engine: it mirrors every rule, subscribes per pool, decides in `react()`, and keeps in-flight state, timeouts, backoff and auto-pause. Nothing off-chain decides | [`Watcher.sol`](contracts/src/Watcher.sol#L198-L366) |
 | "**Usefulness:** Does it solve a problem real users have?" | An LP's out-of-range, exit and fee chores and a trader's orders, without a bot, a backend or custody; live on Mainnet as a beta | [The problem](#the-problem) · [Mainnet](#contracts) |
-| "**Craft:** Readable code, a working demo, and documentation someone else could follow." | A live app anyone can try with nothing installed, a docs site with captures of every screen, 100 focused contract tests, and this README with every claim linked to its code | [Open the app](https://app.tsuneni.84.46.247.92.sslip.io) · [Docs](https://docs.tsuneni.84.46.247.92.sslip.io) · [code map](#code-map) |
+| "**Craft:** Readable code, a working demo, and documentation someone else could follow." | A live app anyone can try with nothing installed, a docs site with captures of every screen, 100 focused contract tests, and this README with every claim linked to its code | [Open the app](https://tsuneni.xyz) · [Docs](https://docs.tsuneni.xyz) · [code map](#code-map) |
 | "A working prototype or clear technical demo on Unichain Sepolia, Base Sepolia, or both" | Both, plus triggers and Moves across them | [Contracts](#contracts) |
-| "Latency numbers measured across the full loop, showing why the idea needs Reactive Omni" | Swap block time to callback block time, per action, from real transactions; beside a bot polling every second; a 30-day replay of 1-second ETH prices showing what the seconds are worth to a stop-loss; one press on the landing fires a live loop | [Latency](#latency) · [Why it needs Omni](#why-it-needs-omni) · [Status](https://app.tsuneni.84.46.247.92.sslip.io/status) |
+| "Latency numbers measured across the full loop, showing why the idea needs Reactive Omni" | Swap block time to callback block time, per action, from real transactions; beside a bot polling every second; a 30-day replay of 1-second ETH prices showing what the seconds are worth to a stop-loss; one press on the landing fires a live loop | [Latency](#latency) · [Why it needs Omni](#why-it-needs-omni) · [Status](https://tsuneni.xyz/status) |
 | "Repositories need to be public and open-source" | MIT | [LICENSE](LICENSE) |
 | "Base Sepolia now produces blocks every 200ms, so use timestamps rather than block counts for any timers, cooldowns, or deadlines there." | The Executors use `block.timestamp` for expiry, wait times, intervals and daily caps; no block-count timer runs on Base or Unichain | [`Executor.sol`](contracts/src/Executor.sol#L452-L457) · [`#L473`](contracts/src/Executor.sol#L473) · [`#L513`](contracts/src/Executor.sol#L513) |
 | "Deployed contract addresses on Reactive mainnet or Lasna" · "Transaction hashes showing the full loop, from origin event to callback" · "For Every Second Counts: your measured full-loop latency and how you measured it" (the organisers' final checklist, 2 Dec) | Every address verified on Sourcify; every loop's three hashes; the latency method and its numbers | [Contracts](#contracts) · [PROOFS.md](PROOFS.md) · [Latency](#latency) |
@@ -381,7 +381,7 @@ The track, verbatim: *"Low-latency DeFi on Unichain Sepolia or Base Sepolia. Bui
 
 ## Proof on Testnet
 
-Every loop is three transactions: the swap (or the save) that set it off, the Watcher's reaction on Reactive Lasna, and the Executor's callback on the action chain. Latency is the callback's block time minus the origin's. The table is generated from the chains through the indexer's [`/proofs`](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/proofs); regenerate it, and [PROOFS.md](PROOFS.md), with `cd apps/baseline && node src/proofs.ts`. Contracts are redeployed as generations, all verified on Sourcify ([addresses](#contracts)); the 111 loops were fired by generations 1 to 5.
+Every loop is three transactions: the swap (or the save) that set it off, the Watcher's reaction on Reactive Lasna, and the Executor's callback on the action chain. Latency is the callback's block time minus the origin's. The table is generated from the chains through the indexer's [`/proofs`](https://indexer.tsuneni.xyz/proofs); regenerate it, and [PROOFS.md](PROOFS.md), with `cd apps/baseline && node src/proofs.ts`. Contracts are redeployed as generations, all verified on Sourcify ([addresses](#contracts)); the 111 loops were fired by generations 1 to 5.
 
 <!-- proofs:start (generated by apps/baseline/src/proofs.ts; don't edit by hand) -->
 **111 loops on record**, 74 done; 23 token orders not filled (no liquidity within their slippage, so the tokens went back); 14 skipped by a check (10 price moved past the drift bound, 2 under the minimum, 1 rule changed mid-flight, 1 gas budget empty), and none reverted. A swap on Base Sepolia to its callback there: median **1,200 ms**, p90 1,800 ms over 68 loops. Below, 20 of them: the newest of every kind and chain pair, then the next newest of each. **All 111, with the same three links each: [PROOFS.md](PROOFS.md).**
@@ -448,7 +448,7 @@ The rows above say when and how fast; these say what each one did. Fired by gene
 
 ### Latency
 
-Measured from the blocks, per action: the callback's block time minus the origin swap's block time. Base Sepolia stamps milliseconds (200 ms blocks), Unichain Sepolia whole seconds. The indexer computes it for every action ([live](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency)); [`proof.py`](contracts/script/proof.py) does the same for one action from the command line.
+Measured from the blocks, per action: the callback's block time minus the origin swap's block time. Base Sepolia stamps milliseconds (200 ms blocks), Unichain Sepolia whole seconds. The indexer computes it for every action ([live](https://indexer.tsuneni.xyz/latency)); [`proof.py`](contracts/script/proof.py) does the same for one action from the command line.
 
 | Loop | Loops | Median | p90 |
 |---|---|---|---|
@@ -490,7 +490,7 @@ A stop-loss acts when its action lands, not when the price crossed, and the mark
 | Same, 1 in 100 | 60 bp | 138 bp | 207 bp | 216 bp |
 | A re-range bound to 0.5% drift refuses (1,386 crossings) | 0.3% | 1.2% | 2.2% | 6.5% |
 
-On $10,000, one fast-drop stop in ten sold $31 lower at seven seconds against $10 at one second. The mean is close to zero at every delay (the price comes back as often as it keeps falling): the cost of a slow loop is the tail, which is what a stop-loss is for. Reactive's earlier network made a block about every seven seconds; Omni's loop lands in about one, with no bot holding a key to your position. It's a spot-price proxy, not a modelled pool exit ([script](apps/baseline/src/replay.ts), [results](packages/shared/latency/price-replay.json), [the page](https://docs.tsuneni.84.46.247.92.sslip.io/docs/reactive/why-omni)).
+On $10,000, one fast-drop stop in ten sold $31 lower at seven seconds against $10 at one second. The mean is close to zero at every delay (the price comes back as often as it keeps falling): the cost of a slow loop is the tail, which is what a stop-loss is for. Reactive's earlier network made a block about every seven seconds; Omni's loop lands in about one, with no bot holding a key to your position. It's a spot-price proxy, not a modelled pool exit ([script](apps/baseline/src/replay.ts), [results](packages/shared/latency/price-replay.json), [the page](https://docs.tsuneni.xyz/docs/reactive/why-omni)).
 
 ### Tests
 
@@ -568,7 +568,7 @@ apps/web/                  Next.js 16 app, both modes
 apps/bot/                  @TsuneniBot: one panel, picture cards, alerts and their settings (grammY, satori, Postgres)
 apps/indexer/              Ponder 0.18.9: schema, handlers, the HTTP API, the stall watchdog
 apps/baseline/             the polling bot, the paired latency measurement, the loop bench, the price replay, the proofs generator
-apps/docs/                 the documentation site (Fumadocs, static export): docs.tsuneni…
+apps/docs/                 the documentation site (Fumadocs, static export): docs.tsuneni.xyz
 packages/shared/           address books, ABIs, chain list, v4 math, latency data, the board's shared rules
 .github/                   CI, the banner, diagrams and their Mermaid sources
 PROOFS.md · MAINNET.md     every Testnet loop; every Mainnet deploy transaction

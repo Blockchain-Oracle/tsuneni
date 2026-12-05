@@ -41,7 +41,7 @@ function stepsOf(t: TourName): Step[] {
       IS_TESTNET
         ? { sel: '[data-tour="loop"]', title: "A rule acting, for real", line: "The latest rule that fired, swap to action. Open its proof to check each transaction.", side: "left" }
         : { sel: '[data-tour="loop"]', title: "A watched position", line: "A real position with its rules. Open it to see every action's proof.", side: "left" },
-      { sel: '[data-tour="chains"]', title: "Where it runs", line: IS_TESTNET ? "Tap the marks for every network, or the pill to open Mainnet." : "Tap the marks for every network, or the pill for live status.", side: "top", align: "start" },
+      { sel: '[data-tour="chains"]', title: "Where it runs", line: IS_TESTNET ? "The marks list every network; the pill opens Mainnet." : "The marks list every network; the pill opens live status.", side: "top", align: "start" },
       { sel: '[data-tour="nav"]', title: "Pick a job", line: "Trade at your price, copy a trader, or protect liquidity in Pool.", side: "bottom", align: "start" },
       { sel: 'button[aria-label="Ask Tsuneni"]', title: "Or just say it", line: "Type “sell my ETH if it drops 5%” and get a filled ticket to sign.", side: "bottom", align: "end" },
     ];
@@ -56,7 +56,7 @@ function stepsOf(t: TourName): Step[] {
         sel: '[data-tour="ticket-place"]',
         title: "Place it",
         line: IS_TESTNET
-          ? "Connect, or take a free test wallet here. One signature and it's watched."
+          ? "Connect or take a free test wallet here, and one signature sets it watching."
           : "One signature, and Reactive acts about a second after the price gets there.",
         side: "top",
       },

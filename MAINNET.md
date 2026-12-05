@@ -2,8 +2,8 @@
 
 Deployed on **4 December 2026** between 07:41 and 07:53 UTC: the same contracts as Testnet's generation 5, on **Base** (8453) and **Unichain** (130) with the Watcher and the Copier on **Reactive mainnet** (1597). **Robinhood Chain** (4663) joined on **5 December 2026** at 17:31 UTC, with the same contracts at the same addresses. Every contract is verified on Sourcify (a match of its runtime bytecode against this source). The judged loop stays on Testnet (Reactive forbids mixing mainnet and testnet chains); Mainnet is a live beta: unaudited, small amounts.
 
-- **App:** [mainnet.tsuneni…](https://mainnet.tsuneni.84.46.247.92.sslip.io) (its own build, `NEXT_PUBLIC_MODE=mainnet`; the top bar's switch goes to Testnet)
-- **Indexer:** [indexer-mainnet.tsuneni…](https://indexer-mainnet.tsuneni.84.46.247.92.sslip.io/status) (its own database; `PONDER_MODE=mainnet`)
+- **App:** [mainnet.tsuneni.xyz](https://mainnet.tsuneni.xyz) (its own build, `NEXT_PUBLIC_MODE=mainnet`; the top bar's switch goes to Testnet)
+- **Indexer:** [indexer-mainnet.tsuneni.xyz](https://indexer-mainnet.tsuneni.xyz/status) (its own database; `PONDER_MODE=mainnet`)
 - **Address book:** [`packages/shared/addresses/mainnet.json`](packages/shared/addresses/mainnet.json) · deploy receipts in [`contracts/broadcast`](contracts/broadcast)
 
 ## Contracts

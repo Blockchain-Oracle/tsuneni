@@ -11,12 +11,12 @@ Every field of the DoraHacks form, in its order, ready to paste. The form has tw
 | Brief description (156 characters) | Your Uniswap rules, run on-chain by Reactive Network in about a second. <!-- after-deploy -->Re-range, exit or move when the price says.<!-- /after-deploy --> No bot, and it never leaves your wallet. |
 | Tags | Reactive Network · Uniswap v4 · DeFi · Automation · Base · Unichain · Cross-chain · Copy trading |
 | Team info | **(Abu)** |
-| Project website | https://app.tsuneni.84.46.247.92.sslip.io |
+| Project website | https://tsuneni.xyz |
 | GitHub repo (required) | https://github.com/Blockchain-Oracle/tsuneni (**private today: make it public before submitting**) |
-| Video (required) | Until the narrated video is on YouTube: https://app.tsuneni.84.46.247.92.sslip.io/demo/walkthrough.mp4 (2:09, captioned, no sound, from real screens of the live app and Reactscan; https://app.tsuneni.84.46.247.92.sslip.io/demo plays it with chapters and the latest loops beside it). Replace with the YouTube link once it's up |
-| Website | https://docs.tsuneni.84.46.247.92.sslip.io |
+| Video (required) | Until the narrated video is on YouTube: https://tsuneni.xyz/demo/walkthrough.mp4 (2:09, captioned, no sound, from real screens of the live app and Reactscan; https://tsuneni.xyz/demo plays it with chapters and the latest loops beside it). Replace with the YouTube link once it's up |
+| Website | https://docs.tsuneni.xyz |
 | X | **(Abu, if Tsuneni has an account)** |
-| Other | https://t.me/TsuneniBot · https://app.tsuneni.84.46.247.92.sslip.io/?mode=mainnet (the Mainnet beta) · https://app.tsuneni.84.46.247.92.sslip.io/mcp (the AI connector) · https://docs.tsuneni.84.46.247.92.sslip.io/llms-full.txt (the docs as one file, for AI-assisted review) |
+| Other | https://t.me/TsuneniBot · https://tsuneni.xyz/?mode=mainnet (the Mainnet beta) · https://tsuneni.xyz/mcp (the AI connector) · https://docs.tsuneni.xyz/llms-full.txt (the docs as one file, for AI-assisted review) |
 | Contact info (organisers only) | **(Abu)** |
 | Description | The whole of `dorahacks.md` (banner and pictures uploaded through the editor) |
 
@@ -54,7 +54,7 @@ Mainnet beta (deployed 4 Dec 2026; Robinhood Chain 5 Dec):
 
 ### Transaction hashes showing the full loop, from origin event to callback. (required)
 
-Origin (the swap) → Reactive (Lasna) → callback, all succeeded. 111 loops are on record, plus 10 copies; every one is listed with its three links in the repository's PROOFS.md and live at https://app.tsuneni.84.46.247.92.sslip.io/explore/activity
+Origin (the swap) → Reactive (Lasna) → callback, all succeeded. 111 loops are on record, plus 10 copies; every one is listed with its three links in the repository's PROOFS.md and live at https://tsuneni.xyz/explore/activity
 
 One of each kind:
 
@@ -78,7 +78,7 @@ Explorers: Base Sepolia https://base-sepolia.blockscout.com/tx/<hash>, Unichain 
 
 ### For Every Second Counts: what full-loop latency did you measure, and how?
 
-**How:** latency = the callback's block time minus the origin swap's block time, per action, from real transactions. Base Sepolia stamps milliseconds (200 ms blocks); Unichain Sepolia stamps whole seconds, so its figures are whole seconds. Lasna's clock isn't used for the total. Our indexer computes it for every action from the chains (live at https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency and on https://app.tsuneni.84.46.247.92.sslip.io/status ); `contracts/script/proof.py` does the same for one action from the command line (origin receipt → the Watcher's request on Lasna → the Executor's acknowledgement).
+**How:** latency = the callback's block time minus the origin swap's block time, per action, from real transactions. Base Sepolia stamps milliseconds (200 ms blocks); Unichain Sepolia stamps whole seconds, so its figures are whole seconds. Lasna's clock isn't used for the total. Our indexer computes it for every action from the chains (live at https://indexer.tsuneni.xyz/latency and on https://tsuneni.xyz/status ); `contracts/script/proof.py` does the same for one action from the command line (origin receipt → the Watcher's request on Lasna → the Executor's acknowledgement).
 
 **Results (Testnet):**
 - Base Sepolia swap → Base Sepolia action: **median 1.2 s, p90 1.8 s over 68 loops** (fastest 600 ms).

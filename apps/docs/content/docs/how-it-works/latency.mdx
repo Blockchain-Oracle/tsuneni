@@ -4,7 +4,7 @@ description: Measured from the blocks, per action, from the swap that crossed th
 icon: Timer
 ---
 
-**The method.** For every action Reactive triggered, latency is the callback's block time minus the origin swap's block time, on the action chain. Base Sepolia stamps milliseconds (`timestampMs`, 200 ms blocks); Unichain Sepolia and Lasna stamp whole seconds, so loops that touch them read in seconds. The indexer computes it for every action, live at [`/latency`](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency); `contracts/script/proof.py` does the same for one action from the command line.
+**The method.** For every action Reactive triggered, latency is the callback's block time minus the origin swap's block time, on the action chain. Base Sepolia stamps milliseconds (`timestampMs`, 200 ms blocks); Unichain Sepolia and Lasna stamp whole seconds, so loops that touch them read in seconds. The indexer computes it for every action, live at [`/latency`](https://indexer.tsuneni.xyz/latency); `contracts/script/proof.py` does the same for one action from the command line.
 
 <Stats
   items={[

@@ -4,13 +4,13 @@
 
 **Your Uniswap rules, run on-chain in about a second.** <!-- after-deploy -->Re-range, exit or move when the price says.<!-- /after-deploy --> No bot, and it never leaves your wallet.
 
-**[Open the app](https://app.tsuneni.84.46.247.92.sslip.io)** · **[Try it on Testnet, nothing to install](https://app.tsuneni.84.46.247.92.sslip.io)** · **[Demo](https://app.tsuneni.84.46.247.92.sslip.io/demo)** · **[Docs](https://docs.tsuneni.84.46.247.92.sslip.io)** · **[Live status and latency](https://app.tsuneni.84.46.247.92.sslip.io/status)** · **[Every Reactive action, live](https://app.tsuneni.84.46.247.92.sslip.io/explore/activity)** · **[GitHub](https://github.com/Blockchain-Oracle/tsuneni)** · **[Telegram @TsuneniBot](https://t.me/TsuneniBot)** · **[Mainnet beta](https://app.tsuneni.84.46.247.92.sslip.io/?mode=mainnet)**
+**[Open the app](https://tsuneni.xyz)** · **[Try it on Testnet, nothing to install](https://tsuneni.xyz)** · **[Demo](https://tsuneni.xyz/demo)** · **[Docs](https://docs.tsuneni.xyz)** · **[Live status and latency](https://tsuneni.xyz/status)** · **[Every Reactive action, live](https://tsuneni.xyz/explore/activity)** · **[GitHub](https://github.com/Blockchain-Oracle/tsuneni)** · **[Telegram @TsuneniBot](https://t.me/TsuneniBot)** · **[Mainnet beta](https://tsuneni.xyz/?mode=mainnet)**
 
 **Track: Every Second Counts.** *Tsuneni* (常に) is Japanese for "always".
 
 For Uniswap LPs and traders: set your own rules on a position (re-range, exit at a price, move it, collect or compound), and they run on-chain in about a second, with no bot, no backend and no operator holding your position. A Reactive Network contract, the Watcher, watches every swap on the pools your rules depend on and decides inside `react()`. When a rule's trigger holds, Reactive calls back our Executor on Base Sepolia or Unichain Sepolia, which checks everything again on-chain and acts on the position while it stays in your wallet. Every action leaves three transactions you can open (the swap, Reactive's reaction, the callback), a median 1.2 s from end to end on Base Sepolia. Around the rules there's a web app for desktop and phone that you can try with nothing installed, with a trade ticket, copy trading, every Reactive action as it lands and a live status page; an AI connector for Claude, ChatGPT and other MCP apps; and a Telegram bot that tells you when a rule acts.
 
-**Reviewing with an AI assistant?** Give it the repository's README and **[llms-full.txt](https://docs.tsuneni.84.46.247.92.sslip.io/llms-full.txt)**, the whole documentation site as one text file. Every claim in the README links to the code that does it, and its reference sections cover every surface and engine.
+**Reviewing with an AI assistant?** Give it the repository's README and **[llms-full.txt](https://docs.tsuneni.xyz/llms-full.txt)**, the whole documentation site as one text file. Every claim in the README links to the code that does it, and its reference sections cover every surface and engine.
 
 ## At a glance
 
@@ -23,7 +23,7 @@ For Uniswap LPs and traders: set your own rules on a position (re-range, exit at
 | **Custody** | None. Positions stay in your wallet (approve-for-all). The Executor holds your gas budget and any payout your wallet couldn't take (yours to claim), and a cross-chain Move's tokens pass through it within the action |
 | <!-- after-deploy -->**Where** | Testnet (judged): Reactive Lasna + Base Sepolia + Unichain Sepolia. Mainnet live beta since 4 Dec: Reactive mainnet + Base + Unichain, and Robinhood Chain since 5 Dec, in the same app (`?mode=mainnet`). Every contract verified on Sourcify<!-- /after-deploy --> |
 | **Tests** | **100 Foundry tests**: 84 on a Base Sepolia fork, 48 of those through Reactive's metered test harness (swap, `react()`, callback, `pay()`), and 16 for the Mainnet hedge. CI runs all of them on every push |
-| **Try it** | [app.tsuneni…](https://app.tsuneni.84.46.247.92.sslip.io) → **Try it on Testnet** → **Try with a test wallet**: a test wallet made and funded in your browser in about 5 seconds. Or press **Run it now** on the landing: no wallet, and the three transactions appear as they land |
+| **Try it** | [tsuneni.xyz](https://tsuneni.xyz) → **Try it on Testnet** → **Try with a test wallet**: a test wallet made and funded in your browser in about 5 seconds. Or press **Run it now** on the landing: no wallet, and the three transactions appear as they land |
 
 ## The problem
 
@@ -70,11 +70,11 @@ You write the rule; the chain runs it. Every rule is saved on the Executor of th
 
 **On Mainnet:** the same contracts run as a live beta on Reactive mainnet with Base, Unichain and, since 5 Dec, Robinhood Chain (ETH/USDG, ETH/NVDA and SPY/USDG pools), in the same app (`?mode=mainnet`). <!-- after-deploy -->Built and tested, and switched on in the app as each deploys: Arbitrum, and a hedge on Hyperliquid (Mainnet only) that holds an ETH/USDC position's ETH short from your own HyperEVM account, adjusted by the same Watcher about a second after the price leaves its band.<!-- /after-deploy -->
 
-![The proof sheet: a re-range 800 ms after the swap, with the swap, Reactive's reaction and the callback](https://docs.tsuneni.84.46.247.92.sslip.io/shots/wide/proof.webp)
+![The proof sheet: a re-range 800 ms after the swap, with the swap, Reactive's reaction and the callback](https://docs.tsuneni.xyz/shots/wide/proof.webp)
 
 ## One journey that proves it
 
-On the live app ([open it](https://app.tsuneni.84.46.247.92.sslip.io)):
+On the live app ([open it](https://tsuneni.xyz)):
 
 1. **Try it on Testnet**, then **Try with a test wallet.** The app makes a test wallet in your browser and funds it on both test chains: ETH for gas, WETH, USDC and a gas budget (about 5 s).
 2. **Open a position with rules.** One step: a WETH/USDC position centred on the price, with *Follow the price* and *Close if it falls*, minted to your test wallet.
@@ -91,7 +91,7 @@ Or press **Run it now** on the landing page: it moves a test pool's price, the W
 
 ## How it works
 
-![System: you save rules on the Executor; the Watcher on Reactive Lasna mirrors them and watches every swap; it calls the Executor back, which acts on the position in your wallet](https://docs.tsuneni.84.46.247.92.sslip.io/diagrams/system-dark.png)
+![System: you save rules on the Executor; the Watcher on Reactive Lasna mirrors them and watches every swap; it calls the Executor back, which acts on the position in your wallet](https://docs.tsuneni.xyz/diagrams/system-dark.png)
 
 Three contracts and no server in the loop:
 
@@ -103,13 +103,13 @@ The **Copier** is a second Reactive contract that watches followed wallets and c
 
 One rule firing, from the swap to the callback:
 
-![Sequence: a swap crosses the rule's edge; the Watcher's react() requests a callback; the Executor re-checks and acts; it acknowledges and pay() charges the user's budget](https://docs.tsuneni.84.46.247.92.sslip.io/diagrams/loop-dark.png)
+![Sequence: a swap crosses the rule's edge; the Watcher's react() requests a callback; the Executor re-checks and acts; it acknowledges and pay() charges the user's budget](https://docs.tsuneni.xyz/diagrams/loop-dark.png)
 
 **Built on:** Reactive Network Omni (`reactive-lib-omni`, the callback proxy, `reactive-test-lib` omni), Uniswap v4 (PoolManager, PositionManager, StateView, subscriber hooks), Permit2, Across (cross-chain Move), Uniswap Universal Router (copy trading), Foundry, Next.js 16 + wagmi + viem, Ponder (indexer).<!-- after-deploy --> The Mainnet hedge, built and tested, adds Hyperliquid's HyperEVM and HyperCore once its contracts deploy.<!-- /after-deploy -->
 
 ## Why every second counts here
 
-**Measured from the blocks, per action:** the callback's block time minus the origin swap's block time. Base Sepolia stamps milliseconds (200 ms blocks), Unichain Sepolia whole seconds. The indexer computes it for every action ([live](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/latency)).
+**Measured from the blocks, per action:** the callback's block time minus the origin swap's block time. Base Sepolia stamps milliseconds (200 ms blocks), Unichain Sepolia whole seconds. The indexer computes it for every action ([live](https://indexer.tsuneni.xyz/latency)).
 
 | Loop | Loops | Median | p90 |
 |---|---|---|---|
@@ -126,7 +126,7 @@ One rule firing, from the swap to the callback:
 
 ## Proof on Testnet
 
-Every loop is three transactions: the swap that set it off, the Watcher's reaction on Reactive Lasna, and the Executor's callback on the action chain. One of each kind and chain pair (all 111 are in the repository's `PROOFS.md` and on [Explore → Activity](https://app.tsuneni.84.46.247.92.sslip.io/explore/activity)):
+Every loop is three transactions: the swap that set it off, the Watcher's reaction on Reactive Lasna, and the Executor's callback on the action chain. One of each kind and chain pair (all 111 are in the repository's `PROOFS.md` and on [Explore → Activity](https://tsuneni.xyz/explore/activity)):
 
 | Rule | Chains | Origin | Reactive (Lasna) | Callback | Latency |
 |---|---|---|---|---|---|
@@ -187,11 +187,11 @@ All 33 Mainnet deploy and wiring transactions, with their fees ($0.28 in all), a
 
 | Criterion | How Tsuneni meets it | Check it |
 |---|---|---|
-| **Execution:** "We want to see the reactive transactions and the callbacks they trigger on-chain." | 111 Reactive actions on Testnet, every rule type, each with its origin, Reactive and callback transactions | The Proof table above · [Explore → Activity](https://app.tsuneni.84.46.247.92.sslip.io/explore/activity) |
+| **Execution:** "We want to see the reactive transactions and the callbacks they trigger on-chain." | 111 Reactive actions on Testnet, every rule type, each with its origin, Reactive and callback transactions | The Proof table above · [Explore → Activity](https://tsuneni.xyz/explore/activity) |
 | **Integration:** "Does the reactive contract do real work, or is it bolted on?" | The Watcher *is* the rule engine: it mirrors every rule, subscribes per pool, decides in `react()`, and keeps in-flight state, timeouts, backoff and auto-pause. Nothing off-chain decides | `contracts/src/Watcher.sol` |
-| **Usefulness:** "Does it solve a problem real users have?" | An LP's out-of-range, exit and fee chores and a trader's orders, without a bot, a backend or custody; live on Mainnet as a beta | The problem, above · [Mainnet app](https://app.tsuneni.84.46.247.92.sslip.io/?mode=mainnet) |
-| **Craft:** "Readable code, a working demo, and documentation someone else could follow." | A live app anyone can try with nothing installed, a docs site with captures of every screen, 100 focused contract tests run by CI, a README that links every claim to its code | [Docs](https://docs.tsuneni.84.46.247.92.sslip.io) · [llms-full.txt](https://docs.tsuneni.84.46.247.92.sslip.io/llms-full.txt) |
-| **Every Second Counts:** "Latency numbers measured across the full loop, showing why the idea needs Reactive Omni" | Swap block to callback block for every action, beside a bot polling every second, plus a 30-day replay of 1-second ETH prices showing what the seconds cost a stop-loss | [Status](https://app.tsuneni.84.46.247.92.sslip.io/status) · Why every second counts, above |
+| **Usefulness:** "Does it solve a problem real users have?" | An LP's out-of-range, exit and fee chores and a trader's orders, without a bot, a backend or custody; live on Mainnet as a beta | The problem, above · [Mainnet app](https://tsuneni.xyz/?mode=mainnet) |
+| **Craft:** "Readable code, a working demo, and documentation someone else could follow." | A live app anyone can try with nothing installed, a docs site with captures of every screen, 100 focused contract tests run by CI, a README that links every claim to its code | [Docs](https://docs.tsuneni.xyz) · [llms-full.txt](https://docs.tsuneni.xyz/llms-full.txt) |
+| **Every Second Counts:** "Latency numbers measured across the full loop, showing why the idea needs Reactive Omni" | Swap block to callback block for every action, beside a bot polling every second, plus a 30-day replay of 1-second ETH prices showing what the seconds cost a stop-loss | [Status](https://tsuneni.xyz/status) · Why every second counts, above |
 
 The track's ideas, and where they are: **stop-loss and take-profit for DEX positions** (Close at a price, whichever first and trailing, on LP positions, plus orders); **vaults that rebalance as conditions shift** (Follow the price re-ranges a position; Keep a mix holds a wallet's two tokens at a target, and the position stays in your wallet instead of a vault); **liquidity that moves to wherever it's needed** (Move to another pool, or to the other chain through Across, on a price or when it earns more).
 

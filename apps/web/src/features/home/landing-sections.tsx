@@ -15,19 +15,41 @@ import { NetworkOrbit } from "./network-orbit";
 import { indexer } from "@/lib/indexer";
 import type { GlyphKind } from "@/lib/rules";
 import { cn } from "@/lib/utils";
-import { DOCS_URL, IS_TESTNET, explorerAddress, testnet } from "@/modes/testnet";
+import { DOCS_URL, IS_TESTNET, OTHER_MODE_URL, explorerAddress, testnet, testnetConfig } from "@/modes/testnet";
+import type { LatencyData } from "@/lib/indexer";
 import replay from "@tsuneni/shared/latency/price-replay.json";
+
+/** The headline figures from one index: swap → callback on Base (where blocks stamp milliseconds), and how many loops. */
+function figures(data: LatencyData | undefined, b: number) {
+  const base = data?.indexed.find((r) => r.pair.startsWith(`${b}->${b}`) && r.pair.includes("swap"));
+  const swaps = data?.indexed.filter((r) => r.pair.includes("swap"));
+  const crosses = swaps?.filter((r) => r.pair.split(" ")[0].split("->")[0] !== r.pair.split(" ")[0].split("->")[1]);
+  return {
+    medianMs: base?.medianMs ?? null,
+    p90Ms: base?.p90Ms ?? null,
+    loops: swaps ? swaps.reduce((n, r) => n + r.samples, 0) : null,
+    cross: crosses ? crosses.reduce((n, r) => n + r.samples, 0) : null,
+  };
+}
+
+/** Testnet's index, read from the Mainnet app until Mainnet has a loop of its own (the same contracts). */
+async function latencyOnTestnet(): Promise<LatencyData> {
+  const res = await fetch(`${testnetConfig.indexer}/latency`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`indexer ${res.status}`);
+  return res.json() as Promise<LatencyData>;
+}
 
 export function LandingSections() {
   const q = useQuery({ queryKey: ["latency"], queryFn: indexer.latency, refetchInterval: 60_000 });
-  // the headline figure: swap → callback on Base (this mode's Base: Sepolia on Testnet), where blocks stamp milliseconds
-  const b = testnet.chains.base.id;
-  const base = q.data?.indexed.find((r) => r.pair.startsWith(`${b}->${b}`) && r.pair.includes("swap"));
-  const loops = q.data?.indexed.filter((r) => r.pair.includes("swap")).reduce((n, r) => n + r.samples, 0);
-  const cross = q.data?.indexed.filter((r) => r.pair.includes("swap") && r.pair.split(" ")[0].split("->")[0] !== r.pair.split(" ")[0].split("->")[1]).reduce((n, r) => n + r.samples, 0);
+  const own = figures(q.data, testnet.chains.base.id);
+  // Mainnet before its first loop shows Testnet's measured figures, said to be Testnet's, rather than four dashes
+  const needTestnet = !IS_TESTNET && !!q.data && own.medianMs == null;
+  const t = useQuery({ queryKey: ["latency-testnet"], queryFn: latencyOnTestnet, refetchInterval: 60_000, enabled: needTestnet });
+  const borrowed = needTestnet && t.data ? figures(t.data, testnetConfig.chains.base.id) : null;
+  const f = borrowed ?? own;
   return (
     <div className="flex flex-col gap-24 pt-16 pb-8">
-      <Stats medianMs={base?.medianMs ?? null} p90Ms={base?.p90Ms ?? null} loops={loops ?? null} cross={cross ?? null} loading={q.isPending} down={q.isError && !q.data} />
+      <Stats {...f} onTestnet={!!borrowed} loading={q.isPending || (needTestnet && t.isPending)} down={q.isError && !q.data} />
       <NetworkOrbit />
       <RuleMenu />
       <AgainstTheClock />
@@ -57,11 +79,12 @@ function Head({ label, title, line, more }: { label: string; title: ReactNode; l
 
 /* ── Live numbers ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
-function Stats({ medianMs, p90Ms, loops, cross, loading, down }: { medianMs: number | null; p90Ms: number | null; loops: number | null; cross: number | null; loading: boolean; down: boolean }) {
+function Stats({ medianMs, p90Ms, loops, cross, loading, down, onTestnet }: { medianMs: number | null; p90Ms: number | null; loops: number | null; cross: number | null; loading: boolean; down: boolean; onTestnet: boolean }) {
+  const testnetFigures = IS_TESTNET || onTestnet;
   const sec = (ms: number | null) => (ms != null ? `${(ms / 1000).toFixed(1)} s` : "—");
   // each cell opens where its number comes from: the latency on Status, the loops in the docs' proof list
   // a figure that has nothing behind it yet says when it will (Mainnet before its first loop)
-  const pending = !IS_TESTNET && !loading && !down && medianMs == null;
+  const pending = !testnetFigures && !loading && !down && medianMs == null;
   // the index down: every figure says the same why
   const why = (has: boolean) => (down ? "the index isn't answering" : pending && !has ? "after the first Mainnet loop" : undefined);
   const cell = (label: string, value: ReactNode, href: string, note?: string) => (
@@ -74,11 +97,11 @@ function Stats({ medianMs, p90Ms, loops, cross, loading, down }: { medianMs: num
     </a>
   );
   return (
-    <section aria-label={IS_TESTNET ? "Measured on Testnet" : "Measured on Mainnet"} className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
-      {cell("Median loop", sec(medianMs), "/status", why(medianMs != null))}
-      {cell("9 in 10 within", sec(p90Ms), "/status", why(p90Ms != null))}
-      {cell(IS_TESTNET ? "Loops on Testnet" : "Loops on Mainnet", loops ?? "—", `${DOCS_URL}/docs/build/${IS_TESTNET ? "proof" : "mainnet"}`, down ? why(false) : undefined)}
-      {cell("Cross-chain loops", cross ?? "—", `${DOCS_URL}/docs/build/${IS_TESTNET ? "proof" : "mainnet"}`, down ? why(false) : undefined)}
+    <section aria-label={testnetFigures ? "Measured on Testnet" : "Measured on Mainnet"} className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border md:grid-cols-4">
+      {cell("Median loop", sec(medianMs), onTestnet ? `${OTHER_MODE_URL}/status` : "/status", onTestnet && !down ? "on Testnet, until Mainnet's first loop" : why(medianMs != null))}
+      {cell("9 in 10 within", sec(p90Ms), onTestnet ? `${OTHER_MODE_URL}/status` : "/status", onTestnet ? undefined : why(p90Ms != null))}
+      {cell(testnetFigures ? "Loops on Testnet" : "Loops on Mainnet", loops ?? "—", `${DOCS_URL}/docs/build/${testnetFigures ? "proof" : "mainnet"}`, down ? why(false) : undefined)}
+      {cell("Cross-chain loops", cross ?? "—", `${DOCS_URL}/docs/build/${testnetFigures ? "proof" : "mainnet"}`, down ? why(false) : undefined)}
     </section>
   );
 }

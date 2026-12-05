@@ -1,6 +1,6 @@
 # Every Reactive loop on Testnet
 
-Generated 2026-12-05 14:31 UTC from the indexer's [`/proofs`](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/proofs), which reads each loop from the chains: the swap or save that set it off (origin), the Watcher's reaction on Reactive Lasna, and the Executor's callback. Latency is the callback's block time minus the origin's: milliseconds on Base Sepolia, whole seconds when an end is on Unichain Sepolia. Regenerate with `cd apps/baseline && node src/proofs.ts`.
+Generated 2026-12-05 14:31 UTC from the indexer's [`/proofs`](https://indexer.tsuneni.xyz/proofs), which reads each loop from the chains: the swap or save that set it off (origin), the Watcher's reaction on Reactive Lasna, and the Executor's callback. Latency is the callback's block time minus the origin's: milliseconds on Base Sepolia, whole seconds when an end is on Unichain Sepolia. Regenerate with `cd apps/baseline && node src/proofs.ts`.
 
 **111 loops**, 74 done; 23 token orders not filled (no liquidity within their slippage, so the tokens went back); 14 skipped by a check (10 price moved past the drift bound, 2 under the minimum, 1 rule changed mid-flight, 1 gas budget empty), and none reverted. A swap on Base Sepolia to its callback on Base Sepolia: median **1,200 ms**, p90 1,800 ms over 68 loops.
 
@@ -138,7 +138,7 @@ Generated 2026-12-05 14:31 UTC from the indexer's [`/proofs`](https://indexer-te
 
 ## Every copy
 
-Copy trading's loops (generation 5): a followed wallet's transaction (origin), the Copier's reaction on Reactive Lasna, and the copy in the follower's wallet from the CopyExecutor, read from the indexer's [`/copy-proofs`](https://indexer-testnet.tsuneni.84.46.247.92.sslip.io/copy-proofs). **10 copies**, 9 landed; on Base Sepolia, median **1,400 ms** from their transaction to the copy.
+Copy trading's loops (generation 5): a followed wallet's transaction (origin), the Copier's reaction on Reactive Lasna, and the copy in the follower's wallet from the CopyExecutor, read from the indexer's [`/copy-proofs`](https://indexer.tsuneni.xyz/copy-proofs). **10 copies**, 9 landed; on Base Sepolia, median **1,400 ms** from their transaction to the copy.
 
 | # | When (UTC) | Copy | Chains | Theirs | Reactive (Lasna) | Copy | Latency | Result |
 |---|---|---|---|---|---|---|---|---|

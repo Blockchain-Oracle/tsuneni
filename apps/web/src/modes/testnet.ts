@@ -210,7 +210,7 @@ export function onModeChange(f: () => void) {
 }
 
 /** The documentation site (apps/docs). */
-export const DOCS_URL = "https://docs.tsuneni.84.46.247.92.sslip.io";
+export const DOCS_URL = "https://docs.tsuneni.xyz";
 
 /** An explorer page on any of the six chains (both modes' action chains and both Reactive chains). */
 const explorerOf = (chainId: number) =>

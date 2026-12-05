@@ -14,7 +14,7 @@ import { MAINNET_SINCE, NETWORKS } from "./networks";
 
 export function ChainRow({ className }: { className?: string }) {
   return (
-    <div data-tour="chains" className={cn("flex flex-wrap items-center gap-x-6 gap-y-4", className)}>
+    <div data-tour="chains" className={cn("flex w-fit max-w-full flex-wrap items-center gap-x-6 gap-y-4", className)}>
       <a href="#networks" className="group inline-flex items-center gap-3.5" aria-label={`Runs on ${NETWORKS.length} chains: ${NETWORKS.map((n) => n.name).join(", ")}`}>
         <span className="flex -space-x-2">
           {NETWORKS.map((n, i) => (

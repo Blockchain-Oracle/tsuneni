@@ -26,7 +26,7 @@ import { PERMIT2, permit2Abi } from "@/lib/permit2-abi";
 import { frameFor, priceAt, rangeAt, tickAt } from "@/lib/price";
 import { chainList, MODE } from "@/modes/testnet";
 
-const APP = "https://mainnet.tsuneni.84.46.247.92.sslip.io";
+const APP = "https://mainnet.tsuneni.xyz";
 const SLIPPAGE_BPS = 100; // as the app: 1 %
 const MAX_DRIFT_PCT = 1; // the open reverts if the price moved more than this since the read
 const GAS_RESERVE = parseEther("0.00005"); // the approval and the open on Base, with room

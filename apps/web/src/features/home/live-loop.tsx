@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { actionTitle } from "@/features/activity/activity-list";
 import { useWayIn } from "@/features/try/way-in";
+import { TestPrice } from "@/features/ticket/test-price";
 import { ago, keepUnits, shortHash } from "@/lib/format";
 import { indexer } from "@/lib/indexer";
 import { frameFor } from "@/lib/price";
@@ -267,7 +268,11 @@ export function LiveLoopView(p: LiveLoopViewProps) {
                 <span className="font-medium">{l ? l.title : "Follow the price"}</span>
                 {(l ? l.pair : "WETH/USDC") && <span className="text-ink-2"> · {l ? l.pair : "WETH/USDC"}</span>}
               </p>
-              <p className="mt-0.5 text-xs text-pretty text-ink-3">{keepUnits((l ? l.rule : undefined) ?? "Re-ranges the demo wallet's position when the price leaves it")}</p>
+              <p className="mt-0.5 text-xs text-pretty text-ink-3">
+                {keepUnits((l ? l.rule : undefined) ?? "Re-ranges the demo wallet's position when the price leaves it")}{" "}
+                {/* the levels are the test pool's own price, not ETH's market price */}
+                <TestPrice className="ml-0.5 inline-flex align-middle" />
+              </p>
             </div>
           </div>
 
@@ -404,8 +409,8 @@ export function Leg({ mark, label, where, href, hash, running, last, market, lan
       <span className={cn("flex min-w-0 flex-1 items-center gap-2 text-sm", !done && "text-ink-3")}>
         <span className={cn("flex shrink-0", !done && "opacity-50")}>{mark}</span>
         <span className="flex min-w-0 flex-col">
-          <span className="truncate">{label}</span>
-          {where && <span className="hidden truncate text-xs text-ink-3 sm:block">{where}</span>}
+          <span className="leading-snug">{label}</span>
+          {where && <span className="truncate text-xs text-ink-3">{where}</span>}
         </span>
       </span>
       {href && hash ? (

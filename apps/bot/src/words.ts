@@ -1,9 +1,9 @@
 // What the bot says, in the app's words (apps/web/src/lib/rules.ts): rule kinds, outcomes, reasons, chains and links.
 import { readFileSync } from "node:fs";
 export const MODE = process.env.MODE === "mainnet" ? "mainnet" : "testnet";
-export const APP_URL = (process.env.APP_URL ?? "https://app.tsuneni.84.46.247.92.sslip.io").replace(/\/$/, "");
-export const INDEXER = (process.env.INDEXER_URL ?? "https://indexer-testnet.tsuneni.84.46.247.92.sslip.io").replace(/\/$/, "");
-export const DOCS_URL = (process.env.DOCS_URL ?? "https://docs.tsuneni.84.46.247.92.sslip.io").replace(/\/$/, "");
+export const APP_URL = (process.env.APP_URL ?? "https://tsuneni.xyz").replace(/\/$/, "");
+export const INDEXER = (process.env.INDEXER_URL ?? "https://indexer.tsuneni.xyz").replace(/\/$/, "");
+export const DOCS_URL = (process.env.DOCS_URL ?? "https://docs.tsuneni.xyz").replace(/\/$/, "");
 /** Tsuneni's own demo wallet on Testnet: its rules run all day, so anyone can watch one act */
 export const DEMO_WALLET = (process.env.DEMO_WALLET ?? (MODE === "testnet" ? "0xeB56Cd93bBFe22bD410D638bF37bBee915cC3664" : "")).toLowerCase();
 export const TESTNET = MODE === "testnet";

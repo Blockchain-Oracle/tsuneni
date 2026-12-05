@@ -323,6 +323,14 @@ body {
   max-width: 340px;
   padding: 18px 18px 16px;
 }
+/* on a phone the card spans the screen with the page's own 16 px margins (driver.js keeps 10 px from the edge) */
+@media (max-width: 500px) {
+  .driver-popover.tsuneni-tour {
+    min-width: calc(100vw - 32px);
+    max-width: calc(100vw - 32px);
+    margin-left: 6px;
+  }
+}
 .driver-popover.tsuneni-tour * {
   font-family: var(--font-sans), ui-sans-serif, sans-serif;
 }
