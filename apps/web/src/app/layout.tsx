@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { Suspense } from "react";
 import { Header, HeaderFrame } from "@/components/shell/header";
-import { OfflineBanner } from "@/components/shell/offline-banner";
+import { OfflineBanner, TestnetBanner } from "@/components/shell/offline-banner";
 import { AskPanel } from "@/features/agent/ask-panel";
 import { ProofSheet } from "@/features/proof/proof-sheet";
 import { MODE_SCRIPT } from "@/modes/mode-script";
@@ -39,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Suspense fallback={<HeaderFrame />}>
               <Header />
             </Suspense>
+            <TestnetBanner />
             <OfflineBanner />
             {/* 1200 px of content with 16 px gutters (24 from 768 px); no footer in the app, as in the reference */}
             <main className="mx-auto w-full max-w-[1232px] flex-1 px-4 pt-4 pb-16 md:px-6 md:pt-6">{children}</main>
