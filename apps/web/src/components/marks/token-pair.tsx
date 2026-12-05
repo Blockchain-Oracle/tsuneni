@@ -28,8 +28,14 @@ export function TokenLogo({
       <span
         role="img"
         aria-label={token?.symbol ?? "Unknown token"}
-        className={cn("inline-flex items-center justify-center rounded-full bg-surface3-solid leading-none font-semibold text-neutral1", className)}
-        style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.46)), ...(behind ? { paddingLeft: Math.round(size * 0.34) } : {}) }}
+        className={cn("inline-flex items-center justify-center rounded-full bg-surface3-solid leading-none font-semibold text-neutral1 shadow-[inset_0_0_0_1px_var(--surface3)]", className)}
+        style={{
+          width: size,
+          height: size,
+          fontSize: Math.max(8, Math.round(size * 0.46)),
+          // clear of the first mark on the left and of the chain badge at the bottom right
+          ...(behind ? { paddingLeft: Math.round(size * 0.34), paddingBottom: Math.round(size * 0.15) } : {}),
+        }}
       >
         {token?.symbol?.charAt(0).toUpperCase() ?? "?"}
       </span>
