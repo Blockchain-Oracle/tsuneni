@@ -1001,13 +1001,63 @@ async function flowOwner(context: Ctx, event: { block: { number: bigint; timesta
   const id = `${chainId}-${tokenId}`;
   const known = await context.db.find(nftOwner, { id });
   if (known) return known.owner;
-  // burned in this same block (ownerOf reverts): the transaction's sender held it
-  const owner = await context.client
-    .readContract({ abi: PositionOwnerAbi, address: deployments.positionManager[chainId]!, functionName: "ownerOf", args: [tokenId], blockNumber: event.block.number })
-    .then((o) => lower(o))
-    .catch(() => lower(event.transaction.from));
+  // burned in this same block (ownerOf reverts), or unreadable: the transaction's sender held it
+  const read = await readAt(context, event.block.number, (at) =>
+    context.client.readContract({ abi: PositionOwnerAbi, address: deployments.positionManager[chainId]!, functionName: "ownerOf", args: [tokenId], ...at }),
+  );
+  const owner = read ? lower(read) : lower(event.transaction.from);
   await context.db.insert(nftOwner).values({ id, chainId, tokenId, owner, burned: false, updatedAt: event.block.timestamp }).onConflictDoNothing();
   return owner;
+}
+
+/** Chains whose RPC keeps no old state (Robinhood Chain's public RPC, 6 Dec: "historical state … is not available";
+ *  the Mainnet indexer crash-looped on it for a day). Ponder's RPC layer retries a failed call for about a minute
+ *  before it reaches a handler, so a chain pays that once per process, then reads at the head. */
+const noHistory = new Set<number>();
+
+/** An error and its causes, by name: Ponder's viem may be another copy than ours, so `instanceof` can't be trusted. */
+function causes(e: unknown) {
+  const out: { name?: string; shortMessage?: string }[] = [];
+  for (let x = e; x && typeof x === "object" && out.length < 8; x = (x as { cause?: unknown }).cause) out.push(x as never);
+  return out;
+}
+const reverted = (e: unknown) => causes(e).some((x) => x.name === "ContractFunctionRevertedError");
+const why = (e: unknown) => (causes(e)[0]?.shortMessage ?? String(e)).slice(0, 160);
+
+/** A view call at the event's block, or at the head (cached for good, so a re-index reads the same value) on a chain
+ *  whose RPC keeps no old state. Never throws: one chain's RPC can cost that chain a detail, never the whole index.
+ *  `undefined` when the call reverts or can't be read at all; the caller does without. */
+async function readAt<T>(context: Ctx, blockNumber: bigint, call: (at: { blockNumber: bigint } | { cache: "immutable" }) => Promise<T>): Promise<T | undefined> {
+  const chainId = context.chain.id;
+  if (!noHistory.has(chainId)) {
+    try {
+      return await call({ blockNumber });
+    } catch (e) {
+      if (reverted(e)) return undefined;
+      noHistory.add(chainId);
+      console.warn(`[read] chain ${chainId}: no state at block ${blockNumber} (${why(e)}); reading this chain at the head from now on`);
+    }
+  }
+  try {
+    return await call({ cache: "immutable" });
+  } catch (e) {
+    if (!reverted(e)) console.warn(`[read] chain ${chainId}: unreadable at the head too (${why(e)}); left out`);
+    return undefined;
+  }
+}
+
+/** A pool's price and active liquidity from the chain, for its first event in the index (every later one is kept by
+ *  the index's own row). On a chain without old state it is today's, until the pool's next Swap sets it exactly. */
+async function chainPoolState(context: Ctx, poolId: Hex, blockNumber: bigint) {
+  const address = deployments.stateView[context.chain.id]!;
+  const slot0 = await readAt(context, blockNumber, (at) =>
+    context.client.readContract({ abi: StateViewAbi, address, functionName: "getSlot0", args: [poolId], ...at }),
+  );
+  const liquidity = await readAt(context, blockNumber, (at) =>
+    context.client.readContract({ abi: StateViewAbi, address, functionName: "getLiquidity", args: [poolId], ...at }),
+  );
+  if (!slot0 || liquidity === undefined) return undefined;
+  return { sqrtPriceX96: slot0[0], tick: slot0[1], liquidity };
 }
 
 ponder.on("PoolManager:Swap", async ({ event, context }) => {
@@ -1039,36 +1089,32 @@ ponder.on("PoolManager:Swap", async ({ event, context }) => {
   });
 });
 
-/** A position's deposit or withdrawal in one of our pools, valued at that block's price (StateView, end of block). */
+/** A position's deposit or withdrawal in one of our pools, valued at the pool's price at that moment. The price and
+ *  active liquidity come from the index's own pool row, kept exact by every Swap and ModifyLiquidity before this one
+ *  (a deposit never moves the price); only a pool's first event in the index reads the chain, and that read can't throw. */
 ponder.on("PoolManager:ModifyLiquidity", async ({ event, context }) => {
   const chainId = context.chain.id;
   const { id: poolId, sender, tickLower, tickUpper, liquidityDelta, salt } = event.args;
   if (liquidityDelta === 0n) return; // a fee collection: amounts aren't in the event (the Executor's Returned has them)
-  const [sqrtPriceX96, tick] = await context.client.readContract({
-    abi: StateViewAbi,
-    address: deployments.stateView[chainId]!,
-    functionName: "getSlot0",
-    args: [poolId],
-    blockNumber: event.block.number,
-  });
-  const { amount0, amount1 } = amountsForDelta(tick, sqrtPriceX96, tickLower, tickUpper, liquidityDelta);
-  // the range's net liquidity (TVL and liquidity by price), and the pool row even before its first swap
+  // the range's net liquidity (TVL and liquidity by price): the event alone, no chain read
   const rangeId = `${chainId}-${poolId}-${tickLower}-${tickUpper}`;
   const range = await context.db.find(poolRange, { id: rangeId });
   if (range) await context.db.update(poolRange, { id: rangeId }).set({ liquidity: range.liquidity + liquidityDelta });
   else await context.db.insert(poolRange).values({ id: rangeId, chainId, poolId, lower: tickLower, upper: tickUpper, liquidity: liquidityDelta });
-  const active = await context.client.readContract({
-    abi: StateViewAbi,
-    address: deployments.stateView[chainId]!,
-    functionName: "getLiquidity",
-    args: [poolId],
-    blockNumber: event.block.number,
-  });
-  const poolValues = { tick, sqrtPriceX96, liquidity: active, updatedAt: event.block.timestamp };
-  await context.db
-    .insert(pool)
-    .values({ id: `${chainId}-${poolId}`, chainId, poolId, ...poolValues })
-    .onConflictDoUpdate(poolValues);
+  const poolRow = `${chainId}-${poolId}`;
+  const known = await context.db.find(pool, { id: poolRow });
+  // v4 adds a position's liquidity to the active total when tickLower <= tick < tickUpper (Pool.modifyLiquidity)
+  const state = known
+    ? { sqrtPriceX96: known.sqrtPriceX96, tick: known.tick, liquidity: known.liquidity + (tickLower <= known.tick && known.tick < tickUpper ? liquidityDelta : 0n) }
+    : await chainPoolState(context, poolId, event.block.number); // read after the event: its delta is already in
+  if (!state) {
+    console.warn(`[flow] chain ${chainId}: no price for pool ${poolId} at block ${event.block.number}; flow ${event.id} left out`);
+    return;
+  }
+  const { sqrtPriceX96, tick } = state;
+  const { amount0, amount1 } = amountsForDelta(tick, sqrtPriceX96, tickLower, tickUpper, liquidityDelta);
+  const poolValues = { tick, sqrtPriceX96, liquidity: state.liquidity, updatedAt: event.block.timestamp };
+  await context.db.insert(pool).values({ id: poolRow, chainId, poolId, ...poolValues }).onConflictDoUpdate(poolValues);
   // the salt is a token id only for the PositionManager's own positions
   const viaPm = lower(sender) === deployments.positionManager[chainId];
   const tokenId = viaPm ? BigInt(salt) : 0n;
